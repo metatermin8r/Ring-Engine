@@ -22,6 +22,9 @@ public abstract class Tag : TagStruct
 
     /// <summary>Checks anything that involves more than one field. Gives the field to blame and what is wrong.</summary>
     public virtual IEnumerable<(string Field, string Message)> FindProblems() => [];
+
+    /// <summary>Like <see cref="FindProblems"/>, for things worth knowing that do not stop the tag from being used.</summary>
+    public virtual IEnumerable<(string Field, string Message)> FindWarnings() => [];
 }
 
 /// <param name="name">The tag type's name, which is also its file extension.</param>

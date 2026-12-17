@@ -1,0 +1,516 @@
+using System.Numerics;
+using Engine.Core.Objects;
+using Engine.Core.Simulation;
+using Engine.Core.Tags;
+
+namespace Engine.Core.Navigation;
+
+/// <summary>
+/// Walks bipeds to places. It works their controls just as a player would, so they
+/// can do nothing that a player could not.
+/// </summary>
+public sealed class NavigationSystem
+{
+    /// <summary>How near counts as being there.</summary>
+    private const float CloseEnough = 0.3f;
+
+    /// <summary>Close enough if something else is already standing there.</summary>
+    private const float CloseEnoughIfBlocked = 1.5f;
+
+    private const float SecondsBetweenSearches = 1;
+    private const float SecondsToGiveUp = 8;
+    private const float SecondsBetweenChecks = 0.5f;
+
+    /// <summary>Having this much further to go, such as after falling off something, earns it a fresh start a few times.</summary>
+    private const float Setback = 5;
+    private const int MaxSetbacks = 3;
+
+    /// <summary>Once searches have looked at this many pieces in one tick, the rest wait for the next.</summary>
+    private const int SearchLimit = 4096;
+
+    /// <summary>In radians per second.</summary>
+    private const float TurnSpeed = 10;
+
+    /// <summary>How far ahead it looks for things in its way, in seconds and in meters.</summary>
+    private const float LookAhead = 1.2f;
+    private const float LookAround = 4;
+
+    private const float Tick = EngineInfo.SecondsPerTick;
+
+    private readonly World _world;
+
+    // Working space, filled in again every time it is used. None of it is game state.
+    private readonly PathCorner[] _found = new PathCorner[WalkCorners.Count];
+    private readonly Obstacle[] _obstacles = new Obstacle[GameState.MaxObjects];
+    private readonly int[] _near = new int[64];
+    private PathFinder? _finder;
+    private int _obstacleCount;
+
+    internal NavigationSystem(World world) => _world = world;
+
+    /// <summary>The level's navmesh, or null if it has none.</summary>
+    public Navmesh? Mesh => _finder?.Navmesh;
+
+    private Span<WalkData> Walks => _world.State.Walks.Items;
+
+    /// <summary>Where a biped is going. Only valid until the next tick.</summary>
+    public ref readonly WalkData Get(DatumHandle biped) => ref Find(biped);
+
+    /// <summary>
+    /// Sends a biped somewhere. It sets off on the next tick. Returns false, changing
+    /// nothing, if nobody can stand near there or the level has no navmesh.
+    /// </summary>
+    /// <param name="place">A place on the ground.</param>
+    public bool WalkTo(DatumHandle biped, Vector3 place)
+    {
+        if (_finder is null || !_finder.TryFindNearest(place, new Vector3(1, 2, 1), out _, out Vector3 goal))
+        {
+            return false;
+        }
+
+        ref WalkData walk = ref Find(biped);
+        if (walk.State == WalkState.Walking && walk.Goal == goal)
+        {
+            // Already on the way. Scripts often ask again and again.
+            return true;
+        }
+
+        // Nobody can change their mind in the middle of a jump, so that part is kept.
+        int now = _world.Tick;
+        walk.State = WalkState.Walking;
+        walk.Goal = goal;
+        walk.NextSearch = now;
+        walk.Remaining = float.MaxValue;
+        walk.Setbacks = 0;
+        walk.LastProgress = now;
+        walk.LastPlace = _world.Objects.Get(biped).Position;
+        walk.NextCheck = now + EngineInfo.ToTicks(SecondsBetweenChecks);
+        walk.IsStuck = 0;
+        if (walk.Jump == JumpStage.None)
+        {
+            walk.CornerCount = walk.NextCorner = 0;
+        }
+
+        return true;
+    }
+
+    /// <summary>Stops a biped where it is. Does nothing if it was not walking.</summary>
+    public void Stop(DatumHandle biped)
+    {
+        if (Find(biped).State == WalkState.Walking)
+        {
+            Finish(ref Find(biped), ref _world.State.Bipeds.Get(_world.Objects.Get(biped).Details), WalkState.None);
+        }
+    }
+
+    /// <summary>Call when the world switches to a different level, or a new version of the same one.</summary>
+    internal void UseLevel()
+    {
+        Navmesh? mesh = _world.Level.Scenario.Navmesh.Tag?.Mesh;
+        if (mesh == _finder?.Navmesh)
+        {
+            return;
+        }
+
+        _finder = mesh is null ? null : new PathFinder(mesh);
+        foreach (ref WalkData walk in Walks)
+        {
+            // Paths on the old mesh may lead through something that was not there before.
+            walk.NextSearch = _world.Tick;
+        }
+    }
+
+    internal void Update()
+    {
+        bool hasLooked = false;
+        int visited = 0;
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref WalkData walk = ref Walks[details.Index];
+            if (walk.State != WalkState.Walking)
+            {
+                continue;
+            }
+
+            if (!hasLooked)
+            {
+                FindObstacles();
+                hasLooked = true;
+            }
+
+            ref BipedData biped = ref _world.State.Bipeds.Get(details);
+            biped.Buttons = PlayerButtons.None;
+            biped.Move = Vector2.Zero;
+            if (_finder is null)
+            {
+                Finish(ref walk, ref biped, WalkState.GaveUp);
+                continue;
+            }
+
+            Walk(_finder, ref walk, ref biped, ref visited);
+        }
+    }
+
+    private ref WalkData Find(DatumHandle biped)
+    {
+        ObjectData data = _world.Objects.Get(biped);
+        if (data.Type != ObjectType.Biped)
+        {
+            throw new ArgumentException("Only a biped can walk.", nameof(biped));
+        }
+
+        return ref Walks[data.Details.Index];
+    }
+
+    private static void Finish(ref WalkData walk, ref BipedData biped, WalkState state)
+    {
+        walk = new WalkData { State = state, Goal = walk.Goal };
+        biped.Buttons = PlayerButtons.None;
+        biped.Move = Vector2.Zero;
+    }
+
+    private void Walk(PathFinder finder, ref WalkData walk, ref BipedData biped, ref int visited)
+    {
+        var tag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+        Vector3 feet = _world.Objects.Get(biped.Object).Position - new Vector3(0, tag.Size.Y / 2, 0);
+        if (walk.Jump != JumpStage.None)
+        {
+            UpdateJump(ref walk, ref biped, tag, feet);
+            return;
+        }
+
+        CheckProgress(ref walk, feet);
+        if (_world.Tick >= walk.LastProgress + EngineInfo.ToTicks(SecondsToGiveUp))
+        {
+            Finish(ref walk, ref biped, WalkState.GaveUp);
+            return;
+        }
+
+        if (_world.Tick >= walk.NextSearch && biped.IsOnGround != 0 && visited < SearchLimit)
+        {
+            if (!Search(finder, ref walk, feet))
+            {
+                Finish(ref walk, ref biped, WalkState.GaveUp);
+                return;
+            }
+
+            visited += finder.Visited;
+        }
+
+        if (walk.CornerCount == 0)
+        {
+            return;
+        }
+
+        Vector3 to = walk.Corners[walk.NextCorner].Position - feet;
+        while (Flat(to).Length() < CloseEnough && MathF.Abs(to.Y) < tag.Size.Y / 2)
+        {
+            if (walk.Corners[walk.NextCorner].IsJump != 0)
+            {
+                (walk.Jump, walk.JumpStart) = (JumpStage.RunUp, _world.Tick);
+                UpdateJump(ref walk, ref biped, tag, feet);
+                return;
+            }
+
+            if (walk.NextCorner == walk.CornerCount - 1)
+            {
+                if (walk.End == PathEnd.More)
+                {
+                    (walk.CornerCount, walk.NextCorner, walk.NextSearch) = (0, 0, _world.Tick);
+                    return;
+                }
+
+                Finish(ref walk, ref biped, walk.End == PathEnd.Goal ? WalkState.Arrived : WalkState.GaveUp);
+                return;
+            }
+
+            walk.NextCorner++;
+            to = walk.Corners[walk.NextCorner].Position - feet;
+        }
+
+        float distance = Flat(to).Length();
+        bool isLast = walk.NextCorner == walk.CornerCount - 1 && walk.End != PathEnd.More;
+        if (walk.IsStuck != 0 && isLast && distance < CloseEnoughIfBlocked)
+        {
+            Finish(ref walk, ref biped, walk.End == PathEnd.Goal ? WalkState.Arrived : WalkState.GaveUp);
+            return;
+        }
+
+        if (distance < 0.001f)
+        {
+            return;
+        }
+
+        // Slow down for a stop or a jump, so as not to run past it.
+        bool stops = isLast || walk.Corners[walk.NextCorner].IsJump != 0;
+        float speed = tag.RunSpeed * (stops ? Math.Clamp(distance / 0.8f, 0.25f, 1) : 1);
+        Vector3 direction = Avoid(finder, biped, tag, feet, Flat(to) / distance, speed, distance, out bool isCrateAhead);
+        Steer(ref biped, tag, direction, speed);
+        if (walk.IsStuck != 0 && isCrateAhead && biped.IsOnGround != 0)
+        {
+            biped.Buttons = PlayerButtons.Jump;
+            walk.IsStuck = 0;
+        }
+    }
+
+    /// <summary>Finds a path to the goal from where a biped is now. Returns false if there can never be one.</summary>
+    private bool Search(PathFinder finder, ref WalkData walk, Vector3 feet)
+    {
+        walk.NextSearch = _world.Tick + EngineInfo.ToTicks(SecondsBetweenSearches);
+        if (!finder.TryFindNearest(walk.Goal, new Vector3(0.5f, 1, 0.5f), out long goalPiece, out Vector3 goal))
+        {
+            // The level was edited, and the goal is not there any more.
+            return false;
+        }
+
+        if (!finder.TryFindNearest(feet, new Vector3(1.5f, 3, 1.5f), out long piece, out Vector3 start))
+        {
+            // It is standing somewhere odd. Something may yet push it off.
+            walk.CornerCount = walk.NextCorner = 0;
+            return true;
+        }
+
+        FoundPath path = finder.Find(piece, start, goalPiece, goal, _found);
+        for (int i = 0; i < path.CornerCount; i++)
+        {
+            walk.Corners[i] = new WalkCorner { Position = _found[i].Position, IsJump = _found[i].IsJump ? 1 : 0 };
+        }
+
+        for (int i = path.CornerCount; i < WalkCorners.Count; i++)
+        {
+            walk.Corners[i] = default;
+        }
+
+        (walk.CornerCount, walk.NextCorner, walk.End) = (path.CornerCount, 0, path.End);
+        bool hasSlipped = path.Length > walk.Remaining + Setback && walk.Setbacks < MaxSetbacks;
+        walk.Setbacks += hasSlipped ? 1 : 0;
+        if (hasSlipped || path.Length < walk.Remaining - 0.5f)
+        {
+            (walk.Remaining, walk.LastProgress) = (path.Length, _world.Tick);
+        }
+
+        return true;
+    }
+
+    private void CheckProgress(ref WalkData walk, Vector3 feet)
+    {
+        if (_world.Tick >= walk.NextCheck)
+        {
+            walk.IsStuck = Flat(feet - walk.LastPlace).Length() < 0.3f ? 1 : 0;
+            walk.LastPlace = feet;
+            walk.NextCheck = _world.Tick + EngineInfo.ToTicks(SecondsBetweenChecks);
+        }
+    }
+
+    // ---- Jumping ----
+
+    /// <summary>
+    /// Runs up to a jump, takes off at just the right speed to land on the next
+    /// corner, and keeps correcting on the way. The controls do all of it.
+    /// </summary>
+    private void UpdateJump(ref WalkData walk, ref BipedData biped, BipedTag tag, Vector3 feet)
+    {
+        const int LongestRunUp = 20;
+        const int LongestScramble = 120;
+        float gravity = _world.Level.Physics.Gravity;
+        Vector3 to = walk.Corners[walk.NextCorner + 1].Position - feet;
+        float distance = Flat(to).Length();
+        Vector3 direction = distance < 0.001f ? Vector3.Zero : Flat(to) / distance;
+        bool isOnGround = biped.IsOnGround != 0;
+        bool isLow = to.Y > tag.StepHeight;
+        bool isLate = _world.Tick > walk.JumpStart + LongestScramble;
+        if (walk.Jump == JumpStage.InAir && isOnGround && _world.Tick > walk.JumpStart + 1
+            && (distance < CloseEnough || isLow || isLate))
+        {
+            // Landed, though not always where it meant to. Catching the edge of a ledge also counts as being
+            // on the ground, so unless it fell short, it keeps going until it is safely over.
+            walk.Jump = JumpStage.None;
+            (walk.CornerCount, walk.NextCorner, walk.NextSearch) = (0, 0, _world.Tick);
+            return;
+        }
+
+        float up = walk.Jump == JumpStage.RunUp ? MathF.Sqrt(2 * gravity * tag.JumpHeight) : biped.Velocity.Y;
+        float time = Math.Max(Jumping.FindAirTime(up, to.Y, gravity), Tick);
+        float speed = Math.Min(distance / time, tag.RunSpeed);
+        Steer(ref biped, tag, direction, speed);
+        if (walk.Jump == JumpStage.InAir)
+        {
+            return;
+        }
+
+        float along = Vector3.Dot(biped.Velocity, direction);
+        float sideways = Flat(biped.Velocity - direction * along).Length();
+        bool isReady = along >= speed * 0.9f && sideways < 0.5f;
+        if (!isOnGround || isReady || _world.Tick >= walk.JumpStart + LongestRunUp)
+        {
+            biped.Buttons = PlayerButtons.Jump;
+            (walk.Jump, walk.JumpStart) = (JumpStage.InAir, _world.Tick);
+        }
+    }
+
+    // ---- Working the controls ----
+
+    private static Vector3 Flat(Vector3 value) => value with { Y = 0 };
+
+    /// <summary>Holds the stick towards a direction, and turns to face it.</summary>
+    private static void Steer(ref BipedData biped, BipedTag tag, Vector3 direction, float speed)
+    {
+        if (direction == Vector3.Zero || tag.RunSpeed <= 0)
+        {
+            return;
+        }
+
+        const float MostTurn = TurnSpeed * Tick;
+        float turn = MathF.IEEERemainder(MathF.Atan2(-direction.X, -direction.Z) - biped.Yaw, MathF.Tau);
+        biped.Yaw = MathF.IEEERemainder(biped.Yaw + Math.Clamp(turn, -MostTurn, MostTurn), MathF.Tau);
+        biped.Pitch -= Math.Clamp(biped.Pitch, -MostTurn, MostTurn);
+
+        // The stick is relative to where it is facing, which may not be where it is going yet.
+        (float sin, float cos) = MathF.SinCos(biped.Yaw);
+        var move = new Vector2(
+            direction.X * cos - direction.Z * sin,
+            -direction.X * sin - direction.Z * cos);
+        biped.Move = move * Math.Clamp(speed / tag.RunSpeed, 0, 1);
+    }
+
+    // ---- Not walking into things ----
+
+    /// <summary>Lists everything that moves and is worth walking around. The navmesh already knows about the rest.</summary>
+    private void FindObstacles()
+    {
+        _obstacleCount = 0;
+        foreach (DatumHandle handle in _world.Objects)
+        {
+            ObjectData data = _world.Objects.Get(handle);
+            if (data.Type is not (ObjectType.Crate or ObjectType.Biped))
+            {
+                continue;
+            }
+
+            // The height of a shape that has been tipped over, and the widest circle around it.
+            Vector3 size = ((IAppearance)_world.Objects.GetDefinition(handle)).Size;
+            bool isBiped = data.Type == ObjectType.Biped;
+            Vector3 x = Vector3.Transform(new Vector3(size.X, 0, 0), data.Rotation);
+            Vector3 y = Vector3.Transform(new Vector3(0, size.Y, 0), data.Rotation);
+            Vector3 z = Vector3.Transform(new Vector3(0, 0, size.Z), data.Rotation);
+            float width = MathF.Abs(x.X) + MathF.Abs(y.X) + MathF.Abs(z.X);
+            float depth = MathF.Abs(x.Z) + MathF.Abs(y.Z) + MathF.Abs(z.Z);
+            _obstacles[_obstacleCount++] = new Obstacle(
+                handle,
+                data.Position,
+                isBiped ? Flat(_world.State.Bipeds.Get(data.Details).Velocity) : Vector3.Zero,
+                isBiped ? size.X / 2 : Math.Max(width, depth) / 2,
+                (MathF.Abs(x.Y) + MathF.Abs(y.Y) + MathF.Abs(z.Y)) / 2,
+                isBiped);
+        }
+    }
+
+    /// <summary>
+    /// Picks a way to go that does not bump into anything soon, as near as possible
+    /// to the way it wants to go. Everyone prefers to pass on the same side, so two
+    /// that meet head-on do not dodge into each other.
+    /// </summary>
+    /// <param name="wanted">A level direction, 1 long.</param>
+    /// <param name="distance">How far it wants to go that way. Nothing beyond matters.</param>
+    private Vector3 Avoid(
+        PathFinder finder, in BipedData biped, BipedTag tag, Vector3 feet, Vector3 wanted, float speed, float distance,
+        out bool isCrateAhead)
+    {
+        isCrateAhead = false;
+        int count = 0;
+        for (int i = 0; i < _obstacleCount && count < _near.Length; i++)
+        {
+            ref readonly Obstacle other = ref _obstacles[i];
+            Vector3 to = other.Position - feet;
+
+            // Low things can be stepped onto, and high ones walked under.
+            if (other.Handle != biped.Object && Flat(to).Length() < LookAround + other.Radius
+                && to.Y + other.HalfHeight > tag.StepHeight && to.Y - other.HalfHeight < tag.Size.Y)
+            {
+                _near[count++] = i;
+            }
+        }
+
+        if (count == 0)
+        {
+            return wanted;
+        }
+
+        float horizon = Math.Min(LookAhead, distance / speed);
+        float straight = FindTimeToHit(feet, wanted * speed, tag.Radius, count, horizon, out int first);
+        if (first >= 0)
+        {
+            ref readonly Obstacle crate = ref _obstacles[first];
+            isCrateAhead = !crate.IsBiped && straight < 0.2f
+                && crate.Position.Y + crate.HalfHeight - feet.Y < tag.JumpHeight - 0.1f;
+        }
+
+        if (straight >= horizon || !finder.TryFindNearest(feet, new Vector3(1, 2, 1), out long piece, out Vector3 start))
+        {
+            return wanted;
+        }
+
+        Vector3 best = wanted;
+        float bestCost = FindCost(straight, horizon);
+        for (int step = 1; step <= 6; step++)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                const float StepAngle = MathF.PI / 9;
+                (float sin, float cos) = MathF.SinCos(step * side * StepAngle);
+                var direction = new Vector3(wanted.X * cos + wanted.Z * sin, 0, wanted.Z * cos - wanted.X * sin);
+                float cost = step * 0.12f + (side > 0 ? 0.03f : 0);
+                cost += FindCost(FindTimeToHit(feet, direction * speed, tag.Radius, count, horizon, out _), horizon);
+                if (cost < bestCost)
+                {
+                    // Only now check for walls and drops, because that takes longer.
+                    cost += 3 * (1 - finder.FindClearPart(piece, start, direction));
+                }
+
+                if (cost < bestCost)
+                {
+                    (best, bestCost) = (direction, cost);
+                }
+            }
+        }
+
+        return best;
+
+        static float FindCost(float time, float horizon) => time >= horizon ? 0 : 2 * (1 - time / horizon) + 0.2f;
+    }
+
+    /// <summary>How soon something moving in a straight line touches one of the things nearby, if it does.</summary>
+    private float FindTimeToHit(Vector3 from, Vector3 velocity, float radius, int count, float horizon, out int first)
+    {
+        float soonest = horizon;
+        first = -1;
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly Obstacle other = ref _obstacles[_near[i]];
+            Vector3 gap = Flat(from - other.Position);
+            Vector3 closing = velocity - other.Velocity;
+            float reach = radius + other.Radius + 0.1f;
+            float a = closing.LengthSquared();
+            float b = Vector3.Dot(gap, closing);
+            float c = gap.LengthSquared() - reach * reach;
+            float inside = b * b - a * c;
+            if (b >= 0 || inside < 0 || a < 1e-6f)
+            {
+                // Moving apart, or going past.
+                continue;
+            }
+
+            float time = Math.Max((-b - MathF.Sqrt(inside)) / a, 0);
+            if (time < soonest)
+            {
+                (soonest, first) = (time, _near[i]);
+            }
+        }
+
+        return soonest;
+    }
+
+    /// <summary>Something to walk around, treated as an upright cylinder.</summary>
+    private readonly record struct Obstacle(
+        DatumHandle Handle, Vector3 Position, Vector3 Velocity, float Radius, float HalfHeight, bool IsBiped);
+}

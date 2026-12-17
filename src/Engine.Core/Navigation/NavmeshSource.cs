@@ -1,0 +1,92 @@
+using System.Globalization;
+using System.Numerics;
+using Engine.Core.Simulation;
+using Engine.Core.Tags;
+
+namespace Engine.Core.Navigation;
+
+/// <summary>
+/// Who a level's navmesh has to suit. It has room for the biggest biped in the
+/// level, and only asks for what the least able one can do, so wherever it leads,
+/// anyone can follow.
+/// </summary>
+internal readonly record struct NavmeshWalker(
+    float Height, float Radius, float StepHeight, float SteepestSlope, float JumpHeight, float RunSpeed);
+
+/// <summary>Everything in a level that decides what its navmesh should be.</summary>
+internal static class NavmeshSource
+{
+    /// <summary>Raise this whenever the baker would give a different answer for the same level.</summary>
+    private const int BakerVersion = 1;
+
+    public static NavmeshWalker FindWalker(ScenarioTag scenario)
+    {
+        List<BipedTag> bipeds = [.. scenario.BipedPalette.Select(entry => entry.Biped.Tag).Append(scenario.Player.Tag).OfType<BipedTag>()];
+        if (bipeds.Count == 0)
+        {
+            bipeds.Add(new BipedTag());
+        }
+
+        return new NavmeshWalker(
+            bipeds.Max(biped => biped.Size.Y),
+            bipeds.Max(biped => biped.Radius),
+            bipeds.Min(biped => biped.StepHeight),
+            bipeds.Min(biped => biped.SteepestSlope),
+            bipeds.Min(biped => biped.JumpHeight),
+            bipeds.Min(biped => biped.RunSpeed));
+    }
+
+    public static float FindGravity(ScenarioTag scenario) => (scenario.Physics.Tag ?? new PhysicsSettingsTag()).Gravity;
+
+    /// <summary>The scenery that can be stood on or walked into. Everything that can move is left out.</summary>
+    public static IEnumerable<(SceneryTag Tag, SceneryPlacement Placement)> FindSolids(ScenarioTag scenario)
+    {
+        foreach (SceneryPlacement item in scenario.Scenery)
+        {
+            if (item.Palette >= 0 && item.Palette < scenario.SceneryPalette.Count
+                && scenario.SceneryPalette[item.Palette].Scenery.Tag is { IsSolid: true } tag)
+            {
+                yield return (tag, item);
+            }
+        }
+    }
+
+    /// <summary>Changes whenever the navmesh would need to be made again.</summary>
+    public static string FindHash(ScenarioTag scenario)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(BakerVersion);
+        NavmeshWalker walker = FindWalker(scenario);
+        foreach (float value in (ReadOnlySpan<float>)
+            [walker.Height, walker.Radius, walker.StepHeight, walker.SteepestSlope, walker.JumpHeight, walker.RunSpeed, FindGravity(scenario)])
+        {
+            writer.Write(value);
+        }
+
+        // Only values straight from the tags: anything calculated could differ slightly on another PC.
+        foreach ((SceneryTag tag, SceneryPlacement placement) in FindSolids(scenario))
+        {
+            writer.Write((int)tag.Shape);
+            Write(tag.Size);
+            Write(placement.Position);
+            Write(placement.Rotation);
+        }
+
+        foreach (JumpHint jump in scenario.JumpHints)
+        {
+            writer.Write(jump.IsOneWay);
+            Write(jump.Start);
+            Write(jump.End);
+        }
+
+        return StateHash.Compute(stream.ToArray()).ToString("x16", CultureInfo.InvariantCulture);
+
+        void Write(Vector3 value)
+        {
+            writer.Write(value.X);
+            writer.Write(value.Y);
+            writer.Write(value.Z);
+        }
+    }
+}

@@ -48,6 +48,42 @@ public sealed partial class Importer
         return new ImportResult(importer._written, importer._warnings);
     }
 
+    /// <summary>Works out where characters can walk in a level, and puts the result in a tag beside it.</summary>
+    /// <param name="levelName">The level, without its type, such as <c>levels/demo</c>.</param>
+    /// <exception cref="ImportException">It could not be done.</exception>
+    public static ImportResult GeneratePathfinding(TagLibrary library, string levelName)
+    {
+        var importer = new Importer(library, fresh: false);
+        if (importer._workspace.Open(levelName + ".scenario", out string? error) is not TagDocument level)
+        {
+            throw new ImportException(error!);
+        }
+
+        (TagDocument navmesh, IReadOnlyList<string> warnings) = GeneratePathfinding(importer._workspace, level);
+        importer.Save(navmesh, navmesh.Slot.Tag);
+        importer.Save(level, level.Slot.Tag);
+        return new ImportResult(importer._written, warnings);
+    }
+
+    /// <summary>Does the same for a level that is open in an editor. Nothing is saved.</summary>
+    /// <returns>The tag that holds the result, now open in the workspace, and anything that had to be left out.</returns>
+    /// <exception cref="ImportException">It could not be done. Nothing was changed.</exception>
+    public static (TagDocument Navmesh, IReadOnlyList<string> Warnings) GeneratePathfinding(TagWorkspace workspace, TagDocument level)
+    {
+        var scenario = (ScenarioTag)level.Slot.Tag;
+        string path = scenario.Navmesh.Slot?.Path ?? Path.ChangeExtension(level.Path, "navmesh");
+        NavmeshTag baked = NavmeshBaker.Bake(scenario, workspace.Library.Types.Find("navmesh")!, out IReadOnlyList<string> warnings);
+        TagDocument document = OpenOrCreate(workspace, path);
+        document.Edit(baked);
+        if (scenario.Navmesh.IsNone)
+        {
+            TagField field = level.Slot.Definition.Struct.Fields.First(field => field.Name == "navmesh");
+            level.Edit((Tag)level.Slot.Definition.Struct.With(scenario, field, field.MakeReference(document.Slot)));
+        }
+
+        return (document, warnings);
+    }
+
     /// <summary>Makes a valid tag name out of a name from a source file. Returns "" if nothing in it can be used.</summary>
     public static string CleanName(string name)
     {
@@ -80,16 +116,18 @@ public sealed partial class Importer
     }
 
     /// <summary>Opens the tag from an earlier import, or starts a new one.</summary>
-    private TagDocument OpenOrCreate(string path)
+    private TagDocument OpenOrCreate(string path) => OpenOrCreate(_workspace, path);
+
+    private static TagDocument OpenOrCreate(TagWorkspace workspace, string path)
     {
-        TagDocument? document = _workspace.Open(path, out _);
+        TagDocument? document = workspace.Open(path, out _);
         if (document is not null)
         {
             return document;
         }
 
-        document = _workspace.Create(path, out string? error);
-        if (document is null && _workspace.Library.Load(path) is { State: TagState.Invalid } damaged)
+        document = workspace.Create(path, out string? error);
+        if (document is null && workspace.Library.Load(path) is { State: TagState.Invalid } damaged)
         {
             throw new ImportException($"{damaged.LoadIssues[0]} Fix or delete it, then import again.");
         }
@@ -100,10 +138,9 @@ public sealed partial class Importer
     private void Save(TagDocument document, Tag tag)
     {
         document.Edit(tag);
-        List<TagIssue> issues = TagValidator.Validate(document.Slot);
-        if (issues.Count > 0)
+        if (TagValidator.Validate(document.Slot).Find(issue => issue.IsError) is TagIssue problem)
         {
-            throw new ImportException($"The result would not be a valid tag. {issues[0]}");
+            throw new ImportException($"The result would not be a valid tag. {problem}");
         }
 
         try

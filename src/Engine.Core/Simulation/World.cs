@@ -1,3 +1,4 @@
+using Engine.Core.Navigation;
 using Engine.Core.Objects;
 using Engine.Core.Physics;
 using Engine.Core.Scripting;
@@ -18,6 +19,7 @@ public sealed class World : IDisposable
         Physics = new PhysicsSystem(this);
         State = new GameState(Physics);
         Objects = new ObjectSystem(this);
+        Navigation = new NavigationSystem(this);
         Bipeds = new BipedSystem(this);
         Projectiles = new ProjectileSystem(this);
         Effects = new EffectSystem(this);
@@ -32,6 +34,8 @@ public sealed class World : IDisposable
     public GameState State { get; }
 
     public ObjectSystem Objects { get; }
+
+    public NavigationSystem Navigation { get; }
 
     public BipedSystem Bipeds { get; }
 
@@ -57,6 +61,7 @@ public sealed class World : IDisposable
     public void Reset(ulong seed)
     {
         State.Clear(Level.Fingerprint, seed);
+        Navigation.UseLevel();
         Objects.CreateLevel();
         Player.Start();
         Physics.FinishLoading();
@@ -83,6 +88,7 @@ public sealed class World : IDisposable
         int[] placements = old.Match(next);
         Level = next;
         State.Adopt(next.Fingerprint);
+        Navigation.UseLevel();
         Objects.ApplyEdit(old, placements);
         if (old.HasSameScript(next) && Scripts.TryRenumber(placements))
         {
@@ -102,6 +108,7 @@ public sealed class World : IDisposable
     {
         Scripts.Update();
         Player.Update(input);
+        Navigation.Update();
         Bipeds.Update();
         Projectiles.Update();
         Physics.Update();

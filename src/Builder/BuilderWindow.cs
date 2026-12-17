@@ -1,5 +1,6 @@
 using Engine.Core;
 using Engine.Core.Editor;
+using Engine.Core.Navigation;
 using Engine.Core.Rendering;
 using Engine.Core.Tags;
 using Hexa.NET.ImGuizmo;
@@ -11,6 +12,7 @@ namespace Builder;
 public class BuilderWindow : EditorWindow
 {
     private LevelRenderer? _renderer;
+    private NavmeshRenderer? _navmeshRenderer;
     private float _seconds;
 
     /// <param name="level">The level to open, or null for none.</param>
@@ -30,6 +32,7 @@ public class BuilderWindow : EditorWindow
         base.Initialize();
         ImGuizmo.SetImGuiContext(Hexa.NET.ImGui.ImGui.GetCurrentContext());
         _renderer = new LevelRenderer(GraphicsDevice);
+        _navmeshRenderer = new NavmeshRenderer(GraphicsDevice);
     }
 
     protected override void Draw(GameTime gameTime)
@@ -67,8 +70,14 @@ public class BuilderWindow : EditorWindow
         GraphicsDevice.Viewport = new Viewport(area);
         GraphicsDevice.Clear(LevelRenderer.SkyColor);
         PlayerView? player = Interface.Player;
-        _renderer!.Draw(
-            clock, player?.FindViewMatrix() ?? Interface.Camera.View, FlyCamera.GetProjection(size.X / size.Y), player);
+        Matrix view = player?.FindViewMatrix() ?? Interface.Camera.View;
+        Matrix projection = FlyCamera.GetProjection(size.X / size.Y);
+        _renderer!.Draw(clock, view, projection, player);
+        if (Interface.ShowsNavmesh && clock.World.Navigation.Mesh is Navmesh mesh)
+        {
+            _navmeshRenderer!.Draw(mesh, Interface.IsNavmeshOutdated, view, projection);
+        }
+
         GraphicsDevice.Viewport = whole;
     }
 
@@ -88,6 +97,7 @@ public class BuilderWindow : EditorWindow
         if (disposing)
         {
             _renderer?.Dispose();
+            _navmeshRenderer?.Dispose();
         }
 
         base.Dispose(disposing);

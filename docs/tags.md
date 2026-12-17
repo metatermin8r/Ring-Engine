@@ -18,6 +18,7 @@ dotnet run --project src/Lifeworker
 | `scenery` | Something that is part of a level and never moves |
 | `crate` | A loose object that can be moved around |
 | `biped`, `weapon`, `projectile`, `damage_effect`, `effect` | See [the sandbox](sandbox.md) |
+| `navmesh` | Where characters can walk in a level. [Generated](navigation.md), never edited by hand. |
 | `physics_settings` | Gravity, friction and similar values for a level |
 | `model` | A 3D shape and how its surfaces look, made by importing |
 | `bitmap` | An image, made by importing |

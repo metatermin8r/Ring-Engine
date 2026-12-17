@@ -1,4 +1,6 @@
 using System.Numerics;
+using Engine.Core.Importing;
+using Engine.Core.Navigation;
 using Engine.Core.Objects;
 using Engine.Core.Rendering;
 using Engine.Core.Scripting;
@@ -10,7 +12,8 @@ namespace Engine.Core.Editor;
 
 /// <summary>An object placed in the level, whether or not it exists right now.</summary>
 /// <param name="Block">The block of the scenario it is in, such as <c>crates</c>.</param>
-public readonly record struct PlacedObject(string Block, int Index);
+/// <param name="Part">For a jump, 0 is where it starts and 1 is where it ends. Otherwise always 0.</param>
+public readonly record struct PlacedObject(string Block, int Index, int Part = 0);
 
 /// <summary>
 /// A level that is open for editing and running at the same time. Everything here
@@ -21,6 +24,11 @@ public sealed class LevelEditor
 {
     /// <summary>Player starts are placed like objects, but nothing is ever made from them.</summary>
     private const string StartBlock = "player_starts";
+
+    /// <summary>So are jumps, except that each has two ends to place.</summary>
+    private const string JumpBlock = "jump_hints";
+
+    private static readonly Vector3 JumpMarkerSize = new(0.3f);
 
     /// <summary>In the same order as the running level's placements.</summary>
     private static readonly (string Type, string Block, string Palette)[] Kinds =
@@ -36,18 +44,30 @@ public sealed class LevelEditor
     private PlacedObject[] _placed = [];
     private string _scriptErrors = "";
     private Tag _applied;
+    private Tag? _appliedNavmesh;
+    private TagDocument? _navmesh;
+
+    // Remembers the last answer, because it is asked for on every frame.
+    private ScenarioTag? _checked;
+    private NavmeshTag? _checkedNavmesh;
+    private bool _needsPathfinding;
 
     /// <param name="document">A scenario tag that is open in a workspace.</param>
     public LevelEditor(TagDocument document, IScriptOutput output)
     {
         Document = document;
         _output = output;
-        _applied = document.Slot.Tag;
+        (_applied, _appliedNavmesh) = FindTags();
         World = new World(LoadLevel(), output);
         Clock = new WorldClock(World);
     }
 
     public TagDocument Document { get; }
+
+    /// <summary>Everything that has been edited: the level, and its navmesh once that has been generated here.</summary>
+    public IEnumerable<TagDocument> Documents => _navmesh is null ? [Document] : [_navmesh, Document];
+
+    public bool IsDirty => Documents.Any(document => document.IsDirty);
 
     public World World { get; }
 
@@ -57,6 +77,22 @@ public sealed class LevelEditor
     public bool IsRunning { get; set; }
 
     public PlacedObject? Selection { get; set; }
+
+    /// <summary>True if the level has no navmesh, or has changed since it was generated.</summary>
+    public bool NeedsPathfinding
+    {
+        get
+        {
+            var scenario = (ScenarioTag)Document.Slot.Tag;
+            if (_checked != scenario || _checkedNavmesh != scenario.Navmesh.Tag)
+            {
+                (_checked, _checkedNavmesh) = (scenario, scenario.Navmesh.Tag);
+                _needsPathfinding = _checkedNavmesh?.BakedFrom != NavmeshSource.FindHash(scenario);
+            }
+
+            return _needsPathfinding;
+        }
+    }
 
     /// <summary>The tag types that can be placed in a level.</summary>
     public static IEnumerable<string> PlaceableTypes => Kinds.Select(kind => kind.Type);
@@ -110,6 +146,52 @@ public sealed class LevelEditor
         return null;
     }
 
+    /// <summary>Saves the level, and its navmesh if that has changed.</summary>
+    public void Save()
+    {
+        // The level refers to the navmesh, so the navmesh has to be there first.
+        foreach (TagDocument document in Documents.Where(document => document.IsDirty))
+        {
+            document.Save();
+        }
+    }
+
+    /// <summary>
+    /// Works out again where characters can walk, from the scenery as it is placed
+    /// now. Anyone already walking finds a new path.
+    /// </summary>
+    /// <param name="workspace">The workspace the level is open in.</param>
+    /// <returns>Anything that had to be left out.</returns>
+    /// <exception cref="ImportException">It could not be done. Nothing was changed.</exception>
+    public IReadOnlyList<string> GeneratePathfinding(TagWorkspace workspace)
+    {
+        (_navmesh, IReadOnlyList<string> warnings) = Importer.GeneratePathfinding(workspace, Document);
+        ApplyEdits();
+        return warnings;
+    }
+
+    /// <summary>Sends the selected biped somewhere, and lets time run so that it can go.</summary>
+    /// <returns>Why it could not go, or null.</returns>
+    public string? WalkSelected(Vector3 place)
+    {
+        ApplyEdits();
+        if (Selection is not PlacedObject placed || FindLive(placed) is not { IsNone: false } biped
+            || World.Objects.Get(biped).Type != ObjectType.Biped)
+        {
+            return "Select a biped first, then Ctrl+click where it should walk to.";
+        }
+
+        if (!World.Navigation.WalkTo(biped, place))
+        {
+            return World.Navigation.Mesh is null
+                ? "The level has no pathfinding yet. Press Generate Pathfinding first."
+                : "Nobody can stand there.";
+        }
+
+        IsRunning = true;
+        return null;
+    }
+
     /// <summary>Runs a single tick.</summary>
     public void Step()
     {
@@ -121,7 +203,7 @@ public sealed class LevelEditor
     /// <summary>Starts the level again, with every object back in its starting place.</summary>
     public void Reset()
     {
-        _applied = Document.Slot.Tag;
+        (_applied, _appliedNavmesh) = FindTags();
         World.Reset(LoadLevel(), 0);
         Clock.Jump();
     }
@@ -144,10 +226,16 @@ public sealed class LevelEditor
         {
             yield return (new PlacedObject(StartBlock, i), $"player start {i + 1}");
         }
+
+        for (int i = 0; i < GetBlock(JumpBlock).Count; i++)
+        {
+            yield return (new PlacedObject(JumpBlock, i, 0), $"jump {i + 1} start");
+            yield return (new PlacedObject(JumpBlock, i, 1), $"jump {i + 1} end");
+        }
     }
 
     /// <summary>True for things that only mark a place, and never exist in the running level.</summary>
-    public static bool IsMarker(PlacedObject placed) => placed.Block == StartBlock;
+    public static bool IsMarker(PlacedObject placed) => placed.Block is StartBlock or JumpBlock;
 
     /// <summary>The live object made from a placement, or none if it has been removed or has nothing chosen.</summary>
     public DatumHandle FindLive(PlacedObject placed) => _placements.TryGetValue(placed, out int placement)
@@ -167,6 +255,11 @@ public sealed class LevelEditor
         if (Selection is not PlacedObject placed || GetElement(placed) is not TagStruct element)
         {
             return null;
+        }
+
+        if (element is JumpHint jump)
+        {
+            return (placed.Part == 0 ? jump.Start : jump.End, Quaternion.Identity, JumpMarkerSize);
         }
 
         DatumHandle handle = FindLive(placed);
@@ -192,6 +285,15 @@ public sealed class LevelEditor
             return;
         }
 
+        TagField field = GetField(placed.Block);
+        TagStructDefinition structure = field.Element!;
+        if (element is JumpHint)
+        {
+            element = TagEdits.Set(structure, element, placed.Part == 0 ? "start" : "end", Round(position, 3));
+            Replace(element);
+            return;
+        }
+
         // Keep angles that already mean the same thing, so that moving an object never rewrites its rotation.
         Vector3 angles = ((IPlacement)element).Rotation;
         if (MathF.Abs(Quaternion.Dot(Angles.ToQuaternion(angles), Quaternion.Normalize(rotation))) < 0.9999999f)
@@ -199,12 +301,14 @@ public sealed class LevelEditor
             angles = Round(Angles.FromQuaternion(rotation), 2);
         }
 
-        TagField field = GetField(placed.Block);
-        TagStructDefinition structure = field.Element!;
         element = TagEdits.Set(structure, element, "position", Round(position, 3));
-        element = TagEdits.Set(structure, element, "rotation", angles);
-        ITagBlock block = TagEdits.Replace(GetBlock(placed.Block), placed.Index, element);
-        Document.Edit((Tag)Definition.With(Document.Slot.Tag, field, block), continues);
+        Replace(TagEdits.Set(structure, element, "rotation", angles));
+
+        void Replace(TagStruct changed)
+        {
+            ITagBlock block = TagEdits.Replace(GetBlock(placed.Block), placed.Index, changed);
+            Document.Edit((Tag)Definition.With(Document.Slot.Tag, field, block), continues);
+        }
     }
 
     /// <summary>Places a new object and selects it. Adds its tag to the level's palette if needed.</summary>
@@ -249,6 +353,19 @@ public sealed class LevelEditor
         return Add(Document.Slot.Tag, field, GetBlock(StartBlock).Count, element);
     }
 
+    /// <summary>Adds a place where characters can jump, and selects its end.</summary>
+    /// <param name="start">On the ground, like <paramref name="end"/>.</param>
+    /// <returns>Why it could not be added, or null.</returns>
+    public string? PlaceJump(Vector3 start, Vector3 end)
+    {
+        TagField field = GetField(JumpBlock);
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "start", Round(start, 3));
+        element = TagEdits.Set(field.Element!, element, "end", Round(end, 3));
+        string? problem = Add(Document.Slot.Tag, field, GetBlock(JumpBlock).Count, element);
+        Selection = problem is null ? Selection!.Value with { Part = 1 } : Selection;
+        return problem;
+    }
+
     /// <summary>Copies the selected object and selects the copy.</summary>
     /// <returns>Why it could not be copied, or null.</returns>
     public string? DuplicateSelected()
@@ -258,8 +375,14 @@ public sealed class LevelEditor
             return null;
         }
 
-        // Names must be different, so the copy starts without one.
         TagField field = GetField(placed.Block);
+        if (element is JumpHint jump)
+        {
+            var aside = new Vector3(0.5f, 0, 0.5f);
+            return PlaceJump(jump.Start + aside, jump.End + aside);
+        }
+
+        // Names must be different, so the copy starts without one.
         Vector3 position = ((IPlacement)element).Position;
         if (!IsMarker(placed))
         {
@@ -292,7 +415,7 @@ public sealed class LevelEditor
     {
         int total = Kinds.Sum(kind => GetBlock(kind.Block).Count);
         var block = (ITagBlock)field.Get(tag);
-        if (block.Count == field.MaxCount || (field.Name != StartBlock && total == GameState.MaxObjects))
+        if (block.Count == field.MaxCount || (Kinds.Any(kind => kind.Block == field.Name) && total == GameState.MaxObjects))
         {
             return $"The level is full. It can hold {field.MaxCount} {field.Label.ToLowerInvariant()}, "
                 + $"and {GameState.MaxObjects} objects in all.";
@@ -305,12 +428,12 @@ public sealed class LevelEditor
 
     private void ApplyEdits()
     {
-        if (_applied == Document.Slot.Tag)
+        if ((_applied, _appliedNavmesh) == FindTags())
         {
             return;
         }
 
-        _applied = Document.Slot.Tag;
+        (_applied, _appliedNavmesh) = FindTags();
         Level next = LoadLevel();
         if (World.Tick == 0)
         {
@@ -325,6 +448,13 @@ public sealed class LevelEditor
         }
 
         Clock.Jump();
+    }
+
+    /// <summary>What the running level depends on that can change while it is open.</summary>
+    private (Tag Level, Tag? Navmesh) FindTags()
+    {
+        var scenario = (ScenarioTag)Document.Slot.Tag;
+        return (scenario, scenario.Navmesh.Tag);
     }
 
     private Level LoadLevel()

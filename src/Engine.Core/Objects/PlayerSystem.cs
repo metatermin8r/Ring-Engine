@@ -63,6 +63,8 @@ public sealed class PlayerSystem
             return;
         }
 
+        // Whoever is at the controls has the last word on where it goes.
+        _world.Navigation.Stop(Biped);
         ref BipedData biped = ref _world.State.Bipeds.Get(_world.Objects.Get(Biped).Details);
         biped.Move = now.Move;
         biped.Yaw = now.YawRadians;

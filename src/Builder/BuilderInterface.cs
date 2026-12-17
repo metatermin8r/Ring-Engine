@@ -1,5 +1,7 @@
 using System.Numerics;
 using Engine.Core.Editor;
+using Engine.Core.Importing;
+using Engine.Core.Navigation;
 using Engine.Core.Objects;
 using Engine.Core.Rendering;
 using Engine.Core.Scripting;
@@ -17,8 +19,9 @@ public sealed class BuilderInterface
     private const string NewLevelPopup = "New level";
     private const string UnsavedPopup = "Unsaved changes";
 
-    /// <summary>Stands in for a tag in the list of things to place.</summary>
+    /// <summary>These stand in for a tag in the list of things to place.</summary>
     private const string PlayerStart = "player start";
+    private const string Jump = "jump";
 
     private const float MoveSnap = 0.25f;
     private const float TurnSnap = 15;
@@ -26,6 +29,7 @@ public sealed class BuilderInterface
     private static readonly Vector4 PanelColor = new(0.094f, 0.094f, 0.106f, 1);
     private static readonly Vector4 ErrorColor = new(1, 0.45f, 0.4f, 1);
     private static readonly Vector4 GoneColor = new(0.5f, 0.5f, 0.5f, 1);
+    private static readonly Vector4 OutdatedColor = new(0.65f, 0.36f, 0.05f, 1);
 
     private readonly TagWorkspace _workspace;
     private readonly TagPropertyGrid _grid;
@@ -37,10 +41,12 @@ public sealed class BuilderInterface
     private double _pathsReadAt = double.MinValue;
     private string _placeFilter = "";
     private string? _placing;
+    private Vector3? _jumpStart;
 
     private ImGuizmoOperation _tool = ImGuizmoOperation.Translate;
     private bool _useLocalAxes;
     private bool _snap = true;
+    private bool _showNavmesh;
     private bool _isFlying;
     private bool _isDragging;
     private bool _dragHasMoved;
@@ -68,6 +74,11 @@ public sealed class BuilderInterface
     public PlayerView? Player => _player is { IsActive: true } ? _player : null;
 
     public FlyCamera Camera { get; } = new();
+
+    /// <summary>True if the walkable area should be drawn over the level.</summary>
+    public bool ShowsNavmesh => _showNavmesh && Player is null;
+
+    public bool IsNavmeshOutdated => _editor?.NeedsPathfinding == true;
 
     /// <summary>The part of the window that shows the level.</summary>
     public (Vector2 Position, Vector2 Size) View { get; private set; }
@@ -202,7 +213,7 @@ public sealed class BuilderInterface
             OnKey((int)ImGuiKey.E, () => _tool = ImGuizmoOperation.Rotate);
             OnKey((int)ImGuiKey.F, LookAtSelected);
             OnKey((int)ImGuiKey.Delete, _editor.DeleteSelected);
-            OnKey((int)ImGuiKey.Escape, () => _placing = null);
+            OnKey((int)ImGuiKey.Escape, () => StartPlacing(null));
         }
 
         static void OnKey(int keys, Action action)
@@ -253,7 +264,7 @@ public sealed class BuilderInterface
             }
 
             ImGui.Separator();
-            if (ImGui.MenuItem("Save", "Ctrl+S", false, _editor?.Document.IsDirty == true))
+            if (ImGui.MenuItem("Save", "Ctrl+S", false, _editor?.IsDirty == true))
             {
                 Save();
             }
@@ -301,7 +312,7 @@ public sealed class BuilderInterface
 
         if (_editor is not null)
         {
-            ImGui.TextDisabled($"   {_editor.Document.Path}{(_editor.Document.IsDirty ? " (not saved)" : "")}");
+            ImGui.TextDisabled($"   {_editor.Document.Path}{(_editor.IsDirty ? " (not saved)" : "")}");
         }
 
         ImGui.EndMenuBar();
@@ -333,7 +344,7 @@ public sealed class BuilderInterface
         }
 
         ImGui.SameLine();
-        ImGui.BeginDisabled(!_editor.Document.IsDirty);
+        ImGui.BeginDisabled(!_editor.IsDirty);
         if (ImGui.Button("Save"))
         {
             Save();
@@ -362,6 +373,28 @@ public sealed class BuilderInterface
             SwitchPlaying();
         }
 
+        ImGui.SameLine(0, 24);
+        bool isOutdated = _editor.NeedsPathfinding;
+        if (isOutdated)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Button, OutdatedColor);
+        }
+
+        if (ImGui.Button("Generate Pathfinding"))
+        {
+            GeneratePathfinding();
+        }
+
+        if (isOutdated)
+        {
+            ImGui.PopStyleColor();
+            ImGui.SetItemTooltip(_editor.World.Navigation.Mesh is null
+                ? "Nobody can walk anywhere on their own until this is done."
+                : "The level has changed since this was last done.");
+        }
+
+        ImGui.SameLine();
+        ImGui.Checkbox("Show walkable area", ref _showNavmesh);
         ImGui.SameLine();
         ImGui.TextDisabled($"Tick {_editor.World.Tick}");
     }
@@ -386,23 +419,24 @@ public sealed class BuilderInterface
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##filter", "Filter", ref _placeFilter, 256);
         ImGui.BeginChild("choices", new Vector2(0, 190));
-        if (PlayerStart.Contains(_placeFilter, StringComparison.OrdinalIgnoreCase)
-            && ImGui.Selectable(PlayerStart, _placing == PlayerStart))
+        IEnumerable<string> tags = _paths.Where(path =>
+            LevelEditor.PlaceableTypes.Any(type => path.EndsWith("." + type, StringComparison.Ordinal)));
+        foreach (string choice in tags.Prepend(Jump).Prepend(PlayerStart)
+            .Where(choice => choice.Contains(_placeFilter, StringComparison.OrdinalIgnoreCase)))
         {
-            _placing = _placing == PlayerStart ? null : PlayerStart;
-        }
-
-        foreach (string path in _paths.Where(path => LevelEditor.PlaceableTypes.Any(type => path.EndsWith("." + type, StringComparison.Ordinal))
-            && path.Contains(_placeFilter, StringComparison.OrdinalIgnoreCase)))
-        {
-            if (ImGui.Selectable(path, path == _placing))
+            if (ImGui.Selectable(choice, choice == _placing))
             {
-                _placing = path == _placing ? null : path;
+                StartPlacing(choice == _placing ? null : choice);
             }
         }
 
         ImGui.EndChild();
-        ImGui.TextDisabled(_placing is null ? "Pick something, then click in the level." : "Click to place. Esc to stop.");
+        ImGui.TextDisabled(_placing switch
+        {
+            null => "Pick something, then click in the level.",
+            Jump => _jumpStart is null ? "Click where they jump from." : "Click where they land.",
+            _ => "Click to place. Esc to stop.",
+        });
 
         ImGui.SeparatorText("In the level");
         ImGui.BeginChild("objects");
@@ -477,6 +511,8 @@ public sealed class BuilderInterface
         }
 
         DrawStarts(lines, view * projection);
+        DrawJumps(lines, view * projection);
+        DrawWalks(lines, view * projection);
         if (_editor.World.Objects.Count == 0)
         {
             ImGui.SetCursorPos(new Vector2(16, 16));
@@ -487,7 +523,7 @@ public sealed class BuilderInterface
         Fly(isHovered, seconds);
         if (isHovered && !_isFlying && !_isDragging && !IsOverHandles() && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
         {
-            Click(view * projection);
+            Click(view * projection, sendsSelected: ImGui.GetIO().KeyCtrl);
         }
 
         if (_placing is not null && isHovered)
@@ -584,10 +620,107 @@ public sealed class BuilderInterface
         }
     }
 
+    /// <summary>Draws each jump as an arc, with a dot at each end that can be jumped from.</summary>
+    private void DrawJumps(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        const uint Color = 0xFFE060E0;
+        foreach (JumpHint jump in ((ScenarioTag)_editor!.Document.Slot.Tag).JumpHints)
+        {
+            const int Steps = 12;
+            float height = 0.6f + Math.Max(jump.Start.Y, jump.End.Y);
+            Vector3 last = jump.Start;
+            for (int i = 1; i <= Steps; i++)
+            {
+                float part = (float)i / Steps;
+                Vector3 next = Vector3.Lerp(jump.Start, jump.End, part);
+                next.Y += 4 * part * (1 - part) * (height - (jump.Start.Y + jump.End.Y) / 2);
+                DrawLine(lines, camera, last, next, Color, 3);
+                last = next;
+            }
+
+            DrawDot(lines, camera, jump.Start, Color);
+            if (!jump.IsOneWay)
+            {
+                DrawDot(lines, camera, jump.End, Color);
+            }
+        }
+
+        if (_placing == Jump && _jumpStart is Vector3 start)
+        {
+            DrawDot(lines, camera, start, Color);
+        }
+    }
+
+    /// <summary>Draws where bipeds are going: the selected one, or all of them while the navmesh is shown.</summary>
+    private void DrawWalks(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        const uint Color = 0xFF40FFFF;
+        World world = _editor!.World;
+        foreach (DatumHandle handle in world.Objects)
+        {
+            ObjectData data = world.Objects.Get(handle);
+            if (data.Type != ObjectType.Biped || (!_showNavmesh && _editor.FindPlaced(handle) != _editor.Selection))
+            {
+                continue;
+            }
+
+            WalkData walk = world.Navigation.Get(handle);
+            if (walk.State != WalkState.Walking)
+            {
+                continue;
+            }
+
+            var lift = new Vector3(0, 0.1f, 0);
+            float half = ((BipedTag)world.Objects.GetDefinition(handle)).Size.Y / 2;
+            Vector3 from = _editor.Clock.GetTransform(handle).Position - new Vector3(0, half, 0) + lift;
+            for (int i = walk.NextCorner; i < walk.CornerCount; i++)
+            {
+                Vector3 to = walk.Corners[i].Position + lift;
+                DrawLine(lines, camera, from, to, Color, 2);
+                from = to;
+            }
+
+            DrawDot(lines, camera, walk.Goal + lift, Color);
+        }
+    }
+
+    private void DrawLine(ImDrawListPtr lines, Matrix4x4 camera, Vector3 from, Vector3 to, uint color, float width)
+    {
+        const float Nearest = 0.05f;
+        Vector4 a = Vector4.Transform(new Vector4(from, 1), camera);
+        Vector4 b = Vector4.Transform(new Vector4(to, 1), camera);
+        if (a.W < Nearest && b.W < Nearest)
+        {
+            return;
+        }
+
+        // Long lines often start behind the camera, so cut off just that part.
+        if (a.W < Nearest)
+        {
+            a = Vector4.Lerp(a, b, (Nearest - a.W) / (b.W - a.W));
+        }
+        else if (b.W < Nearest)
+        {
+            b = Vector4.Lerp(b, a, (Nearest - b.W) / (a.W - b.W));
+        }
+
+        lines.AddLine(ToScreen(a), ToScreen(b), color, width);
+    }
+
+    private void DrawDot(ImDrawListPtr lines, Matrix4x4 camera, Vector3 point, uint color)
+    {
+        Vector4 clip = Vector4.Transform(new Vector4(point, 1), camera);
+        if (clip.W > 0.05f)
+        {
+            lines.AddCircleFilled(ToScreen(clip), 5, color);
+        }
+    }
+
     private Vector2 ToScreen(Vector4 clip) =>
         View.Position + new Vector2(clip.X / clip.W + 1, 1 - clip.Y / clip.W) / 2 * View.Size;
 
-    private void Click(Matrix4x4 camera)
+    /// <param name="sendsSelected">True to send the selected biped there, and not select or place anything.</param>
+    private void Click(Matrix4x4 camera, bool sendsSelected)
     {
         Vector2 mouse = (ImGui.GetMousePos() - View.Position) / View.Size;
         if (!Matrix4x4.Invert(camera, out Matrix4x4 toWorld))
@@ -599,6 +732,30 @@ public sealed class BuilderInterface
         Vector3 origin = Camera.Position.ToNumerics();
         Vector3 direction = Vector3.Normalize(new Vector3(far.X, far.Y, far.Z) / far.W - origin);
         RayHit? hit = RayCaster.Cast(_editor!.World, origin, direction);
+        if (sendsSelected || _placing == Jump)
+        {
+            if (hit is not RayHit ground)
+            {
+                return;
+            }
+
+            if (sendsSelected)
+            {
+                Report(_editor.WalkSelected(ground.Point));
+            }
+            else if (_jumpStart is not Vector3 start)
+            {
+                _jumpStart = Snap(ground.Point, ground.Normal);
+            }
+            else
+            {
+                Report(_editor.PlaceJump(start, Snap(ground.Point, ground.Normal)));
+                _jumpStart = null;
+            }
+
+            return;
+        }
+
         if (_placing is null)
         {
             _editor.Selection = hit is null ? null : _editor.FindPlaced(hit.Value.Handle);
@@ -755,6 +912,28 @@ public sealed class BuilderInterface
 
         Vector3 now = _editor.World.Objects.Get(handle).Position;
         ImGui.TextUnformatted($"At {now.X:F2}, {now.Y:F2}, {now.Z:F2} m");
+        if (_editor.World.Objects.Get(handle).Type == ObjectType.Biped)
+        {
+            DrawWalking(handle);
+        }
+    }
+
+    private void DrawWalking(DatumHandle biped)
+    {
+        NavigationSystem navigation = _editor!.World.Navigation;
+        WalkState state = navigation.Get(biped).State;
+        ImGui.TextUnformatted(state switch
+        {
+            WalkState.Walking => "Walking somewhere",
+            WalkState.Arrived => "Got where it was going",
+            WalkState.GaveUp => "Could not get all the way there",
+            _ => "Standing around",
+        });
+        ImGui.TextDisabled("Ctrl+click in the level to send it there.");
+        if (state == WalkState.Walking && ImGui.Button("Stop"))
+        {
+            navigation.Stop(biped);
+        }
     }
 
     // ---- Popups ----
@@ -832,7 +1011,7 @@ public sealed class BuilderInterface
             Save();
         }
 
-        if (discard || (save && _editor?.Document.IsDirty == false))
+        if (discard || (save && _editor?.IsDirty == false))
         {
             next?.Invoke();
         }
@@ -840,9 +1019,35 @@ public sealed class BuilderInterface
 
     // ---- Actions ----
 
+    /// <param name="what">A tag, one of the stand-ins for one, or null to stop placing things.</param>
+    private void StartPlacing(string? what)
+    {
+        _placing = what;
+        _jumpStart = null;
+    }
+
+    private void GeneratePathfinding()
+    {
+        try
+        {
+            IReadOnlyList<string> warnings = _editor!.GeneratePathfinding(_workspace);
+            _log.Add("Generated pathfinding. Save the level to keep it.");
+            foreach (string warning in warnings)
+            {
+                _log.Add(warning, isError: true);
+            }
+
+            _showNavmesh = true;
+        }
+        catch (ImportException exception)
+        {
+            _log.Add(exception.Message, isError: true);
+        }
+    }
+
     private void Show(TagDocument document)
     {
-        _placing = null;
+        StartPlacing(null);
         _isDragging = false;
         Camera.Position = new(6, 4, 9);
         Camera.LookAt(new(0, 1, 0));
@@ -855,7 +1060,11 @@ public sealed class BuilderInterface
     private void CloseLevel()
     {
         _player?.Leave();
-        _workspace.Close(_editor!.Document);
+        foreach (TagDocument document in _editor!.Documents.ToList())
+        {
+            _workspace.Close(document);
+        }
+
         _editor.World.Dispose();
         _editor = null;
     }
@@ -873,7 +1082,7 @@ public sealed class BuilderInterface
             return;
         }
 
-        _placing = null;
+        StartPlacing(null);
         string? problem = _editor!.Possess(
             Camera.Position.ToNumerics(), Quaternion.CreateFromYawPitchRoll(Camera.Yaw, Camera.Pitch, 0));
         if (problem is null && _player!.Enter())
@@ -887,7 +1096,7 @@ public sealed class BuilderInterface
     /// <summary>Does something that would lose unsaved changes, asking about them first.</summary>
     private void AfterUnsaved(Action action)
     {
-        if (_editor?.Document.IsDirty == true)
+        if (_editor?.IsDirty == true)
         {
             _afterUnsaved = action;
             _popup = UnsavedPopup;
@@ -907,7 +1116,7 @@ public sealed class BuilderInterface
 
         try
         {
-            _editor.Document.Save();
+            _editor.Save();
             _log.Add($"Saved {_editor.Document.Path}.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

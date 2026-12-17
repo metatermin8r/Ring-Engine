@@ -7,7 +7,7 @@ sandbox possible.
 
 **Status:** early days, but there is something to play: a
 [small sandbox](docs/sandbox.md) with physics, two weapons, grenades and practice
-targets. Nobody shoots back yet.
+targets. Characters can find their way around, but nobody shoots back yet.
 
 Everything is built from [tags](docs/tags.md) and scripted in
 [RingScript](docs/ringscript.md). Levels [run](docs/simulation.md) exactly the same way

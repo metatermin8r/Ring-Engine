@@ -49,6 +49,7 @@ public sealed class ObjectSystem
             case ObjectType.Biped:
                 BipedData biped = _world.State.Bipeds.Get(data.Details);
                 _world.State.Bipeds.Free(data.Details);
+                _world.State.Walks.Items[data.Details.Index] = default;
                 Destroy(biped.Weapon);
                 Destroy(biped.SpareWeapon);
                 break;

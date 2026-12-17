@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.RegularExpressions;
+using Engine.Core.Navigation;
 using Engine.Core.Physics;
 using Engine.Core.Scripting;
 using Engine.Core.Simulation;
@@ -46,6 +47,12 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Weapons lying around in the level.", MaxCount = GameState.MaxWeapons)]
     public TagBlock<WeaponPlacement> Weapons { get; private set; } = TagBlock<WeaponPlacement>.Empty;
 
+    [TagField("Where characters can walk. Made with Generate Pathfinding in Builder or Tool.")]
+    public TagReference<NavmeshTag> Navmesh { get; private set; }
+
+    [TagField("Places where characters can jump across a gap or up onto something.", MaxCount = 512)]
+    public TagBlock<JumpHint> JumpHints { get; private set; } = TagBlock<JumpHint>.Empty;
+
     [TagField("The script file it was imported from.", IsImported = true)]
     public string ScriptSource { get; private set; } = "";
 
@@ -87,6 +94,14 @@ public sealed partial class ScenarioTag : Tag
         foreach (ScriptError error in Level.CompileScript(this).Errors)
         {
             yield return ("script", error.ToString());
+        }
+    }
+
+    public override IEnumerable<(string Field, string Message)> FindWarnings()
+    {
+        if (Navmesh.Tag is NavmeshTag navmesh && navmesh.BakedFrom != NavmeshSource.FindHash(this))
+        {
+            yield return ("navmesh", "The level has changed since pathfinding was generated. Generate it again.");
         }
     }
 
@@ -209,4 +224,17 @@ public sealed class WeaponPlacement : TagStruct, IPlacement
 
     [TagField("Yaw, pitch and roll.", Unit = "°", Min = -360, Max = 360)]
     public Vector3 Rotation { get; private set; }
+}
+
+/// <summary>Tells characters that they can jump from one place to another.</summary>
+public sealed class JumpHint : TagStruct
+{
+    [TagField("Where they jump from, on the ground.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 Start { get; private set; }
+
+    [TagField("Where they land, on the ground.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 End { get; private set; }
+
+    [TagField("Only jump from start to end. Otherwise they also jump back, wherever they are able to.")]
+    public bool IsOneWay { get; private set; }
 }

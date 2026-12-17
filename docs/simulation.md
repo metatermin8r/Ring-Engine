@@ -16,6 +16,7 @@ dotnet run --project src/Game -- levels/demo.scenario
 | `ScriptSystem` | Runs RingScript |
 | `PhysicsSystem` | Wraps Jolt: loose objects, and what bipeds walk into |
 | `PlayerSystem`, `BipedSystem`, `ProjectileSystem`, `EffectSystem` | See [the sandbox](sandbox.md) |
+| `NavigationSystem` | Walks bipeds to places. See [navigation](navigation.md). |
 | `World` | Ties them together: reset, update, edit, save, restore, checksum |
 | `WorldClock` | Turns real time into ticks, and smooths motion between them for drawing |
 
@@ -25,25 +26,27 @@ dotnet run --project src/Game -- levels/demo.scenario
 
 1. Scripts
 2. The player's input is passed to their biped
-3. Bipeds walk, aim and fire
-4. Projectiles fly, hit and explode
-5. Physics moves everything loose
-6. Effects that have finished are removed
-7. Anything that has fallen out of the level is removed
-8. The tick counter goes up
+3. Navigation works the controls of bipeds that were sent somewhere
+4. Bipeds walk, aim and fire
+5. Projectiles fly, hit and explode
+6. Physics moves everything loose
+7. Effects that have finished are removed
+8. Anything that has fallen out of the level is removed
+9. The tick counter goes up
 
-AI will join this list. **The order affects the result**, so
+The rest of AI will join this list. **The order affects the result**, so
 changing it means raising `CurrentVersion` in `GameState`, which makes old saves
 unusable.
 
 ## The state block
 
-It is 959 KB, always, however busy the level is:
+It is 971 KB, always, however busy the level is:
 
 | Part | Holds | Size |
 |---|---|---|
 | Objects | 2,048 of any kind, scenery included | 96 KB |
 | Details | 64 bipeds, 256 weapons, 256 projectiles, 256 effects | 25 KB |
+| Navigation | Where each of the 64 bipeds is going | 12 KB |
 | Scripts | See [RingScript](ringscript.md) | 198 KB |
 | Physics | Up to 512 crates and dropped weapons moving at once | 640 KB |
 
@@ -82,7 +85,7 @@ change how things play out, but not models and bitmaps.
 ## Keeping it repeatable
 
 The same level, seed, player input and console commands must always give exactly the
-same result. In simulation code (`Simulation`, `Objects`, `Physics` and `Scripting`),
+same result. In simulation code (`Simulation`, `Objects`, `Navigation`, `Physics` and `Scripting`),
 never use:
 
 - the real time or the frame rate

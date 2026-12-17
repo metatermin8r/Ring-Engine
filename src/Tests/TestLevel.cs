@@ -1,4 +1,5 @@
 using System.Numerics;
+using Engine.Core.Importing;
 using Engine.Core.Objects;
 using Engine.Core.Scripting;
 using Engine.Core.Simulation;
@@ -112,6 +113,27 @@ internal sealed class TestLevel : IDisposable
     public TagField Field(string name) => _document.Slot.Definition.Struct.Fields.First(field => field.Name == name);
 
     public TagSlot FindTag(string path) => _workspace.Library.Load(path)!;
+
+    public void AddJump(Vector3 start, Vector3 end, bool isOneWay = false)
+    {
+        TagField field = Field("jump_hints");
+        TagStruct jump = field.Element!.Create();
+        foreach ((string part, object value) in new (string, object)[] { ("start", start), ("end", end), ("is_one_way", isOneWay) })
+        {
+            jump = TagEdits.Set(field.Element, jump, part, value);
+        }
+
+        Add("jump_hints", jump);
+    }
+
+    /// <summary>Works out where characters can walk. Do this after placing everything.</summary>
+    /// <returns>Anything that had to be left out.</returns>
+    public IReadOnlyList<string> GeneratePathfinding()
+    {
+        (TagDocument navmesh, IReadOnlyList<string> warnings) = Importer.GeneratePathfinding(_workspace, _document);
+        navmesh.Save();
+        return warnings;
+    }
 
     /// <summary>Makes the level ready to run, after checking that nothing is wrong with it.</summary>
     public Level Load()

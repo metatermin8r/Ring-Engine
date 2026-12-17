@@ -20,6 +20,7 @@ public static class TagValidator
             Add(field, message);
         }
 
+        issues.AddRange(slot.Tag.FindWarnings().Select(warning => new TagIssue(slot.Path, warning.Field, warning.Message, IsError: false)));
         return issues;
 
         void Check(TagStructDefinition definition, TagStruct instance, string prefix)

@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Numerics;
 using Engine.Core.Editor;
+using Engine.Core.Importing;
+using Engine.Core.Navigation;
 using Engine.Core.Objects;
 using Engine.Core.Scripting;
 using Engine.Core.Simulation;
@@ -416,6 +418,71 @@ public sealed class LevelEditorTests : IDisposable
     }
 
     /// <summary>What a palette entry refers to can change too, and then its objects have to be made again.</summary>
+    [Fact]
+    public void GeneratingPathfinding_IsSavedWithTheLevel_AndTroopersGoWhereTheyAreSent()
+    {
+        File.WriteAllText(Path.Combine(_folder, "floor.scenery"), """{ "tag": "scenery", "version": 1, "size": [40, 1, 40] }""");
+        File.WriteAllText(Path.Combine(_folder, "trooper.biped"), """{ "tag": "biped", "version": 1 }""");
+        TagDocument document = _workspace.Create("walk.scenario", out _)!;
+        var editor = new LevelEditor(document, new TextScriptOutput(_log));
+        Assert.Throws<ImportException>(() => editor.GeneratePathfinding(_workspace));
+        Place(editor, "floor.scenery", new Vector3(0, -0.5f, 0), "");
+        Place(editor, "trooper.biped", new Vector3(0, 0.96f, 0), "walker");
+        Assert.True(editor.NeedsPathfinding);
+        Assert.Contains("Generate Pathfinding", editor.WalkSelected(new Vector3(8, 0, 0)));
+
+        Assert.Empty(editor.GeneratePathfinding(_workspace));
+        Assert.False(editor.NeedsPathfinding);
+        Assert.Contains("Nobody can stand there", editor.WalkSelected(new Vector3(100, 0, 0)));
+        Assert.Null(editor.WalkSelected(new Vector3(8, 0, 0)));
+        Assert.True(editor.IsRunning);
+        RunTo(editor, 40);
+
+        // A rock lands in its way while it walks. It goes around, once pathfinding knows about the rock.
+        PlacedObject walker = editor.Selection!.Value;
+        Place(editor, "rock.scenery", new Vector3(5.5f, 1, 0), "");
+        Assert.True(editor.NeedsPathfinding);
+        Assert.Empty(editor.GeneratePathfinding(_workspace));
+        RunTo(editor, 260);
+        Assert.Equal(WalkState.Arrived, editor.World.Navigation.Get(editor.FindLive(walker)).State);
+        Assert.True(Vector3.Distance(new Vector3(8, 0.95f, 0), editor.World.Objects.Get(editor.FindLive(walker)).Position) < 0.5f);
+
+        Assert.True(editor.IsDirty);
+        editor.Save();
+        Assert.False(editor.IsDirty);
+        var library = new TagLibrary(_folder, TagTypes.Engine);
+        Assert.Empty(library.ValidateAll());
+        Assert.NotNull(Level.Load(library.Load("walk.scenario")!).Scenario.Navmesh.Tag!.Mesh);
+
+        // Once for the rock's name, and once for the rock.
+        editor.Document.Undo();
+        Assert.False(editor.NeedsPathfinding);
+        editor.Document.Undo();
+        Assert.True(editor.NeedsPathfinding);
+    }
+
+    [Fact]
+    public void Jumps_HaveTwoEndsToMove()
+    {
+        LevelEditor editor = NewLevel();
+        Assert.Null(editor.PlaceJump(new Vector3(1, 0, 1), new Vector3(4, 1, 1)));
+        Assert.Equal(new PlacedObject("jump_hints", 0, 1), editor.Selection);
+        Assert.Equal(["jump 1 start", "jump 1 end"], editor.ListObjects().Select(item => item.Name));
+        editor.MoveSelected(new Vector3(5, 1, 1), Quaternion.Identity, continues: false);
+        editor.Selection = new PlacedObject("jump_hints", 0);
+        editor.MoveSelected(new Vector3(0, 0, 1), Quaternion.Identity, continues: false);
+        JumpHint jump = Assert.Single(((ScenarioTag)editor.Document.Slot.Tag).JumpHints);
+        Assert.Equal((new Vector3(0, 0, 1), new Vector3(5, 1, 1)), (jump.Start, jump.End));
+        Assert.Equal(jump.Start, editor.GetSelected()!.Value.Position);
+
+        Assert.Null(editor.DuplicateSelected());
+        Assert.Equal(2, ((ScenarioTag)editor.Document.Slot.Tag).JumpHints.Count);
+        editor.DeleteSelected();
+        Assert.Single(((ScenarioTag)editor.Document.Slot.Tag).JumpHints);
+        editor.Update(0);
+        Assert.Equal(0, editor.World.Objects.Count);
+    }
+
     [Fact]
     public void ChangingAPaletteEntry_ReplacesItsObjects()
     {

@@ -293,6 +293,7 @@ public sealed class TagTypes
     /// <summary>Every tag type in the engine. New ones are added here.</summary>
     public static TagTypes Engine { get; } = new(
         typeof(ScenarioTag),
+        typeof(NavmeshTag),
         typeof(SceneryTag),
         typeof(CrateTag),
         typeof(BipedTag),

@@ -58,6 +58,12 @@ internal sealed class StateArray<T> : IStateSection where T : unmanaged
             return PackedSize(Enum.GetUnderlyingType(type));
         }
 
+        if (type.GetCustomAttribute<InlineArrayAttribute>() is InlineArrayAttribute array)
+        {
+            // A fixed-length list declares only its first element.
+            return array.Length * PackedSize(type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic).Single().FieldType);
+        }
+
         return type.IsPrimitive
             ? Marshal.SizeOf(type)
             : type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)

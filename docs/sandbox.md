@@ -72,8 +72,8 @@ See [RingScript](ringscript.md).
 | `RayCaster` | What a line through the world hits first |
 | `PlayerView` | Mouse and keyboard, first-person view, crosshair. Shared by Game and Builder. |
 
-**A biped does whatever its controls say,** whoever set them. AI in Phase 7 will fill
-in the same controls that the player does now.
+**A biped does whatever its controls say,** whoever set them. [Navigation](navigation.md)
+fills in the same controls that the player does, and the rest of AI will too.
 
 **The player's input is a small set of whole numbers per tick** (`PlayerInput`).
 Recording those and the console commands is enough to replay a whole game.
@@ -86,5 +86,5 @@ depend on things that are not saved. `RayCaster` always picks the lower slot.
 
 ## Not here yet
 
-Nobody shoots back until Phase 7, and nobody moves their arms or legs until Phase 8.
+Characters can [walk around](navigation.md), but nobody shoots back yet, and nobody moves their arms or legs until Phase 8.
 There is no sound, melee, crouching or falling damage.

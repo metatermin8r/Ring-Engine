@@ -55,22 +55,48 @@ internal static class ImportCommand
                 ImportKind.Bitmap => Importer.ImportBitmap(library, file, tagName, sourceName, fresh),
                 _ => Importer.ImportScript(library, file, tagName, sourceName),
             };
-            foreach (string warning in result.Warnings)
-            {
-                Console.WriteLine($"warning: {warning}");
-            }
-
-            foreach (string tag in result.Tags)
-            {
-                Console.WriteLine($"wrote {tag}");
-            }
-
+            Report(result);
             return 0;
         }
         catch (ImportException exception)
         {
             Console.Error.WriteLine($"error: {exception.Message}");
             return 1;
+        }
+    }
+
+    /// <param name="arguments">The level, such as levels/demo.scenario.</param>
+    public static int GeneratePathfinding(string[] arguments)
+    {
+        if (arguments is not [string path] || !path.EndsWith(".scenario", StringComparison.Ordinal)
+            || TagLibrary.FindDefaultFolder() is not string tags)
+        {
+            Console.Error.WriteLine("Expected a level, such as levels/demo.scenario.");
+            return 1;
+        }
+
+        try
+        {
+            Report(Importer.GeneratePathfinding(new TagLibrary(tags, TagTypes.Engine), Path.ChangeExtension(path, null)));
+            return 0;
+        }
+        catch (ImportException exception)
+        {
+            Console.Error.WriteLine($"error: {exception.Message}");
+            return 1;
+        }
+    }
+
+    private static void Report(ImportResult result)
+    {
+        foreach (string warning in result.Warnings)
+        {
+            Console.WriteLine($"warning: {warning}");
+        }
+
+        foreach (string tag in result.Tags)
+        {
+            Console.WriteLine($"wrote {tag}");
         }
     }
 }

@@ -33,7 +33,7 @@ public class LawTests
             "Parallel.", "Task.Run", "Microsoft.Xna",
         ];
         string source = Path.Combine(Repository.Root, "src", "Engine.Core");
-        foreach (string file in new[] { "Simulation", "Objects", "Physics", "Scripting" }
+        foreach (string file in new[] { "Simulation", "Objects", "Navigation", "Physics", "Scripting" }
             .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(source, folder), "*.cs")))
         {
             string text = File.ReadAllText(file);
@@ -50,6 +50,23 @@ public class LawTests
             .Where(file => Path.GetFileName(file) != "LawTests.cs" && File.ReadAllText(file).Contains("Evergine", StringComparison.Ordinal))
             .Select(file => Path.GetFileName(file));
         Assert.Equal(["PhysicsSystem.cs"], users);
+    }
+
+    /// <summary>Only its baking and simple queries are sanctioned. The rest allocates, or hides state (Law 2).</summary>
+    [Fact]
+    public void DotRecast_IsOnlyUsedForWhatIsSanctioned()
+    {
+        string source = Path.Combine(Repository.Root, "src", "Engine.Core");
+        Dictionary<string, string> users = Directory
+            .EnumerateFiles(Path.Combine(Repository.Root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.StartsWith(Path.Combine(Repository.Root, "src", "Tests"), StringComparison.Ordinal))
+            .Where(file => File.ReadAllText(file).Contains("DotRecast", StringComparison.Ordinal))
+            .ToDictionary(file => Path.GetRelativePath(source, file).Replace('\\', '/'), File.ReadAllText);
+        Assert.Equal(
+            ["Importing/NavmeshBaker.cs", "Navigation/Navmesh.cs", "Navigation/PathFinder.cs"],
+            users.Keys.Order(StringComparer.Ordinal));
+        string[] banned = ["FindPath(", "FindStraightPath(", "MoveAlongSurface(", "SlicedFindPath", "DtCrowd"];
+        Assert.All(users, file => Assert.DoesNotContain(banned, word => file.Value.Contains(word, StringComparison.Ordinal)));
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Engine.Core.Navigation;
 using Engine.Core.Objects;
 using Engine.Core.Physics;
 using Engine.Core.Scripting;
@@ -22,7 +23,7 @@ public sealed class GameState
     internal const int MaxEffects = 256;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 2;
+    private const int CurrentVersion = 3;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -36,7 +37,7 @@ public sealed class GameState
         _sections =
         [
             _identity, _header, _player,
-            .. Objects.Sections, .. Bipeds.Sections, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            .. Objects.Sections, .. Bipeds.Sections, Walks, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Scripts.Sections,
             physics,
         ];
@@ -60,6 +61,9 @@ public sealed class GameState
     internal DatumPool<ObjectData> Objects { get; } = new(MaxObjects);
 
     internal DatumPool<BipedData> Bipeds { get; } = new(MaxBipeds);
+
+    /// <summary>Where each biped is going. The same slots as <see cref="Bipeds"/>.</summary>
+    internal StateArray<WalkData> Walks { get; } = new(MaxBipeds);
 
     internal DatumPool<WeaponData> Weapons { get; } = new(MaxWeapons);
 

@@ -28,6 +28,7 @@ and Q go up and down, and Shift goes faster.
 | F5, F6, F7 | Run or pause, run one tick, reset |
 | W, E | Move, rotate |
 | F | Look at the selected object |
+| Ctrl+click | Send the selected biped there |
 | Ctrl+D, Delete | Duplicate, delete |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+S | Save |
@@ -45,6 +46,12 @@ The controls are in [the sandbox guide](sandbox.md).
 *Player start*, at the top of the list of things to place, marks where the player can
 begin. Who the player is comes from the scenario's `player` field, which is set in
 Lifeworker.
+
+## Pathfinding
+
+**Generate Pathfinding** works out where characters can walk. The button turns orange when the
+level has changed since. Then select a trooper and **Ctrl+click** to send it somewhere.
+See [navigation](navigation.md).
 
 ## Editing while it runs
 
