@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Windows is the development platform; cross-platform determinism is a non-goal.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      # Build the whole solution: `dotnet test` alone skips the front-ends.
+      - run: dotnet build src/RingEngine.slnx --configuration Release
+      - run: dotnet test src/RingEngine.slnx --configuration Release --no-build

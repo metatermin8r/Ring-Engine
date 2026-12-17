@@ -1,0 +1,11 @@
+# Ring Engine
+
+@PROJECT_CONSTITUTION.md
+
+The constitution above governs every change. If a request would break a Law,
+stop and flag it.
+
+- Build: `dotnet build src/RingEngine.slnx`
+- Test: `dotnet test src/RingEngine.slnx`
+- Reference on how Blam worked: `docs/knowledge-base.md` (advice, not rules)
+- Parked decisions: `docs/open-questions.md`

@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Builder/Builder.csproj" />
+  <Project Path="Engine.Core/Engine.Core.csproj" />
+  <Project Path="Game/Game.csproj" />
+  <Project Path="Lifeworker/Lifeworker.csproj" />
+  <Project Path="Tests/Tests.csproj" />
+  <Project Path="Tool/Tool.csproj" />
+</Solution>

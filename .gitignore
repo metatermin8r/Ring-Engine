@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+artifacts/
+TestResults/
+
+# Editor and user files
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+.claude/settings.local.json
+
+# OS files
+.DS_Store
+Thumbs.db
