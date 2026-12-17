@@ -26,8 +26,10 @@ public enum ActorAction
     Alert,
     /// <summary>Going to look for someone it has lost, or only heard.</summary>
     Search,
-    /// <summary>Facing an enemy that it can see.</summary>
+    /// <summary>Facing an enemy that it can see, and shooting at it.</summary>
     Fight,
+    /// <summary>Running from a grenade.</summary>
+    Avoid,
 }
 
 public enum Knowledge
@@ -77,10 +79,54 @@ public struct ActorData
     internal Vector3 Interest;
     internal int InterestEnd;
 
+    /// <summary>1 while it decides what its biped does. 0 while a player does.</summary>
+    internal int IsThinking;
+
+    internal AttackData Attack;
+
     /// <summary>Everyone it is keeping track of.</summary>
     public Props Props;
 
     public readonly bool IsActive => Variant != 0;
+}
+
+/// <summary>How an actor's attack on one enemy is going. All times are ticks.</summary>
+internal struct AttackData
+{
+    /// <summary>Who it is attacking, and until when they count as new.</summary>
+    public DatumHandle Target;
+    public int NewTargetEnd;
+
+    /// <summary>The burst it is firing, or fired last, and when it may start another.</summary>
+    public int BurstStart;
+    public int BurstEnd;
+    public int NextBurst;
+
+    /// <summary>When it may tap the trigger again.</summary>
+    public int NextTap;
+
+    /// <summary>Where the target was when the burst started.</summary>
+    public Vector3 Place;
+
+    /// <summary>How far beside the target the burst started, and how far it moves from there: to the right and up, in meters.</summary>
+    public Vector2 Origin;
+    public Vector2 Return;
+
+    /// <summary>How far its shots can stray right now, in degrees.</summary>
+    public float Error;
+
+    /// <summary>How many more bursts it will fire at someone it has lost sight of.</summary>
+    public int BlindBursts;
+
+    /// <summary>When to think about throwing a grenade, or 0 if it has not started to.</summary>
+    public int NextGrenadeCheck;
+
+    /// <summary>The speed and direction of the grenade it is throwing.</summary>
+    public Vector3 Throw;
+
+    /// <summary>The grenade it last made up its mind about, and 1 if it decided to run.</summary>
+    public DatumHandle Danger;
+    public int IsRunning;
 }
 
 /// <summary>

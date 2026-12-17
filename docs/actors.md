@@ -1,7 +1,6 @@
-# Actors and senses
+# Actors
 
-How characters think: what they see and hear, what they remember, and what they do about
-it. They do not shoot yet. That is the next step of Phase 7.
+How characters think: what they see and hear, what they remember, and how they fight.
 
 ## Three tags, as in Halo: Combat Evolved
 
@@ -9,7 +8,7 @@ it. They do not shoot yet. That is the next step of Phase 7.
 |---|---|
 | `biped` | The body: size, speed, health, weapons, and whose side it is on |
 | `actor` | The mind: how far it sees and hears, and how quickly it reacts |
-| `actor_variant` | The rank: which body goes with which mind, and what sets it apart |
+| `actor_variant` | The rank: which body goes with which mind, how it shoots, and what it carries |
 
 Place an `actor_variant` in [Builder](builder.md), not a biped. A biped on its own just
 stands there.
@@ -48,7 +47,8 @@ knows the direction but guesses no further than 15 m.
 | Return | Goes back to its post |
 | Alert | Watches the place where it thinks something is |
 | Search | Goes there, then looks around nearby |
-| Fight | Faces an enemy it can see. For now, that is all. |
+| Fight | Shoots and throws grenades at an enemy it can see, from where it stands |
+| Avoid | Runs from a grenade, still shooting if it can |
 
 - **It can be fooled.** It only knows what it saw or heard. A grenade in a far corner
   sends it to that corner.
@@ -57,6 +57,33 @@ knows the direction but guesses no further than 15 m.
 - **Its post** is where it was placed, or where a script last sent it. If it is busy with
   an enemy when it is sent somewhere, it goes there afterwards.
 - **A player who takes control** of it does its thinking. It carries on once they let go.
+
+## How it fights
+
+**Bursts.** As in Halo, each burst starts beside its target and is dragged back towards it,
+so enemies miss first and then close in. These settings are on the `actor_variant`:
+
+| Setting | What it changes |
+|---|---|
+| `burst_duration`, `burst_separation` | How long it fires, and how long it waits in between |
+| `burst_origin_radius`, `burst_return_length` | How far to one side a burst starts, and how far it comes back |
+| `projectile_error` | How much its shots scatter |
+| `target_tracking` | How well a burst follows someone who moves |
+| `target_leading` | How well it aims ahead of them |
+| `new_target_...`, `moving_...` | Multiply some of these against someone new, or on the move |
+
+**Grenades.** Every `grenade_check_time` it decides whether to throw one. It does not if
+the target is out of range, a friend is too close, or too few enemies would be hit.
+
+**Good sense.** The `actor` decides whether it holds its fire when a friend is in the way,
+fires a burst at the place where it lost sight of someone, and how often it runs from a
+grenade.
+
+**Rank.** A variant can have its own weapon, health, shield and damage. Actors reload, but
+never run out of ammunition.
+
+**How deadly is it?** With the trooper's numbers, one guard usually needs about 10 seconds
+to kill a player who stands still, and 12 to 17 against one who keeps moving.
 
 ## Sides
 
@@ -78,6 +105,7 @@ Tick *Show senses* in Builder, or just select an actor. The outline is what it c
 |---|---|
 | `Senses` | Seeing and hearing. The only thing that may tell an actor where someone is. |
 | `ActorSystem` | Decides what each actor does, and works its controls |
+| `Combat` | Bursts, aim and grenades |
 | `ActorData` | One mind, in the same slot as its biped |
 | `Prop` | What one actor believes about one enemy. It keeps track of up to 8. |
 
@@ -90,8 +118,17 @@ The settings follow the [documented](https://github.com/Sigmmma/c20) ones of Hal
 Evolved, by name where possible. The values are our own.
 
 - **Our reading:** the documentation often gives only a name and a unit. How perception
-  times, side vision and loudness work exactly is our interpretation.
-- **Left out until they do something:** noticing vehicles, crouching, and shooting at
-  where a target was last seen.
+  times, side vision and loudness work exactly is our interpretation. So are endless
+  ammunition, and shooting while running from a grenade.
+- **Not quite like a player:** actors have their own accuracy and damage, as in Halo. A
+  player who takes control of one does not get them.
 - **Simpler for now:** actors are placed one by one. Halo groups them into encounters and
-  squads, which comes later in Phase 7.
+  squads.
+
+| Not here yet | Waiting for |
+|---|---|
+| Choosing where to stand, taking cover, keeping a distance | Firing positions, the next step of Phase 7 |
+| Taking turns to throw grenades | Encounters, the same step |
+| Going berserk, panic, retreating | The step after that |
+| Melee, crouching, diving | Animation, in Phase 8 |
+| Noticing and using vehicles | Phase 10 |

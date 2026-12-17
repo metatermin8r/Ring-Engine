@@ -188,13 +188,14 @@ public sealed class PlayerView(WorldClock clock)
 
         var bar = new Vector2(Math.Min(260, size.X * 0.5f), 12);
         Vector2 top = new(middle.X - bar.X / 2, position.Y + 18);
-        if (tag.Shield > 0)
+        (float mostHealth, float mostShield) = clock.World.Bipeds.FindVitality(Biped);
+        if (mostShield > 0)
         {
-            DrawBar(top, bar, biped.Shield / tag.Shield, 0xFFFFC860);
+            DrawBar(top, bar, biped.Shield / mostShield, 0xFFFFC860);
             top.Y += bar.Y + 5;
         }
 
-        DrawBar(top, bar with { Y = 7 }, biped.Health / tag.Health, biped.Health < tag.Health * 0.35f ? 0xFF4040FF : 0xFF80E080);
+        DrawBar(top, bar with { Y = 7 }, biped.Health / mostHealth, biped.Health < mostHealth * 0.35f ? 0xFF4040FF : 0xFF80E080);
 
         Vector2 corner = position + size - new Vector2(24, 30);
         if (world.Bipeds.GetWeapon(Biped) is var (weapon, _))

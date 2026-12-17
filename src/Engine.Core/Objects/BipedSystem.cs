@@ -1,4 +1,5 @@
 using System.Numerics;
+using Engine.Core.Actors;
 using Engine.Core.Simulation;
 using Engine.Core.Tags;
 
@@ -49,11 +50,23 @@ public sealed class BipedSystem
     /// <summary>Where the end of a held weapon's barrel is, seen from the eyes.</summary>
     internal static Vector3 FindBarrel(WeaponTag weapon) => HandPosition - new Vector3(0, 0, weapon.Size.Z / 2);
 
-    /// <summary>Gives a new biped the weapons its tag says it starts with.</summary>
-    internal void Equip(DatumHandle handle)
+    /// <summary>The most health and shield a biped can have. Its rank can change what its tag says.</summary>
+    public (float Health, float Shield) FindVitality(DatumHandle handle)
     {
         var tag = (BipedTag)_world.Objects.GetDefinition(handle);
-        DatumHandle weapon = Make(tag.Weapon.Slot);
+        ref readonly ActorData actor = ref _world.Actors.Get(handle);
+        ActorVariantTag? variant = actor.IsActive ? _world.Actors.GetTags(actor).Variant : null;
+        return (
+            variant?.BodyVitality > 0 ? variant.BodyVitality : tag.Health,
+            variant?.ShieldVitality > 0 ? variant.ShieldVitality : tag.Shield);
+    }
+
+    /// <summary>Gives a new biped the weapons its tag says it starts with.</summary>
+    /// <param name="instead">A weapon to have in its hands instead of that one, or null.</param>
+    internal void Equip(DatumHandle handle, TagSlot? instead)
+    {
+        var tag = (BipedTag)_world.Objects.GetDefinition(handle);
+        DatumHandle weapon = Make(instead ?? tag.Weapon.Slot);
         DatumHandle spare = Make(tag.SecondWeapon.Slot);
         ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
         (biped.Weapon, biped.SpareWeapon) = weapon.IsNone ? (spare, weapon) : (weapon, spare);
@@ -140,9 +153,10 @@ public sealed class BipedSystem
 
     private void Recharge(ref BipedData biped, BipedTag tag)
     {
-        if (biped.Shield < tag.Shield && _world.Tick >= biped.LastHurt + EngineInfo.ToTicks(tag.ShieldDelay))
+        float most = FindVitality(biped.Object).Shield;
+        if (biped.Shield < most && _world.Tick >= biped.LastHurt + EngineInfo.ToTicks(tag.ShieldDelay))
         {
-            biped.Shield = Math.Min(biped.Shield + tag.ShieldRecharge * EngineInfo.SecondsPerTick, tag.Shield);
+            biped.Shield = Math.Min(biped.Shield + tag.ShieldRecharge * EngineInfo.SecondsPerTick, most);
         }
     }
 
@@ -230,28 +244,46 @@ public sealed class BipedSystem
             PickUp(ref biped, tag);
         }
 
+        ActorVariantTag? mind = _world.Actors.FindMind(biped.Object);
         if ((biped.Buttons & PlayerButtons.Grenade) != 0 && biped.Grenades > 0 && _world.Tick >= biped.NextGrenade
-            && tag.Grenade.Slot is TagSlot grenade)
+            && (mind?.GrenadeType.Slot ?? tag.Grenade.Slot) is TagSlot grenade)
         {
-            biped.Grenades--;
+            biped.Grenades -= mind is not null && (mind.Flags & ActorVariantFlags.HasUnlimitedGrenades) != 0 ? 0 : 1;
             biped.NextGrenade = _world.Tick + EngineInfo.ToTicks(0.8f);
-
-            // Thrown a little upwards, as people do.
-            Quaternion aim = Quaternion.CreateFromYawPitchRoll(
-                biped.Yaw, Math.Min(biped.Pitch + 0.15f, MathF.PI / 2), 0);
-            _world.Projectiles.Fire(grenade, biped.Object, FindEye(biped, tag), Vector3.Transform(-Vector3.UnitZ, aim));
+            if (mind is not null)
+            {
+                // Actors work out exactly how to throw it.
+                Vector3 thrown = _world.Actors.Get(biped.Object).Attack.Throw;
+                float speed = thrown.Length();
+                _world.Projectiles.Fire(grenade, biped.Object, FindEye(biped, tag), thrown / speed, speed);
+            }
+            else
+            {
+                // Thrown a little upwards, as people do.
+                Quaternion aim = Quaternion.CreateFromYawPitchRoll(
+                    biped.Yaw, Math.Min(biped.Pitch + 0.15f, MathF.PI / 2), 0);
+                _world.Projectiles.Fire(grenade, biped.Object, FindEye(biped, tag), Vector3.Transform(-Vector3.UnitZ, aim));
+            }
         }
 
         if (!biped.Weapon.IsNone)
         {
-            UseHeldWeapon(biped, tag);
+            UseHeldWeapon(biped, tag, mind);
         }
     }
 
-    private void UseHeldWeapon(in BipedData biped, BipedTag tag)
+    /// <param name="mind">The rank of the actor using it, or null for a player.</param>
+    private void UseHeldWeapon(in BipedData biped, BipedTag tag, ActorVariantTag? mind)
     {
         ref WeaponData weapon = ref _world.State.Weapons.Get(_world.Objects.Get(biped.Weapon).Details);
         var weaponTag = (WeaponTag)_world.Objects.GetDefinition(biped.Weapon);
+
+        // It gets less accurate for as long as it keeps firing, and settles between shots that are far apart.
+        // The tick it is ready again still counts, because that is when the next shot of a burst comes.
+        bool isFiring = _world.Tick <= weapon.NextShot && weapon.NextShot > 0 && weapon.ReloadDone == 0;
+        float change = isFiring ? weaponTag.ErrorAccelerationTime : weaponTag.ErrorDecelerationTime;
+        change = change > 0 ? EngineInfo.SecondsPerTick / change : 1;
+        weapon.Error = Math.Clamp(weapon.Error + (isFiring ? change : -change), 0, 1);
         if (weapon.ReloadDone != 0)
         {
             if (_world.Tick < weapon.ReloadDone)
@@ -259,9 +291,11 @@ public sealed class BipedSystem
                 return;
             }
 
-            int loaded = Math.Min(weaponTag.Magazine - weapon.Rounds, weapon.SpareRounds);
+            // Actors never run out, or a long fight would end with everyone standing around.
+            int missing = weaponTag.Magazine - weapon.Rounds;
+            int loaded = mind is null ? Math.Min(missing, weapon.SpareRounds) : missing;
             weapon.Rounds += loaded;
-            weapon.SpareRounds -= loaded;
+            weapon.SpareRounds -= mind is null ? loaded : 0;
             weapon.ReloadDone = 0;
         }
 
@@ -269,7 +303,7 @@ public sealed class BipedSystem
             ? (biped.Buttons & PlayerButtons.Fire) != 0
             : IsPressed(biped, PlayerButtons.Fire);
         bool wantsReload = IsPressed(biped, PlayerButtons.Reload) || (pullsTrigger && weapon.Rounds == 0);
-        if (wantsReload && weapon.Rounds < weaponTag.Magazine && weapon.SpareRounds > 0)
+        if (wantsReload && weapon.Rounds < weaponTag.Magazine && (weapon.SpareRounds > 0 || mind is not null))
         {
             weapon.ReloadDone = _world.Tick + Math.Max(EngineInfo.ToTicks(weaponTag.ReloadTime), 1);
             return;
@@ -285,9 +319,14 @@ public sealed class BipedSystem
         weapon.NextShot = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / weaponTag.ShotsPerSecond), 1);
         Vector3 eye = FindEye(biped, tag);
         Quaternion aim = AimRotation(biped);
+        TagBounds error = weaponTag.ErrorAngle;
+        float spread = mind?.ProjectileError > 0
+            ? _world.Actors.Get(biped.Object).Attack.Error
+            : Math.Max(error.Min + (error.Max - error.Min) * weapon.Error, weaponTag.MinimumError);
+        float scale = mind?.WeaponDamageModifier > 0 ? mind.WeaponDamageModifier : 1;
         for (int i = 0; i < weaponTag.ProjectilesPerShot; i++)
         {
-            _world.Projectiles.Fire(projectile, biped.Object, eye, Vector3.Transform(Scatter(weaponTag.Spread), aim));
+            _world.Projectiles.Fire(projectile, biped.Object, eye, Vector3.Transform(Scatter(spread), aim), damageScale: scale);
         }
 
         _world.Actors.MakeNoise(weaponTag.FiringNoise, eye, biped.Object, isAtSource: true);

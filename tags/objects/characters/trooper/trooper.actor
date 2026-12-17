@@ -1,6 +1,7 @@
 {
   "tag": "actor",
   "version": 1,
+  "flags": ["shoot_at_targets_last_location", "avoid_friends_line_of_fire"],
   "max_vision_distance": 35,
   "central_vision_angle": 80,
   "max_vision_angle": 130,
@@ -12,6 +13,7 @@
   "guard_perception_time": 0.4,
   "non_combat_perception_time": 1,
   "surprise_distance": 4,
+  "dive_from_grenade_chance": 0.8,
   "uncover_delay_time": [1, 2.5],
   "target_search_time": [15, 25],
   "pursuit_position_time": [1.5, 3],

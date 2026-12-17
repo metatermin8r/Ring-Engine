@@ -52,6 +52,9 @@ internal sealed class TestLevel : IDisposable
     /// <summary>Writes a tag file. Do this before anything refers to it.</summary>
     public void Write(string path, string json) => File.WriteAllText(Path.Combine(_folder, path), json);
 
+    /// <summary>Reads every tag file again, after changing one that is already in use.</summary>
+    public void ReloadTags() => _workspace.Library.ReloadAll(except: [_document.Slot]);
+
     /// <summary>Saves a tag made in code.</summary>
     public void WriteTag(string path, Tag tag)
     {

@@ -42,6 +42,9 @@ public struct WalkData
     internal JumpStage Jump;
     internal int JumpStart;
 
+    /// <summary>1 if someone else decides which way it faces, such as an actor that is shooting.</summary>
+    internal int KeepsFacing;
+
     /// <summary>The shortest its path has been so far, and when that last got shorter.</summary>
     internal float Remaining;
     internal int LastProgress;

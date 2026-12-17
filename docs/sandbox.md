@@ -39,7 +39,7 @@ biped ── weapon ── projectile ──┬── damage_effect   what it do
 
 To make a new weapon, open a similar one in [Lifeworker](tags.md), or copy its file,
 and change the numbers. A shotgun is a rifle with `projectiles_per_shot` at 8, a wide
-`spread` and a slow `shots_per_second`. A rocket is a slow projectile with
+`error_angle` and a slow `shots_per_second`. A rocket is a slow projectile with
 `detonation_damage` and an explosion.
 
 A level needs a `player` and at least one player start. [Builder](builder.md) places
@@ -51,6 +51,8 @@ starts, bipeds and weapons.
   Health does not come back.
 - Shots start at the eyes, so they go exactly where the crosshair points. They are
   only drawn coming out of the barrel.
+- Weapons get less accurate while they keep firing, and settle when they stop. Short bursts
+  hit more.
 - Nothing can hit whoever fired it, until it has bounced.
 - Explosions fade with distance and are stopped by solid scenery, but not by crates.
 - A biped drops its weapons when it dies. The player comes back after three seconds.
@@ -86,5 +88,5 @@ depend on things that are not saved. `RayCaster` always picks the lower slot.
 
 ## Not here yet
 
-Characters can [see, hear and search for you](actors.md), but nobody shoots back yet, and nobody moves their arms or legs until Phase 8.
+Characters [fight back](actors.md), but nobody takes cover yet, and nobody moves their arms or legs until Phase 8.
 There is no sound, melee, crouching or falling damage.

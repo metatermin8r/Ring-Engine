@@ -769,7 +769,8 @@ public sealed class BuilderInterface
         ActorAction.Return => "Going to its post",
         ActorAction.Alert => "Watching",
         ActorAction.Search => "Searching",
-        _ => "Facing an enemy",
+        ActorAction.Avoid => "Running from a grenade",
+        _ => "Fighting",
     };
 
     private void DrawText(ImDrawListPtr lines, Matrix4x4 camera, Vector3 point, uint color, string text)

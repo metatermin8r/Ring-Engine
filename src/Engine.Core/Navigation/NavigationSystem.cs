@@ -99,6 +99,7 @@ public sealed class NavigationSystem
         walk.LastPlace = _world.Objects.Get(biped).Position;
         walk.NextCheck = now + EngineInfo.ToTicks(SecondsBetweenChecks);
         walk.IsStuck = 0;
+        walk.KeepsFacing = 0;
         if (walk.Jump == JumpStage.None)
         {
             walk.CornerCount = walk.NextCorner = 0;
@@ -152,7 +153,7 @@ public sealed class NavigationSystem
             }
 
             ref BipedData biped = ref _world.State.Bipeds.Get(details);
-            biped.Buttons = PlayerButtons.None;
+            biped.Buttons &= ~PlayerButtons.Jump;
             biped.Move = Vector2.Zero;
             if (_finder is null)
             {
@@ -164,7 +165,10 @@ public sealed class NavigationSystem
         }
     }
 
-    private bool TryFindPlace(Vector3 near, out Vector3 place)
+    /// <summary>Lets a walking biped look some way other than where it is going, or stops that again.</summary>
+    internal void SetKeepsFacing(DatumHandle biped, bool keepsFacing) => Find(biped).KeepsFacing = keepsFacing ? 1 : 0;
+
+    internal bool TryFindPlace(Vector3 near, out Vector3 place)
     {
         place = default;
         return _finder is not null && _finder.TryFindNearest(near, new Vector3(1, 2, 1), out _, out place);
@@ -184,7 +188,7 @@ public sealed class NavigationSystem
     private static void Finish(ref WalkData walk, ref BipedData biped, WalkState state)
     {
         walk = new WalkData { State = state, Goal = walk.Goal };
-        biped.Buttons = PlayerButtons.None;
+        biped.Buttons &= ~PlayerButtons.Jump;
         biped.Move = Vector2.Zero;
     }
 
@@ -264,10 +268,10 @@ public sealed class NavigationSystem
         bool stops = isLast || walk.Corners[walk.NextCorner].IsJump != 0;
         float speed = tag.RunSpeed * (stops ? Math.Clamp(distance / 0.8f, 0.25f, 1) : 1);
         Vector3 direction = Avoid(finder, biped, tag, feet, Flat(to) / distance, speed, distance, out bool isCrateAhead);
-        Steer(ref biped, tag, direction, speed);
+        Steer(ref biped, tag, direction, speed, walk.KeepsFacing != 0);
         if (walk.IsStuck != 0 && isCrateAhead && biped.IsOnGround != 0)
         {
-            biped.Buttons = PlayerButtons.Jump;
+            biped.Buttons |= PlayerButtons.Jump;
             walk.IsStuck = 0;
         }
     }
@@ -351,7 +355,7 @@ public sealed class NavigationSystem
         float up = walk.Jump == JumpStage.RunUp ? MathF.Sqrt(2 * gravity * tag.JumpHeight) : biped.Velocity.Y;
         float time = Math.Max(Jumping.FindAirTime(up, to.Y, gravity), Tick);
         float speed = Math.Min(distance / time, tag.RunSpeed);
-        Steer(ref biped, tag, direction, speed);
+        Steer(ref biped, tag, direction, speed, walk.KeepsFacing != 0);
         if (walk.Jump == JumpStage.InAir)
         {
             return;
@@ -362,7 +366,7 @@ public sealed class NavigationSystem
         bool isReady = along >= speed * 0.9f && sideways < 0.5f;
         if (!isOnGround || isReady || _world.Tick >= walk.JumpStart + LongestRunUp)
         {
-            biped.Buttons = PlayerButtons.Jump;
+            biped.Buttons |= PlayerButtons.Jump;
             (walk.Jump, walk.JumpStart) = (JumpStage.InAir, _world.Tick);
         }
     }
@@ -372,14 +376,17 @@ public sealed class NavigationSystem
     private static Vector3 Flat(Vector3 value) => value with { Y = 0 };
 
     /// <summary>Holds the stick towards a direction, and turns to face it.</summary>
-    private static void Steer(ref BipedData biped, BipedTag tag, Vector3 direction, float speed)
+    private static void Steer(ref BipedData biped, BipedTag tag, Vector3 direction, float speed, bool keepsFacing)
     {
         if (direction == Vector3.Zero || tag.RunSpeed <= 0)
         {
             return;
         }
 
-        BipedSystem.Turn(ref biped, tag, MathF.Atan2(-direction.X, -direction.Z), 0);
+        if (!keepsFacing)
+        {
+            BipedSystem.Turn(ref biped, tag, MathF.Atan2(-direction.X, -direction.Z), 0);
+        }
 
         // The stick is relative to where it is facing, which may not be where it is going yet.
         (float sin, float cos) = MathF.SinCos(biped.Yaw);

@@ -104,6 +104,9 @@ public struct WeaponData
 
     /// <summary>When it will finish reloading, or 0 if it is not.</summary>
     public int ReloadDone;
+
+    /// <summary>How inaccurate firing has made it: 0 is settled, and 1 is as bad as it gets.</summary>
+    public float Error;
 }
 
 /// <summary>The rest of a projectile.</summary>
@@ -119,6 +122,9 @@ public struct ProjectileData
 
     /// <summary>1 once it has bounced. Until then it cannot hit whoever fired it.</summary>
     public int HasBounced;
+
+    /// <summary>How many times as much it hurts, because of who fired it.</summary>
+    public float DamageScale;
 }
 
 /// <summary>The rest of an effect. Where each particle is follows from these, so particles are never stored.</summary>

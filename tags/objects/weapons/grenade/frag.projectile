@@ -15,6 +15,7 @@
   "impact_noise": "quiet",
   "detonation_noise": "shout",
   "ai_perception_radius": 2.5,
+  "danger_radius": 7,
   "impact_damage": null,
   "impact_effect": "effects/grenade_bounce.effect",
   "detonation_damage": "objects/weapons/grenade/frag.damage_effect",

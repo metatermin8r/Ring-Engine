@@ -40,7 +40,7 @@
   (object_create_anew stack_top))
 
 (script startup demo
-  (print "Two guards. They can see and hear you, but do not shoot yet.")
+  (print "Two guards. They shoot back, so stay out of sight or shoot first.")
   (sleep_until (>= knocked_out 5))
   (print "Five down. The crates have been stacked again.")
   (restack))

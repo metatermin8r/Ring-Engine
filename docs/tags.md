@@ -87,7 +87,8 @@ piece of bulk data per tag.
 
 When you rename or remove a field, raise the version number in `[Tag]`. Put a
 renamed field's old name in `OldNames` and old files still load. They are
-upgraded the next time they are saved.
+upgraded the next time they are saved. A number can also become a range: both ends start out
+as the old value.
 
 ## How tags stay unchanged while the game runs
 

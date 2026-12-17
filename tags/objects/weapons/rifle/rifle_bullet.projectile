@@ -15,6 +15,7 @@
   "impact_noise": "quiet",
   "detonation_noise": "shout",
   "ai_perception_radius": 2.5,
+  "danger_radius": 0,
   "impact_damage": "objects/weapons/rifle/rifle_bullet.damage_effect",
   "impact_effect": "effects/bullet_impact.effect",
   "detonation_damage": null,

@@ -18,14 +18,17 @@ public sealed class ProjectileSystem
 
     /// <param name="owner">Who fired it. It cannot hit them until it has bounced.</param>
     /// <param name="direction">Must have a length of 1.</param>
-    internal void Fire(TagSlot what, DatumHandle owner, Vector3 from, Vector3 direction)
+    /// <param name="speed">How fast, or 0 for what its tag says.</param>
+    /// <param name="damageScale">How many times as much it hurts.</param>
+    internal void Fire(TagSlot what, DatumHandle owner, Vector3 from, Vector3 direction, float speed = 0, float damageScale = 1)
     {
         DatumHandle handle = _world.Objects.Create(_world.Level.FindDefinition(what), from, Pointing(direction));
         if (!handle.IsNone)
         {
             ref ProjectileData projectile = ref Pool.Get(_world.Objects.Get(handle).Details);
             projectile.Owner = owner;
-            projectile.Velocity = direction * ((ProjectileTag)what.Tag).Speed;
+            projectile.Velocity = direction * (speed > 0 ? speed : ((ProjectileTag)what.Tag).Speed);
+            projectile.DamageScale = damageScale;
         }
     }
 
@@ -104,7 +107,7 @@ public sealed class ProjectileSystem
         _world.Effects.Create(tag.ImpactEffect.Slot, point, surface.Normal);
         if (tag.ImpactDamage.Tag is DamageEffectTag damage)
         {
-            Damage.Apply(_world, surface.Handle, damage.Damage, direction * damage.Push, point, projectile.Owner);
+            Damage.Apply(_world, surface.Handle, Damage.Pick(_world, damage, 1) * projectile.DamageScale, direction * damage.Push, point, projectile.Owner);
         }
 
         _world.Actors.MakeNoise(tag.ImpactNoise, point, projectile.Owner, isAtSource: false);
@@ -139,7 +142,7 @@ public sealed class ProjectileSystem
         _world.Effects.Create(tag.DetonationEffect.Slot, center, normal);
         if (tag.DetonationDamage.Tag is DamageEffectTag damage)
         {
-            Damage.Explode(_world, damage, center + normal * 0.05f);
+            Damage.Explode(_world, damage, center + normal * 0.05f, projectile.DamageScale);
         }
     }
 
@@ -172,8 +175,20 @@ internal static class Damage
         }
     }
 
+    /// <summary>Works out how much something hurts this time.</summary>
+    /// <param name="strength">1 for a direct hit, down to 0 at the edge of an explosion.</param>
+    public static float Pick(World world, DamageEffectTag damage, float strength)
+    {
+        TagBounds most = damage.DamageUpperBound;
+
+        // With nothing to choose between, leave the random numbers alone.
+        float upper = most.Min == most.Max ? most.Min : most.Min + (most.Max - most.Min) * world.State.Random.NextUnit();
+        return damage.DamageLowerBound + (upper - damage.DamageLowerBound) * strength;
+    }
+
     /// <summary>Hurts and pushes everything in reach that is not behind a wall.</summary>
-    public static void Explode(World world, DamageEffectTag damage, Vector3 center)
+    /// <param name="scale">How many times as much it hurts.</param>
+    public static void Explode(World world, DamageEffectTag damage, Vector3 center, float scale)
     {
         if (damage.Radius <= 0)
         {
@@ -209,7 +224,7 @@ internal static class Damage
             // Lift things a little, which looks better than sliding them along the ground.
             float strength = 1 - distance / damage.Radius;
             Vector3 push = Vector3.Normalize(direction + new Vector3(0, 0.4f, 0)) * damage.Push * strength;
-            Apply(world, handle, damage.Damage * strength, push, data.Position - direction * 0.1f, DatumHandle.None);
+            Apply(world, handle, Pick(world, damage, strength) * scale, push, data.Position - direction * 0.1f, DatumHandle.None);
         }
     }
 }

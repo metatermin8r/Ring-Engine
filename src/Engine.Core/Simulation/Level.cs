@@ -76,6 +76,11 @@ public sealed class Level
             if (!actors.Contains(slot))
             {
                 actors.Add(slot);
+
+                // What it carries may be different from what its body comes with.
+                var variant = (ActorVariantTag)slot.Tag;
+                Define(variant.Weapon.Slot);
+                Define(variant.GrenadeType.Slot);
             }
 
             return actors.IndexOf(slot);

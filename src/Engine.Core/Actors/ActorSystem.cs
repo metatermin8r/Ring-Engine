@@ -25,11 +25,13 @@ public sealed class ActorSystem
 
     private readonly World _world;
     private readonly Senses _senses;
+    private readonly Combat _combat;
 
     internal ActorSystem(World world)
     {
         _world = world;
         _senses = new Senses(world, this);
+        _combat = new Combat(world, this);
     }
 
     private Span<ActorData> Actors => _world.State.Actors.Items;
@@ -42,6 +44,13 @@ public sealed class ActorSystem
     {
         var variant = (ActorVariantTag)_world.Level.Actors[actor.Variant - 1].Tag;
         return (variant, variant.ActorDefinition.Tag ?? _world.Level.DefaultActor);
+    }
+
+    /// <summary>The rank of the actor that decides what a biped does, or null if a player does, or nobody.</summary>
+    internal ActorVariantTag? FindMind(DatumHandle biped)
+    {
+        ref readonly ActorData actor = ref Get(biped);
+        return actor.IsActive && actor.IsThinking != 0 ? GetTags(actor).Variant : null;
     }
 
     /// <summary>The furthest an actor can see.</summary>
@@ -58,6 +67,12 @@ public sealed class ActorSystem
         ref ActorData actor = ref Actors[body.Details.Index];
         actor = new ActorData { Variant = variant + 1 };
         MovePost(biped);
+        TagBounds grenades = GetTags(actor).Variant.GrenadeCount;
+        ref BipedData data = ref _world.State.Bipeds.Get(body.Details);
+        (data.Health, data.Shield) = _world.Bipeds.FindVitality(biped);
+
+        // Every whole number in the range is equally likely.
+        data.Grenades = (int)(grenades.Min + (grenades.Max - grenades.Min + 1) * _world.State.Random.NextUnit());
     }
 
     /// <summary>Makes wherever a biped is now the place it belongs.</summary>
@@ -135,7 +150,8 @@ public sealed class ActorSystem
         {
             ref ActorData actor = ref Actors[details.Index];
             ref BipedData biped = ref _world.State.Bipeds.Get(details);
-            if (actor.IsActive && !(isPlayed && biped.Object == _world.Player.Biped))
+            actor.IsThinking = actor.IsActive && !(isPlayed && biped.Object == _world.Player.Biped) ? 1 : 0;
+            if (actor.IsThinking != 0)
             {
                 (ActorVariantTag variant, ActorTag tag) = GetTags(actor);
                 _senses.Update(ref actor, biped, variant, tag);
@@ -143,7 +159,7 @@ public sealed class ActorSystem
                 // Let go of the controls. Whatever it does now presses them again, and so does walking.
                 biped.Move = Vector2.Zero;
                 biped.Buttons = PlayerButtons.None;
-                Act(ref actor, ref biped, tag);
+                Act(ref actor, ref biped, variant, tag, details.Index);
             }
         }
 
@@ -172,13 +188,28 @@ public sealed class ActorSystem
         actor.InterestEnd = _world.Tick + EngineInfo.ToTicks(SecondsOfInterest);
     }
 
-    private void Act(ref ActorData actor, ref BipedData biped, ActorTag tag)
+    private void Act(ref ActorData actor, ref BipedData biped, ActorVariantTag variant, ActorTag tag, int slot)
     {
         ObjectData body = _world.Objects.Get(biped.Object);
         var bodyTag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
         Vector3 feet = FindFeet(body, bodyTag);
         Vector3 eye = body.Position + new Vector3(0, BipedSystem.EyeOffset(bodyTag), 0);
         int target = FindTarget(actor, body.Position);
+        if (_world.Tick >= actor.SurpriseEnd && _combat.Avoid(ref actor, biped, tag, body.Position, slot))
+        {
+            actor.Action = ActorAction.Avoid;
+            bool canFight = target >= 0 && actor.Props[target].IsVisible != 0;
+            _world.Navigation.SetKeepsFacing(biped.Object, canFight);
+            if (canFight)
+            {
+                // It can shoot over its shoulder while it runs.
+                bool isMoving = _world.Navigation.Get(biped.Object).State == WalkState.Walking;
+                _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, actor.Props[target], isMoving, isBlind: false);
+            }
+
+            return;
+        }
+
         if (target < 0)
         {
             if (actor.Alertness == Alertness.Combat)
@@ -202,7 +233,7 @@ public sealed class ActorSystem
 
             if (_world.Tick >= actor.SurpriseEnd)
             {
-                Face(ref biped, bodyTag, eye, prop.Position);
+                _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, prop, isMoving: false, isBlind: false);
             }
 
             return;
@@ -212,11 +243,21 @@ public sealed class ActorSystem
         if (actor.Action is not (ActorAction.Alert or ActorAction.Search))
         {
             Watch(ref actor, biped, tag);
+            actor.Attack.BlindBursts =
+                prop.Knowledge == Knowledge.Known && (tag.Flags & ActorFlags.ShootAtTargetsLastLocation) != 0 ? 1 : 0;
         }
 
         if (actor.Action == ActorAction.Alert)
         {
-            Face(ref biped, bodyTag, eye, prop.Position);
+            if (actor.Attack.BlindBursts > 0 || _world.Tick < actor.Attack.BurstEnd)
+            {
+                _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, prop, isMoving: false, isBlind: true);
+            }
+            else
+            {
+                Face(ref biped, bodyTag, eye, prop.Position);
+            }
+
             if (_world.Tick >= actor.WatchEnd)
             {
                 actor.SearchEnd = _world.Tick + Pick(tag.TargetSearchTime);
@@ -389,10 +430,10 @@ public sealed class ActorSystem
         Pick(actor.Alertness == Alertness.NonCombat ? tag.NonCombatIdleFacing : tag.GuardIdleFacing);
 
     /// <summary>Picks a number of ticks from a range of seconds. Never 0, which often stands for "not decided".</summary>
-    private int Pick(TagBounds seconds) => Math.Max(
+    internal int Pick(TagBounds seconds) => Math.Max(
         EngineInfo.ToTicks(seconds.Min + (seconds.Max - seconds.Min) * _world.State.Random.NextUnit()), 1);
 
-    private static void Face(ref BipedData biped, BipedTag tag, Vector3 eye, Vector3 place)
+    internal static void Face(ref BipedData biped, BipedTag tag, Vector3 eye, Vector3 place)
     {
         Vector3 to = place - eye;
         float flat = new Vector2(to.X, to.Z).Length();

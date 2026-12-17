@@ -242,8 +242,10 @@ public sealed class ObjectSystem
         _world.Physics.Add(handle);
         if (type == ObjectType.Biped)
         {
-            _world.Bipeds.Equip(handle);
-            if (placement >= 0 && _world.Level.Placements[placement].Actor is >= 0 and int actor)
+            int actor = placement < 0 ? -1 : _world.Level.Placements[placement].Actor;
+            var variant = actor < 0 ? null : (ActorVariantTag)_world.Level.Actors[actor].Tag;
+            _world.Bipeds.Equip(handle, variant?.Weapon.Slot);
+            if (variant is not null)
             {
                 _world.Actors.Start(handle, actor);
             }

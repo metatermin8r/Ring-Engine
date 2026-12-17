@@ -43,7 +43,7 @@ public sealed class ActorTests : IDisposable
             }
             """);
         _level.Write("guard.actor_variant", """
-            { "tag": "actor_variant", "version": 1, "actor_definition": "guard.actor", "unit": "guard.biped", "surprise_delay_time": 0.5 }
+            { "tag": "actor_variant", "version": 1, "actor_definition": "guard.actor", "unit": "guard.biped", "surprise_delay_time": 0.5, "flags": ["cannot_use_ranged_weapons"] }
             """);
         _level.Write("screen.scenery", """{ "tag": "scenery", "version": 1, "size": [6, 4, 0.5] }""");
         _level.AddFloor();
@@ -221,7 +221,7 @@ public sealed class ActorTests : IDisposable
     public void ModifiedVisionRange_ReplacesTheActorsOwn()
     {
         _level.Write("scout.actor_variant", """
-            { "tag": "actor_variant", "version": 1, "actor_definition": "guard.actor", "unit": "guard.biped", "modified_vision_range": 45 }
+            { "tag": "actor_variant", "version": 1, "actor_definition": "guard.actor", "unit": "guard.biped", "modified_vision_range": 45, "flags": ["cannot_use_ranged_weapons"] }
             """);
         _level.Place("actors", "scout.actor_variant", new Vector3(0, 0.97f, 0), "scout");
         AddGuard(new Vector3(2, 0, 0));
@@ -488,7 +488,7 @@ public sealed class ActorTests : IDisposable
             whole.Update(MakeInput(tick));
         }
 
-        Assert.Equal(Enum.GetValues<ActorAction>().Length, seen.Count);
+        Assert.Equal(Enum.GetValues<ActorAction>().Where(action => action != ActorAction.Avoid), seen.Order());
         foreach ((int start, byte[] save) in saves)
         {
             Assert.True(other.TryRestore(save));

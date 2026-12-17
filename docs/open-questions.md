@@ -14,4 +14,6 @@ constitution if it needs it, then delete the entry here.
   of the five new tag types, the controls, and shields that recharge.
 - **Review of the senses.** Made without the developer: the five sides and who is whose enemy,
   how far each loudness carries, and the numbers on the trooper's actor tag.
+- **Review of fighting.** The trooper's numbers were tuned by measuring how long one guard takes to
+  kill a player, and nobody has judged them by hand. Actors never run out of ammunition.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

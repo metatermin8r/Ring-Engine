@@ -1,7 +1,8 @@
 {
   "tag": "damage_effect",
-  "version": 1,
-  "damage": 160,
+  "version": 2,
+  "damage_lower_bound": 0,
+  "damage_upper_bound": [160, 160],
   "push": 420,
   "radius": 6
 }

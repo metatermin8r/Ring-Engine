@@ -87,7 +87,7 @@ public sealed class BipedTag : Tag, IAppearance
 }
 
 /// <summary>Something that can be held and fired.</summary>
-[Tag("weapon", 1)]
+[Tag("weapon", 2)]
 public sealed class WeaponTag : Tag, IAppearance
 {
     [TagField("What it looks like, pointing along negative Z. With no model, it is drawn as a box.")]
@@ -114,8 +114,18 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("Keeps firing for as long as the trigger is held.")]
     public bool IsAutomatic { get; private set; } = true;
 
-    [TagField("How far shots can stray from where it is aimed.", Unit = "°", Min = 0, Max = 45)]
-    public float Spread { get; private set; } = 1;
+    [TagField("How far shots can stray from where it is aimed: at first, and after firing for a while.",
+        Unit = "°", Min = 0, Max = 45, OldNames = ["spread"])]
+    public TagBounds ErrorAngle { get; private set; } = new(1, 1);
+
+    [TagField("Shots can always stray at least this far.", Unit = "°", Min = 0, Max = 45)]
+    public float MinimumError { get; private set; }
+
+    [TagField("How long it must keep firing to become as inaccurate as it gets.", Unit = "s", Min = 0, Max = 60)]
+    public float ErrorAccelerationTime { get; private set; } = 1;
+
+    [TagField("How long it takes to settle again.", Unit = "s", Min = 0, Max = 60)]
+    public float ErrorDecelerationTime { get; private set; } = 0.4f;
 
     [TagField("Shots before it must be reloaded.", Min = 1, Max = 1_000)]
     public int Magazine { get; private set; } = 32;
@@ -189,6 +199,9 @@ public sealed class ProjectileTag : Tag, IAppearance
     [TagField("Enemies can notice it when it flies past this close.", Unit = "m", Min = 0, Max = 100)]
     public float AiPerceptionRadius { get; private set; } = 2.5f;
 
+    [TagField("Actors this close may run away from it. 0 for things nobody could run from, such as bullets.", Unit = "m", Min = 0, Max = 100)]
+    public float DangerRadius { get; private set; }
+
     [TagField("Done to whatever it hits.")]
     public TagReference<DamageEffectTag> ImpactDamage { get; private set; }
 
@@ -203,16 +216,19 @@ public sealed class ProjectileTag : Tag, IAppearance
 }
 
 /// <summary>What getting hurt by something does.</summary>
-[Tag("damage_effect", 1)]
+[Tag("damage_effect", 2)]
 public sealed class DamageEffectTag : Tag
 {
-    [TagField("How much it hurts, before shields.", Min = 0, Max = 100_000)]
-    public float Damage { get; private set; } = 10;
+    [TagField("How much it hurts at the edge of an explosion.", Min = 0, Max = 100_000)]
+    public float DamageLowerBound { get; private set; }
+
+    [TagField("How much it hurts at its worst, before shields. Picked at random each time.", Min = 0, Max = 100_000, OldNames = ["damage"])]
+    public TagBounds DamageUpperBound { get; private set; } = new(10, 10);
 
     [TagField("How hard it pushes things away.", Unit = "N·s", Min = 0, Max = 100_000)]
     public float Push { get; private set; } = 20;
 
-    [TagField("For explosions: how far it reaches, fading to nothing at the edge.", Unit = "m", Min = 0, Max = 100)]
+    [TagField("For explosions: how far it reaches, fading towards the edge.", Unit = "m", Min = 0, Max = 100)]
     public float Radius { get; private set; }
 }
 

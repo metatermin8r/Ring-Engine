@@ -1,0 +1,410 @@
+using System.Numerics;
+using Engine.Core.Objects;
+using Engine.Core.Simulation;
+using Engine.Core.Tags;
+
+namespace Engine.Core.Actors;
+
+/// <summary>
+/// How actors shoot, throw grenades and get away from them. As in Halo, a burst
+/// starts beside its target and is dragged back towards it, so that being shot at
+/// looks dangerous a moment before it is.
+/// </summary>
+internal sealed class Combat
+{
+    /// <summary>How nearly it must be facing someone before it starts a burst, in radians.</summary>
+    private const float Aligned = 0.12f;
+
+    /// <summary>How near the line of fire a friend can be, on top of how wide they are.</summary>
+    private const float FriendMargin = 0.35f;
+
+    /// <summary>Danger is looked out for 10 times a second, like everything else.</summary>
+    private const int TicksPerLook = 6;
+
+    private const float RadiansPerDegree = MathF.PI / 180;
+
+    private readonly World _world;
+    private readonly ActorSystem _actors;
+
+    public Combat(World world, ActorSystem actors)
+    {
+        _world = world;
+        _actors = actors;
+    }
+
+    // ---- Shooting ----
+
+    /// <summary>Faces an enemy and shoots at it, if it can.</summary>
+    /// <param name="isMoving">True if it is on its way somewhere at the same time.</param>
+    /// <param name="isBlind">True if it cannot see them, and shoots where they were.</param>
+    public void Attack(
+        ref ActorData actor, ref BipedData biped, BipedTag body, ActorVariantTag variant, ActorTag tag,
+        Vector3 eye, in Prop prop, bool isMoving, bool isBlind)
+    {
+        ref AttackData attack = ref actor.Attack;
+        if (attack.Target != prop.Unit)
+        {
+            attack = new AttackData
+            {
+                Target = prop.Unit,
+                NewTargetEnd = _world.Tick + EngineInfo.ToTicks(variant.NewTargetFiringPatternTime),
+                NextBurst = _world.Tick + _actors.Pick(variant.FirstBurstDelayTime),
+                NextGrenadeCheck = attack.NextGrenadeCheck,
+                Danger = attack.Danger,
+                IsRunning = attack.IsRunning,
+            };
+        }
+
+        Pattern pattern = FindPattern(attack, variant, isMoving);
+        attack.Error = variant.ProjectileError * pattern.Error;
+        if (!isBlind && TryThrow(ref actor, ref biped, body, variant, eye, prop))
+        {
+            return;
+        }
+
+        if (_world.Bipeds.GetWeapon(biped.Object) is not var (weapon, weaponTag) || weaponTag.Projectile.Tag is not ProjectileTag shot
+            || (variant.Flags & ActorVariantFlags.CannotUseRangedWeapons) != 0)
+        {
+            ActorSystem.Face(ref biped, body, eye, prop.Position);
+            return;
+        }
+
+        bool isInBurst = _world.Tick < attack.BurstEnd;
+        Vector3 aim = isInBurst ? FindAim(attack, variant, shot, eye, prop) : prop.Position;
+        ActorSystem.Face(ref biped, body, eye, aim);
+        bool canShoot = weapon.ReloadDone == 0
+            && Vector3.Distance(eye, prop.Position) <= variant.MaximumFiringDistance
+            && (biped.IsOnGround != 0 || (variant.Flags & ActorVariantFlags.CanShootWhileFlying) != 0)
+            && ((tag.Flags & ActorFlags.AvoidFriendsLineOfFire) == 0 || !IsFriendInTheWay(biped, eye, aim));
+        if (isInBurst)
+        {
+            if (canShoot)
+            {
+                PullTrigger(ref attack, ref biped, weaponTag, variant.RateOfFire * pattern.Rate);
+            }
+
+            return;
+        }
+
+        if (weapon.Rounds * 4 < weaponTag.Magazine)
+        {
+            // Nearly empty, and nothing better to do until the next burst.
+            biped.Buttons |= PlayerButtons.Reload;
+        }
+        else if (canShoot && _world.Tick >= attack.NextBurst && IsFacing(biped, eye, prop.Position))
+        {
+            StartBurst(ref attack, variant, pattern, prop.Position);
+            attack.BlindBursts -= isBlind ? 1 : 0;
+        }
+    }
+
+    /// <summary>Holds the trigger down, or taps it if that is how this weapon or this actor fires.</summary>
+    private void PullTrigger(ref AttackData attack, ref BipedData biped, WeaponTag weapon, float rate)
+    {
+        if (rate <= 0 && weapon.IsAutomatic)
+        {
+            biped.Buttons |= PlayerButtons.Fire;
+        }
+        else if (_world.Tick >= attack.NextTap)
+        {
+            // It has to let go between one tap and the next.
+            biped.Buttons |= PlayerButtons.Fire;
+            attack.NextTap = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / (rate > 0 ? rate : weapon.ShotsPerSecond)), 2);
+        }
+    }
+
+    private void StartBurst(ref AttackData attack, ActorVariantTag variant, Pattern pattern, Vector3 target)
+    {
+        ref SimulationRandom random = ref _world.State.Random;
+        float side = random.NextUnit() < 0.5f ? -1 : 1;
+        float angle = (random.NextUnit() * 2 - 1) * variant.BurstOriginAngle * RadiansPerDegree;
+        attack.Origin = new Vector2(MathF.Cos(angle) * side, MathF.Sin(angle)) * variant.BurstOriginRadius;
+
+        // Straight back to the target, unless that would be steeper than it is allowed to go.
+        float steepest = variant.BurstReturnAngle * RadiansPerDegree;
+        float back = Math.Clamp(-angle, -steepest, steepest);
+        TagBounds length = variant.BurstReturnLength;
+        attack.Return = new Vector2(MathF.Cos(back) * -side, MathF.Sin(back))
+            * (length.Min + (length.Max - length.Min) * random.NextUnit());
+
+        attack.Place = target;
+        attack.BurstStart = _world.Tick;
+        attack.BurstEnd = _world.Tick + Scale(_actors.Pick(variant.BurstDuration), pattern.Duration);
+        attack.NextBurst = attack.BurstEnd + Scale(_actors.Pick(variant.BurstSeparation), pattern.Separation);
+
+        static int Scale(int ticks, float by) => Math.Max((int)Math.Min(ticks * (double)by, int.MaxValue / 4), 1);
+    }
+
+    /// <summary>Where a burst is pointing now.</summary>
+    private Vector3 FindAim(in AttackData attack, ActorVariantTag variant, ProjectileTag shot, Vector3 eye, in Prop prop)
+    {
+        // Follows the target only as well as it is able to, then aims ahead of it and above it.
+        Vector3 aim = attack.Place + (prop.Position - attack.Place) * variant.TargetTracking;
+        Vector3 lead = prop.Velocity * variant.TargetLeading;
+        float distance = Vector3.Distance(eye, aim);
+        float time = distance / shot.Speed;
+        for (int i = 0; i < 2; i++)
+        {
+            // Aiming ahead changes how far the shot has to go, so work that out again.
+            time = Vector3.Distance(eye, aim + lead * time) / shot.Speed;
+        }
+
+        aim += lead * time;
+        aim.Y += 0.5f * _world.Level.Physics.Gravity * shot.Gravity * time * time;
+
+        float elapsed = _world.Tick - attack.BurstStart;
+        float moved = elapsed / (attack.BurstEnd - attack.BurstStart);
+        float length = attack.Return.Length();
+        if (variant.BurstAngularVelocity > 0 && length > 0)
+        {
+            float most = variant.BurstAngularVelocity * RadiansPerDegree * elapsed * EngineInfo.SecondsPerTick * distance;
+            moved = Math.Min(moved, most / length);
+        }
+
+        // Sideways and upwards, as seen from where it is standing.
+        Vector2 offset = attack.Origin + attack.Return * moved;
+        Vector3 to = aim - eye;
+        float flat = new Vector2(to.X, to.Z).Length();
+        Vector3 right = flat < 0.01f ? Vector3.UnitX : new Vector3(-to.Z, 0, to.X) / flat;
+        return aim + right * offset.X + Vector3.UnitY * offset.Y;
+    }
+
+    private static bool IsFacing(in BipedData biped, Vector3 eye, Vector3 place)
+    {
+        Vector3 forward = Vector3.Transform(-Vector3.UnitZ, BipedSystem.AimRotation(biped));
+        Vector3 to = place - eye;
+        return Vector3.Dot(forward, to) >= MathF.Cos(Aligned) * to.Length();
+    }
+
+    private bool IsFriendInTheWay(in BipedData biped, Vector3 eye, Vector3 aim)
+    {
+        Vector3 to = aim - eye;
+        float distance = to.Length();
+        if (distance < 0.01f)
+        {
+            return false;
+        }
+
+        Vector3 direction = to / distance;
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
+            if (other.Object == biped.Object || Senses.AreEnemies(biped.Team, other.Team))
+            {
+                continue;
+            }
+
+            // How near the line passes to them, treated as an upright post.
+            Vector3 size = ((BipedTag)_world.Objects.GetDefinition(other.Object)).Size;
+            Vector3 center = _world.Objects.Get(other.Object).Position;
+            float along = Vector3.Dot(center - eye, direction);
+            if (along <= 0 || along >= distance)
+            {
+                continue;
+            }
+
+            Vector3 gap = eye + direction * along - center;
+            if (new Vector2(gap.X, gap.Z).Length() < size.X / 2 + FriendMargin && MathF.Abs(gap.Y) < size.Y / 2 + FriendMargin)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private Pattern FindPattern(in AttackData attack, ActorVariantTag variant, bool isMoving)
+    {
+        // Someone new matters more than being on the move.
+        return _world.Tick < attack.NewTargetEnd
+            ? new Pattern(
+                Or1(variant.NewTargetBurstDuration), Or1(variant.NewTargetBurstSeparation),
+                Or1(variant.NewTargetRateOfFire), Or1(variant.NewTargetProjectileError))
+            : isMoving
+                ? new Pattern(
+                    Or1(variant.MovingBurstDuration), Or1(variant.MovingBurstSeparation),
+                    Or1(variant.MovingRateOfFire), Or1(variant.MovingProjectileError))
+                : new Pattern(1, 1, 1, 1);
+
+        static float Or1(float value) => value > 0 ? value : 1;
+    }
+
+    // ---- Throwing grenades ----
+
+    /// <summary>Now and then, throws a grenade at an enemy if that looks worth it.</summary>
+    private bool TryThrow(
+        ref ActorData actor, ref BipedData biped, BipedTag body, ActorVariantTag variant, Vector3 eye, in Prop prop)
+    {
+        ref AttackData attack = ref actor.Attack;
+        if (variant.GrenadeStimulus == GrenadeStimulus.Never || biped.Grenades <= 0
+            || (variant.GrenadeType.Tag ?? body.Grenade.Tag) is not ProjectileTag grenade)
+        {
+            return false;
+        }
+
+        if (attack.NextGrenadeCheck == 0)
+        {
+            attack.NextGrenadeCheck = _world.Tick + Math.Max(EngineInfo.ToTicks(variant.GrenadeCheckTime), 1);
+        }
+
+        if (_world.Tick < attack.NextGrenadeCheck || _world.Tick < biped.NextGrenade)
+        {
+            return false;
+        }
+
+        attack.NextGrenadeCheck = _world.Tick + Math.Max(EngineInfo.ToTicks(variant.GrenadeCheckTime), 1);
+        float distance = Vector3.Distance(eye, prop.Position);
+        if (_world.State.Random.NextUnit() >= variant.GrenadeChance
+            || distance < variant.GrenadeRanges.Min || distance > variant.GrenadeRanges.Max
+            || CountEnemies(actor, eye, prop.Position, grenade, variant) < variant.MinimumEnemyCount
+            || IsFriendNear(biped, prop.Position, variant.CollateralDamageRadius))
+        {
+            return false;
+        }
+
+        // At their feet, as far as it knows.
+        Vector3 to = prop.Position - new Vector3(0, body.Size.Y / 2, 0) - eye;
+        float gravity = _world.Level.Physics.Gravity * grenade.Gravity;
+        if (FindThrow(to, variant.GrenadeVelocity, gravity, variant.TrajectoryType) is not var (velocity, time)
+            || time > grenade.Lifetime)
+        {
+            return false;
+        }
+
+        attack.Throw = velocity;
+        attack.BurstEnd = _world.Tick;
+        attack.NextBurst = _world.Tick + _actors.Pick(variant.BurstSeparation);
+        biped.Buttons |= PlayerButtons.Grenade;
+        ActorSystem.Face(ref biped, body, eye, prop.Position);
+        return true;
+    }
+
+    /// <summary>How to throw something so that it lands somewhere. Null if that is too far.</summary>
+    /// <returns>The speed and direction, and how long it will take.</returns>
+    public static (Vector3 Velocity, float Time)? FindThrow(Vector3 to, float speed, float gravity, GrenadeTrajectory trajectory)
+    {
+        var flat = new Vector3(to.X, 0, to.Z);
+        float across = flat.Length();
+        if (across < 0.01f)
+        {
+            return null;
+        }
+
+        if (gravity < 0.01f)
+        {
+            return (Vector3.Normalize(to) * speed, to.Length() / speed);
+        }
+
+        // Two throws of the same speed land in the same place: a low one and a high one.
+        float square = speed * speed;
+        float inside = square * square - gravity * (gravity * across * across + 2 * to.Y * square);
+        if (inside < 0)
+        {
+            return null;
+        }
+
+        float root = MathF.Sqrt(inside);
+        float steepness = (trajectory == GrenadeTrajectory.Lob ? square + root : square - root) / (gravity * across);
+        float forward = speed / MathF.Sqrt(1 + steepness * steepness);
+        return (flat / across * forward + new Vector3(0, forward * steepness, 0), across / forward);
+    }
+
+    /// <summary>How many enemies it can see that an explosion would reach.</summary>
+    private static int CountEnemies(in ActorData actor, Vector3 eye, Vector3 place, ProjectileTag grenade, ActorVariantTag variant)
+    {
+        float radius = grenade.DetonationDamage.Tag?.Radius ?? 0;
+        int count = 0;
+        for (int i = 0; i < Props.Count; i++)
+        {
+            ref readonly Prop prop = ref actor.Props[i];
+            count += !prop.Unit.IsNone && prop.IsVisible != 0 && Vector3.Distance(prop.Position, eye) <= variant.EnemyRadius
+                && Vector3.Distance(prop.Position, place) <= radius ? 1 : 0;
+        }
+
+        return count;
+    }
+
+    private bool IsFriendNear(in BipedData biped, Vector3 place, float radius)
+    {
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
+            if (other.Object != biped.Object && !Senses.AreEnemies(biped.Team, other.Team)
+                && Vector3.Distance(_world.Objects.Get(other.Object).Position, place) < radius)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // ---- Getting away from grenades ----
+
+    /// <summary>Looks out for grenades, and runs if one is too close. Returns true while it is running.</summary>
+    public bool Avoid(ref ActorData actor, in BipedData biped, ActorTag tag, Vector3 place, int slot)
+    {
+        ref AttackData attack = ref actor.Attack;
+        if (!_world.Objects.Exists(attack.Danger))
+        {
+            (attack.Danger, attack.IsRunning) = (DatumHandle.None, 0);
+        }
+
+        if (attack.Danger.IsNone && (_world.Tick + slot) % TicksPerLook == 0)
+        {
+            attack.Danger = FindDanger(biped, place);
+
+            // It only decides once about each, so brave ones stay brave.
+            attack.IsRunning = !attack.Danger.IsNone && _world.State.Random.NextUnit() < tag.DiveFromGrenadeChance
+                && TryRun(biped, place, attack.Danger) ? 1 : 0;
+        }
+
+        return attack.IsRunning != 0;
+    }
+
+    private DatumHandle FindDanger(in BipedData biped, Vector3 place)
+    {
+        DatumHandle nearest = DatumHandle.None;
+        float nearestDistance = float.MaxValue;
+        foreach (DatumHandle details in _world.State.Projectiles)
+        {
+            ref readonly ProjectileData projectile = ref _world.State.Projectiles.Get(details);
+            float radius = ((ProjectileTag)_world.Objects.GetDefinition(projectile.Object)).DangerRadius;
+            float distance = Vector3.Distance(_world.Objects.Get(projectile.Object).Position, place);
+
+            // One that has just left its own hand is on its way somewhere else.
+            bool isOwn = projectile.Owner == biped.Object && projectile.HasBounced == 0;
+            if (!isOwn && distance < radius && distance < nearestDistance)
+            {
+                (nearest, nearestDistance) = (projectile.Object, distance);
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>Sets off for somewhere out of reach: straight away from it if possible, or else off to one side.</summary>
+    private bool TryRun(in BipedData biped, Vector3 place, DatumHandle danger)
+    {
+        Vector3 center = _world.Objects.Get(danger).Position;
+        float reach = ((ProjectileTag)_world.Objects.GetDefinition(danger)).DangerRadius + 1;
+        Vector3 away = place - center;
+        float angle = new Vector2(away.X, away.Z).Length() < 0.1f ? biped.Yaw : MathF.Atan2(away.X, away.Z);
+        for (int step = 0; step < 7; step++)
+        {
+            float turned = angle + (step % 2 == 0 ? -1 : 1) * ((step + 1) / 2) * (MathF.PI / 4);
+            Vector3 spot = center + new Vector3(MathF.Sin(turned), 0, MathF.Cos(turned)) * reach;
+            spot.Y = place.Y;
+            if (_world.Navigation.TryFindPlace(spot, out Vector3 found) && Vector3.Distance(found, center) >= reach - 1
+                && _world.Navigation.Walk(biped.Object, found))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>What to multiply an actor's usual way of shooting by.</summary>
+    private readonly record struct Pattern(float Duration, float Separation, float Rate, float Error);
+}

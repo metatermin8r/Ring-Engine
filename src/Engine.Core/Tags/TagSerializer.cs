@@ -224,6 +224,9 @@ internal static class TagSerializer
                         : Fail(where, "Expected a whole number.");
                 case TagFieldKind.Real:
                     return TryReadReal(json, out float real) ? real : Fail(where, "Expected a number.");
+                case TagFieldKind.Bounds when _isOldVersion && TryReadReal(json, out float single):
+                    // A field that used to be one number has become a range.
+                    return new TagBounds(single, single);
                 case TagFieldKind.Bounds:
                     return kind == JsonValueKind.Array && json.GetArrayLength() == 2
                         && TryReadReal(json[0], out float least) && TryReadReal(json[1], out float most)

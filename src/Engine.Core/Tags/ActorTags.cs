@@ -25,6 +25,39 @@ public enum Team
     Guardian,
 }
 
+[Flags]
+public enum ActorFlags
+{
+    None = 0,
+    /// <summary>Fires briefly at the place where it lost sight of someone.</summary>
+    ShootAtTargetsLastLocation = 1 << 0,
+    /// <summary>Holds its fire while a friend is in the way.</summary>
+    AvoidFriendsLineOfFire = 1 << 1,
+}
+
+[Flags]
+public enum ActorVariantFlags
+{
+    None = 0,
+    CanShootWhileFlying = 1 << 0,
+    HasUnlimitedGrenades = 1 << 1,
+    CannotUseRangedWeapons = 1 << 2,
+}
+
+public enum GrenadeStimulus
+{
+    Never,
+    VisibleTarget,
+}
+
+public enum GrenadeTrajectory
+{
+    /// <summary>Low and quick.</summary>
+    Toss,
+    /// <summary>High, to come down from above.</summary>
+    Lob,
+}
+
 /// <summary>
 /// How a kind of character thinks: what it notices, how quickly, and how long it
 /// keeps looking. Its body is a biped, and its rank is an actor variant.
@@ -32,6 +65,9 @@ public enum Team
 [Tag("actor", 1)]
 public sealed class ActorTag : Tag
 {
+    [TagField("Habits to turn on.")]
+    public ActorFlags Flags { get; private set; } = ActorFlags.ShootAtTargetsLastLocation | ActorFlags.AvoidFriendsLineOfFire;
+
     [TagField("The furthest it can see.", Unit = "m", Min = 0, Max = 1_000)]
     public float MaxVisionDistance { get; private set; } = 35;
 
@@ -64,6 +100,9 @@ public sealed class ActorTag : Tag
 
     [TagField("An enemy first noticed this close startles it.", Unit = "m", Min = 0, Max = 100)]
     public float SurpriseDistance { get; private set; } = 4;
+
+    [TagField("The chance of running from a grenade.", Min = 0, Max = 1)]
+    public float DiveFromGrenadeChance { get; private set; } = 0.8f;
 
     [TagField("How long it watches the place where it lost an enemy before going to look.", Unit = "s", Min = 0, Max = 600)]
     public TagBounds UncoverDelayTime { get; private set; } = new(1, 2.5f);
@@ -102,11 +141,125 @@ public sealed class ActorVariantTag : Tag
     [TagField("Its body, with the weapons and health that come with it.")]
     public TagReference<BipedTag> Unit { get; private set; }
 
+    [TagField("Things to turn on.")]
+    public ActorVariantFlags Flags { get; private set; }
+
+    [TagField("The weapon it starts with. With none, it has whatever its unit comes with.")]
+    public TagReference<WeaponTag> Weapon { get; private set; }
+
+    [TagField("Makes its shots hurt this many times as much. 0 for no change.", Min = 0, Max = 100)]
+    public float WeaponDamageModifier { get; private set; }
+
+    [TagField("Its health, instead of its unit's. 0 for no change.", Min = 0, Max = 100_000)]
+    public float BodyVitality { get; private set; }
+
+    [TagField("Its shield, instead of its unit's. 0 for no change.", Min = 0, Max = 100_000)]
+    public float ShieldVitality { get; private set; }
+
     [TagField("Sees this far instead of what its actor says. 0 for no change.", Unit = "m", Min = 0, Max = 1_000)]
     public float ModifiedVisionRange { get; private set; }
 
     [TagField("How long it freezes when it is startled.", Unit = "s", Min = 0, Max = 60)]
     public float SurpriseDelayTime { get; private set; } = 0.6f;
+
+    [TagField("Does not shoot at anyone further away than this.", Unit = "m", Min = 0, Max = 1_000)]
+    public float MaximumFiringDistance { get; private set; } = 35;
+
+    [TagField("Taps the trigger this often during a burst. 0 holds it down.", Unit = "per s", Min = 0, Max = 60)]
+    public float RateOfFire { get; private set; }
+
+    [TagField("How far its shots can stray. 0 for the same as anyone else with its weapon.", Unit = "°", Min = 0, Max = 45)]
+    public float ProjectileError { get; private set; }
+
+    [TagField("How long it waits before its first burst at someone new.", Unit = "s", Min = 0, Max = 60)]
+    public TagBounds FirstBurstDelayTime { get; private set; } = new(0.3f, 0.7f);
+
+    [TagField("How long each burst lasts.", Unit = "s", Min = 0, Max = 60)]
+    public TagBounds BurstDuration { get; private set; } = new(0.6f, 1.2f);
+
+    [TagField("How long it waits between bursts.", Unit = "s", Min = 0, Max = 60)]
+    public TagBounds BurstSeparation { get; private set; } = new(0.6f, 1.2f);
+
+    [TagField("How far to one side of its target each burst starts.", Unit = "m", Min = 0, Max = 100)]
+    public float BurstOriginRadius { get; private set; } = 0.8f;
+
+    [TagField("How far above or below its target a burst may start. 0 is level, and 90 is anywhere around it.", Unit = "°", Min = 0, Max = 90)]
+    public float BurstOriginAngle { get; private set; } = 15;
+
+    [TagField("How far a burst moves back towards its target. Negative moves away.", Unit = "m", Min = -100, Max = 100)]
+    public TagBounds BurstReturnLength { get; private set; } = new(0.8f, 1.2f);
+
+    [TagField("How steeply a burst may move back. 0 is level.", Unit = "°", Min = 0, Max = 90)]
+    public float BurstReturnAngle { get; private set; } = 15;
+
+    [TagField("The fastest a burst can sweep across. 0 for no limit.", Unit = "°/s", Min = 0, Max = 10_000)]
+    public float BurstAngularVelocity { get; private set; }
+
+    [TagField("How closely a burst follows someone who moves. 0 stays where it started, and 1 follows them exactly.", Min = 0, Max = 1)]
+    public float TargetTracking { get; private set; } = 0.85f;
+
+    [TagField("How well it aims ahead of someone who moves. 0 shoots right at them, and 1 at where they will be.", Min = 0, Max = 1)]
+    public float TargetLeading { get; private set; } = 0.8f;
+
+    [TagField("How long someone counts as a new target.", Unit = "s", Min = 0, Max = 60)]
+    public float NewTargetFiringPatternTime { get; private set; } = 2;
+
+    [TagField("Multiplies how long bursts last against a new target. 0 for no change.", Min = 0, Max = 100)]
+    public float NewTargetBurstDuration { get; private set; }
+
+    [TagField("Multiplies the wait between bursts against a new target. 0 for no change.", Min = 0, Max = 100)]
+    public float NewTargetBurstSeparation { get; private set; }
+
+    [TagField("Multiplies how often it taps the trigger against a new target. 0 for no change.", Min = 0, Max = 100)]
+    public float NewTargetRateOfFire { get; private set; }
+
+    [TagField("Multiplies how far its shots stray against a new target. 0 for no change.", Min = 0, Max = 100)]
+    public float NewTargetProjectileError { get; private set; }
+
+    [TagField("Multiplies how long bursts last while it moves. 0 for no change.", Min = 0, Max = 100)]
+    public float MovingBurstDuration { get; private set; }
+
+    [TagField("Multiplies the wait between bursts while it moves. 0 for no change.", Min = 0, Max = 100)]
+    public float MovingBurstSeparation { get; private set; }
+
+    [TagField("Multiplies how often it taps the trigger while it moves. 0 for no change.", Min = 0, Max = 100)]
+    public float MovingRateOfFire { get; private set; }
+
+    [TagField("Multiplies how far its shots stray while it moves. 0 for no change.", Min = 0, Max = 100)]
+    public float MovingProjectileError { get; private set; }
+
+    [TagField("What it throws. With none, whatever its unit comes with.")]
+    public TagReference<ProjectileTag> GrenadeType { get; private set; }
+
+    [TagField("How many grenades it starts with.", Min = 0, Max = 99)]
+    public TagBounds GrenadeCount { get; private set; } = new(1, 2);
+
+    [TagField("What makes it think about throwing one.")]
+    public GrenadeStimulus GrenadeStimulus { get; private set; }
+
+    [TagField("The chance of throwing one each time it thinks about it.", Min = 0, Max = 1)]
+    public float GrenadeChance { get; private set; } = 0.25f;
+
+    [TagField("How often it thinks about it.", Unit = "s", Min = 0, Max = 600)]
+    public float GrenadeCheckTime { get; private set; } = 3;
+
+    [TagField("The nearest and furthest it will throw.", Unit = "m", Min = 0, Max = 1_000)]
+    public TagBounds GrenadeRanges { get; private set; } = new(7, 22);
+
+    [TagField("How many enemies the explosion must reach to be worth it.", Min = 1, Max = 64)]
+    public int MinimumEnemyCount { get; private set; } = 1;
+
+    [TagField("Only counts enemies this close to it.", Unit = "m", Min = 0, Max = 1_000)]
+    public float EnemyRadius { get; private set; } = 30;
+
+    [TagField("Does not throw if a friend is this close to the target.", Unit = "m", Min = 0, Max = 100)]
+    public float CollateralDamageRadius { get; private set; } = 7;
+
+    [TagField("How fast it throws.", Unit = "m/s", Min = 1, Max = 1_000)]
+    public float GrenadeVelocity { get; private set; } = 15;
+
+    [TagField("How high it throws.")]
+    public GrenadeTrajectory TrajectoryType { get; private set; }
 
     public override IEnumerable<(string Field, string Message)> FindProblems()
     {
