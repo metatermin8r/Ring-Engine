@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Engine.Core.Actors;
 using Engine.Core.Navigation;
 using Engine.Core.Objects;
 using Engine.Core.Physics;
@@ -22,8 +23,11 @@ public sealed class GameState
     internal const int MaxProjectiles = 256;
     internal const int MaxEffects = 256;
 
+    /// <summary>The most noises that can be heard in one tick.</summary>
+    private const int MaxNoises = 64;
+
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 3;
+    private const int CurrentVersion = 4;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -37,7 +41,7 @@ public sealed class GameState
         _sections =
         [
             _identity, _header, _player,
-            .. Objects.Sections, .. Bipeds.Sections, Walks, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Noises, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Scripts.Sections,
             physics,
         ];
@@ -50,7 +54,7 @@ public sealed class GameState
     /// <summary>How many ticks have run.</summary>
     public int Tick
     {
-        get => (int)_header.Items[0].Tick;
+        get => _header.Items[0].Tick;
         internal set => _header.Items[0].Tick = value;
     }
 
@@ -64,6 +68,14 @@ public sealed class GameState
 
     /// <summary>Where each biped is going. The same slots as <see cref="Bipeds"/>.</summary>
     internal StateArray<WalkData> Walks { get; } = new(MaxBipeds);
+
+    /// <summary>The mind of each biped that has one. The same slots as <see cref="Bipeds"/>.</summary>
+    internal StateArray<ActorData> Actors { get; } = new(MaxBipeds);
+
+    /// <summary>What there is to hear this tick.</summary>
+    internal StateArray<Noise> Noises { get; } = new(MaxNoises);
+
+    internal ref int NoiseCount => ref _header.Items[0].NoiseCount;
 
     internal DatumPool<WeaponData> Weapons { get; } = new(MaxWeapons);
 
@@ -161,7 +173,9 @@ public sealed class GameState
     {
         public SimulationRandom Random;
 
-        /// <summary>A long only to leave no gap after it. See <see cref="StateArray{T}"/>.</summary>
-        public long Tick;
+        public int Tick;
+
+        /// <summary>How many of <see cref="Noises"/> are in use.</summary>
+        public int NoiseCount;
     }
 }

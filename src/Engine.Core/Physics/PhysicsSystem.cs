@@ -495,6 +495,12 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
             {
                 shape = JoltPhysics.ConvexHullShape_Create(first, points.Length, 0.01f);
             }
+
+            if (shape == IntPtr.Zero)
+            {
+                // It refuses some shapes that are extremely long and thin. A box is as good as any for those.
+                shape = JoltPhysics.BoxShape_Create(ToJolt(size / 2), 0);
+            }
         }
 
         if (shape == IntPtr.Zero)

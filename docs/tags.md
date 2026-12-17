@@ -18,6 +18,7 @@ dotnet run --project src/Lifeworker
 | `scenery` | Something that is part of a level and never moves |
 | `crate` | A loose object that can be moved around |
 | `biped`, `weapon`, `projectile`, `damage_effect`, `effect` | See [the sandbox](sandbox.md) |
+| `actor`, `actor_variant` | How a character thinks, and its rank. See [actors](actors.md). |
 | `navmesh` | Where characters can walk in a level. [Generated](navigation.md), never edited by hand. |
 | `physics_settings` | Gravity, friction and similar values for a level |
 | `model` | A 3D shape and how its surfaces look, made by importing |
@@ -80,7 +81,7 @@ public float Friction { get; private set; } = 0.5f;
 That is all. Saving, loading, checking and the editor's form all follow from it.
 A new type also needs a line in `TagTypes.Engine`.
 
-Fields can be true/false, whole numbers, reals, text, choices (enums), flags,
+Fields can be true/false, whole numbers, reals, ranges (from one real to another), text, choices (enums), flags,
 three-part vectors, colors, references to other tags, blocks (lists), and one
 piece of bulk data per tag.
 

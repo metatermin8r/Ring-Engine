@@ -36,6 +36,7 @@ public sealed class LevelEditor
         ("scenery", "scenery", "scenery_palette"),
         ("crate", "crates", "crate_palette"),
         ("biped", "bipeds", "biped_palette"),
+        ("actor_variant", "actors", "actor_palette"),
         ("weapon", "weapons", "weapon_palette"),
     ];
 
@@ -273,8 +274,12 @@ public sealed class LevelEditor
         TagSlot? what = IsMarker(placed)
             ? World.Level.Scenario.Player.Slot
             : GetPaletteSlot(Kinds.First(kind => kind.Block == placed.Block).Palette, item.Palette);
-        return (item.Position, Angles.ToQuaternion(item.Rotation), (what?.Tag as IAppearance)?.Size ?? Vector3.One);
+        return (item.Position, Angles.ToQuaternion(item.Rotation), FindAppearance(what)?.Size ?? Vector3.One);
     }
+
+    /// <summary>What something looks like once it is placed. For an actor, that is its body.</summary>
+    public static IAppearance? FindAppearance(TagSlot? what) =>
+        (what?.Tag is ActorVariantTag actor ? actor.Unit.Tag : what?.Tag) as IAppearance;
 
     /// <summary>Gives the selected object a new starting place. If it exists, it goes there now as well.</summary>
     /// <param name="continues">True to undo this together with the last move, as when dragging.</param>

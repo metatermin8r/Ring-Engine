@@ -8,8 +8,9 @@ namespace Engine.Core.Simulation;
 
 /// <param name="Source">The element of the scenario that describes it.</param>
 /// <param name="Definition">What to create: an index into <see cref="Level.Definitions"/>.</param>
+/// <param name="Actor">Who controls it: an index into <see cref="Level.Actors"/>, or -1 for nobody.</param>
 public readonly record struct Placement(
-    TagStruct Source, int Definition, string Name, Vector3 Position, Quaternion Rotation);
+    TagStruct Source, int Definition, string Name, Vector3 Position, Quaternion Rotation, int Actor = -1);
 
 /// <summary>
 /// A scenario tag made ready to run: names looked up, rotations worked out, the
@@ -26,11 +27,14 @@ public sealed class Level
         Physics = scenario.Physics.Tag ?? new PhysicsSettingsTag();
         var definitions = new List<TagSlot>();
         var placements = new List<Placement>();
+        var actors = new List<TagSlot>();
         PlaceAll(scenario.Scenery, [.. scenario.SceneryPalette.Select(entry => entry.Scenery.Slot)]);
         PlaceAll(scenario.Crates, [.. scenario.CratePalette.Select(entry => entry.Crate.Slot)]);
         PlaceAll(scenario.Bipeds, [.. scenario.BipedPalette.Select(entry => entry.Biped.Slot)]);
+        PlaceAll(scenario.Actors, [.. scenario.ActorPalette.Select(entry => entry.Actor.Slot)]);
         PlaceAll(scenario.Weapons, [.. scenario.WeaponPalette.Select(entry => entry.Weapon.Slot)]);
         Placements = [.. placements];
+        Actors = [.. actors];
         Bottom = scenario.Scenery.Select(item => item.Position.Y).DefaultIfEmpty(0).Min() - 60;
         PlayerStarts = [.. scenario.PlayerStarts.Select(start => (start.Position, Angles.ToQuaternion(start.Rotation)))];
 
@@ -51,12 +55,30 @@ public sealed class Level
             foreach (IPlacement item in items)
             {
                 // With nothing chosen yet, there is nothing to create.
-                if (item.Palette >= 0 && item.Palette < palette.Length && palette[item.Palette] is TagSlot slot)
+                if (item.Palette < 0 || item.Palette >= palette.Length || palette[item.Palette] is not TagSlot slot)
+                {
+                    continue;
+                }
+
+                // What an actor puts in the level is its body.
+                var variant = slot.Tag as ActorVariantTag;
+                if ((variant is null ? slot : variant.Unit.Slot) is TagSlot body)
                 {
                     placements.Add(new Placement(
-                        (TagStruct)item, Define(slot), item.Name, item.Position, Angles.ToQuaternion(item.Rotation)));
+                        (TagStruct)item, Define(body), item.Name, item.Position, Angles.ToQuaternion(item.Rotation),
+                        variant is null ? -1 : FindActor(slot)));
                 }
             }
+        }
+
+        int FindActor(TagSlot slot)
+        {
+            if (!actors.Contains(slot))
+            {
+                actors.Add(slot);
+            }
+
+            return actors.IndexOf(slot);
         }
 
         int Define(TagSlot? slot)
@@ -81,6 +103,9 @@ public sealed class Level
 
     public PhysicsSettingsTag Physics { get; }
 
+    /// <summary>How actors think if their variant does not say.</summary>
+    internal ActorTag DefaultActor { get; } = new();
+
     /// <summary>Anything that falls past this height has left the level and is removed. Well below the lowest scenery.</summary>
     public float Bottom { get; }
 
@@ -89,6 +114,9 @@ public sealed class Level
 
     /// <summary>Every tag that objects in this level can be made from.</summary>
     public ImmutableArray<TagSlot> Definitions { get; }
+
+    /// <summary>The actor variants placed in this level.</summary>
+    public ImmutableArray<TagSlot> Actors { get; }
 
     /// <summary>Everything placed in the level, in the order it is created.</summary>
     public ImmutableArray<Placement> Placements { get; }

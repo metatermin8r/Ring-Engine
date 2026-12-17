@@ -198,6 +198,19 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
                 float real = (float)value;
                 return ImGui.DragFloat("##value", ref real, speed, field.Min, field.Max, "%.3f" + unit, Clamp) ? real : null;
 
+            case TagFieldKind.Bounds:
+                var bounds = (TagBounds)value;
+                var pair = new Vector2(bounds.Min, bounds.Max);
+                if (!ImGui.DragFloat2("##value", ref pair, speed, field.Min, field.Max, "%.2f" + unit, Clamp))
+                {
+                    return null;
+                }
+
+                // Pushing one end past the other takes the other along with it.
+                return pair.X != bounds.Min
+                    ? new TagBounds(pair.X, Math.Max(pair.X, pair.Y))
+                    : new TagBounds(Math.Min(pair.X, pair.Y), pair.Y);
+
             case TagFieldKind.Vector:
                 var vector = (Vector3)value;
                 return ImGui.DragFloat3("##value", ref vector, speed, field.Min, field.Max, "%.2f" + unit, Clamp) ? vector : null;

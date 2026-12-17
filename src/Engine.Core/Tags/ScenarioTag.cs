@@ -41,6 +41,12 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Bipeds placed in the level.", MaxCount = GameState.MaxBipeds)]
     public TagBlock<BipedPlacement> Bipeds { get; private set; } = TagBlock<BipedPlacement>.Empty;
 
+    [TagField("The kinds of actor this level can use.", MaxCount = 64)]
+    public TagBlock<ActorPaletteEntry> ActorPalette { get; private set; } = TagBlock<ActorPaletteEntry>.Empty;
+
+    [TagField("Actors placed in the level: bipeds that think for themselves.", MaxCount = GameState.MaxBipeds)]
+    public TagBlock<ActorPlacement> Actors { get; private set; } = TagBlock<ActorPlacement>.Empty;
+
     [TagField("The kinds of weapon this level can use.", MaxCount = 64)]
     public TagBlock<WeaponPaletteEntry> WeaponPalette { get; private set; } = TagBlock<WeaponPaletteEntry>.Empty;
 
@@ -61,7 +67,7 @@ public sealed partial class ScenarioTag : Tag
 
     public override IEnumerable<(string Field, string Message)> FindProblems()
     {
-        int total = Scenery.Count + Crates.Count + Bipeds.Count + Weapons.Count;
+        int total = Scenery.Count + Crates.Count + Bipeds.Count + Actors.Count + Weapons.Count;
         if (total > GameState.MaxObjects)
         {
             yield return ("", $"{total} objects are placed, and the most a level can hold is {GameState.MaxObjects}.");
@@ -71,6 +77,11 @@ public sealed partial class ScenarioTag : Tag
         {
             yield return ("", $"{Crates.Count + Weapons.Count} crates and weapons are placed, "
                 + $"and the most that can move at once is {PhysicsSystem.MaxMoving}.");
+        }
+
+        if (Bipeds.Count + Actors.Count > GameState.MaxBipeds)
+        {
+            yield return ("", $"{Bipeds.Count + Actors.Count} bipeds and actors are placed, and the most there can be is {GameState.MaxBipeds}.");
         }
 
         if (!Player.IsNone && PlayerStarts.Count == 0)
@@ -109,6 +120,7 @@ public sealed partial class ScenarioTag : Tag
         Scenery.Select((item, i) => ($"scenery[{i}].name", item.Name))
             .Concat(Crates.Select((item, i) => ($"crates[{i}].name", item.Name)))
             .Concat(Bipeds.Select((item, i) => ($"bipeds[{i}].name", item.Name)))
+            .Concat(Actors.Select((item, i) => ($"actors[{i}].name", item.Name)))
             .Concat(Weapons.Select((item, i) => ($"weapons[{i}].name", item.Name)));
 
     [GeneratedRegex(@"\A[a-z][a-z0-9_]*\z")]
@@ -199,6 +211,27 @@ public sealed class BipedPlacement : TagStruct, IPlacement
     public int Palette { get; private set; } = -1;
 
     [TagField("Where its center starts.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 Position { get; private set; }
+
+    [TagField("Which way it faces: yaw, pitch and roll. Roll is not used.", Unit = "°", Min = -360, Max = 360)]
+    public Vector3 Rotation { get; private set; }
+}
+
+public sealed class ActorPaletteEntry : TagStruct
+{
+    [TagField("The actor variant this entry stands for.")]
+    public TagReference<ActorVariantTag> Actor { get; private set; }
+}
+
+public sealed class ActorPlacement : TagStruct, IPlacement
+{
+    [TagField("An optional name, for scripts to refer to.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("Which palette entry to place.", IndexOf = nameof(ScenarioTag.ActorPalette))]
+    public int Palette { get; private set; } = -1;
+
+    [TagField("Where its center starts. It comes back here when there is nothing else to do.", Unit = "m", Min = -10_000, Max = 10_000)]
     public Vector3 Position { get; private set; }
 
     [TagField("Which way it faces: yaw, pitch and roll. Roll is not used.", Unit = "°", Min = -360, Max = 360)]

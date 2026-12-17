@@ -64,7 +64,7 @@ internal static class ObjectVerbs
                 if (!handle.IsNone)
                 {
                     var push = new Vector3(arguments[1].AsReal, arguments[2].AsReal, arguments[3].AsReal);
-                    Damage.Apply(context.World, handle, 0, push, context.Objects.Get(handle).Position);
+                    Damage.Apply(context.World, handle, 0, push, context.Objects.Get(handle).Position, DatumHandle.None);
                 }
 
                 return ScriptValue.Void;
@@ -76,7 +76,7 @@ internal static class ObjectVerbs
                 DatumHandle handle = context.Objects.FindPlaced(arguments[0].Bits);
                 if (!handle.IsNone)
                 {
-                    Damage.Apply(context.World, handle, arguments[1].AsReal, Vector3.Zero, Vector3.Zero);
+                    Damage.Apply(context.World, handle, arguments[1].AsReal, Vector3.Zero, Vector3.Zero, DatumHandle.None);
                 }
 
                 return ScriptValue.Void;

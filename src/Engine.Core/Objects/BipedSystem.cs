@@ -85,14 +85,26 @@ public sealed class BipedSystem
             ForgetLostWeapons(ref biped);
             Recharge(ref biped, tag);
             Move(ref biped, tag);
+            MakeFootsteps(biped, tag, details.Index);
             UseWeapons(ref biped, tag);
             CarryWeapons(biped, tag);
             biped.LastButtons = biped.Buttons;
         }
     }
 
+    /// <summary>Turns a biped to look some way, no faster than it is able to.</summary>
+    /// <param name="yaw">In radians, like <paramref name="pitch"/>.</param>
+    internal static void Turn(ref BipedData biped, BipedTag tag, float yaw, float pitch)
+    {
+        float most = tag.TurnSpeed * (MathF.PI / 180) * EngineInfo.SecondsPerTick;
+        float turn = MathF.IEEERemainder(yaw - biped.Yaw, MathF.Tau);
+        biped.Yaw = MathF.IEEERemainder(biped.Yaw + Math.Clamp(turn, -most, most), MathF.Tau);
+        biped.Pitch += Math.Clamp(pitch - biped.Pitch, -most, most);
+    }
+
     /// <summary>Hurts a biped, and removes it if that was too much.</summary>
-    internal void Hurt(DatumHandle handle, float damage, Vector3 push)
+    /// <param name="attacker">Whoever did it, or none if that is not clear.</param>
+    internal void Hurt(DatumHandle handle, float damage, Vector3 push, DatumHandle attacker)
     {
         ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
         var tag = (BipedTag)_world.Objects.GetDefinition(handle);
@@ -108,6 +120,7 @@ public sealed class BipedSystem
         biped.LastHurt = _world.Tick;
         if (biped.Health > 0)
         {
+            _world.Actors.NoticePain(handle, attacker);
             return;
         }
 
@@ -190,6 +203,18 @@ public sealed class BipedSystem
             meant * went <= 0 ? 0 : MathF.Abs(went) < MathF.Abs(meant) ? went : meant;
     }
 
+    /// <summary>Running can be heard. Stopping, or being in the air, cannot.</summary>
+    private void MakeFootsteps(in BipedData biped, BipedTag tag, int slot)
+    {
+        const int TicksPerStep = 20;
+        var pace = new Vector2(biped.Velocity.X, biped.Velocity.Z);
+        if ((_world.Tick + slot) % TicksPerStep == 0 && biped.IsOnGround != 0 && pace.Length() > tag.RunSpeed / 2)
+        {
+            _world.Actors.MakeNoise(
+                tag.ConstantSoundVolume, _world.Objects.Get(biped.Object).Position, biped.Object, isAtSource: true);
+        }
+    }
+
     // ---- Weapons ----
 
     private void UseWeapons(ref BipedData biped, BipedTag tag)
@@ -265,6 +290,7 @@ public sealed class BipedSystem
             _world.Projectiles.Fire(projectile, biped.Object, eye, Vector3.Transform(Scatter(weaponTag.Spread), aim));
         }
 
+        _world.Actors.MakeNoise(weaponTag.FiringNoise, eye, biped.Object, isAtSource: true);
         _world.Effects.Create(
             weaponTag.FireEffect.Slot,
             eye + Vector3.Transform(FindBarrel(weaponTag), aim),

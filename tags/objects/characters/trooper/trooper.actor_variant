@@ -1,0 +1,8 @@
+{
+  "tag": "actor_variant",
+  "version": 1,
+  "actor_definition": "objects/characters/trooper/trooper.actor",
+  "unit": "objects/characters/trooper/trooper.biped",
+  "modified_vision_range": 0,
+  "surprise_delay_time": 0.6
+}

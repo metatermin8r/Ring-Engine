@@ -37,6 +37,15 @@ public static class TagValidator
                     case TagFieldKind.Real:
                         CheckRange(field, where, (float)value);
                         break;
+                    case TagFieldKind.Bounds:
+                        var bounds = (TagBounds)value;
+                        CheckRange(field, where, bounds.Min, bounds.Max);
+                        if (bounds.Min > bounds.Max)
+                        {
+                            Add(where, "The least cannot be more than the most.");
+                        }
+
+                        break;
                     case TagFieldKind.Vector:
                         var vector = (Vector3)value;
                         CheckRange(field, where, vector.X, vector.Y, vector.Z);

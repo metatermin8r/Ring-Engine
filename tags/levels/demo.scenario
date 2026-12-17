@@ -1,7 +1,7 @@
 {
   "tag": "scenario",
   "version": 1,
-  "description": "A yard to try everything in: stacks of crates, a lift, steps, a ramp, and two troopers to shoot at, one of them on patrol.",
+  "description": "A yard to try everything in: stacks of crates, a lift, steps, a ramp, and two guards, one of them on patrol.",
   "physics": "globals/default.physics_settings",
   "player": "objects/characters/trooper/trooper.biped",
   "player_starts": [
@@ -226,20 +226,22 @@
       "rotation": [30, 0, 0]
     }
   ],
-  "biped_palette": [
+  "biped_palette": [],
+  "bipeds": [],
+  "actor_palette": [
     {
-      "biped": "objects/characters/trooper/trooper.biped"
+      "actor": "objects/characters/trooper/trooper.actor_variant"
     }
   ],
-  "bipeds": [
+  "actors": [
     {
-      "name": "dummy_left",
+      "name": "guard_left",
       "palette": 0,
       "position": [-3.5, 1, -8],
-      "rotation": [180, 0, 0]
+      "rotation": [0, 0, 0]
     },
     {
-      "name": "dummy_right",
+      "name": "guard_right",
       "palette": 0,
       "position": [3.5, 1, -8],
       "rotation": [180, 0, 0]
@@ -276,5 +278,5 @@
     }
   ],
   "script_source": "levels/demo.rsc",
-  "script": "; Runs the demo level: a lift that never stops, a patrol, and a target range that resets.\n; After changing this file, run: Tool import-script data/levels/demo.rsc\n\n(global real lift_height 0.5)\n(global real lift_speed 0.02)\n(global short knocked_out 0)\n\n; The lift goes up and down between 0.5 and 4 meters.\n(script continuous run_lift\n  (set lift_height (+ lift_height lift_speed))\n  (if (or (> lift_height 4) (< lift_height 0.5))\n    (set lift_speed (- lift_speed)))\n  (object_set_position lift 5.4 lift_height -2.2))\n\n; Brings the practice troopers back a few seconds after they are knocked out.\n(script continuous watch_left\n  (sleep_until (= (object_health dummy_left) 0) 10)\n  (set knocked_out (+ knocked_out 1))\n  (sleep (seconds 4))\n  (object_create dummy_left))\n\n(script continuous watch_right\n  (sleep_until (= (object_health dummy_right) 0) 10)\n  (set knocked_out (+ knocked_out 1))\n  (sleep (seconds 4))\n  (object_create dummy_right))\n\n; The right trooper patrols: up the ramp to the platform, then down over its edge and back.\n(script continuous patrol\n  (biped_walk_to dummy_right 13 2.5 8)\n  (sleep_until (not (biped_is_walking dummy_right)) 10)\n  (sleep (seconds 2))\n  (biped_walk_to dummy_right 3.5 0 -8)\n  (sleep_until (not (biped_is_walking dummy_right)) 10)\n  (sleep (seconds 2)))\n\n(script static void restack\n  (object_create_anew stack_left)\n  (object_create_anew stack_right)\n  (object_create_anew stack_top))\n\n(script startup demo\n  (print \"One trooper waits by the crates, and another patrols. They will not shoot back.\")\n  (sleep_until (>= knocked_out 5))\n  (print \"Five down. The crates have been stacked again.\")\n  (restack))\n"
+  "script": "; Runs the demo level: a lift that never stops, and two guards who come back.\n; After changing this file, run: Tool import-script data/levels/demo.rsc\n\n(global real lift_height 0.5)\n(global real lift_speed 0.02)\n(global short knocked_out 0)\n\n; The lift goes up and down between 0.5 and 4 meters.\n(script continuous run_lift\n  (set lift_height (+ lift_height lift_speed))\n  (if (or (> lift_height 4) (< lift_height 0.5))\n    (set lift_speed (- lift_speed)))\n  (object_set_position lift 5.4 lift_height -2.2))\n\n; Brings the guards back a few seconds after they are knocked out.\n(script continuous watch_left\n  (sleep_until (= (object_health guard_left) 0) 10)\n  (set knocked_out (+ knocked_out 1))\n  (sleep (seconds 4))\n  (object_create guard_left))\n\n(script continuous watch_right\n  (sleep_until (= (object_health guard_right) 0) 10)\n  (set knocked_out (+ knocked_out 1))\n  (sleep (seconds 4))\n  (object_create guard_right))\n\n; The right guard patrols: up the ramp to the platform, then down over its edge and back.\n(script continuous patrol\n  (biped_walk_to guard_right 13 2.5 8)\n  (sleep_until (not (biped_is_walking guard_right)) 10)\n  (sleep (seconds 2))\n  (biped_walk_to guard_right 3.5 0 -8)\n  (sleep_until (not (biped_is_walking guard_right)) 10)\n  (sleep (seconds 2)))\n\n(script static void restack\n  (object_create_anew stack_left)\n  (object_create_anew stack_right)\n  (object_create_anew stack_top))\n\n(script startup demo\n  (print \"Two guards. They can see and hear you, but do not shoot yet.\")\n  (sleep_until (>= knocked_out 5))\n  (print \"Five down. The crates have been stacked again.\")\n  (restack))\n"
 }

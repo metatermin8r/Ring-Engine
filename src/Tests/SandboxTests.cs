@@ -3,6 +3,7 @@ using Engine.Core;
 using Engine.Core.Objects;
 using Engine.Core.Simulation;
 using Engine.Core.Tags;
+using Engine.Core.Tags.Editing;
 
 namespace Tests;
 
@@ -411,7 +412,7 @@ public sealed class SandboxTests : IDisposable
     public void ExtremeButValidTags_NeverCrashOrBreakNumbers()
     {
         var random = new Random(12);
-        string[] kinds = ["crate", "scenery", "biped", "weapon", "projectile", "damage_effect", "physics_settings"];
+        string[] kinds = ["crate", "scenery", "biped", "weapon", "projectile", "damage_effect", "actor", "actor_variant", "physics_settings"];
         for (int round = 0; round < 40; round++)
         {
             using var level = new TestLevel();
@@ -428,6 +429,7 @@ public sealed class SandboxTests : IDisposable
                         TagFieldKind.Vector => new Vector3(Pick(field), Pick(field), Pick(field)),
                         TagFieldKind.Choice => field.MakeChoice(field.Choices[random.Next(field.Choices.Length)].Value),
                         TagFieldKind.Boolean => random.Next(2) == 0,
+                        TagFieldKind.Bounds => Pick(field) is float most ? new TagBounds(Math.Min(Pick(field), most), most) : null,
                         _ => null,
                     };
                     tag = value is null ? tag : (Tag)definition.Struct.With(tag, field, value);
@@ -437,6 +439,7 @@ public sealed class SandboxTests : IDisposable
                 {
                     ("projectile", "x.projectile"), ("impact_damage", "x.damage_effect"), ("detonation_damage", "x.damage_effect"),
                     ("grenade", "x.projectile"), ("weapon", "x.weapon"), ("second_weapon", "x.weapon"),
+                    ("actor_definition", "x.actor"), ("unit", "x.biped"),
                 })
                 {
                     if (definition.Struct.Fields.FirstOrDefault(field => field.Name == name) is TagField field)
@@ -445,7 +448,13 @@ public sealed class SandboxTests : IDisposable
                     }
                 }
 
-                level.WriteTag($"x.{kind}", tag);
+                if (tag is ActorTag { CentralVisionAngle: float central, MaxVisionAngle: float widest } && central > widest)
+                {
+                    tag = (Tag)TagEdits.Set(definition.Struct, tag, "central_vision_angle", widest);
+                }
+
+                // The player is always on one side, so actors on another have someone to look for.
+                level.WriteTag($"x.{kind}", tag is BipedTag ? (Tag)TagEdits.Set(definition.Struct, tag, "default_team", Team.Enemy) : tag);
             }
 
             level.Set("physics", level.Field("physics").MakeReference(level.FindTag("x.physics_settings")));
@@ -453,10 +462,16 @@ public sealed class SandboxTests : IDisposable
             level.SetPlayer("x.biped", Vector3.Zero);
             level.Place("scenery", "x.scenery", new Vector3(0, -2, 0));
             level.Place("bipeds", "x.biped", new Vector3(0, 3, -4));
+            level.Place("actors", "x.actor_variant", new Vector3(3, 3, -4));
             level.Place("weapons", "x.weapon", new Vector3(1, 3, 1));
             for (int i = 0; i < 4; i++)
             {
                 level.Place("crates", "x.crate", new Vector3(i % 2, 3 + i, -2), "", new Vector3(i * 30, i * 20, 0));
+            }
+
+            if (round % 4 == 0)
+            {
+                level.GeneratePathfinding();
             }
 
             World world = level.Start();

@@ -33,7 +33,7 @@ public class LawTests
             "Parallel.", "Task.Run", "Microsoft.Xna",
         ];
         string source = Path.Combine(Repository.Root, "src", "Engine.Core");
-        foreach (string file in new[] { "Simulation", "Objects", "Navigation", "Physics", "Scripting" }
+        foreach (string file in new[] { "Actors", "Simulation", "Objects", "Navigation", "Physics", "Scripting" }
             .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(source, folder), "*.cs")))
         {
             string text = File.ReadAllText(file);

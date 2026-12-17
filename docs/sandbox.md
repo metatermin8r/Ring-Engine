@@ -86,5 +86,5 @@ depend on things that are not saved. `RayCaster` always picks the lower slot.
 
 ## Not here yet
 
-Characters can [walk around](navigation.md), but nobody shoots back yet, and nobody moves their arms or legs until Phase 8.
+Characters can [see, hear and search for you](actors.md), but nobody shoots back yet, and nobody moves their arms or legs until Phase 8.
 There is no sound, melee, crouching or falling damage.

@@ -10,6 +10,8 @@ public enum TagFieldKind
     Boolean,
     Integer,
     Real,
+    /// <summary>Two reals: the least and the most of something.</summary>
+    Bounds,
     Text,
     Choice,
     Flags,
@@ -73,6 +75,7 @@ public sealed class TagField
             Kind = type == typeof(bool) ? TagFieldKind.Boolean
                 : type == typeof(int) ? IndexOf is null ? TagFieldKind.Integer : TagFieldKind.BlockIndex
                 : type == typeof(float) ? TagFieldKind.Real
+                : type == typeof(TagBounds) ? TagFieldKind.Bounds
                 : type == typeof(string) ? TagFieldKind.Text
                 : type == typeof(Vector3) ? TagFieldKind.Vector
                 : type == typeof(TagColor) ? TagFieldKind.Color
@@ -297,6 +300,8 @@ public sealed class TagTypes
         typeof(SceneryTag),
         typeof(CrateTag),
         typeof(BipedTag),
+        typeof(ActorTag),
+        typeof(ActorVariantTag),
         typeof(WeaponTag),
         typeof(ProjectileTag),
         typeof(DamageEffectTag),

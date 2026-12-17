@@ -50,6 +50,7 @@ public sealed class ObjectSystem
                 BipedData biped = _world.State.Bipeds.Get(data.Details);
                 _world.State.Bipeds.Free(data.Details);
                 _world.State.Walks.Items[data.Details.Index] = default;
+                _world.State.Actors.Items[data.Details.Index] = default;
                 Destroy(biped.Weapon);
                 Destroy(biped.SpareWeapon);
                 break;
@@ -88,6 +89,7 @@ public sealed class ObjectSystem
             (biped.Yaw, biped.Pitch) = BipedSystem.FindLook(rotation);
             data.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
             biped.Velocity = Vector3.Zero;
+            _world.Actors.MovePost(handle);
         }
 
         _world.Physics.Teleport(handle, from);
@@ -123,7 +125,7 @@ public sealed class ObjectSystem
 
             if (data.Type == ObjectType.Biped)
             {
-                _world.Bipeds.Hurt(handle, float.MaxValue, Vector3.Zero);
+                _world.Bipeds.Hurt(handle, float.MaxValue, Vector3.Zero, DatumHandle.None);
             }
             else if (data.Type != ObjectType.Weapon || _world.State.Weapons.Get(data.Details).Owner.IsNone)
             {
@@ -160,11 +162,14 @@ public sealed class ObjectSystem
             data.Definition = next.Definitions.IndexOf(definition);
             if (data.Definition < 0 || (before is not null && (data.Placement < 0
                 || next.Definitions[next.Placements[data.Placement].Definition] != definition
+                || IsOtherActor(before.Value, next.Placements[data.Placement])
                 || IsMoved(before.Value, next.Placements[data.Placement]))))
             {
                 changed.Add(handle);
             }
         }
+
+        _world.Actors.Renumber(old);
 
         // Removing one can remove others, such as the weapon it was holding.
         foreach (DatumHandle handle in changed.Where(Pool.Contains))
@@ -173,7 +178,8 @@ public sealed class ObjectSystem
             if (data.Definition >= 0 && data.Placement >= 0)
             {
                 Placement after = next.Placements[data.Placement];
-                if (after.Definition == data.Definition)
+                bool hasSameMind = data.Type != ObjectType.Biped || _world.Actors.Get(handle).Variant == after.Actor + 1;
+                if (after.Definition == data.Definition && hasSameMind)
                 {
                     // Only its place was edited, so it jumps there.
                     SetTransform(handle, after.Position, after.Rotation);
@@ -193,6 +199,9 @@ public sealed class ObjectSystem
         {
             CreatePlaced(added);
         }
+
+        bool IsOtherActor(Placement before, Placement after) =>
+            (before.Actor < 0 ? null : old.Actors[before.Actor]) != (after.Actor < 0 ? null : next.Actors[after.Actor]);
 
         static bool IsMoved(Placement before, Placement after) =>
             before.Position != after.Position || before.Rotation != after.Rotation;
@@ -234,6 +243,10 @@ public sealed class ObjectSystem
         if (type == ObjectType.Biped)
         {
             _world.Bipeds.Equip(handle);
+            if (placement >= 0 && _world.Level.Placements[placement].Actor is >= 0 and int actor)
+            {
+                _world.Actors.Start(handle, actor);
+            }
         }
 
         return handle;
@@ -256,6 +269,7 @@ public sealed class ObjectSystem
                     Pitch = pitch,
                     Health = biped.Health,
                     Shield = biped.Shield,
+                    Team = biped.DefaultTeam,
                     Grenades = biped.GrenadeCount,
                 });
                 return !data.Details.IsNone;

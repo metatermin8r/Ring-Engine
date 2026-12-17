@@ -21,7 +21,9 @@ internal static class NavmeshSource
 
     public static NavmeshWalker FindWalker(ScenarioTag scenario)
     {
-        List<BipedTag> bipeds = [.. scenario.BipedPalette.Select(entry => entry.Biped.Tag).Append(scenario.Player.Tag).OfType<BipedTag>()];
+        List<BipedTag> bipeds = [.. scenario.BipedPalette.Select(entry => entry.Biped.Tag)
+            .Concat(scenario.ActorPalette.Select(entry => entry.Actor.Tag?.Unit.Tag))
+            .Append(scenario.Player.Tag).OfType<BipedTag>()];
         if (bipeds.Count == 0)
         {
             bipeds.Add(new BipedTag());

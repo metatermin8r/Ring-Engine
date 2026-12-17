@@ -50,6 +50,10 @@ internal static class TagSerializer
                 case TagFieldKind.Real:
                     writer.WriteNumberValue((float)value);
                     break;
+                case TagFieldKind.Bounds:
+                    var bounds = (TagBounds)value;
+                    WriteOneLine(writer, [Number(bounds.Min), Number(bounds.Max)]);
+                    break;
                 case TagFieldKind.Text:
                     writer.WriteStringValue((string)value);
                     break;
@@ -220,6 +224,11 @@ internal static class TagSerializer
                         : Fail(where, "Expected a whole number.");
                 case TagFieldKind.Real:
                     return TryReadReal(json, out float real) ? real : Fail(where, "Expected a number.");
+                case TagFieldKind.Bounds:
+                    return kind == JsonValueKind.Array && json.GetArrayLength() == 2
+                        && TryReadReal(json[0], out float least) && TryReadReal(json[1], out float most)
+                        ? new TagBounds(least, most)
+                        : Fail(where, "Expected two numbers: the least and the most.");
                 case TagFieldKind.Text:
                     return kind == JsonValueKind.String ? json.GetString() : Fail(where, "Expected text.");
                 case TagFieldKind.Choice:

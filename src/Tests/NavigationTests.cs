@@ -341,7 +341,11 @@ public sealed class NavigationTests : IDisposable
         AddTrooper(new Vector3(0, 0, 5));
         Assert.Empty(_level.GeneratePathfinding());
         Assert.True(CanCross());
-        _level.Place("bipeds", "giant.biped", new Vector3(10, 2.1f, 10));
+
+        // Actors count too, through whichever body they have.
+        _level.Write("giant.actor", """{ "tag": "actor", "version": 1 }""");
+        _level.Write("giant.actor_variant", """{ "tag": "actor_variant", "version": 1, "actor_definition": "giant.actor", "unit": "giant.biped" }""");
+        _level.Place("actors", "giant.actor_variant", new Vector3(10, 2.1f, 10));
         Assert.Empty(_level.GeneratePathfinding());
         Assert.False(CanCross());
 

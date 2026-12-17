@@ -45,6 +45,11 @@ public sealed class PlayerSystem
         int index = level.PlayerStarts.Length == 1 ? 0 : (int)_world.State.Random.Below((uint)level.PlayerStarts.Length);
         (Vector3 position, Quaternion rotation) = level.PlayerStarts[index];
         Data.Biped = _world.Objects.Create(level.FindDefinition(slot), position, rotation);
+        if (!Data.Biped.IsNone)
+        {
+            _world.State.Bipeds.Get(_world.Objects.Get(Data.Biped).Details).Team = Team.Player;
+        }
+
         return Data.Biped;
     }
 
@@ -64,7 +69,7 @@ public sealed class PlayerSystem
         }
 
         // Whoever is at the controls has the last word on where it goes.
-        _world.Navigation.Stop(Biped);
+        _world.Navigation.Halt(Biped);
         ref BipedData biped = ref _world.State.Bipeds.Get(_world.Objects.Get(Biped).Details);
         biped.Move = now.Move;
         biped.Yaw = now.YawRadians;

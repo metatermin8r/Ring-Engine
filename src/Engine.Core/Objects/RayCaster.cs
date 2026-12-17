@@ -14,6 +14,8 @@ public enum RayTarget
     Solid,
     /// <summary>Only solid scenery, which is what blocks an explosion.</summary>
     Scenery,
+    /// <summary>What someone cannot see past: solid scenery and crates, but not people.</summary>
+    Sight,
     /// <summary>Anything that can be seen, for picking with the mouse.</summary>
     Visible,
 }
@@ -48,24 +50,7 @@ public static class RayCaster
                 continue;
             }
 
-            // Skip anything whose surrounding ball is missed, which is nearly everything.
-            Vector3 size = look.Size;
-            Vector3 toCenter = data.Position - origin;
-            float reach = size.Length() / 2 + radius;
-            float along = Vector3.Dot(toCenter, direction);
-            if (along < -reach || along - reach > distance || toCenter.LengthSquared() - along * along > reach * reach)
-            {
-                continue;
-            }
-
-            // Work in the object's own space, where its shape is upright and centered.
-            Quaternion undo = Quaternion.Conjugate(data.Rotation);
-            Vector3 localOrigin = Vector3.Transform(-toCenter, undo);
-            Vector3 localDirection = Vector3.Transform(direction, undo);
-            (float Distance, Vector3 Normal)? hit = look.Shape == ObjectShape.Box
-                ? CastBox(localOrigin, localDirection, size / 2 + new Vector3(radius))
-                : CastRound(localOrigin, localDirection, size, radius, look.Shape);
-            if (hit is var (hitDistance, normal) && hitDistance <= distance
+            if (CastAt(data, look, origin, direction, distance, radius) is var (hitDistance, normal)
                 && (nearest is null || hitDistance < nearest.Value.Distance))
             {
                 nearest = new RayHit(
@@ -76,12 +61,37 @@ public static class RayCaster
         return nearest;
     }
 
-    private static bool IsTarget(World world, in ObjectData data, IAppearance look, RayTarget target)
+    /// <summary>Casts at a single object. The normal is in the object's own space.</summary>
+    internal static (float Distance, Vector3 Normal)? CastAt(
+        in ObjectData data, IAppearance look, Vector3 origin, Vector3 direction, float distance, float radius)
+    {
+        // Skip anything whose surrounding ball is missed, which is nearly everything.
+        Vector3 size = look.Size;
+        Vector3 toCenter = data.Position - origin;
+        float reach = size.Length() / 2 + radius;
+        float along = Vector3.Dot(toCenter, direction);
+        if (along < -reach || along - reach > distance || toCenter.LengthSquared() - along * along > reach * reach)
+        {
+            return null;
+        }
+
+        // Work in the object's own space, where its shape is upright and centered.
+        Quaternion undo = Quaternion.Conjugate(data.Rotation);
+        Vector3 localOrigin = Vector3.Transform(-toCenter, undo);
+        Vector3 localDirection = Vector3.Transform(direction, undo);
+        (float Distance, Vector3 Normal)? hit = look.Shape == ObjectShape.Box
+            ? CastBox(localOrigin, localDirection, size / 2 + new Vector3(radius))
+            : CastRound(localOrigin, localDirection, size, radius, look.Shape);
+        return hit is var (hitDistance, _) && hitDistance <= distance ? hit : null;
+    }
+
+    internal static bool IsTarget(World world, in ObjectData data, IAppearance look, RayTarget target)
     {
         bool isSolidScenery = look is SceneryTag scenery && scenery.IsSolid;
         return target switch
         {
             RayTarget.Scenery => isSolidScenery,
+            RayTarget.Sight => isSolidScenery || data.Type == ObjectType.Crate,
             RayTarget.Solid => isSolidScenery || data.Type is ObjectType.Crate or ObjectType.Biped,
             _ => data.Type != ObjectType.Weapon || world.State.Weapons.Get(data.Details).Owner.IsNone,
         };

@@ -422,6 +422,21 @@ public sealed class TagTests : IDisposable
         Assert.DoesNotContain(users, file => !allowed.Any(file.StartsWith));
     }
 
+    [Fact]
+    public void Bounds_AreCheckedAndSaved()
+    {
+        WriteFile("a.actor", """{ "tag": "actor", "version": 1, "target_search_time": [3, 9.5], "pursuit_position_time": [5, 2] }""");
+        WriteFile("b.actor", """{ "tag": "actor", "version": 1, "target_search_time": [3] }""");
+        TagWorkspace workspace = NewWorkspace();
+        TagDocument document = workspace.Open("a.actor", out _)!;
+        Assert.Equal(new TagBounds(3, 9.5f), ((ActorTag)document.Slot.Tag).TargetSearchTime);
+        Assert.Equal("pursuit_position_time", Assert.Single(TagValidator.Validate(document.Slot)).Field);
+        document.Save();
+        Assert.Contains("\"target_search_time\": [3, 9.5]", File.ReadAllText(Path.Combine(_folder, "a.actor")));
+        Assert.Null(workspace.Open("b.actor", out string? error));
+        Assert.Contains("two numbers", error);
+    }
+
     // ---- The repository's own tags ----
 
     [Fact]

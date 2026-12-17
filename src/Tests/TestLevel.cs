@@ -16,6 +16,7 @@ internal sealed class TestLevel : IDisposable
         ["scenery"] = "scenery_palette",
         ["crates"] = "crate_palette",
         ["bipeds"] = "biped_palette",
+        ["actors"] = "actor_palette",
         ["weapons"] = "weapon_palette",
     };
 

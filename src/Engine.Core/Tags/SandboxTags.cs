@@ -18,6 +18,12 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("Half as wide as it is.", Unit = "m", Min = 0.1f, Max = 3)]
     public float Radius { get; private set; } = 0.35f;
 
+    [TagField("Whose side it is on. A player's biped is always on the player's side.")]
+    public Team DefaultTeam { get; private set; }
+
+    [TagField("How loudly it moves when it runs.")]
+    public NoiseVolume ConstantSoundVolume { get; private set; } = NoiseVolume.Quiet;
+
     [TagField("How far its eyes are from the ground.", Unit = "m", Min = 0.1f, Max = 10)]
     public float EyeHeight { get; private set; } = 1.7f;
 
@@ -32,6 +38,9 @@ public sealed class BipedTag : Tag, IAppearance
 
     [TagField("How quickly it gets up to speed on the ground.", Unit = "m/s²", Min = 1, Max = 500)]
     public float Acceleration { get; private set; } = 45;
+
+    [TagField("How quickly it can turn. Players turn as fast as they like.", Unit = "°/s", Min = 1, Max = 10_000)]
+    public float TurnSpeed { get; private set; } = 570;
 
     [TagField("How quickly it can change direction in the air.", Unit = "m/s²", Min = 0, Max = 500)]
     public float AirAcceleration { get; private set; } = 9;
@@ -117,6 +126,9 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("How long reloading takes.", Unit = "s", Min = 0, Max = 30)]
     public float ReloadTime { get; private set; } = 1.6f;
 
+    [TagField("How loud each shot is.")]
+    public NoiseVolume FiringNoise { get; private set; } = NoiseVolume.Loud;
+
     [TagField("Appears at the end of the barrel with each shot.")]
     public TagReference<EffectTag> FireEffect { get; private set; }
 
@@ -167,6 +179,15 @@ public sealed class ProjectileTag : Tag, IAppearance
 
     [TagField("How much sliding speed it loses with each bounce.", Min = 0, Max = 1)]
     public float Grip { get; private set; } = 0.3f;
+
+    [TagField("How loud it is when it hits or bounces.")]
+    public NoiseVolume ImpactNoise { get; private set; } = NoiseVolume.Quiet;
+
+    [TagField("How loud it is when it goes off. Only matters if it has detonation damage or an effect.")]
+    public NoiseVolume DetonationNoise { get; private set; } = NoiseVolume.Shout;
+
+    [TagField("Enemies can notice it when it flies past this close.", Unit = "m", Min = 0, Max = 100)]
+    public float AiPerceptionRadius { get; private set; } = 2.5f;
 
     [TagField("Done to whatever it hits.")]
     public TagReference<DamageEffectTag> ImpactDamage { get; private set; }

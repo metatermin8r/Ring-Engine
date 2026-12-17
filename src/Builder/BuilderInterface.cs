@@ -1,4 +1,5 @@
 using System.Numerics;
+using Engine.Core.Actors;
 using Engine.Core.Editor;
 using Engine.Core.Importing;
 using Engine.Core.Navigation;
@@ -47,6 +48,7 @@ public sealed class BuilderInterface
     private bool _useLocalAxes;
     private bool _snap = true;
     private bool _showNavmesh;
+    private bool _showSenses;
     private bool _isFlying;
     private bool _isDragging;
     private bool _dragHasMoved;
@@ -312,7 +314,7 @@ public sealed class BuilderInterface
 
         if (_editor is not null)
         {
-            ImGui.TextDisabled($"   {_editor.Document.Path}{(_editor.IsDirty ? " (not saved)" : "")}");
+            ImGui.TextDisabled($"   {_editor.Document.Path}{(_editor.IsDirty ? " (not saved)" : "")}   Tick {_editor.World.Tick}");
         }
 
         ImGui.EndMenuBar();
@@ -396,7 +398,7 @@ public sealed class BuilderInterface
         ImGui.SameLine();
         ImGui.Checkbox("Show walkable area", ref _showNavmesh);
         ImGui.SameLine();
-        ImGui.TextDisabled($"Tick {_editor.World.Tick}");
+        ImGui.Checkbox("Show senses", ref _showSenses);
     }
 
     // ---- Left: what to place, and what is placed ----
@@ -513,6 +515,7 @@ public sealed class BuilderInterface
         DrawStarts(lines, view * projection);
         DrawJumps(lines, view * projection);
         DrawWalks(lines, view * projection);
+        DrawSenses(lines, view * projection);
         if (_editor.World.Objects.Count == 0)
         {
             ImGui.SetCursorPos(new Vector2(16, 16));
@@ -684,6 +687,100 @@ public sealed class BuilderInterface
         }
     }
 
+    /// <summary>
+    /// Draws what actors can see, where they think their enemies are, and what they
+    /// are doing: the selected one, or all of them if asked to.
+    /// </summary>
+    private void DrawSenses(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        World world = _editor!.World;
+        foreach (DatumHandle handle in world.Objects)
+        {
+            ObjectData data = world.Objects.Get(handle);
+            if (data.Type != ObjectType.Biped || !world.Actors.Get(handle).IsActive
+                || (!_showSenses && _editor.FindPlaced(handle) != _editor.Selection))
+            {
+                continue;
+            }
+
+            ActorData actor = world.Actors.Get(handle);
+            (ActorVariantTag variant, ActorTag tag) = world.Actors.GetTags(actor);
+            uint color = actor.Alertness switch
+            {
+                Alertness.NonCombat => 0xFF70E070,
+                Alertness.Guard => 0xFF40C0FF,
+                _ => 0xFF5050FF,
+            };
+            float half = ((BipedTag)world.Objects.GetDefinition(handle)).Size.Y / 2;
+            Vector3 position = _editor.Clock.GetTransform(handle).Position;
+            Vector3 feet = position - new Vector3(0, half - 0.1f, 0);
+            DrawSight(lines, camera, feet, world.Bipeds.Get(handle).Yaw, tag, ActorSystem.FindVisionRange(variant, tag), color);
+
+            string label = DescribeAction(actor.Action);
+            foreach (Prop prop in actor.Props)
+            {
+                if (prop.Unit.IsNone)
+                {
+                    continue;
+                }
+
+                if (prop.Knowledge == Knowledge.Glimpsed)
+                {
+                    label += $", noticing someone ({prop.Notice * 100:F0}%)";
+                    continue;
+                }
+
+                // A solid line means it can see them. Otherwise, this is only where it thinks they are.
+                DrawLine(lines, camera, position + new Vector3(0, half * 0.8f, 0), prop.Position, color, prop.IsVisible != 0 ? 3 : 1);
+                DrawDot(lines, camera, prop.Position, color);
+                if (prop.IsVisible == 0)
+                {
+                    DrawText(lines, camera, prop.Position, color, "?");
+                }
+            }
+
+            DrawText(lines, camera, position + new Vector3(0, half + 0.25f, 0), color, label);
+        }
+    }
+
+    /// <summary>Draws the edge of what an actor can see, flat on the ground.</summary>
+    private void DrawSight(
+        ImDrawListPtr lines, Matrix4x4 camera, Vector3 feet, float yaw, ActorTag tag, float range, uint color)
+    {
+        const int Step = 3;
+        Vector3 last = Edge(-180);
+        for (int degrees = -180 + Step; degrees <= 180; degrees += Step)
+        {
+            Vector3 next = Edge(degrees);
+            DrawLine(lines, camera, last, next, color, 1.5f);
+            last = next;
+        }
+
+        Vector3 Edge(int degrees)
+        {
+            float angle = yaw + degrees * (MathF.PI / 180);
+            return feet - new Vector3(MathF.Sin(angle), 0, MathF.Cos(angle)) * Senses.FindSight(tag, range, Math.Abs(degrees));
+        }
+    }
+
+    private static string DescribeAction(ActorAction action) => action switch
+    {
+        ActorAction.Wait => "Waiting",
+        ActorAction.Return => "Going to its post",
+        ActorAction.Alert => "Watching",
+        ActorAction.Search => "Searching",
+        _ => "Facing an enemy",
+    };
+
+    private void DrawText(ImDrawListPtr lines, Matrix4x4 camera, Vector3 point, uint color, string text)
+    {
+        Vector4 clip = Vector4.Transform(new Vector4(point, 1), camera);
+        if (clip.W > 0.05f)
+        {
+            lines.AddText(ToScreen(clip) + new Vector2(8, -8), color, text);
+        }
+    }
+
     private void DrawLine(ImDrawListPtr lines, Matrix4x4 camera, Vector3 from, Vector3 to, uint color, float width)
     {
         const float Nearest = 0.05f;
@@ -771,7 +868,7 @@ public sealed class BuilderInterface
         }
 
         // Rest it on whatever was clicked, or on the ground, or failing that, put it in front of the camera.
-        Vector3 half = ((what?.Tag as IAppearance)?.Size ?? new Vector3(0.7f, 1.9f, 0.7f)) / 2;
+        Vector3 half = (LevelEditor.FindAppearance(what)?.Size ?? new Vector3(0.7f, 1.9f, 0.7f)) / 2;
         Vector3 position;
         if (hit is RayHit surface)
         {
@@ -922,13 +1019,24 @@ public sealed class BuilderInterface
     {
         NavigationSystem navigation = _editor!.World.Navigation;
         WalkState state = navigation.Get(biped).State;
-        ImGui.TextUnformatted(state switch
+        ActorData actor = _editor.World.Actors.Get(biped);
+        ImGui.TextUnformatted(actor.IsActive ? DescribeAction(actor.Action) : state switch
         {
             WalkState.Walking => "Walking somewhere",
             WalkState.Arrived => "Got where it was going",
             WalkState.GaveUp => "Could not get all the way there",
             _ => "Standing around",
         });
+        if (actor.IsActive)
+        {
+            ImGui.TextUnformatted(actor.Alertness switch
+            {
+                Alertness.NonCombat => "Suspects nothing",
+                Alertness.Guard => "On guard",
+                _ => "In combat",
+            });
+        }
+
         ImGui.TextDisabled("Ctrl+click in the level to send it there.");
         if (state == WalkState.Walking && ImGui.Button("Stop"))
         {

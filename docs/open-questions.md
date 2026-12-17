@@ -12,4 +12,6 @@ constitution if it needs it, then delete the entry here.
 - **Review of Phase 6 choices.** These were made without the developer: pool sizes
   (64 bipeds, 256 weapons, projectiles and effects, 512 moving objects), the fields
   of the five new tag types, the controls, and shields that recharge.
+- **Review of the senses.** Made without the developer: the five sides and who is whose enemy,
+  how far each loudness carries, and the numbers on the trooper's actor tag.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

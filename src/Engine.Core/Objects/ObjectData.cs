@@ -71,6 +71,7 @@ public struct BipedData
 
     public float Health;
     public float Shield;
+    public Team Team;
 
     /// <summary>What it is trying to do: right and forward, at most 1 long.</summary>
     public Vector2 Move;

@@ -38,6 +38,8 @@ Jumps that are too high or too far are left out, and the console says which.
 - **Only scenery counts.** Crates can move, so characters walk around them as they go.
 - **If there is no way,** they go as near as they can and stop. If something blocks them
   for 8 seconds, they give up.
+- **Actors have minds of their own.** Sending one somewhere gives it a new post. If it is
+  busy with an enemy, it goes there afterwards. See [actors](actors.md).
 - **The player always wins.** Taking control of a biped stops it walking on its own.
 
 ## How it works

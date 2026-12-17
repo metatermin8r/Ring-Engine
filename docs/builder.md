@@ -53,6 +53,12 @@ Lifeworker.
 level has changed since. Then select a trooper and **Ctrl+click** to send it somewhere.
 See [navigation](navigation.md).
 
+## Senses
+
+Place an *actor variant* for a character that thinks for itself. **Show senses** draws what
+each one can see, where it thinks its enemies are, and what it is doing. Press Tab to walk
+around in front of them. See [actors](actors.md).
+
 ## Editing while it runs
 
 Levels open paused. You always edit an object's **starting place**, which is what

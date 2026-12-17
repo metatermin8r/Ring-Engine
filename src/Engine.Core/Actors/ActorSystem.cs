@@ -1,0 +1,406 @@
+using System.Numerics;
+using Engine.Core.Navigation;
+using Engine.Core.Objects;
+using Engine.Core.Simulation;
+using Engine.Core.Tags;
+
+namespace Engine.Core.Actors;
+
+/// <summary>
+/// Decides what every actor does. Like a player, it can only work the controls of
+/// its biped, and only knows what it has seen and heard. See <see cref="Senses"/>.
+/// </summary>
+public sealed class ActorSystem
+{
+    /// <summary>How near its post counts as being there.</summary>
+    private const float PostReach = 1;
+
+    /// <summary>How far from where it lost someone it goes on to look.</summary>
+    private const float SearchReach = 9;
+
+    private const float SecondsOfInterest = 4;
+    private const float SecondsPerLook = 0.9f;
+
+    private const float RadiansPerDegree = MathF.PI / 180;
+
+    private readonly World _world;
+    private readonly Senses _senses;
+
+    internal ActorSystem(World world)
+    {
+        _world = world;
+        _senses = new Senses(world, this);
+    }
+
+    private Span<ActorData> Actors => _world.State.Actors.Items;
+
+    /// <summary>The mind of a biped. Not active if it has none. Only valid until the next tick.</summary>
+    public ref readonly ActorData Get(DatumHandle biped) => ref Actors[_world.Objects.Get(biped).Details.Index];
+
+    /// <summary>The tags of an active actor.</summary>
+    public (ActorVariantTag Variant, ActorTag Actor) GetTags(in ActorData actor)
+    {
+        var variant = (ActorVariantTag)_world.Level.Actors[actor.Variant - 1].Tag;
+        return (variant, variant.ActorDefinition.Tag ?? _world.Level.DefaultActor);
+    }
+
+    /// <summary>The furthest an actor can see.</summary>
+    public static float FindVisionRange(ActorVariantTag variant, ActorTag actor) =>
+        variant.ModifiedVisionRange > 0 ? variant.ModifiedVisionRange : actor.MaxVisionDistance;
+
+    // ---- What the rest of the simulation tells it ----
+
+    /// <summary>Gives a new biped a mind of its own.</summary>
+    /// <param name="variant">An index into <see cref="Level.Actors"/>.</param>
+    internal void Start(DatumHandle biped, int variant)
+    {
+        ObjectData body = _world.Objects.Get(biped);
+        ref ActorData actor = ref Actors[body.Details.Index];
+        actor = new ActorData { Variant = variant + 1 };
+        MovePost(biped);
+    }
+
+    /// <summary>Makes wherever a biped is now the place it belongs.</summary>
+    internal void MovePost(DatumHandle biped)
+    {
+        ObjectData body = _world.Objects.Get(biped);
+        ref ActorData actor = ref Actors[body.Details.Index];
+        if (actor.IsActive)
+        {
+            actor.Post = FindFeet(body, (BipedTag)_world.Objects.GetDefinition(biped));
+            actor.PostYaw = actor.LookYaw = _world.State.Bipeds.Get(body.Details).Yaw;
+            actor.IsNewPost = 0;
+        }
+    }
+
+    /// <summary>
+    /// Sends an actor somewhere, which is where it belongs from now on. Returns
+    /// false if it is busy with an enemy. It then goes there afterwards.
+    /// </summary>
+    internal bool TrySend(DatumHandle biped, Vector3 place)
+    {
+        ref ActorData actor = ref Actors[_world.Objects.Get(biped).Details.Index];
+        if (!actor.IsActive)
+        {
+            return true;
+        }
+
+        (actor.Post, actor.IsNewPost) = (place, 1);
+        if (FindTarget(actor, place) >= 0)
+        {
+            return false;
+        }
+
+        actor.Action = ActorAction.Return;
+        return true;
+    }
+
+    /// <summary>Makes a sound that actors can hear.</summary>
+    /// <param name="source">Whoever caused it, or none.</param>
+    /// <param name="isAtSource">False if it came from something they threw or shot.</param>
+    internal void MakeNoise(NoiseVolume volume, Vector3 position, DatumHandle source, bool isAtSource) =>
+        _senses.Add(volume, position, source, isAtSource);
+
+    /// <summary>Lets actors notice a projectile that has just flown from one place to another.</summary>
+    internal void NoticeProjectile(DatumHandle owner, Vector3 from, Vector3 to, float radius) =>
+        _senses.NoticeProjectile(owner, from, to, radius);
+
+    /// <summary>Tells an actor that it was hurt.</summary>
+    /// <param name="attacker">Whoever shot it, or none if that is not clear, as with an explosion.</param>
+    internal void NoticePain(DatumHandle biped, DatumHandle attacker)
+    {
+        ref ActorData actor = ref Actors[_world.Objects.Get(biped).Details.Index];
+        if (actor.IsActive)
+        {
+            _senses.NoticePain(ref actor, biped, attacker);
+        }
+    }
+
+    /// <summary>Call after an edit, because each version of a level numbers its actors separately.</summary>
+    internal void Renumber(Level old)
+    {
+        foreach (ref ActorData actor in Actors)
+        {
+            if (actor.IsActive)
+            {
+                actor.Variant = _world.Level.Actors.IndexOf(old.Actors[actor.Variant - 1]) + 1;
+            }
+        }
+    }
+
+    /// <param name="isPlayed">True if someone is at the player's controls, and so thinking for that biped.</param>
+    internal void Update(bool isPlayed)
+    {
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref ActorData actor = ref Actors[details.Index];
+            ref BipedData biped = ref _world.State.Bipeds.Get(details);
+            if (actor.IsActive && !(isPlayed && biped.Object == _world.Player.Biped))
+            {
+                (ActorVariantTag variant, ActorTag tag) = GetTags(actor);
+                _senses.Update(ref actor, biped, variant, tag);
+
+                // Let go of the controls. Whatever it does now presses them again, and so does walking.
+                biped.Move = Vector2.Zero;
+                biped.Buttons = PlayerButtons.None;
+                Act(ref actor, ref biped, tag);
+            }
+        }
+
+        _senses.ForgetNoises();
+    }
+
+    // ---- What it senses changes what it does ----
+
+    /// <summary>Wakes an actor up. It never goes back to suspecting nothing.</summary>
+    internal static void Alarm(ref ActorData actor, Alertness least)
+    {
+        if (actor.Alertness < least)
+        {
+            actor.Alertness = least;
+
+            // Look around again soon, at the new pace.
+            actor.NextLook = 0;
+        }
+    }
+
+    /// <summary>Makes an actor look at a place for a while, if it has nothing better to do.</summary>
+    internal void Interest(ref ActorData actor, Vector3 place)
+    {
+        Alarm(ref actor, Alertness.Guard);
+        actor.Interest = place;
+        actor.InterestEnd = _world.Tick + EngineInfo.ToTicks(SecondsOfInterest);
+    }
+
+    private void Act(ref ActorData actor, ref BipedData biped, ActorTag tag)
+    {
+        ObjectData body = _world.Objects.Get(biped.Object);
+        var bodyTag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+        Vector3 feet = FindFeet(body, bodyTag);
+        Vector3 eye = body.Position + new Vector3(0, BipedSystem.EyeOffset(bodyTag), 0);
+        int target = FindTarget(actor, body.Position);
+        if (target < 0)
+        {
+            if (actor.Alertness == Alertness.Combat)
+            {
+                actor.Alertness = Alertness.Guard;
+                actor.NextLook = 0;
+            }
+
+            StandGuard(ref actor, ref biped, bodyTag, tag, feet, eye);
+            return;
+        }
+
+        ref Prop prop = ref actor.Props[target];
+        if (prop.IsVisible != 0)
+        {
+            if (actor.Action != ActorAction.Fight)
+            {
+                actor.Action = ActorAction.Fight;
+                _world.Navigation.Halt(biped.Object);
+            }
+
+            if (_world.Tick >= actor.SurpriseEnd)
+            {
+                Face(ref biped, bodyTag, eye, prop.Position);
+            }
+
+            return;
+        }
+
+        // It has lost them, or has only heard them.
+        if (actor.Action is not (ActorAction.Alert or ActorAction.Search))
+        {
+            Watch(ref actor, biped, tag);
+        }
+
+        if (actor.Action == ActorAction.Alert)
+        {
+            Face(ref biped, bodyTag, eye, prop.Position);
+            if (_world.Tick >= actor.WatchEnd)
+            {
+                actor.SearchEnd = _world.Tick + Pick(tag.TargetSearchTime);
+                StartSearch(ref actor, biped, prop);
+            }
+
+            return;
+        }
+
+        Search(ref actor, ref biped, ref prop, bodyTag, tag, eye);
+    }
+
+    /// <summary>The enemy it cares about most: the nearest it can see, or else the one it sensed last. -1 for none.</summary>
+    private static int FindTarget(in ActorData actor, Vector3 from)
+    {
+        int best = -1;
+        float nearest = float.MaxValue;
+        for (int i = 0; i < Props.Count; i++)
+        {
+            ref readonly Prop prop = ref actor.Props[i];
+            if (prop.Unit.IsNone || prop.Knowledge == Knowledge.Glimpsed)
+            {
+                continue;
+            }
+
+            if (prop.IsVisible != 0)
+            {
+                float distance = Vector3.DistanceSquared(from, prop.Position);
+                if (distance < nearest)
+                {
+                    (best, nearest) = (i, distance);
+                }
+            }
+            else if (nearest == float.MaxValue && (best < 0 || prop.LastSensed > actor.Props[best].LastSensed))
+            {
+                best = i;
+            }
+        }
+
+        return best;
+    }
+
+    // ---- Looking for someone ----
+
+    private void Watch(ref ActorData actor, in BipedData biped, ActorTag tag)
+    {
+        actor.Action = ActorAction.Alert;
+        actor.WatchEnd = _world.Tick + Pick(tag.UncoverDelayTime);
+        _world.Navigation.Halt(biped.Object);
+    }
+
+    /// <summary>Goes to where it thinks they are.</summary>
+    private void StartSearch(ref ActorData actor, in BipedData biped, in Prop prop)
+    {
+        actor.Action = ActorAction.Search;
+        actor.SearchStart = _world.Tick;
+        actor.SpotEnd = 0;
+
+        // If it cannot get there, it looks around from where it is.
+        _world.Navigation.Walk(biped.Object, prop.Position);
+    }
+
+    private void Search(ref ActorData actor, ref BipedData biped, ref Prop prop, BipedTag bodyTag, ActorTag tag, Vector3 eye)
+    {
+        if (prop.LastSensed > actor.SearchStart)
+        {
+            // A new clue is worth more than an old plan.
+            actor.SearchEnd = Math.Max(actor.SearchEnd, _world.Tick + Pick(tag.TargetSearchTime));
+            StartSearch(ref actor, biped, prop);
+            return;
+        }
+
+        if (_world.Tick >= actor.SearchEnd)
+        {
+            // They could be anywhere by now.
+            prop = default;
+            _world.Navigation.Halt(biped.Object);
+            return;
+        }
+
+        if (_world.Navigation.Get(biped.Object).State == WalkState.Walking)
+        {
+            return;
+        }
+
+        if (actor.SpotEnd == 0)
+        {
+            actor.SpotEnd = _world.Tick + Pick(tag.PursuitPositionTime);
+            (actor.LookYaw, actor.NextLook) = (biped.Yaw, _world.Tick + EngineInfo.ToTicks(SecondsPerLook));
+        }
+
+        if (_world.Tick < actor.SpotEnd)
+        {
+            if (_world.Tick >= actor.NextLook)
+            {
+                // Look behind things, not just ahead.
+                actor.LookYaw = biped.Yaw + (_world.State.Random.NextUnit() - 0.5f) * MathF.Tau;
+                actor.NextLook = _world.Tick + EngineInfo.ToTicks(SecondsPerLook);
+            }
+
+            BipedSystem.Turn(ref biped, bodyTag, actor.LookYaw, 0);
+            return;
+        }
+
+        // Try somewhere else nearby. Not every try finds a place to stand, and then it waits a little longer.
+        float around = _world.State.Random.NextUnit() * MathF.Tau;
+        float away = SearchReach * MathF.Sqrt(_world.State.Random.NextUnit());
+        Vector3 spot = prop.Position + new Vector3(MathF.Cos(around), 0, MathF.Sin(around)) * away;
+        actor.SpotEnd = _world.Navigation.Walk(biped.Object, spot) ? 0 : _world.Tick + EngineInfo.ToTicks(0.25f);
+    }
+
+    // ---- Nothing to look for ----
+
+    private void StandGuard(
+        ref ActorData actor, ref BipedData biped, BipedTag bodyTag, ActorTag tag, Vector3 feet, Vector3 eye)
+    {
+        WalkState walk = _world.Navigation.Get(biped.Object).State;
+        if (_world.Tick < actor.InterestEnd)
+        {
+            actor.Action = ActorAction.Alert;
+            if (walk == WalkState.Walking)
+            {
+                _world.Navigation.Halt(biped.Object);
+            }
+
+            Face(ref biped, bodyTag, eye, actor.Interest);
+            return;
+        }
+
+        if (actor.Action == ActorAction.Return)
+        {
+            if (walk == WalkState.Walking)
+            {
+                return;
+            }
+
+            // It is there, or as near as it can get. Do not keep trying.
+            actor.Post = feet;
+            actor.Action = ActorAction.Wait;
+            if (actor.IsNewPost != 0)
+            {
+                (actor.PostYaw, actor.IsNewPost) = (biped.Yaw, 0);
+            }
+
+            (actor.LookYaw, actor.NextLook) = (actor.PostYaw, _world.Tick + PickLook(actor, tag));
+        }
+        else if (Vector3.Distance(feet, actor.Post) > PostReach)
+        {
+            actor.Action = ActorAction.Return;
+            _world.Navigation.Walk(biped.Object, actor.Post);
+            return;
+        }
+        else if (actor.Action != ActorAction.Wait)
+        {
+            actor.Action = ActorAction.Wait;
+            (actor.LookYaw, actor.NextLook) = (actor.PostYaw, _world.Tick + PickLook(actor, tag));
+        }
+
+        if (_world.Tick >= actor.NextLook)
+        {
+            float aside = (_world.State.Random.NextUnit() * 2 - 1) * tag.IdleFacingRange * RadiansPerDegree;
+            actor.LookYaw = actor.PostYaw + aside;
+            actor.NextLook = _world.Tick + PickLook(actor, tag);
+        }
+
+        BipedSystem.Turn(ref biped, bodyTag, actor.LookYaw, 0);
+    }
+
+    private int PickLook(in ActorData actor, ActorTag tag) =>
+        Pick(actor.Alertness == Alertness.NonCombat ? tag.NonCombatIdleFacing : tag.GuardIdleFacing);
+
+    /// <summary>Picks a number of ticks from a range of seconds. Never 0, which often stands for "not decided".</summary>
+    private int Pick(TagBounds seconds) => Math.Max(
+        EngineInfo.ToTicks(seconds.Min + (seconds.Max - seconds.Min) * _world.State.Random.NextUnit()), 1);
+
+    private static void Face(ref BipedData biped, BipedTag tag, Vector3 eye, Vector3 place)
+    {
+        Vector3 to = place - eye;
+        float flat = new Vector2(to.X, to.Z).Length();
+        if (flat > 0.01f)
+        {
+            BipedSystem.Turn(ref biped, tag, MathF.Atan2(-to.X, -to.Z), MathF.Atan2(to.Y, flat));
+        }
+    }
+
+    private static Vector3 FindFeet(in ObjectData body, BipedTag tag) => body.Position - new Vector3(0, tag.Size.Y / 2, 0);
+}

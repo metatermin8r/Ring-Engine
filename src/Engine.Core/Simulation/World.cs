@@ -1,3 +1,4 @@
+using Engine.Core.Actors;
 using Engine.Core.Navigation;
 using Engine.Core.Objects;
 using Engine.Core.Physics;
@@ -19,6 +20,7 @@ public sealed class World : IDisposable
         Physics = new PhysicsSystem(this);
         State = new GameState(Physics);
         Objects = new ObjectSystem(this);
+        Actors = new ActorSystem(this);
         Navigation = new NavigationSystem(this);
         Bipeds = new BipedSystem(this);
         Projectiles = new ProjectileSystem(this);
@@ -34,6 +36,8 @@ public sealed class World : IDisposable
     public GameState State { get; }
 
     public ObjectSystem Objects { get; }
+
+    public ActorSystem Actors { get; }
 
     public NavigationSystem Navigation { get; }
 
@@ -108,6 +112,7 @@ public sealed class World : IDisposable
     {
         Scripts.Update();
         Player.Update(input);
+        Actors.Update(isPlayed: input is not null);
         Navigation.Update();
         Bipeds.Update();
         Projectiles.Update();

@@ -1,0 +1,21 @@
+{
+  "tag": "actor",
+  "version": 1,
+  "max_vision_distance": 35,
+  "central_vision_angle": 80,
+  "max_vision_angle": 130,
+  "peripheral_vision_angle": 200,
+  "peripheral_distance": 5,
+  "hearing_distance": 40,
+  "notice_projectile_chance": 0.8,
+  "combat_perception_time": 0.1,
+  "guard_perception_time": 0.4,
+  "non_combat_perception_time": 1,
+  "surprise_distance": 4,
+  "uncover_delay_time": [1, 2.5],
+  "target_search_time": [15, 25],
+  "pursuit_position_time": [1.5, 3],
+  "non_combat_idle_facing": [4, 9],
+  "guard_idle_facing": [1.5, 4],
+  "idle_facing_range": 40
+}

@@ -39,7 +39,7 @@ public sealed class ProjectileSystem
             {
                 if (tag.Fuse == ProjectileFuse.Timer)
                 {
-                    Detonate(projectile.Object, tag, Vector3.UnitY);
+                    Detonate(projectile, tag, Vector3.UnitY);
                 }
 
                 _world.Objects.Destroy(projectile.Object);
@@ -55,6 +55,7 @@ public sealed class ProjectileSystem
         DatumHandle handle = projectile.Object;
         projectile.Velocity.Y -= tag.Gravity * _world.Level.Physics.Gravity * EngineInfo.SecondsPerTick;
         Vector3 position = _world.Objects.Get(handle).Position;
+        Vector3 start = position;
         float left = EngineInfo.SecondsPerTick;
         for (int i = 0; i < MostBounces && left > 0; i++)
         {
@@ -80,6 +81,7 @@ public sealed class ProjectileSystem
             if (tag.Fuse == ProjectileFuse.Impact)
             {
                 _world.State.Objects.Get(handle).Position = position;
+                _world.Actors.NoticeProjectile(projectile.Owner, start, position, tag.AiPerceptionRadius);
                 HitAndEnd(projectile, tag, surface, direction);
                 return;
             }
@@ -89,6 +91,7 @@ public sealed class ProjectileSystem
 
         ref ObjectData data = ref _world.State.Objects.Get(handle);
         data.Position = position;
+        _world.Actors.NoticeProjectile(projectile.Owner, start, position, tag.AiPerceptionRadius);
         if (projectile.Velocity.LengthSquared() > 0.01f)
         {
             data.Rotation = Pointing(Vector3.Normalize(projectile.Velocity));
@@ -101,10 +104,11 @@ public sealed class ProjectileSystem
         _world.Effects.Create(tag.ImpactEffect.Slot, point, surface.Normal);
         if (tag.ImpactDamage.Tag is DamageEffectTag damage)
         {
-            Damage.Apply(_world, surface.Handle, damage.Damage, direction * damage.Push, point);
+            Damage.Apply(_world, surface.Handle, damage.Damage, direction * damage.Push, point, projectile.Owner);
         }
 
-        Detonate(projectile.Object, tag, surface.Normal);
+        _world.Actors.MakeNoise(tag.ImpactNoise, point, projectile.Owner, isAtSource: false);
+        Detonate(projectile, tag, surface.Normal);
         _world.Objects.Destroy(projectile.Object);
     }
 
@@ -115,6 +119,7 @@ public sealed class ProjectileSystem
         if (into < -1.5f)
         {
             _world.Effects.Create(tag.ImpactEffect.Slot, surface.Point - surface.Normal * tag.Radius, surface.Normal);
+            _world.Actors.MakeNoise(tag.ImpactNoise, surface.Point, projectile.Owner, isAtSource: false);
         }
 
         // A bounce too small to see is no bounce, so things come to rest.
@@ -123,9 +128,14 @@ public sealed class ProjectileSystem
         projectile.HasBounced = 1;
     }
 
-    private void Detonate(DatumHandle handle, ProjectileTag tag, Vector3 normal)
+    private void Detonate(in ProjectileData projectile, ProjectileTag tag, Vector3 normal)
     {
-        Vector3 center = _world.Objects.Get(handle).Position;
+        Vector3 center = _world.Objects.Get(projectile.Object).Position;
+        if (!tag.DetonationDamage.IsNone || !tag.DetonationEffect.IsNone)
+        {
+            _world.Actors.MakeNoise(tag.DetonationNoise, center, projectile.Owner, isAtSource: false);
+        }
+
         _world.Effects.Create(tag.DetonationEffect.Slot, center, normal);
         if (tag.DetonationDamage.Tag is DamageEffectTag damage)
         {
@@ -144,7 +154,8 @@ public sealed class ProjectileSystem
 internal static class Damage
 {
     /// <summary>Hurts and pushes one object.</summary>
-    public static void Apply(World world, DatumHandle target, float damage, Vector3 push, Vector3 point)
+    /// <param name="attacker">Whoever did it, or none if the victim could not tell.</param>
+    public static void Apply(World world, DatumHandle target, float damage, Vector3 push, Vector3 point, DatumHandle attacker)
     {
         if (!world.Objects.Exists(target))
         {
@@ -153,7 +164,7 @@ internal static class Damage
 
         if (world.Objects.Get(target).Type == ObjectType.Biped)
         {
-            world.Bipeds.Hurt(target, damage, push);
+            world.Bipeds.Hurt(target, damage, push, attacker);
         }
         else
         {
@@ -198,7 +209,7 @@ internal static class Damage
             // Lift things a little, which looks better than sliding them along the ground.
             float strength = 1 - distance / damage.Radius;
             Vector3 push = Vector3.Normalize(direction + new Vector3(0, 0.4f, 0)) * damage.Push * strength;
-            Apply(world, handle, damage.Damage * strength, push, data.Position - direction * 0.1f);
+            Apply(world, handle, damage.Damage * strength, push, data.Position - direction * 0.1f, DatumHandle.None);
         }
     }
 }

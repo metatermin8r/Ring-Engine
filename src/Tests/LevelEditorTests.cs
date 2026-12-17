@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using Engine.Core.Actors;
 using Engine.Core.Editor;
 using Engine.Core.Importing;
 using Engine.Core.Navigation;
@@ -417,7 +418,6 @@ public sealed class LevelEditorTests : IDisposable
         Assert.Equal(59, editor.World.Objects.Get(editor.FindLive(new PlacedObject("crates", 0))).Position.Y, 0.01f);
     }
 
-    /// <summary>What a palette entry refers to can change too, and then its objects have to be made again.</summary>
     [Fact]
     public void GeneratingPathfinding_IsSavedWithTheLevel_AndTroopersGoWhereTheyAreSent()
     {
@@ -483,6 +483,59 @@ public sealed class LevelEditorTests : IDisposable
         Assert.Equal(0, editor.World.Objects.Count);
     }
 
+    [Fact]
+    public void Actors_ArePlacedLikeObjects_AndKeepTheirMindsThroughEdits()
+    {
+        File.WriteAllText(Path.Combine(_folder, "floor.scenery"), """{ "tag": "scenery", "version": 1, "size": [40, 1, 40] }""");
+        File.WriteAllText(Path.Combine(_folder, "body.biped"), """{ "tag": "biped", "version": 1, "height": 1.5 }""");
+        File.WriteAllText(Path.Combine(_folder, "mind.actor"), """{ "tag": "actor", "version": 1 }""");
+        foreach (string rank in (ReadOnlySpan<string>)["minor", "major"])
+        {
+            File.WriteAllText(Path.Combine(_folder, rank + ".actor_variant"),
+                """{ "tag": "actor_variant", "version": 1, "actor_definition": "mind.actor", "unit": "body.biped" }""");
+        }
+
+        TagDocument document = _workspace.Create("guards.scenario", out _)!;
+        var editor = new LevelEditor(document, new TextScriptOutput(_log));
+        Place(editor, "floor.scenery", new Vector3(0, -0.5f, 0), "");
+        Place(editor, "minor.actor_variant", new Vector3(0, 0.76f, 0), "first");
+        Place(editor, "major.actor_variant", new Vector3(4, 0.76f, 0), "second");
+        Assert.Equal(1.5f, editor.GetSelected()!.Value.Size.Y);
+        PlacedObject first = new("actors", 0);
+        PlacedObject second = new("actors", 1);
+        RunTo(editor, 30);
+        Assert.Equal("minor.actor_variant", Variant(first));
+        Assert.Equal("major.actor_variant", Variant(second));
+
+        // Wake the second one up, then remove the first. The second carries on, under a new number.
+        World world = editor.World;
+        DatumHandle survivor = editor.FindLive(second);
+        world.Bipeds.Hurt(survivor, 1, Vector3.Zero, DatumHandle.None);
+        editor.Selection = first;
+        editor.DeleteSelected();
+        editor.Update(0);
+        Assert.Equal(survivor, editor.FindLive(first));
+        Assert.Equal("major.actor_variant", Variant(first));
+        Assert.Equal(Alertness.Guard, world.Actors.Get(survivor).Alertness);
+
+        // Moving it moves where it belongs. Giving it another rank makes it someone new.
+        editor.Selection = first;
+        editor.MoveSelected(new Vector3(8, 0.76f, 3), Quaternion.Identity, continues: false);
+        editor.Update(0);
+        Assert.Equal(8, world.Actors.Get(survivor).Post.X);
+        TagField actors = document.Slot.Definition.Struct.Fields.First(field => field.Name == "actors");
+        SetField(editor, "actors", TagEdits.Replace(
+            (ITagBlock)actors.Get(document.Slot.Tag), 0, TagEdits.Set(actors.Element!, editor.GetElement(first)!, "palette", 0)));
+        editor.Update(0);
+        Assert.False(world.Objects.Exists(survivor));
+        Assert.Equal("minor.actor_variant", Variant(first));
+        Assert.Equal(Alertness.NonCombat, world.Actors.Get(editor.FindLive(first)).Alertness);
+
+        string Variant(PlacedObject placed) =>
+            editor.World.Level.Actors[editor.World.Actors.Get(editor.FindLive(placed)).Variant - 1].Path;
+    }
+
+    /// <summary>What a palette entry refers to can change too, and then its objects have to be made again.</summary>
     [Fact]
     public void ChangingAPaletteEntry_ReplacesItsObjects()
     {

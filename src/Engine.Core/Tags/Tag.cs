@@ -206,5 +206,8 @@ public interface IAppearance
     TagColor Color { get; }
 }
 
+/// <summary>A range to pick from, such as how long to wait.</summary>
+public readonly record struct TagBounds(float Min, float Max);
+
 /// <summary>A color with each part from 0 to 1.</summary>
 public readonly record struct TagColor(float Red, float Green, float Blue);

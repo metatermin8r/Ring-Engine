@@ -13,5 +13,6 @@
   "magazine": 36,
   "spare_ammo": 144,
   "reload_time": 1.7,
+  "firing_noise": "loud",
   "fire_effect": "effects/muzzle_flash.effect"
 }

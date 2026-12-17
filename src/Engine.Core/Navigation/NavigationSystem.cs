@@ -28,9 +28,6 @@ public sealed class NavigationSystem
     /// <summary>Once searches have looked at this many pieces in one tick, the rest wait for the next.</summary>
     private const int SearchLimit = 4096;
 
-    /// <summary>In radians per second.</summary>
-    private const float TurnSpeed = 10;
-
     /// <summary>How far ahead it looks for things in its way, in seconds and in meters.</summary>
     private const float LookAhead = 1.2f;
     private const float LookAround = 4;
@@ -57,13 +54,29 @@ public sealed class NavigationSystem
     public ref readonly WalkData Get(DatumHandle biped) => ref Find(biped);
 
     /// <summary>
-    /// Sends a biped somewhere. It sets off on the next tick. Returns false, changing
-    /// nothing, if nobody can stand near there or the level has no navmesh.
+    /// Sends a biped somewhere. It sets off on the next tick, unless it is an actor
+    /// that is busy with an enemy, which goes there afterwards. Returns false,
+    /// changing nothing, if nobody can stand near there or the level has no navmesh.
     /// </summary>
     /// <param name="place">A place on the ground.</param>
-    public bool WalkTo(DatumHandle biped, Vector3 place)
+    public bool WalkTo(DatumHandle biped, Vector3 place) =>
+        TryFindPlace(place, out Vector3 goal) && (!_world.Actors.TrySend(biped, goal) || Walk(biped, goal));
+
+    /// <summary>Stops a biped where it is. Does nothing if it was not walking.</summary>
+    public void Stop(DatumHandle biped)
     {
-        if (_finder is null || !_finder.TryFindNearest(place, new Vector3(1, 2, 1), out _, out Vector3 goal))
+        if (Find(biped).State == WalkState.Walking)
+        {
+            Halt(biped);
+            _world.Actors.MovePost(biped);
+        }
+    }
+
+    /// <summary>Walks a biped somewhere, whatever it was doing. For whoever decides that, such as its actor.</summary>
+    /// <returns>False if nobody can stand near there.</returns>
+    internal bool Walk(DatumHandle biped, Vector3 place)
+    {
+        if (!TryFindPlace(place, out Vector3 goal))
         {
             return false;
         }
@@ -94,8 +107,8 @@ public sealed class NavigationSystem
         return true;
     }
 
-    /// <summary>Stops a biped where it is. Does nothing if it was not walking.</summary>
-    public void Stop(DatumHandle biped)
+    /// <summary>Like <see cref="Stop"/>, but an actor still belongs wherever it did before.</summary>
+    internal void Halt(DatumHandle biped)
     {
         if (Find(biped).State == WalkState.Walking)
         {
@@ -149,6 +162,12 @@ public sealed class NavigationSystem
 
             Walk(_finder, ref walk, ref biped, ref visited);
         }
+    }
+
+    private bool TryFindPlace(Vector3 near, out Vector3 place)
+    {
+        place = default;
+        return _finder is not null && _finder.TryFindNearest(near, new Vector3(1, 2, 1), out _, out place);
     }
 
     private ref WalkData Find(DatumHandle biped)
@@ -360,10 +379,7 @@ public sealed class NavigationSystem
             return;
         }
 
-        const float MostTurn = TurnSpeed * Tick;
-        float turn = MathF.IEEERemainder(MathF.Atan2(-direction.X, -direction.Z) - biped.Yaw, MathF.Tau);
-        biped.Yaw = MathF.IEEERemainder(biped.Yaw + Math.Clamp(turn, -MostTurn, MostTurn), MathF.Tau);
-        biped.Pitch -= Math.Clamp(biped.Pitch, -MostTurn, MostTurn);
+        BipedSystem.Turn(ref biped, tag, MathF.Atan2(-direction.X, -direction.Z), 0);
 
         // The stick is relative to where it is facing, which may not be where it is going yet.
         (float sin, float cos) = MathF.SinCos(biped.Yaw);
