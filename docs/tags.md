@@ -17,9 +17,50 @@ dotnet run --project src/Lifeworker
 | `scenario` | A level: its physics, its palette of scenery, and what is placed where |
 | `scenery` | Something that is part of a level and never moves |
 | `physics_settings` | Gravity, friction and similar values for a level |
+| `model` | A 3D shape and how its surfaces look, made by importing |
+| `bitmap` | An image, made by importing |
 
 A placed object picks an entry from the level's palette by number. Lifeworker
 keeps those numbers right when you move or remove palette entries.
+
+## Importing models and images
+
+Source files go in `/data`. Tool turns them into tags:
+
+```
+dotnet run --project src/Tool -- import-model data/objects/crate/crate.glb
+dotnet run --project src/Tool -- import-bitmap data/ui/logo.png
+```
+
+The tag takes the source file's place in the folders, so the first line writes
+`objects/crate/crate.model`, plus a `bitmap` for each image the model uses. For a
+file outside `/data`, add a tag name at the end.
+
+- **Formats:** glTF or GLB for models, PNG or TGA for images. One unit is a meter
+  and Y is up, which is what Blender's glTF exporter produces by default.
+- **Importing again** replaces the geometry and pixels, but keeps settings you
+  changed by hand, such as a material's color. Add `--fresh` to replace those too.
+- **Not supported yet:** animation, skeletons and see-through materials. Tool warns
+  when it leaves something out.
+
+A scenery tag's `model` field says what it looks like. Its shape and size are for
+collision, and are drawn only if there is no model.
+
+### Data files
+
+Vertices and pixels go in a compressed file beside the tag, such as
+`crate.model.data`. Keep the two together: the tag stores the data's hash, and a
+missing or mismatched file is an error.
+
+## Seeing a level
+
+```
+dotnet run --project src/Game -- levels/demo.scenario
+```
+
+Press **R** in the game to reload every tag from disk, so you can save in
+Lifeworker and see the change straight away. Anything that fails to load is drawn
+in bright magenta, and the console says why.
 
 ## Adding a field or a type
 
@@ -35,7 +76,8 @@ That is all. Saving, loading, checking and the editor's form all follow from it.
 A new type also needs a line in `TagTypes.Engine`.
 
 Fields can be true/false, whole numbers, reals, text, choices (enums), flags,
-three-part vectors, colors, references to other tags, and blocks (lists).
+three-part vectors, colors, references to other tags, blocks (lists), and one
+piece of bulk data per tag.
 
 When you rename or remove a field, raise the version number in `[Tag]`. Put a
 renamed field's old name in `OldNames` and old files still load. They are
@@ -49,8 +91,8 @@ Law 1 says the simulation never changes a tag.
   breaks this.
 - **An edit makes a new copy.** `TagDocument` swaps the copy into the tag's slot.
   References point at the slot, so everything sees the new version.
-- **Only editors can do it.** Editing code is in `Engine.Core.Tags.Editing`, and a
-  test fails if anything but an editor uses it.
+- **Only editors and importers can do it.** Editing code is in
+  `Engine.Core.Tags.Editing`, and a test fails if anything else uses it.
 
 ## When a tag is damaged
 

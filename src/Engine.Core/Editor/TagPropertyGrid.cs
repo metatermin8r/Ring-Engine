@@ -99,7 +99,9 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
                 DrawLabel(field, where);
                 ImGui.TableNextColumn();
                 ImGui.SetNextItemWidth(-1);
+                ImGui.BeginDisabled(field.IsImported);
                 changed = DrawValue(field, value, ref open);
+                ImGui.EndDisabled();
             }
 
             ImGui.PopID();
@@ -201,6 +203,10 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
 
             case TagFieldKind.Reference:
                 return DrawReference(field, ((ITagReference)value).Slot, ref open);
+
+            case TagFieldKind.Data:
+                ImGui.TextDisabled($"{((TagData)value).Bytes.Length:N0} bytes");
+                return null;
 
             case TagFieldKind.BlockIndex:
                 return DrawBlockIndex(field, (int)value);
@@ -341,7 +347,7 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
                     block = TagEdits.Replace(block, i, element);
                 }
 
-                ITagBlock? rearranged = DrawElementButtons(field, block, i, isOnTag);
+                ITagBlock? rearranged = field.IsImported ? null : DrawElementButtons(field, block, i, isOnTag);
                 ImGui.TreePop();
                 if (rearranged is not null)
                 {
@@ -355,14 +361,18 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
             ImGui.PopID();
         }
 
-        ImGui.BeginDisabled(block.Count >= field.MaxCount);
-        if (ImGui.Button("Add"))
+        if (!field.IsImported)
         {
-            _openNext = $"{where}[{block.Count}]";
-            block = TagEdits.Insert(field, block, block.Count);
+            ImGui.BeginDisabled(block.Count >= field.MaxCount);
+            if (ImGui.Button("Add"))
+            {
+                _openNext = $"{where}[{block.Count}]";
+                block = TagEdits.Insert(field, block, block.Count);
+            }
+
+            ImGui.EndDisabled();
         }
 
-        ImGui.EndDisabled();
         ImGui.TreePop();
         return block == original ? null : block;
     }

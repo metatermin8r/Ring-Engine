@@ -1,0 +1,66 @@
+using Engine.Core.Importing;
+using Engine.Core.Tags;
+
+namespace Tool;
+
+/// <summary>Runs <c>import-model</c> and <c>import-bitmap</c>.</summary>
+internal static class ImportCommand
+{
+    /// <param name="arguments">The source file, then optionally a tag name and --fresh.</param>
+    public static int Run(bool isModel, IEnumerable<string> arguments)
+    {
+        List<string> rest = [.. arguments];
+        bool fresh = rest.Remove("--fresh");
+        if (rest.Count is 0 or > 2)
+        {
+            Console.Error.WriteLine("Expected a source file, and optionally a tag name.");
+            return 1;
+        }
+
+        if (TagLibrary.FindDefaultFolder() is not string tags)
+        {
+            Console.Error.WriteLine("No tags folder found.");
+            return 1;
+        }
+
+        // Files inside /data keep their place: data/objects/crate.glb becomes objects/crate.
+        string file = Path.GetFullPath(rest[0]);
+        string inData = Path.GetRelativePath(Path.Combine(Path.GetDirectoryName(tags)!, "data"), file).Replace('\\', '/');
+        bool isInData = !inData.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(inData);
+        if (rest.Count == 1 && !isInData)
+        {
+            Console.Error.WriteLine("This file is not in the data folder, so say what to call the tag, such as objects/crate.");
+            return 1;
+        }
+
+        string tagName = rest.Count == 2
+            ? rest[1]
+            : string.Join('/', Path.ChangeExtension(inData, null).Split('/').Select(Importer.CleanName));
+
+        // Never record a full path: it would differ on every computer and show the user's name.
+        string sourceName = isInData ? inData : Path.GetFileName(file);
+        try
+        {
+            var library = new TagLibrary(tags, TagTypes.Engine);
+            ImportResult result = isModel
+                ? Importer.ImportModel(library, file, tagName, sourceName, fresh)
+                : Importer.ImportBitmap(library, file, tagName, sourceName, fresh);
+            foreach (string warning in result.Warnings)
+            {
+                Console.WriteLine($"warning: {warning}");
+            }
+
+            foreach (string tag in result.Tags)
+            {
+                Console.WriteLine($"wrote {tag}");
+            }
+
+            return 0;
+        }
+        catch (ImportException exception)
+        {
+            Console.Error.WriteLine($"error: {exception.Message}");
+            return 1;
+        }
+    }
+}

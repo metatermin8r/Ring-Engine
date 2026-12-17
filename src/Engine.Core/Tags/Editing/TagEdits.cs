@@ -1,11 +1,15 @@
 namespace Engine.Core.Tags.Editing;
 
 /// <summary>
-/// Changes to blocks. Each returns a new tag. Other fields can pick elements of
-/// a block by number, so moving or removing one updates those numbers too.
+/// Changes to tags and blocks. Each returns a new copy. Other fields can pick
+/// elements of a block by number, so see <see cref="Renumber"/> after moving any.
 /// </summary>
 public static class TagEdits
 {
+    /// <summary>Changes one field, found by the name it has in files.</summary>
+    public static TagStruct Set(TagStructDefinition definition, TagStruct instance, string name, object value) =>
+        definition.With(instance, definition.Fields.First(field => field.Name == name), value);
+
     /// <param name="element">The element to insert, or null for one with default values.</param>
     public static ITagBlock Insert(TagField field, ITagBlock block, int index, TagStruct? element = null)
     {

@@ -1,0 +1,9 @@
+{
+  "tag": "bitmap",
+  "version": 1,
+  "source": "objects/crate/crate.glb",
+  "filter": "smooth",
+  "width": 128,
+  "height": 128,
+  "pixels": { "bytes": 65536, "hash": "02ec2ec28bb35f20" }
+}

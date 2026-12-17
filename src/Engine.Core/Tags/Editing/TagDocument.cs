@@ -3,7 +3,7 @@ namespace Engine.Core.Tags.Editing;
 /// <summary>
 /// A tag open for editing. This is the only way to change a tag (Law 1): each
 /// edit swaps in a new copy, so undo only has to remember the old ones.
-/// Simulation code must never use this namespace.
+/// Only editors and importers may use this namespace, never simulation code.
 /// </summary>
 public sealed class TagDocument
 {

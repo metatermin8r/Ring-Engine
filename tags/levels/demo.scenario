@@ -1,18 +1,87 @@
 {
   "tag": "scenario",
   "version": 1,
-  "description": "A crate on its own. The smallest level there is.",
+  "description": "A stack of crates and one of each simple shape.",
   "physics": "globals/default.physics_settings",
   "scenery_palette": [
     {
-      "scenery": "objects/crate.scenery"
+      "scenery": "objects/test_shapes/floor.scenery"
+    },
+    {
+      "scenery": "objects/crate/crate.scenery"
+    },
+    {
+      "scenery": "objects/test_shapes/ball.scenery"
+    },
+    {
+      "scenery": "objects/test_shapes/pillar.scenery"
     }
   ],
   "scenery": [
     {
-      "name": "",
+      "name": "floor",
       "palette": 0,
-      "position": [0, 0, 0],
+      "position": [0, -0.1, 0],
+      "rotation": [0, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [-1.1, 0.5, 0],
+      "rotation": [4, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [0, 0.5, 0.05],
+      "rotation": [-3, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [1.1, 0.5, -0.05],
+      "rotation": [8, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [-0.5, 1.5, 0],
+      "rotation": [-12, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [0.6, 1.5, 0],
+      "rotation": [15, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [0.05, 2.5, 0],
+      "rotation": [32, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [3.4, 0.5, 1.8],
+      "rotation": [40, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 2,
+      "position": [-3.2, 0.75, 1.6],
+      "rotation": [0, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 3,
+      "position": [-4, 1.5, -3],
+      "rotation": [0, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 3,
+      "position": [4, 1.5, -3],
       "rotation": [0, 0, 0]
     }
   ]

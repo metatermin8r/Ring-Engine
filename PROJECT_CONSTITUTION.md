@@ -161,9 +161,9 @@ complying. "It would be easier to..." is never a justification.
 | Editor UI | **Dear ImGui**, via `Hexa.NET.ImGui` | Reflection-driven property grids = Lifeworker. |
 | Pathfinding | **Recast/Detour bindings (e.g. DotRecast)** | Halo *semantics* (baked generation, hints as off-mesh links, obstacle thresholds) layered on top. Not sector-coalescing (see Part IV). |
 | Test framework | **xUnit** | `Tests` project only: `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk`. |
-| Asset interchange | glTF (models/clips), PNG/TGA (textures) | Blender exporters in Python are the only sanctioned Python. |
+| Asset interchange | glTF (models/clips), PNG/TGA (textures), read with `SharpGLTF.Core` and `StbImageSharp` | Importers only; the game never opens source files. Blender exporters in Python are the only sanctioned Python. |
 | Tick rate | 60 Hz fixed | Law 3. |
-| Serialization | Custom reflection-driven tag serializer; state block is manual/binary | Tag files: versioned JSON text, read and written with .NET's built-in JSON support. State block: raw and fast. |
+| Serialization | Custom reflection-driven tag serializer; state block is manual/binary | Tag files: versioned JSON text, read and written with .NET's built-in JSON support. Bulk data (vertices, pixels) goes in a compressed `.data` file beside the tag. State block: raw and fast. |
 | Repo | Single repo, single solution | `Engine.Core`, `Game`, `Builder`, `Lifeworker`, `Tool`, `Tests`. |
 | License | **MIT** | |
 
@@ -447,6 +447,10 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
   package release since January 2025.
 - **2026-12-17 (v1.4):** Tag files set to JSON text, so git shows readable
   changes without a parser of our own.
+- **2026-12-17 (v1.5):** SharpGLTF.Core and StbImageSharp sanctioned for
+  importers, because reading every variation of these formats is solved work.
+- **2026-12-17 (v1.5):** Bulk tag data stored in a `.data` file beside its tag,
+  so tags stay readable.
 
 ---
 
@@ -469,5 +473,5 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
 
 ---
 
-*v1.4 — amended 2026-12-17 (v1.0 ratified [DATE]). Read Part I again before
+*v1.5 — amended 2026-12-17 (v1.0 ratified [DATE]). Read Part I again before
 every phase kickoff.*

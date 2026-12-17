@@ -59,13 +59,16 @@ public enum SceneryFlags
 [Tag("scenery", 1)]
 public sealed class SceneryTag : Tag
 {
-    [TagField("The simple shape used for drawing and collision.")]
+    [TagField("What it looks like. With no model, it is drawn as its simple shape.")]
+    public TagReference<ModelTag> Model { get; private set; }
+
+    [TagField("The simple shape used for collision.")]
     public SceneryShape Shape { get; private set; }
 
     [TagField("Width, height and depth.", Unit = "m", Min = 0.01f, Max = 1_000)]
     public Vector3 Size { get; private set; } = Vector3.One;
 
-    [TagField("The color it is drawn in.")]
+    [TagField("The color it is drawn in. Not used with a model.")]
     public TagColor Color { get; private set; } = new(0.6f, 0.6f, 0.6f);
 
     [TagField("Things to turn off.")]

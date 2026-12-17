@@ -19,6 +19,8 @@ public enum TagFieldKind
     Block,
     /// <summary>A whole number that picks an element of a block on the same tag.</summary>
     BlockIndex,
+    /// <summary>Bulk data, kept in a separate file.</summary>
+    Data,
 }
 
 /// <summary>
@@ -40,6 +42,7 @@ public sealed class TagField
         Min = attribute.Min;
         Max = attribute.Max;
         MaxCount = attribute.MaxCount;
+        IsImported = attribute.IsImported;
         OldNames = [.. attribute.OldNames];
         IndexOf = attribute.IndexOf is null ? null : SnakeCase(attribute.IndexOf);
 
@@ -73,6 +76,7 @@ public sealed class TagField
                 : type == typeof(string) ? TagFieldKind.Text
                 : type == typeof(Vector3) ? TagFieldKind.Vector
                 : type == typeof(TagColor) ? TagFieldKind.Color
+                : type == typeof(TagData) ? TagFieldKind.Data
                 : throw new ArgumentException($"{Describe()}: tags cannot hold a {type.Name}.");
         }
 
@@ -106,6 +110,9 @@ public sealed class TagField
     public float Max { get; }
 
     public int MaxCount { get; }
+
+    /// <inheritdoc cref="TagFieldAttribute.IsImported"/>
+    public bool IsImported { get; }
 
     public ImmutableArray<string> OldNames { get; }
 
@@ -212,6 +219,12 @@ public sealed class TagDefinition
         Name = attribute.Name;
         Version = attribute.Version;
         Struct = new TagStructDefinition(type);
+        Data = Struct.Fields.SingleOrDefault(field => field.Kind == TagFieldKind.Data);
+        if (AllFields(Struct).Count(field => field.Kind == TagFieldKind.Data) > (Data is null ? 0 : 1))
+        {
+            throw new ArgumentException($"{Name}: bulk data must be directly on the tag, not inside a block.");
+        }
+
         foreach (TagField field in AllFields(Struct).Where(field => field.IndexOf is not null))
         {
             if (!Struct.Fields.Any(block => block.Name == field.IndexOf && block.Kind == TagFieldKind.Block))
@@ -227,6 +240,9 @@ public sealed class TagDefinition
     public int Version { get; }
 
     public TagStructDefinition Struct { get; }
+
+    /// <summary>The field holding bulk data, if this type has any.</summary>
+    public TagField? Data { get; }
 
     /// <summary>Makes a tag with every field at its default.</summary>
     public Tag CreateTag() => (Tag)Struct.Create();
@@ -251,6 +267,8 @@ public sealed class TagTypes
     public static TagTypes Engine { get; } = new(
         typeof(ScenarioTag),
         typeof(SceneryTag),
+        typeof(ModelTag),
+        typeof(BitmapTag),
         typeof(PhysicsSettingsTag));
 
     public ImmutableArray<TagDefinition> All { get; }

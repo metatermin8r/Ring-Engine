@@ -1,0 +1,33 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "objects/crate/crate.glb",
+  "materials": [
+    {
+      "name": "planks",
+      "color": [1, 1, 1],
+      "bitmap": "objects/crate/crate_planks.bitmap"
+    },
+    {
+      "name": "frame",
+      "color": [1, 1, 1],
+      "bitmap": "objects/crate/crate_frame.bitmap"
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 12
+    },
+    {
+      "material": 1,
+      "first_triangle": 12,
+      "triangle_count": 144
+    }
+  ],
+  "size": [1, 1, 1],
+  "vertex_count": 312,
+  "triangle_count": 156,
+  "geometry": { "bytes": 11856, "hash": "1084e39af62db331" }
+}

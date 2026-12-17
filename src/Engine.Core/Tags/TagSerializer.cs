@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.IO.Compression;
 using System.Numerics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -71,6 +72,10 @@ internal static class TagSerializer
                 case TagFieldKind.Reference:
                     writer.WriteStringValue(((ITagReference)value).Slot?.Path);
                     break;
+                case TagFieldKind.Data:
+                    var data = (TagData)value;
+                    writer.WriteRawValue($"{{ \"bytes\": {data.Bytes.Length}, \"hash\": \"{data.Hash:x16}\" }}");
+                    break;
                 case TagFieldKind.Block:
                     var block = (ITagBlock)value;
                     writer.WriteStartArray();
@@ -95,8 +100,14 @@ internal static class TagSerializer
 
     /// <summary>Reads a tag file. Returns null, and at least one error in <paramref name="issues"/>, if it is damaged.</summary>
     /// <param name="findSlot">Looks up the tag a reference points to. Returns null if the path is not valid.</param>
+    /// <param name="openData">Opens the file holding the tag's bulk data. Returns null if there isn't one.</param>
     public static Tag? Read(
-        ReadOnlyMemory<byte> json, TagDefinition definition, string path, Func<string, TagSlot?> findSlot, List<TagIssue> issues)
+        ReadOnlyMemory<byte> json,
+        TagDefinition definition,
+        string path,
+        Func<string, TagSlot?> findSlot,
+        Func<Stream?> openData,
+        List<TagIssue> issues)
     {
         if (json.Span.StartsWith("\uFEFF"u8))
         {
@@ -107,7 +118,7 @@ internal static class TagSerializer
         try
         {
             using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
-            return new Reader(path, findSlot, issues).ReadTag(document.RootElement, definition);
+            return new Reader(path, findSlot, openData, issues).ReadTag(document.RootElement, definition);
         }
         catch (JsonException exception)
         {
@@ -123,7 +134,8 @@ internal static class TagSerializer
         }
     }
 
-    private sealed class Reader(string path, Func<string, TagSlot?> findSlot, List<TagIssue> issues)
+    private sealed class Reader(
+        string path, Func<string, TagSlot?> findSlot, Func<Stream?> openData, List<TagIssue> issues)
     {
         private bool _failed;
         private bool _isOldVersion;
@@ -226,6 +238,8 @@ internal static class TagSerializer
                     return ReadReference(json, field, where);
                 case TagFieldKind.Block:
                     return ReadBlock(json, field, where);
+                case TagFieldKind.Data:
+                    return ReadData(json, where);
                 default:
                     throw new NotSupportedException($"Unhandled field kind {field.Kind}.");
             }
@@ -289,6 +303,45 @@ internal static class TagSerializer
             }
 
             return field.EmptyBlock!.With(elements);
+        }
+
+        private object? ReadData(JsonElement json, string where)
+        {
+            if (json.ValueKind != JsonValueKind.Object
+                || !json.TryGetProperty("bytes", out JsonElement bytes) || bytes.ValueKind != JsonValueKind.Number
+                || !bytes.TryGetInt32(out int length) || length is < 0 or > TagData.MaxLength
+                || !json.TryGetProperty("hash", out JsonElement hash) || hash.ValueKind != JsonValueKind.String)
+            {
+                return Fail(where, "Expected the size and hash of the data file.");
+            }
+
+            if (length == 0)
+            {
+                return TagData.Empty;
+            }
+
+            using Stream? file = openData();
+            if (file is null)
+            {
+                return Fail(where, $"The data file {path}.data is missing. Import the source file again.");
+            }
+
+            TagData? data = null;
+            try
+            {
+                using var unpacked = new BrotliStream(file, CompressionMode.Decompress);
+                var content = new byte[length];
+                unpacked.ReadExactly(content);
+                data = unpacked.ReadByte() < 0 ? new TagData(content) : null;
+            }
+            catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException or InvalidOperationException)
+            {
+                // Reported below, the same way as data that unpacks to the wrong thing.
+            }
+
+            return data is not null && hash.GetString() == data.Hash.ToString("x16")
+                ? data
+                : Fail(where, $"The data file {path}.data is damaged or belongs to another version. Import the source file again.");
         }
 
         private static bool TryFindChoice(TagField field, string? name, out int value)

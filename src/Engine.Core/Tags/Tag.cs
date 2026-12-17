@@ -1,4 +1,5 @@
 using System.Collections;
+using Engine.Core.Simulation;
 
 namespace Engine.Core.Tags;
 
@@ -10,7 +11,14 @@ namespace Engine.Core.Tags;
 public abstract class TagStruct;
 
 /// <summary>A piece of immutable definition data, stored as one file.</summary>
-public abstract class Tag : TagStruct;
+public abstract class Tag : TagStruct
+{
+    /// <summary>
+    /// Checks that this tag's bulk data matches its other fields. Returns what is
+    /// wrong, or null. Anything that reads the data must check this first.
+    /// </summary>
+    public virtual string? FindDataProblem() => null;
+}
 
 /// <param name="name">The tag type's name, which is also its file extension.</param>
 /// <param name="version">Raise this when fields are renamed or removed.</param>
@@ -39,6 +47,9 @@ public sealed class TagFieldAttribute(string help) : Attribute
 
     /// <summary>For whole numbers that pick an element of a block: that block's property on the tag. -1 means none.</summary>
     public string? IndexOf { get; init; }
+
+    /// <summary>True for values that come from importing a source file. Editors show them but do not change them.</summary>
+    public bool IsImported { get; init; }
 
     /// <summary>What this field was called in earlier versions, so old files still load.</summary>
     public string[] OldNames { get; init; } = [];
@@ -75,6 +86,36 @@ public sealed class TagBlock<T> : ITagBlock, IReadOnlyList<T> where T : TagStruc
     public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)_elements).GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>
+/// Bulk data belonging to a tag, such as pixels. It is kept in its own file beside
+/// the tag, and the tag remembers its hash so that a mismatched pair is noticed.
+/// </summary>
+public sealed class TagData
+{
+    /// <summary>Far more than any sensible asset, but small enough that a damaged file cannot use up all memory.</summary>
+    public const int MaxLength = 256 * 1024 * 1024;
+
+    private readonly byte[] _bytes;
+
+    /// <param name="bytes">Copied, so later changes to the original have no effect.</param>
+    public TagData(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length > MaxLength)
+        {
+            throw new ArgumentException($"Tag data cannot be larger than {MaxLength} bytes.", nameof(bytes));
+        }
+
+        _bytes = bytes.ToArray();
+        Hash = StateHash.Compute(_bytes);
+    }
+
+    public static TagData Empty { get; } = new([]);
+
+    public ReadOnlySpan<byte> Bytes => _bytes;
+
+    public ulong Hash { get; }
 }
 
 /// <summary>Lets code that only knows a field's type at runtime handle any reference.</summary>
@@ -126,6 +167,9 @@ public sealed class TagSlot
     public Tag Tag { get; internal set; }
 
     public TagState State { get; internal set; }
+
+    /// <summary>The bulk data last read from or written to disk, to avoid writing it again needlessly.</summary>
+    internal TagData? DataOnDisk { get; set; }
 
     /// <summary>Problems found while reading the file.</summary>
     public IReadOnlyList<TagIssue> LoadIssues { get; internal set; } = [];

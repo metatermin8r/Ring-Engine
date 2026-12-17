@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.RegularExpressions;
 
 namespace Engine.Core.Tags;
@@ -9,6 +10,8 @@ public sealed record TagUse(string Path, string Field);
 /// <summary>All the tags under one folder. Loading a tag also loads everything it refers to.</summary>
 public sealed partial class TagLibrary
 {
+    private const string DataSuffix = ".data";
+
     private readonly TagTypes _types;
     private readonly Dictionary<string, TagSlot> _slots = [];
     private readonly Queue<TagSlot> _toLoad = [];
@@ -58,7 +61,9 @@ public sealed partial class TagLibrary
         LoadWaiting();
     }
 
-    internal void ReloadAll(IReadOnlyCollection<TagSlot> except)
+    /// <summary>Reads every loaded tag from disk again.</summary>
+    /// <param name="except">Tags to leave alone, such as ones with unsaved changes.</param>
+    public void ReloadAll(params IReadOnlyCollection<TagSlot> except)
     {
         foreach (TagSlot slot in _slots.Values.Except(except))
         {
@@ -78,6 +83,16 @@ public sealed partial class TagLibrary
         IEnumerable<string> loaded = _slots.Values.Where(slot => slot.State == TagState.Loaded).Select(slot => slot.Path);
         foreach (string path in AllFiles().Union(loaded).Order(StringComparer.Ordinal).ToList())
         {
+            if (path.EndsWith(DataSuffix, StringComparison.Ordinal))
+            {
+                if (!Exists(path[..^DataSuffix.Length]))
+                {
+                    issues.Add(new TagIssue(path, "", "This data file has no tag and can be deleted.", IsError: false));
+                }
+
+                continue;
+            }
+
             if (Load(path) is not TagSlot slot)
             {
                 issues.Add(new TagIssue(path, "",
@@ -147,9 +162,31 @@ public sealed partial class TagLibrary
     {
         string file = FileName(slot.Path);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
-        string temporary = file + ".saving";
-        File.WriteAllBytes(temporary, TagSerializer.Write(slot.Definition, slot.Tag));
-        File.Move(temporary, file, overwrite: true);
+
+        // The data goes first. If the tag is then not written, the hashes will not match.
+        if (slot.Definition.Data?.Get(slot.Tag) is TagData data
+            && (data != slot.DataOnDisk || !File.Exists(file + DataSuffix)))
+        {
+            WriteSafely(file + DataSuffix, stream =>
+            {
+                using var packed = new BrotliStream(stream, CompressionLevel.Optimal);
+                packed.Write(data.Bytes);
+            });
+            slot.DataOnDisk = data;
+        }
+
+        WriteSafely(file, stream => stream.Write(TagSerializer.Write(slot.Definition, slot.Tag)));
+
+        static void WriteSafely(string file, Action<Stream> write)
+        {
+            string temporary = file + ".saving";
+            using (FileStream stream = File.Create(temporary))
+            {
+                write(stream);
+            }
+
+            File.Move(temporary, file, overwrite: true);
+        }
     }
 
     private TagSlot? FindSlot(string path)
@@ -183,7 +220,14 @@ public sealed partial class TagLibrary
             slot.State = TagState.Invalid;
             try
             {
-                tag = TagSerializer.Read(File.ReadAllBytes(FileName(slot.Path)), slot.Definition, slot.Path, FindSlot, issues);
+                string file = FileName(slot.Path);
+                tag = TagSerializer.Read(
+                    File.ReadAllBytes(file),
+                    slot.Definition,
+                    slot.Path,
+                    FindSlot,
+                    () => File.Exists(file + DataSuffix) ? File.OpenRead(file + DataSuffix) : null,
+                    issues);
             }
             catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
             {
@@ -197,6 +241,7 @@ public sealed partial class TagLibrary
 
             slot.Tag = tag ?? slot.Definition.CreateTag();
             slot.State = tag is null ? slot.State : TagState.Loaded;
+            slot.DataOnDisk = tag is null ? null : slot.Definition.Data?.Get(tag) as TagData;
             slot.LoadIssues = issues;
         }
     }

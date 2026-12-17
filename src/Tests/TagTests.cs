@@ -412,10 +412,10 @@ public sealed class TagTests : IDisposable
         Assert.Contains("Law 1", Assert.Throws<ArgumentException>(() => new TagTypes(typeof(UnsafeTag))).Message);
 
     [Fact]
-    public void Law1_OnlyEditorsUseTheEditingNamespace()
+    public void Law1_OnlyEditorsAndImportersUseTheEditingNamespace()
     {
         string source = Path.Combine(Repository.Root, "src");
-        string[] allowed = ["Engine.Core/Tags/", "Engine.Core/Editor/", "Lifeworker/", "Builder/", "Tests/"];
+        string[] allowed = ["Engine.Core/Tags/", "Engine.Core/Editor/", "Engine.Core/Importing/", "Lifeworker/", "Builder/", "Tests/"];
         IEnumerable<string> users = Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
             .Where(file => File.ReadAllText(file).Contains("Tags.Editing", StringComparison.Ordinal))
             .Select(file => Path.GetRelativePath(source, file).Replace('\\', '/'));
@@ -430,5 +430,26 @@ public sealed class TagTests : IDisposable
         var library = new TagLibrary(Path.Combine(Repository.Root, "tags"), TagTypes.Engine);
         Assert.Empty(library.ValidateAll());
         Assert.NotEmpty(library.ListFiles());
+    }
+
+    /// <summary>Otherwise the first edit of a tag would show up in git as unrelated changes.</summary>
+    [Fact]
+    public void EveryTagInTheRepository_IsStoredTheWayItWouldBeSaved()
+    {
+        string source = Path.Combine(Repository.Root, "tags");
+        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string copy = Path.Combine(_folder, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(file, copy);
+        }
+
+        TagWorkspace workspace = NewWorkspace();
+        foreach (string path in workspace.ListPaths())
+        {
+            workspace.Open(path, out _)!.Save();
+            Assert.Equal(
+                File.ReadAllText(Path.Combine(source, path)).ReplaceLineEndings("\n"), File.ReadAllText(Path.Combine(_folder, path)));
+        }
     }
 }

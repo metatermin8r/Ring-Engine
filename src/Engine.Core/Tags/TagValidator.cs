@@ -10,6 +10,11 @@ public static class TagValidator
     {
         var issues = new List<TagIssue>();
         Check(slot.Definition.Struct, slot.Tag, "");
+        if (slot.Tag.FindDataProblem() is string problem)
+        {
+            Add(slot.Definition.Data?.Name ?? "", problem);
+        }
+
         return issues;
 
         void Check(TagStructDefinition definition, TagStruct instance, string prefix)
