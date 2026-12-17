@@ -5,8 +5,9 @@ Bungie's Blam engine (*Halo: Combat Evolved* through *Halo: Reach*). The goal
 is not to clone Halo. It is to rebuild the structure that made that kind of
 sandbox possible.
 
-**Status:** early days. The project skeleton is in place and the physics engine
-(Jolt) has passed its determinism test. There is nothing to play yet.
+**Status:** early days. The mission scripting language
+([RingScript](docs/ringscript.md)) works, and the physics engine (Jolt) has
+passed its determinism test. There is nothing to play yet.
 
 ## Vision
 
@@ -37,6 +38,12 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/download), then run:
 ```
 dotnet build src/RingEngine.slnx
 dotnet test src/RingEngine.slnx
+```
+
+To run the demo mission script, start the console and type `:play 20`:
+
+```
+dotnet run --project src/Tool -- script data/scripts/demo.rsc
 ```
 
 ## Layout

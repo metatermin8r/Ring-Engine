@@ -16,4 +16,5 @@ trim_trailing_whitespace = false
 
 [*.cs]
 csharp_style_namespace_declarations = file_scoped:warning
+csharp_indent_case_contents_when_block = false
 dotnet_sort_system_directives_first = true

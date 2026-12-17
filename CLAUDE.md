@@ -8,4 +8,5 @@ stop and flag it.
 - Build: `dotnet build src/RingEngine.slnx`
 - Test: `dotnet test src/RingEngine.slnx`
 - Reference on how Blam worked: `docs/knowledge-base.md` (advice, not rules)
+- The scripting language: `docs/ringscript.md`
 - Parked decisions: `docs/open-questions.md`

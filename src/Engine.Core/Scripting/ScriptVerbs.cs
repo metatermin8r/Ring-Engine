@@ -1,0 +1,123 @@
+using System.Collections.Immutable;
+using Engine.Core.Simulation;
+
+namespace Engine.Core.Scripting;
+
+public delegate ScriptValue ScriptVerbBody(ScriptContext context, ReadOnlySpan<ScriptValue> arguments);
+
+/// <summary>A function that scripts can call, provided by an engine system.</summary>
+public sealed record ScriptVerb(
+    string Name, ScriptType ReturnType, ImmutableArray<ScriptType> Parameters, string Help, ScriptVerbBody Body)
+{
+    public string Usage => Parameters.IsEmpty
+        ? $"({Name})"
+        : $"({Name} {string.Join(' ', Parameters.Select(type => $"<{type.ToString().ToLowerInvariant()}>"))})";
+}
+
+/// <summary>What a verb may touch. It only exists while the verb is running.</summary>
+public readonly ref struct ScriptContext
+{
+    private readonly ScriptState _state;
+    private readonly ScriptProgram _program;
+
+    internal ScriptContext(ScriptState state, ScriptProgram program, IScriptOutput output)
+    {
+        _state = state;
+        _program = program;
+        Output = output;
+    }
+
+    public int Tick => _state.Header.Tick;
+
+    public ref SimulationRandom Random => ref _state.Header.Random;
+
+    public IScriptOutput Output { get; }
+
+    public string GetString(ScriptValue value) => _program.Strings[value.Bits];
+}
+
+/// <summary>Where scripts report to. Nothing here can affect the simulation.</summary>
+public interface IScriptOutput
+{
+    void Print(string text);
+
+    /// <param name="text">The text, when the value is a string.</param>
+    void Inspect(ScriptValue value, string? text);
+
+    /// <summary>A script did something illegal and has been stopped.</summary>
+    void Error(string script, int line, string message);
+}
+
+/// <summary>
+/// The fixed set of verbs, built once at startup. The compiler, the console and
+/// the generated reference all read this table.
+/// </summary>
+public sealed class ScriptVerbs
+{
+    private readonly ImmutableDictionary<string, int> _byName;
+
+    public ScriptVerbs(IEnumerable<ScriptVerb> verbs)
+    {
+        All = [.. verbs];
+        var byName = new Dictionary<string, int>();
+        for (int i = 0; i < All.Length; i++)
+        {
+            if (ScriptLanguage.IsReserved(All[i].Name) || !byName.TryAdd(All[i].Name, i))
+            {
+                throw new ArgumentException($"The verb name '{All[i].Name}' is already taken.", nameof(verbs));
+            }
+
+            if (All[i].Parameters.Length > ScriptLimits.Arguments)
+            {
+                throw new ArgumentException($"The verb '{All[i].Name}' has too many parameters.", nameof(verbs));
+            }
+        }
+
+        _byName = byName.ToImmutableDictionary();
+    }
+
+    public ImmutableArray<ScriptVerb> All { get; }
+
+    /// <summary>Verbs that need no engine system beyond the scripts themselves.</summary>
+    public static ImmutableArray<ScriptVerb> Core { get; } =
+    [
+        new("print", ScriptType.Void, [ScriptType.String], "Writes a message to the console.",
+            (context, arguments) =>
+            {
+                context.Output.Print(context.GetString(arguments[0]));
+                return ScriptValue.Void;
+            }),
+        new("inspect", ScriptType.Void, [ScriptType.Any], "Writes a value to the console.",
+            (context, arguments) =>
+            {
+                context.Output.Inspect(arguments[0],
+                    arguments[0].Type == ScriptType.String ? context.GetString(arguments[0]) : null);
+                return ScriptValue.Void;
+            }),
+        new("seconds", ScriptType.Long, [ScriptType.Real], "Converts seconds to ticks, rounded to the nearest tick.",
+            (context, arguments) => ScriptValue.FromLong(ScriptValue.Truncate(
+                MathF.Round(arguments[0].AsReal * EngineInfo.TicksPerSecond, MidpointRounding.AwayFromZero)))),
+        new("game_time", ScriptType.Long, [], "Ticks since the level started.",
+            (context, arguments) => ScriptValue.FromLong(context.Tick)),
+        new("random_range", ScriptType.Long, [ScriptType.Long, ScriptType.Long],
+            "A random whole number from the first value up to, but not including, the second.",
+            (context, arguments) =>
+            {
+                int low = arguments[0].AsInteger;
+                int high = arguments[1].AsInteger;
+                return high <= low
+                    ? ScriptValue.FromLong(low)
+                    : ScriptValue.FromLong((int)(low + (long)context.Random.Below((uint)((long)high - low))));
+            }),
+        new("real_random_range", ScriptType.Real, [ScriptType.Real, ScriptType.Real],
+            "A random real number between the two values.",
+            (context, arguments) =>
+            {
+                float low = arguments[0].AsReal;
+                float high = arguments[1].AsReal;
+                return ScriptValue.FromReal(low + (high - low) * context.Random.NextUnit());
+            }),
+    ];
+
+    public bool TryFind(string name, out int index) => _byName.TryGetValue(name, out index);
+}

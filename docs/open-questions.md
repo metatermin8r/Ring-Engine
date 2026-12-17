@@ -17,4 +17,10 @@ constitution if it needs it, then delete the entry here.
 - **Player character and snapshots.** Jolt's `CharacterVirtual` is not part of
   its system snapshot and must be saved separately. Settle when choosing the
   biped controller in Phase 6.
+- **Script state joins the state block.** `ScriptState` currently owns the tick
+  counter and random numbers, because nothing else needs them yet. In Phase 4
+  both move to `GameState`, shared by every system.
+- **Console commands and saved films.** A console command can change the
+  simulation, so a film has to record it as an input or stop there. Settle
+  before Phase 9.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

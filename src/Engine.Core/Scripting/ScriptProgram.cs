@@ -1,0 +1,98 @@
+using System.Collections.Immutable;
+
+namespace Engine.Core.Scripting;
+
+public enum ScriptKind
+{
+    Startup,
+    Dormant,
+    Continuous,
+    Static,
+}
+
+/// <param name="Thread">The script's slot in the state block, or -1 for static scripts.</param>
+/// <param name="Root">The node that runs the script's body.</param>
+public sealed record ScriptInfo(string Name, ScriptKind Kind, ScriptType ReturnType, int Thread, int Root, int Line);
+
+/// <param name="Initializer">The node that computes the starting value.</param>
+public sealed record ScriptGlobal(string Name, ScriptType Type, int Initializer, int Line);
+
+/// <summary>
+/// A compiled script file. This is definition data (Law 1): it never changes
+/// after compiling, and holds nothing about what is currently running.
+/// </summary>
+public sealed class ScriptProgram
+{
+    internal ScriptProgram(
+        ImmutableArray<ScriptNode> nodes,
+        ImmutableArray<string> strings,
+        ImmutableArray<ScriptGlobal> globals,
+        ImmutableArray<ScriptInfo> scripts,
+        ulong fingerprint)
+    {
+        Nodes = nodes;
+        Strings = strings;
+        Globals = globals;
+        Scripts = scripts;
+        Fingerprint = fingerprint;
+        Threads = [.. scripts.Where(script => script.Thread >= 0).OrderBy(script => script.Thread)];
+    }
+
+    internal ImmutableArray<ScriptNode> Nodes { get; }
+
+    public ImmutableArray<string> Strings { get; }
+
+    public ImmutableArray<ScriptGlobal> Globals { get; }
+
+    public ImmutableArray<ScriptInfo> Scripts { get; }
+
+    /// <summary>Scripts that run on their own, in the order they run each tick.</summary>
+    public ImmutableArray<ScriptInfo> Threads { get; }
+
+    /// <summary>Identifies the source and verbs, so saves only load into the program that made them.</summary>
+    public ulong Fingerprint { get; }
+}
+
+internal enum NodeKind
+{
+    Literal,
+    Global,
+    CallScript,
+    CallVerb,
+    Operator,
+    Convert,
+    Begin,
+    BeginRandom,
+    If,
+    And,
+    Or,
+    Set,
+    Sleep,
+    SleepForever,
+    SleepUntil,
+    Wake,
+}
+
+/// <summary>Arithmetic first, then everything that returns a boolean.</summary>
+internal enum ScriptOperator
+{
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Min,
+    Max,
+    Equal,
+    NotEqual,
+    Less,
+    Greater,
+    LessOrEqual,
+    GreaterOrEqual,
+    Not,
+}
+
+/// <summary>One step of a compiled expression. Children are a linked list of siblings.</summary>
+/// <param name="Value">Depends on the kind: literal bits, or an index of a global, script, verb or operator.</param>
+/// <param name="FirstChild">-1 when there are none.</param>
+/// <param name="Next">The next sibling, or -1.</param>
+internal readonly record struct ScriptNode(NodeKind Kind, ScriptType Type, int Value, int FirstChild, int Next, int Line);
