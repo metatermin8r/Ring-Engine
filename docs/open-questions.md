@@ -11,4 +11,10 @@ constitution if it needs it, then delete the entry here.
 - **Tag edits during a recording.** A saved film only replays correctly against
   the tags it was recorded with. Decide what a live tag edit does to a recording
   in progress. Settle before Phase 9.
+- **Physics restore after bodies change.** Phase 0.5 did not cover restoring a
+  snapshot when bodies were created or destroyed after it was taken. The same
+  bodies, with the same IDs, must exist again first. Test early in Phase 6.
+- **Player character and snapshots.** Jolt's `CharacterVirtual` is not part of
+  its system snapshot and must be saved separately. Settle when choosing the
+  biped controller in Phase 6.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

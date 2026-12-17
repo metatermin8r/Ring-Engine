@@ -157,7 +157,7 @@ complying. "It would be easier to..." is never a justification.
 |---|---|---|
 | Language | **C#** (.NET, latest LTS) | Single language for engine + all tools. Currently .NET 10. |
 | Framework | **MonoGame** (or FNA if issues) | Window/input/graphics device only. Engine code stays framework-agnostic where practical. |
-| Physics | **UNDECIDED — set by the Phase 0.5 spike** | Candidates, in order: (1) Jolt via JoltPhysicsSharp (Jolt has built-in full-state save/restore); (2) hand-rolled rigid bodies with all state in the block; (3) BepuPhysics v2, only with rewind and mid-run checkpoints descoped (it has no full-state snapshot). Vehicles: hand-rolled CE-style point-mass/spring model in every case. |
+| Physics | **Jolt**, via `Evergine.Bindings.JoltPhysics` pinned to `2026.12.13.42` | Passed the Phase 0.5 spike (`/spikes/physics-determinism`). Used only behind a thin wrapper in `Engine.Core`; nothing else calls the binding directly. Later versions need .NET 11. Changing the binding or its version means rerunning the spike. Vehicles: hand-rolled CE-style point-mass/spring model. |
 | Editor UI | **Dear ImGui**, via ImGui.NET or Hexa.NET.ImGui (pick one at Phase 2 start; check which is current) | Reflection-driven property grids = Lifeworker. |
 | Pathfinding | **Recast/Detour bindings (e.g. DotRecast)** | Halo *semantics* (baked generation, hints as off-mesh links, obstacle thresholds) layered on top. Not sector-coalescing (see Part IV). |
 | Test framework | **xUnit** | `Tests` project only: `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk`. |
@@ -272,6 +272,9 @@ restore, which Law 5 already requires.
 **Exit:** one candidate passes steps 3–6 and the Physics row is filled in by
 amendment. If only candidate (3) qualifies, Phase 9 is re-scoped in that same
 amendment.
+**Outcome (2026-12-17):** passed by candidate 1, Jolt, using Evergine's binding
+because JoltPhysicsSharp does not expose save/restore. The candidates were: (1)
+Jolt via JoltPhysicsSharp; (2) hand-rolled rigid bodies; (3) BepuPhysics v2.
 
 ### Phase 1 — RingScript interpreter *(3–6 wks)*
 Parser, four script kinds, tick-based sleep scheduler, verb registry, REPL,
@@ -332,8 +335,7 @@ position; swapping characters requires zero code.
 ### Phase 9 — Determinism party tricks *(8–12 wks)*
 Checkpoints (incl. mid-script, mid-firefight), saved films (record/replay),
 rewind UI (snapshot ring + re-sim), recorded-animation puppetry.
-Scope depends on Phase 0.5: without bit-exact physics restore, rewind becomes
-"replay from tick 0 with fast-forward" and checkpoints become replay-based.
+Phase 0.5 proved bit-exact physics restore, so the full scope stands.
 **Exit:** record a firefight, scrub it backwards on camera. *(Video 6 — the
 rewind video)*
 
@@ -390,7 +392,9 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
   `snake_case` (`ai_place`, `device_set_position`).
 - **Repo layout:** this file at the root, `/src` (solution), `/data` (source
   assets), `/tags` (loose tags), `/docs` (knowledge base, design notes,
-  per-phase retros), `/scripts` (Blender exporters, build scripts).
+  per-phase retros), `/scripts` (Blender exporters, build scripts), `/spikes`
+  (throwaway experiments, outside the solution and CI; their packages are not
+  sanctioned engine dependencies).
 - **Acceptance tests:** the knowledge base lists candidates, scoped as follows.
   - *Keep:* save/restore, replay, running without rendering, stale handles,
     full pools, no heap allocation during ticks, sleeping scripts, AI memory.
@@ -431,6 +435,12 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
   Phase 0 requires a test suite.
 - **2026-12-17 (v1.2):** Repo layout corrected: this file lives at the root, as
   Phase 0 already said.
+- **2026-12-17 (v1.3):** Physics locked to Jolt via Evergine's binding, which
+  passed Phase 0.5; JoltPhysicsSharp does not expose state save/restore.
+- **2026-12-17 (v1.3):** Phase 9 keeps its full scope, because physics state can
+  be restored bit-exactly.
+- **2026-12-17 (v1.3):** `/spikes` added to the repo layout, so throwaway tests
+  have a home outside the engine.
 
 ---
 
@@ -453,5 +463,5 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
 
 ---
 
-*v1.2 — amended 2026-12-17 (v1.0 ratified [DATE]). Read Part I again before
+*v1.3 — amended 2026-12-17 (v1.0 ratified [DATE]). Read Part I again before
 every phase kickoff.*

@@ -5,7 +5,8 @@ Bungie's Blam engine (*Halo: Combat Evolved* through *Halo: Reach*). The goal
 is not to clone Halo. It is to rebuild the structure that made that kind of
 sandbox possible.
 
-**Status:** Phase 0 (bootstrap). There is nothing to play yet.
+**Status:** early days. The project skeleton is in place and the physics engine
+(Jolt) has passed its determinism test. There is nothing to play yet.
 
 ## Vision
 
@@ -52,6 +53,7 @@ dotnet test src/RingEngine.slnx
 | `tags` | Loose tag files |
 | `docs` | [Knowledge base](docs/knowledge-base.md), [open questions](docs/open-questions.md) and design notes |
 | `scripts` | Blender exporters and build scripts |
+| `spikes` | Throwaway experiments, not part of the engine |
 
 The design rules and roadmap are in
 [PROJECT_CONSTITUTION.md](PROJECT_CONSTITUTION.md).
