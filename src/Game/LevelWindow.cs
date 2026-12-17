@@ -71,7 +71,7 @@ public class LevelWindow : Game
 
     protected override void Draw(GameTime gameTime)
     {
-        GraphicsDevice.Clear(new Color(120, 160, 200));
+        GraphicsDevice.Clear(LevelRenderer.SkyColor);
         _renderer!.Draw(_clock, _camera.View, FlyCamera.GetProjection(GraphicsDevice.Viewport.AspectRatio));
         base.Draw(gameTime);
     }

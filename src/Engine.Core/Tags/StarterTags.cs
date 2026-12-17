@@ -83,7 +83,7 @@ public sealed class SceneryPlacement : TagStruct
     [TagField("Where its center is.", Unit = "m", Min = -10_000, Max = 10_000)]
     public Vector3 Position { get; private set; }
 
-    [TagField("Yaw, pitch and roll.", Unit = "degrees", Min = -360, Max = 360)]
+    [TagField("Yaw, pitch and roll.", Unit = "°", Min = -360, Max = 360)]
     public Vector3 Rotation { get; private set; }
 }
 
@@ -104,7 +104,7 @@ public sealed class CratePlacement : TagStruct
     [TagField("Where its center starts.", Unit = "m", Min = -10_000, Max = 10_000)]
     public Vector3 Position { get; private set; }
 
-    [TagField("Yaw, pitch and roll.", Unit = "degrees", Min = -360, Max = 360)]
+    [TagField("Yaw, pitch and roll.", Unit = "°", Min = -360, Max = 360)]
     public Vector3 Rotation { get; private set; }
 }
 

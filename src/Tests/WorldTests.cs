@@ -195,18 +195,13 @@ public sealed class WorldTests(ITestOutputHelper report) : IDisposable
     {
         World world = Start(MakeLevel(BusyScript), 3);
         var snapshot = new byte[world.State.SizeInBytes];
-        Work(200);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Work(2000);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-
-        void Work(int ticks)
+        SteadyState.AssertNoAllocation(() =>
         {
-            RunTo(world, world.Tick + ticks);
+            RunTo(world, world.Tick + 500);
             world.Save(snapshot);
             world.TryRestore(snapshot);
             world.Checksum();
-        }
+        });
     }
 
     // ---- Objects and handles ----

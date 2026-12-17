@@ -11,6 +11,8 @@ namespace Engine.Core.Rendering;
 /// </summary>
 public sealed class LevelRenderer : IDisposable
 {
+    public static readonly Color SkyColor = new(120, 160, 200);
+
     private static readonly Color MissingColor = Color.Magenta;
 
     private static readonly VertexDeclaration VertexLayout = new(

@@ -107,6 +107,47 @@ public sealed class ObjectSystem
         }
     }
 
+    /// <summary>Brings live objects in line with an edited level. The world has already switched to it.</summary>
+    /// <param name="old">The level as it was.</param>
+    /// <param name="placements">What each old placement became, or -1 if it was removed.</param>
+    internal void ApplyEdit(Level old, int[] placements)
+    {
+        Level next = _world.Level;
+        foreach (DatumHandle handle in this)
+        {
+            ref ObjectData data = ref Pool.Get(handle);
+            int placement = data.Placement < 0 ? -1 : placements[data.Placement];
+            int definition = placement < 0
+                ? next.Definitions.IndexOf(old.Definitions[data.Definition])
+                : next.Placements[placement].Definition;
+            if (definition < 0 || (placement < 0 && data.Placement >= 0))
+            {
+                Destroy(handle);
+                continue;
+            }
+
+            if (placement >= 0)
+            {
+                // Only jump if its place was edited. It may have moved since the level started.
+                Placement before = old.Placements[data.Placement];
+                Placement after = next.Placements[placement];
+                if (before.Position != after.Position || before.Rotation != after.Rotation)
+                {
+                    data.Position = after.Position;
+                    data.Rotation = after.Rotation;
+                }
+            }
+
+            data.Placement = placement;
+            data.Definition = definition;
+        }
+
+        foreach (int added in Enumerable.Range(0, next.Placements.Length).Except(placements))
+        {
+            CreatePlaced(added);
+        }
+    }
+
     private DatumHandle Create(int definition, int placement, Vector3 position, Quaternion rotation)
     {
         DatumHandle handle = Pool.Allocate(new ObjectData

@@ -450,19 +450,13 @@ public class ScriptTests
         var program = Compile(Busy);
         var system = new World(Level.FromScript(program), new SilentOutput(), 3);
         var save = new byte[system.State.SizeInBytes];
-        Work(50);
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Work(2000);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-
-        void Work(int ticks)
+        SteadyState.AssertNoAllocation(() =>
         {
-            RunTicks(system, ticks);
+            RunTicks(system, 500);
             system.Save(save);
             system.TryRestore(save);
             system.Checksum();
-        }
+        });
     }
 
     private sealed class SilentOutput : IScriptOutput

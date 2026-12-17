@@ -54,6 +54,45 @@ public sealed class ScriptSystem
         }
     }
 
+    /// <summary>Starts every script again, leaving the rest of the world as it is.</summary>
+    internal void Restart()
+    {
+        State.Clear();
+        Start();
+    }
+
+    /// <summary>
+    /// Updates object names that paused scripts are holding, after an edit changed
+    /// their numbers. Returns false if one of those objects no longer exists.
+    /// </summary>
+    /// <param name="placements">What each old placement became, or -1 if it was removed.</param>
+    internal bool TryRenumber(int[] placements)
+    {
+        bool allFound = true;
+        foreach (ref ScriptValue value in State.AllValues)
+        {
+            Renumber(ref value);
+        }
+
+        foreach (ref ScriptThread thread in State.Threads)
+        {
+            Renumber(ref thread.Result);
+        }
+
+        return allFound;
+
+        void Renumber(ref ScriptValue value)
+        {
+            if (value.Type == ScriptType.ObjectName)
+            {
+                // This also covers leftovers from finished expressions. Starting again because of one is rare and safe.
+                int number = value.Bits >= 0 && value.Bits < placements.Length ? placements[value.Bits] : -1;
+                allFound &= number >= 0;
+                value = value with { Bits = number };
+            }
+        }
+    }
+
     /// <summary>Runs every script that is awake, in the order they were declared.</summary>
     internal void Update()
     {

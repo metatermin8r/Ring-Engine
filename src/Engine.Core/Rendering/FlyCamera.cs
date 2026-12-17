@@ -38,24 +38,30 @@ public sealed class FlyCamera
         Pitch = MathHelper.Clamp(MathF.Asin(direction.Y), -SteepestPitch, SteepestPitch);
     }
 
+    /// <param name="look">How far the mouse moved, in pixels.</param>
+    /// <param name="move">Which way to go: right, up and forward, each from -1 to 1.</param>
+    /// <param name="seconds">Time since the last frame.</param>
+    public void Update(Vector2 look, Vector3 move, bool isFast, float seconds)
+    {
+        Yaw = MathHelper.WrapAngle(Yaw - look.X * LookSpeed);
+        Pitch = MathHelper.Clamp(Pitch - look.Y * LookSpeed, -SteepestPitch, SteepestPitch);
+        Vector3 right = Vector3.Normalize(Vector3.Cross(Forward, Vector3.Up));
+        Vector3 direction = right * move.X + Vector3.Up * move.Y + Forward * move.Z;
+        if (direction.LengthSquared() > 0)
+        {
+            Position += Vector3.Normalize(direction) * MoveSpeed * (isFast ? 4 : 1) * seconds;
+        }
+    }
+
     /// <param name="seconds">Time since the last frame.</param>
     public void Update(KeyboardState keyboard, MouseState mouse, float seconds)
     {
         // Only turn while the button stays down, so that pressing it never makes the view jump.
-        if (mouse.RightButton == ButtonState.Pressed && _lastMouse.RightButton == ButtonState.Pressed)
-        {
-            Yaw = MathHelper.WrapAngle(Yaw - (mouse.X - _lastMouse.X) * LookSpeed);
-            Pitch = MathHelper.Clamp(Pitch - (mouse.Y - _lastMouse.Y) * LookSpeed, -SteepestPitch, SteepestPitch);
-        }
-
+        bool isLooking = mouse.RightButton == ButtonState.Pressed && _lastMouse.RightButton == ButtonState.Pressed;
+        Vector2 look = isLooking ? new Vector2(mouse.X - _lastMouse.X, mouse.Y - _lastMouse.Y) : Vector2.Zero;
         _lastMouse = mouse;
-        Vector3 right = Vector3.Normalize(Vector3.Cross(Forward, Vector3.Up));
-        Vector3 move = Forward * Axis(Keys.W, Keys.S) + right * Axis(Keys.D, Keys.A) + Vector3.Up * Axis(Keys.E, Keys.Q);
-        if (move.LengthSquared() > 0)
-        {
-            bool isFast = keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
-            Position += Vector3.Normalize(move) * MoveSpeed * (isFast ? 4 : 1) * seconds;
-        }
+        var move = new Vector3(Axis(Keys.D, Keys.A), Axis(Keys.E, Keys.Q), Axis(Keys.W, Keys.S));
+        Update(look, move, keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift), seconds);
 
         float Axis(Keys positive, Keys negative) =>
             (keyboard.IsKeyDown(positive) ? 1 : 0) - (keyboard.IsKeyDown(negative) ? 1 : 0);

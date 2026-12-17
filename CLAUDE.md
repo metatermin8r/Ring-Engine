@@ -11,5 +11,6 @@ stop and flag it.
 - The scripting language: `docs/ringscript.md`
 - The tag system and Lifeworker: `docs/tags.md`
 - How levels run, and determinism: `docs/simulation.md`
+- Builder, the level editor: `docs/builder.md`
 - Determinism check: `dotnet run --project src/Tool -- check-determinism levels/demo.scenario`
 - Parked decisions: `docs/open-questions.md`

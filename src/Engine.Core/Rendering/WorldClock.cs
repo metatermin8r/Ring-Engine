@@ -42,12 +42,8 @@ public sealed class WorldClock(World world)
         }
     }
 
-    /// <summary>Call after a reset or restore, so nothing slides from its old place to its new one.</summary>
-    public void Jump()
-    {
-        _waiting = 0;
-        Array.Clear(_before);
-    }
+    /// <summary>Call after a reset, restore or edit, so nothing slides from its old place to its new one.</summary>
+    public void Jump() => Array.Clear(_before);
 
     /// <summary>Where to draw an object: between its last two positions. New objects appear where they are.</summary>
     public (Vector3 Position, Quaternion Rotation) GetTransform(DatumHandle handle)

@@ -32,6 +32,11 @@ public abstract class EditorWindow : Game
     /// <summary>Called once per frame to describe the interface.</summary>
     protected abstract void DrawInterface();
 
+    /// <summary>Draws anything that goes behind the interface, after the interface has been laid out.</summary>
+    protected virtual void DrawScene()
+    {
+    }
+
     protected override void Initialize()
     {
         _context = ImGui.CreateContext();
@@ -79,6 +84,7 @@ public abstract class EditorWindow : Game
         ImGui.NewFrame();
         DrawInterface();
         ImGui.Render();
+        DrawScene();
         _renderer!.Draw(ImGui.GetDrawData());
         base.Draw(gameTime);
     }
@@ -149,6 +155,11 @@ public abstract class EditorWindow : Game
             (Keys.LeftShift, ImGuiKey.LeftShift),
             (Keys.RightShift, ImGuiKey.RightShift),
         };
+        for (int i = 0; i < 12; i++)
+        {
+            map.Add((Keys.F1 + i, ImGuiKey.F1 + i));
+        }
+
         for (int i = 0; i < 26; i++)
         {
             map.Add((Keys.A + i, ImGuiKey.A + i));

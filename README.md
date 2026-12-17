@@ -9,8 +9,8 @@ sandbox possible.
 ([RingScript](docs/ringscript.md)), the [tag system](docs/tags.md) with its
 editor, model importing and a simple renderer all work. Levels
 [run](docs/simulation.md) exactly the same way every time, with scripts, instant
-reset and checkpoints. The physics engine (Jolt) is chosen but not connected, so
-there is nothing to play yet.
+reset and checkpoints, and can be [edited](docs/builder.md) while they run. The
+physics engine (Jolt) is chosen but not connected, so there is nothing to play yet.
 
 ## Vision
 
@@ -54,6 +54,12 @@ F9 to save and restore a checkpoint):
 
 ```
 dotnet run --project src/Game
+```
+
+To open the level editor:
+
+```
+dotnet run --project src/Builder
 ```
 
 To open the tag editor:

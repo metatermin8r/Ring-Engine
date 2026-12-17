@@ -28,7 +28,23 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
 
     /// <summary>Draws the form and applies any change to the document.</summary>
     /// <returns>The path of a tag the user asked to open, or null.</returns>
-    public string? Draw(TagDocument document)
+    public string? Draw(TagDocument document) => Draw(document, (TagStruct tag, ref string? open) =>
+        DrawFields(document.Slot.Definition.Struct, tag, "", ref open));
+
+    /// <summary>Draws the form for one element of a block that is directly on the tag.</summary>
+    /// <returns>The path of a tag the user asked to open, or null.</returns>
+    public string? DrawElement(TagDocument document, string blockName, int index) => Draw(document, (TagStruct tag, ref string? open) =>
+    {
+        TagStructDefinition definition = document.Slot.Definition.Struct;
+        TagField field = definition.Fields.First(field => field.Name == blockName);
+        var block = (ITagBlock)field.Get(tag);
+        TagStruct element = DrawFields(field.Element!, block[index], $"{blockName}[{index}].", ref open);
+        return element == block[index] ? tag : definition.With(tag, field, TagEdits.Replace(block, index, element));
+    });
+
+    private delegate TagStruct DrawForm(TagStruct tag, ref string? open);
+
+    private string? Draw(TagDocument document, DrawForm drawForm)
     {
         _document = document;
         _renumber = null;
@@ -37,7 +53,7 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
 
         string? open = null;
         ImGui.PushID(document.Path);
-        var tag = (Tag)DrawFields(document.Slot.Definition.Struct, document.Slot.Tag, "", ref open);
+        var tag = (Tag)drawForm(document.Slot.Tag, ref open);
         ImGui.PopID();
 
         if (tag != document.Slot.Tag)
@@ -122,12 +138,13 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
     /// <summary>Returns false if there is no room to draw it.</summary>
     private static bool BeginFieldTable()
     {
+        float width = ImGui.GetContentRegionAvail().X;
         if (!ImGui.BeginTable("fields", 2))
         {
             return false;
         }
 
-        ImGui.TableSetupColumn("name", ImGuiTableColumnFlags.WidthFixed, 150f);
+        ImGui.TableSetupColumn("name", ImGuiTableColumnFlags.WidthFixed, MathF.Min(150, width * 0.35f));
         ImGui.TableSetupColumn("value", ImGuiTableColumnFlags.WidthStretch);
         return true;
     }

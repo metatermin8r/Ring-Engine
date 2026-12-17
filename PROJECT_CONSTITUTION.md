@@ -158,7 +158,7 @@ complying. "It would be easier to..." is never a justification.
 | Language | **C#** (.NET, latest LTS) | Single language for engine + all tools. Currently .NET 10. |
 | Framework | **MonoGame**, via `MonoGame.Framework.DesktopGL` (or FNA if issues) | Window/input/graphics device only. Engine code stays framework-agnostic where practical. |
 | Physics | **Jolt**, via `Evergine.Bindings.JoltPhysics` pinned to `2026.12.13.42` | Passed the Phase 0.5 spike (`/spikes/physics-determinism`). Used only behind a thin wrapper in `Engine.Core`; nothing else calls the binding directly. Later versions need .NET 11. Changing the binding or its version means rerunning the spike. Vehicles: hand-rolled CE-style point-mass/spring model. |
-| Editor UI | **Dear ImGui**, via `Hexa.NET.ImGui` | Reflection-driven property grids = Lifeworker. |
+| Editor UI | **Dear ImGui**, via `Hexa.NET.ImGui`, with `Hexa.NET.ImGuizmo` for move and rotate handles | Reflection-driven property grids = Lifeworker. |
 | Pathfinding | **Recast/Detour bindings (e.g. DotRecast)** | Halo *semantics* (baked generation, hints as off-mesh links, obstacle thresholds) layered on top. Not sector-coalescing (see Part IV). |
 | Test framework | **xUnit** | `Tests` project only: `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk`. |
 | Asset interchange | glTF (models/clips), PNG/TGA (textures), read with `SharpGLTF.Core` and `StbImageSharp` | Importers only; the game never opens source files. Blender exporters in Python are the only sanctioned Python. |
@@ -451,6 +451,8 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
   importers, because reading every variation of these formats is solved work.
 - **2026-12-17 (v1.5):** Bulk tag data stored in a `.data` file beside its tag,
   so tags stay readable.
+- **2026-12-17 (v1.6):** Hexa.NET.ImGuizmo sanctioned for Builder's move and
+  rotate handles, because good handles are fiddly and already solved.
 
 ---
 
@@ -473,5 +475,5 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
 
 ---
 
-*v1.5 — amended 2026-12-17 (v1.0 ratified [DATE]). Read Part I again before
+*v1.6 — amended 2026-12-17 (v1.0 ratified [DATE]). Read Part I again before
 every phase kickoff.*

@@ -56,6 +56,9 @@ public sealed class GameState
         _header.Items[0] = new Header { Random = new SimulationRandom(seed) };
     }
 
+    /// <summary>Makes the state belong to an edited version of its level. Earlier saves no longer load.</summary>
+    internal void Adopt(ulong fingerprint) => _identity.Items[0].Fingerprint = fingerprint;
+
     /// <summary>Writes the whole state, followed by its checksum.</summary>
     internal void Serialize(Span<byte> destination)
     {

@@ -14,7 +14,7 @@ dotnet run --project src/Game -- levels/demo.scenario
 | `GameState` | The state block: everything that changes, in one fixed-size piece of memory |
 | `ObjectSystem` | The only thing that creates and removes objects |
 | `ScriptSystem` | Runs RingScript |
-| `World` | Ties them together: reset, update, save, restore, checksum |
+| `World` | Ties them together: reset, update, edit, save, restore, checksum |
 | `WorldClock` | Turns real time into ticks, and smooths motion between them for drawing |
 
 ## One tick

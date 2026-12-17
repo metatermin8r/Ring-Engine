@@ -8,6 +8,7 @@
   <!-- Dependencies are a closed list: see Part II of PROJECT_CONSTITUTION.md. -->
   <ItemGroup>
     <PackageReference Include="Hexa.NET.ImGui" Version="2.2.9" />
+    <PackageReference Include="Hexa.NET.ImGuizmo" Version="2.2.9" />
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
     <!-- Importers only. -->
     <PackageReference Include="SharpGLTF.Core" Version="1.0.7" />

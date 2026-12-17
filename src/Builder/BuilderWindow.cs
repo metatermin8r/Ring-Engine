@@ -1,0 +1,92 @@
+using Engine.Core;
+using Engine.Core.Editor;
+using Engine.Core.Rendering;
+using Engine.Core.Tags;
+using Hexa.NET.ImGuizmo;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Builder;
+
+public class BuilderWindow : EditorWindow
+{
+    private LevelRenderer? _renderer;
+    private float _seconds;
+
+    /// <param name="level">The level to open, or null for none.</param>
+    public BuilderWindow(TagLibrary library, string? level) : base($"{EngineInfo.Name} - Builder")
+    {
+        Interface = new BuilderInterface(library);
+        if (level is not null)
+        {
+            Interface.Open(level);
+        }
+    }
+
+    protected BuilderInterface Interface { get; }
+
+    protected override void Initialize()
+    {
+        base.Initialize();
+        ImGuizmo.SetImGuiContext(Hexa.NET.ImGui.ImGui.GetCurrentContext());
+        _renderer = new LevelRenderer(GraphicsDevice);
+    }
+
+    protected override void Draw(GameTime gameTime)
+    {
+        _seconds = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        base.Draw(gameTime);
+    }
+
+    protected override void DrawInterface()
+    {
+        Interface.Draw(_seconds);
+        if (Interface.CanExit)
+        {
+            Exit();
+        }
+    }
+
+    protected override void DrawScene()
+    {
+        if (Interface.Clock is not WorldClock clock)
+        {
+            return;
+        }
+
+        (System.Numerics.Vector2 position, System.Numerics.Vector2 size) = Interface.View;
+        Viewport whole = GraphicsDevice.Viewport;
+        var area = Rectangle.Intersect(
+            new Rectangle((int)position.X, (int)position.Y, (int)size.X, (int)size.Y), whole.Bounds);
+        if (area.Width <= 0 || area.Height <= 0)
+        {
+            return;
+        }
+
+        GraphicsDevice.Viewport = new Viewport(area);
+        GraphicsDevice.Clear(LevelRenderer.SkyColor);
+        _renderer!.Draw(clock, Interface.Camera.View, FlyCamera.GetProjection(size.X / size.Y));
+        GraphicsDevice.Viewport = whole;
+    }
+
+    protected override void OnExiting(object sender, ExitingEventArgs args)
+    {
+        if (!Interface.CanExit)
+        {
+            Interface.RequestExit();
+            args.Cancel = !Interface.CanExit;
+        }
+
+        base.OnExiting(sender, args);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _renderer?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}

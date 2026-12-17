@@ -68,6 +68,17 @@ internal sealed class ScriptState
     public Span<ScriptValue> ValuesOf(int thread) =>
         _values.Items.Slice(thread * ScriptLimits.Values, ScriptLimits.Values);
 
+    public void Clear()
+    {
+        foreach (IStateSection section in Sections)
+        {
+            section.Clear();
+        }
+    }
+
+    /// <summary>Every value that a paused script is holding on to.</summary>
+    public Span<ScriptValue> AllValues => _values.Items;
+
     /// <summary>Leaves no trace of immediate expressions, so they cannot affect checksums.</summary>
     public void ClearImmediate()
     {

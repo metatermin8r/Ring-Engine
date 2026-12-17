@@ -48,6 +48,29 @@ public sealed class World
     }
 
     /// <summary>
+    /// Switches to an edited version of the level without starting again. Placed
+    /// objects that were changed jump to their new place, new ones appear, removed
+    /// ones go, and everything else carries on. For editors only: the result no
+    /// longer follows from the level and the seed, so it cannot be replayed.
+    /// </summary>
+    /// <returns>False if the scripts had to start again, because what they were running has changed.</returns>
+    public bool Edit(Level next)
+    {
+        Level old = Level;
+        int[] placements = old.Match(next);
+        Level = next;
+        State.Adopt(next.Fingerprint);
+        Objects.ApplyEdit(old, placements);
+        if (old.HasSameScript(next) && Scripts.TryRenumber(placements))
+        {
+            return true;
+        }
+
+        Scripts.Restart();
+        return false;
+    }
+
+    /// <summary>
     /// Advances the simulation by one tick. The order of systems here affects the
     /// result, so changing it means raising the version in <see cref="GameState"/>.
     /// </summary>
