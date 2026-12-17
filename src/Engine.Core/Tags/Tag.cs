@@ -1,0 +1,144 @@
+using System.Collections;
+
+namespace Engine.Core.Tags;
+
+/// <summary>
+/// A group of tag fields: either a whole tag or one element of a block. Fields
+/// are properties marked <see cref="TagFieldAttribute"/> with private setters,
+/// so nothing can change one after loading (Law 1). Edits make a new copy.
+/// </summary>
+public abstract class TagStruct;
+
+/// <summary>A piece of immutable definition data, stored as one file.</summary>
+public abstract class Tag : TagStruct;
+
+/// <param name="name">The tag type's name, which is also its file extension.</param>
+/// <param name="version">Raise this when fields are renamed or removed.</param>
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class TagAttribute(string name, int version) : Attribute
+{
+    public string Name { get; } = name;
+
+    public int Version { get; } = version;
+}
+
+/// <summary>Marks a property as part of the tag, and says how to check and edit it.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class TagFieldAttribute(string help) : Attribute
+{
+    public string Help { get; } = help;
+
+    public string Unit { get; init; } = "";
+
+    public float Min { get; init; } = float.MinValue;
+
+    public float Max { get; init; } = float.MaxValue;
+
+    /// <summary>The most elements a block can hold. Required for blocks.</summary>
+    public int MaxCount { get; init; }
+
+    /// <summary>For whole numbers that pick an element of a block: that block's property on the tag. -1 means none.</summary>
+    public string? IndexOf { get; init; }
+
+    /// <summary>What this field was called in earlier versions, so old files still load.</summary>
+    public string[] OldNames { get; init; } = [];
+}
+
+/// <summary>Lets code that only knows a field's type at runtime handle any block.</summary>
+public interface ITagBlock
+{
+    int Count { get; }
+
+    TagStruct this[int index] { get; }
+
+    /// <summary>Makes a block of the same type holding different elements.</summary>
+    ITagBlock With(IEnumerable<TagStruct> elements);
+}
+
+/// <summary>An unchanging list of elements inside a tag.</summary>
+public sealed class TagBlock<T> : ITagBlock, IReadOnlyList<T> where T : TagStruct
+{
+    private readonly T[] _elements;
+
+    private TagBlock(T[] elements) => _elements = elements;
+
+    public static TagBlock<T> Empty { get; } = new([]);
+
+    public int Count => _elements.Length;
+
+    public T this[int index] => _elements[index];
+
+    TagStruct ITagBlock.this[int index] => _elements[index];
+
+    ITagBlock ITagBlock.With(IEnumerable<TagStruct> elements) => new TagBlock<T>([.. elements.Cast<T>()]);
+
+    public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)_elements).GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>Lets code that only knows a field's type at runtime handle any reference.</summary>
+public interface ITagReference
+{
+    TagSlot? Slot { get; }
+}
+
+/// <summary>
+/// A link to another tag. It points to the tag's slot and not the tag itself,
+/// so reloading or editing the target is seen by everything that refers to it.
+/// </summary>
+public readonly record struct TagReference<T> : ITagReference where T : Tag
+{
+    internal TagReference(TagSlot? slot) => Slot = slot;
+
+    public TagSlot? Slot { get; }
+
+    public bool IsNone => Slot is null;
+
+    /// <summary>The target, or a placeholder with default values if it could not be loaded. Null if nothing is referenced.</summary>
+    public T? Tag => Slot?.Tag as T;
+}
+
+public enum TagState
+{
+    /// <summary>There is no such file. The slot holds a placeholder.</summary>
+    Missing,
+    /// <summary>The file could not be read. The slot holds a placeholder.</summary>
+    Invalid,
+    Loaded,
+}
+
+/// <summary>The one place a given tag lives in memory. See <see cref="TagReference{T}"/>.</summary>
+public sealed class TagSlot
+{
+    internal TagSlot(string path, TagDefinition definition)
+    {
+        Path = path;
+        Definition = definition;
+        Tag = definition.CreateTag();
+    }
+
+    /// <summary>For example <c>objects/crate.scenery</c>.</summary>
+    public string Path { get; }
+
+    public TagDefinition Definition { get; }
+
+    public Tag Tag { get; internal set; }
+
+    public TagState State { get; internal set; }
+
+    /// <summary>Problems found while reading the file.</summary>
+    public IReadOnlyList<TagIssue> LoadIssues { get; internal set; } = [];
+}
+
+/// <param name="Path">The tag with the problem.</param>
+/// <param name="Field">Where in the tag, such as <c>scenery[3].position</c>. Empty for the whole file.</param>
+/// <param name="IsError">False for things worth knowing that do not stop the tag from being used.</param>
+public sealed record TagIssue(string Path, string Field, string Message, bool IsError = true)
+{
+    public override string ToString() =>
+        $"{(IsError ? "error" : "warning")}: {Path}{(Field.Length > 0 ? $" ({Field})" : "")}: {Message}";
+}
+
+/// <summary>A color with each part from 0 to 1.</summary>
+public readonly record struct TagColor(float Red, float Green, float Blue);

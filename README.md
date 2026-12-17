@@ -6,8 +6,9 @@ is not to clone Halo. It is to rebuild the structure that made that kind of
 sandbox possible.
 
 **Status:** early days. The mission scripting language
-([RingScript](docs/ringscript.md)) works, and the physics engine (Jolt) has
-passed its determinism test. There is nothing to play yet.
+([RingScript](docs/ringscript.md)) and the [tag system](docs/tags.md) with its
+editor work, and the physics engine (Jolt) has passed its determinism test. There
+is nothing to play yet.
 
 ## Vision
 
@@ -44,6 +45,12 @@ To run the demo mission script, start the console and type `:play 20`:
 
 ```
 dotnet run --project src/Tool -- script data/scripts/demo.rsc
+```
+
+To open the tag editor:
+
+```
+dotnet run --project src/Lifeworker
 ```
 
 ## Layout

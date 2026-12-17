@@ -156,14 +156,14 @@ complying. "It would be easier to..." is never a justification.
 | Decision | Choice | Notes |
 |---|---|---|
 | Language | **C#** (.NET, latest LTS) | Single language for engine + all tools. Currently .NET 10. |
-| Framework | **MonoGame** (or FNA if issues) | Window/input/graphics device only. Engine code stays framework-agnostic where practical. |
+| Framework | **MonoGame**, via `MonoGame.Framework.DesktopGL` (or FNA if issues) | Window/input/graphics device only. Engine code stays framework-agnostic where practical. |
 | Physics | **Jolt**, via `Evergine.Bindings.JoltPhysics` pinned to `2026.12.13.42` | Passed the Phase 0.5 spike (`/spikes/physics-determinism`). Used only behind a thin wrapper in `Engine.Core`; nothing else calls the binding directly. Later versions need .NET 11. Changing the binding or its version means rerunning the spike. Vehicles: hand-rolled CE-style point-mass/spring model. |
-| Editor UI | **Dear ImGui**, via ImGui.NET or Hexa.NET.ImGui (pick one at Phase 2 start; check which is current) | Reflection-driven property grids = Lifeworker. |
+| Editor UI | **Dear ImGui**, via `Hexa.NET.ImGui` | Reflection-driven property grids = Lifeworker. |
 | Pathfinding | **Recast/Detour bindings (e.g. DotRecast)** | Halo *semantics* (baked generation, hints as off-mesh links, obstacle thresholds) layered on top. Not sector-coalescing (see Part IV). |
 | Test framework | **xUnit** | `Tests` project only: `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk`. |
 | Asset interchange | glTF (models/clips), PNG/TGA (textures) | Blender exporters in Python are the only sanctioned Python. |
 | Tick rate | 60 Hz fixed | Law 3. |
-| Serialization | Custom reflection-driven tag serializer; state block is manual/binary | Tag files: versioned, human-diffable where cheap. State block: raw and fast. |
+| Serialization | Custom reflection-driven tag serializer; state block is manual/binary | Tag files: versioned JSON text, read and written with .NET's built-in JSON support. State block: raw and fast. |
 | Repo | Single repo, single solution | `Engine.Core`, `Game`, `Builder`, `Lifeworker`, `Tool`, `Tests`. |
 | License | **MIT** | |
 
@@ -283,14 +283,14 @@ resumes correctly."
 **Exit:** REPL demo; save/restore test green. *(Video 1)*
 
 ### Phase 2 — Tag system + Lifeworker *(6–10 wks)*
-Tag attributes, reflection serializer, tag references, validation pass,
-ImGui property grid, tag browser, find-all-references. Starter tags:
+Basic MonoGame window with ImGui. Tag attributes, reflection serializer, tag
+references, validation pass, ImGui property grid, tag browser, find-all-references. Starter tags:
 `scenario`, `scenery`, `physics_settings`.
 **Exit:** create/edit/save/load a tag graph entirely in Lifeworker; corrupt tag
 produces a validation error, not a crash. *(Video 2)*
 
-### Phase 3 — Window, renderer, Tool v1 *(6–8 wks)*
-MonoGame front-end, fly camera, flat-lit forward renderer. Tool verbs:
+### Phase 3 — Renderer, Tool v1 *(6–8 wks)*
+Game front-end, fly camera, flat-lit forward renderer. Tool verbs:
 `import-model`, `import-bitmap` (glTF/PNG → tags).
 **Exit:** a glTF imported by Tool renders in the Game front-end.
 
@@ -441,6 +441,12 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
   be restored bit-exactly.
 - **2026-12-17 (v1.3):** `/spikes` added to the repo layout, so throwaway tests
   have a home outside the engine.
+- **2026-12-17 (v1.4):** Basic window setup moved from Phase 3 to Phase 2,
+  because Lifeworker needs a window.
+- **2026-12-17 (v1.4):** Hexa.NET.ImGui chosen over ImGui.NET, which has had no
+  package release since January 2025.
+- **2026-12-17 (v1.4):** Tag files set to JSON text, so git shows readable
+  changes without a parser of our own.
 
 ---
 
@@ -463,5 +469,5 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
 
 ---
 
-*v1.3 — amended 2026-12-17 (v1.0 ratified [DATE]). Read Part I again before
+*v1.4 — amended 2026-12-17 (v1.0 ratified [DATE]). Read Part I again before
 every phase kickoff.*

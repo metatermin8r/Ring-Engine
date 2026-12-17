@@ -482,13 +482,7 @@ public class ScriptTests
     [Fact]
     public void DemoMission_Completes()
     {
-        string folder = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(folder, "global.json")))
-        {
-            folder = Path.GetDirectoryName(folder) ?? throw new InvalidOperationException("Repository root not found.");
-        }
-
-        List<string> lines = Run(File.ReadAllText(Path.Combine(folder, "data", "scripts", "demo.rsc")), 60 * EngineInfo.TicksPerSecond);
+        List<string> lines = Run(File.ReadAllText(Path.Combine(Repository.Root, "data", "scripts", "demo.rsc")), 60 * EngineInfo.TicksPerSecond);
         Assert.EndsWith("Mission complete.", lines[^1]);
     }
 }

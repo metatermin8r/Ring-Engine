@@ -1,0 +1,9 @@
+{
+  "tag": "physics_settings",
+  "version": 1,
+  "gravity": 9.81,
+  "friction": 0.5,
+  "bounciness": 0.1,
+  "max_speed": 500,
+  "solver_steps": 10
+}

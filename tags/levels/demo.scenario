@@ -1,0 +1,19 @@
+{
+  "tag": "scenario",
+  "version": 1,
+  "description": "A crate on its own. The smallest level there is.",
+  "physics": "globals/default.physics_settings",
+  "scenery_palette": [
+    {
+      "scenery": "objects/crate.scenery"
+    }
+  ],
+  "scenery": [
+    {
+      "name": "",
+      "palette": 0,
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0]
+    }
+  ]
+}

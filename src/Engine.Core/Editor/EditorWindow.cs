@@ -1,0 +1,159 @@
+using Hexa.NET.ImGui;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+
+namespace Engine.Core.Editor;
+
+/// <summary>A window with an ImGui interface. Each editor front-end supplies what goes in it.</summary>
+public abstract class EditorWindow : Game
+{
+    private static readonly (Keys Key, ImGuiKey ImGuiKey)[] KeyMap = BuildKeyMap();
+
+    private readonly GraphicsDeviceManager _graphics;
+    private ImGuiContextPtr _context;
+    private ImGuiRenderer? _renderer;
+    private int _lastWheel;
+
+    protected EditorWindow(string title)
+    {
+        _graphics = new GraphicsDeviceManager(this)
+        {
+            GraphicsProfile = GraphicsProfile.HiDef,
+            PreferredBackBufferWidth = 1280,
+            PreferredBackBufferHeight = 800,
+        };
+        Window.Title = title;
+        Window.AllowUserResizing = true;
+        IsMouseVisible = true;
+        IsFixedTimeStep = false;
+    }
+
+    /// <summary>Called once per frame to describe the interface.</summary>
+    protected abstract void DrawInterface();
+
+    protected override void Initialize()
+    {
+        _context = ImGui.CreateContext();
+        ImGuiIOPtr io = ImGui.GetIO();
+        io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
+        unsafe
+        {
+            // Do not leave an imgui.ini file wherever the program is started from.
+            io.IniFilename = null;
+        }
+
+        string font = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf");
+        if (File.Exists(font))
+        {
+            unsafe
+            {
+                io.Fonts.AddFontFromFileTTF(font, 18);
+            }
+        }
+
+        ImGuiStylePtr style = ImGui.GetStyle();
+        style.FrameRounding = 3;
+        style.ChildRounding = 3;
+        style.PopupRounding = 3;
+        style.TabRounding = 3;
+
+        _renderer = new ImGuiRenderer(GraphicsDevice);
+        Window.TextInput += (_, input) =>
+        {
+            if (!char.IsControl(input.Character))
+            {
+                ImGui.GetIO().AddInputCharacter(input.Character);
+            }
+        };
+        base.Initialize();
+    }
+
+    protected override void Draw(GameTime gameTime)
+    {
+        GraphicsDevice.Clear(new Color(24, 24, 27));
+        ImGuiIOPtr io = ImGui.GetIO();
+        io.DisplaySize = new System.Numerics.Vector2(GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
+        io.DeltaTime = Math.Max((float)gameTime.ElapsedGameTime.TotalSeconds, 0.0001f);
+        ReadInput(io);
+        ImGui.NewFrame();
+        DrawInterface();
+        ImGui.Render();
+        _renderer!.Draw(ImGui.GetDrawData());
+        base.Draw(gameTime);
+    }
+
+    /// <summary>Passes the mouse and keyboard to ImGui.</summary>
+    protected virtual void ReadInput(ImGuiIOPtr io)
+    {
+        io.AddFocusEvent(IsActive);
+        if (!IsActive)
+        {
+            return;
+        }
+
+        MouseState mouse = Mouse.GetState();
+        io.AddMousePosEvent(mouse.X, mouse.Y);
+        io.AddMouseButtonEvent(0, mouse.LeftButton == ButtonState.Pressed);
+        io.AddMouseButtonEvent(1, mouse.RightButton == ButtonState.Pressed);
+        io.AddMouseButtonEvent(2, mouse.MiddleButton == ButtonState.Pressed);
+        if (mouse.ScrollWheelValue != _lastWheel)
+        {
+            io.AddMouseWheelEvent(0, (mouse.ScrollWheelValue - _lastWheel) / 120f);
+            _lastWheel = mouse.ScrollWheelValue;
+        }
+
+        KeyboardState keyboard = Keyboard.GetState();
+        io.AddKeyEvent(ImGuiKey.ModCtrl, keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl));
+        io.AddKeyEvent(ImGuiKey.ModShift, keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift));
+        io.AddKeyEvent(ImGuiKey.ModAlt, keyboard.IsKeyDown(Keys.LeftAlt) || keyboard.IsKeyDown(Keys.RightAlt));
+        foreach ((Keys key, ImGuiKey imGuiKey) in KeyMap)
+        {
+            io.AddKeyEvent(imGuiKey, keyboard.IsKeyDown(key));
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && _renderer is not null)
+        {
+            _renderer.Dispose();
+            _renderer = null;
+            ImGui.DestroyContext(_context);
+        }
+
+        base.Dispose(disposing);
+    }
+
+    private static (Keys Key, ImGuiKey ImGuiKey)[] BuildKeyMap()
+    {
+        var map = new List<(Keys, ImGuiKey)>
+        {
+            (Keys.Tab, ImGuiKey.Tab),
+            (Keys.Left, ImGuiKey.LeftArrow),
+            (Keys.Right, ImGuiKey.RightArrow),
+            (Keys.Up, ImGuiKey.UpArrow),
+            (Keys.Down, ImGuiKey.DownArrow),
+            (Keys.PageUp, ImGuiKey.PageUp),
+            (Keys.PageDown, ImGuiKey.PageDown),
+            (Keys.Home, ImGuiKey.Home),
+            (Keys.End, ImGuiKey.End),
+            (Keys.Insert, ImGuiKey.Insert),
+            (Keys.Delete, ImGuiKey.Delete),
+            (Keys.Back, ImGuiKey.Backspace),
+            (Keys.Space, ImGuiKey.Space),
+            (Keys.Enter, ImGuiKey.Enter),
+            (Keys.Escape, ImGuiKey.Escape),
+            (Keys.LeftControl, ImGuiKey.LeftCtrl),
+            (Keys.RightControl, ImGuiKey.RightCtrl),
+            (Keys.LeftShift, ImGuiKey.LeftShift),
+            (Keys.RightShift, ImGuiKey.RightShift),
+        };
+        for (int i = 0; i < 26; i++)
+        {
+            map.Add((Keys.A + i, ImGuiKey.A + i));
+        }
+
+        return [.. map];
+    }
+}

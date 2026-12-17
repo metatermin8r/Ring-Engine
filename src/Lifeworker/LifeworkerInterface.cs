@@ -1,0 +1,577 @@
+using System.Numerics;
+using Engine.Core.Editor;
+using Engine.Core.Tags;
+using Engine.Core.Tags.Editing;
+using Hexa.NET.ImGui;
+
+namespace Lifeworker;
+
+/// <summary>Lifeworker's layout: tags on the left, open tags in tabs, problems and references below.</summary>
+public sealed class LifeworkerInterface
+{
+    private const string NewTagPopup = "New tag";
+    private const string UnsavedPopup = "Unsaved changes";
+    private const string FailedPopup = "Something went wrong";
+
+    private readonly TagWorkspace _workspace;
+    private readonly TagPropertyGrid _grid;
+
+    private List<string> _paths = [];
+    private double _pathsReadAt = double.MinValue;
+    private string _filter = "";
+
+    private TagDocument? _current;
+    private TagDocument? _select;
+    private TagDocument? _closing;
+    private bool _exitRequested;
+
+    private string? _popup;
+    private string _failure = "";
+    private string _newPath = "";
+    private int _newType;
+    private string? _newError;
+
+    private List<TagIssue>? _issues;
+    private string? _referencesTo;
+    private List<TagUse> _references = [];
+    private bool _showReferences;
+
+    public LifeworkerInterface(TagLibrary library)
+    {
+        _workspace = new TagWorkspace(library);
+        _grid = new TagPropertyGrid(_workspace);
+    }
+
+    /// <summary>True once it is safe to close the window.</summary>
+    public bool CanExit { get; private set; }
+
+    /// <summary>Closes the program, asking first if there are unsaved changes.</summary>
+    public void RequestExit()
+    {
+        if (_workspace.Documents.Any(document => document.IsDirty))
+        {
+            _exitRequested = true;
+            _popup = UnsavedPopup;
+        }
+        else
+        {
+            CanExit = true;
+        }
+    }
+
+    public void Draw()
+    {
+        ImGuiViewportPtr viewport = ImGui.GetMainViewport();
+        ImGui.SetNextWindowPos(viewport.Pos);
+        ImGui.SetNextWindowSize(viewport.Size);
+        const ImGuiWindowFlags Flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove
+            | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.MenuBar;
+        ImGui.Begin("Lifeworker", Flags);
+        DrawMenu();
+
+        ImGui.BeginChild("browser", new Vector2(320, 0), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX);
+        DrawBrowser();
+        ImGui.EndChild();
+        ImGui.SameLine();
+
+        ImGui.BeginGroup();
+        ImGui.BeginChild("editor", new Vector2(0, -210));
+        DrawTabs();
+        ImGui.EndChild();
+        ImGui.BeginChild("results", Vector2.Zero, ImGuiChildFlags.Borders);
+        DrawResults();
+        ImGui.EndChild();
+        ImGui.EndGroup();
+
+        DrawPopups();
+        ImGui.End();
+    }
+
+    // ---- Menu ----
+
+    private void DrawMenu()
+    {
+        const int Ctrl = (int)ImGuiKey.ModCtrl;
+        bool canSave = _current?.IsDirty == true;
+        if (ImGui.Shortcut(Ctrl | (int)ImGuiKey.N, ImGuiInputFlags.RouteGlobal))
+        {
+            StartNewTag();
+        }
+
+        if (ImGui.Shortcut(Ctrl | (int)ImGuiKey.S, ImGuiInputFlags.RouteGlobal) && canSave)
+        {
+            Save(_current!);
+        }
+
+        if (ImGui.Shortcut(Ctrl | (int)ImGuiKey.Z, ImGuiInputFlags.RouteGlobal))
+        {
+            _current?.Undo();
+        }
+
+        if (ImGui.Shortcut(Ctrl | (int)ImGuiKey.Y, ImGuiInputFlags.RouteGlobal))
+        {
+            _current?.Redo();
+        }
+
+        if (!ImGui.BeginMenuBar())
+        {
+            return;
+        }
+
+        if (ImGui.BeginMenu("File"))
+        {
+            if (ImGui.MenuItem("New tag...", "Ctrl+N"))
+            {
+                StartNewTag();
+            }
+
+            if (ImGui.MenuItem("Save", "Ctrl+S", false, canSave))
+            {
+                Save(_current!);
+            }
+
+            if (ImGui.MenuItem("Save all", "", false, _workspace.Documents.Any(document => document.IsDirty)))
+            {
+                SaveAll();
+            }
+
+            ImGui.Separator();
+            if (ImGui.MenuItem("Exit"))
+            {
+                RequestExit();
+            }
+
+            ImGui.EndMenu();
+        }
+
+        if (ImGui.BeginMenu("Edit"))
+        {
+            if (ImGui.MenuItem("Undo", "Ctrl+Z", false, _current?.CanUndo == true))
+            {
+                _current!.Undo();
+            }
+
+            if (ImGui.MenuItem("Redo", "Ctrl+Y", false, _current?.CanRedo == true))
+            {
+                _current!.Redo();
+            }
+
+            ImGui.EndMenu();
+        }
+
+        if (ImGui.BeginMenu("Tags"))
+        {
+            if (ImGui.MenuItem("Check all tags"))
+            {
+                CheckAll();
+            }
+
+            if (ImGui.MenuItem("Find references to this tag", "", false, _current is not null))
+            {
+                FindReferences(_current!.Path);
+            }
+
+            ImGui.EndMenu();
+        }
+
+        ImGui.EndMenuBar();
+    }
+
+    // ---- Browser ----
+
+    private void DrawBrowser()
+    {
+        if (ImGui.GetTime() - _pathsReadAt > 1)
+        {
+            // Files can also be added outside the editor, so look again every second.
+            _paths = _workspace.ListPaths();
+            _pathsReadAt = ImGui.GetTime();
+        }
+
+        if (ImGui.Button("New"))
+        {
+            StartNewTag();
+        }
+
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##filter", "Filter", ref _filter, 256);
+        ImGui.Separator();
+        DrawFolder([.. _paths.Where(path => path.Contains(_filter, StringComparison.OrdinalIgnoreCase))], "");
+    }
+
+    /// <param name="paths">Every tag somewhere inside the folder, in order.</param>
+    private void DrawFolder(List<string> paths, string folder)
+    {
+        foreach (IGrouping<string, string> child in paths
+            .Where(path => path.IndexOf('/', folder.Length) >= 0)
+            .GroupBy(path => path[folder.Length..path.IndexOf('/', folder.Length)]))
+        {
+            if (ImGui.TreeNodeEx(child.Key, ImGuiTreeNodeFlags.DefaultOpen | ImGuiTreeNodeFlags.SpanAvailWidth))
+            {
+                DrawFolder([.. child], $"{folder}{child.Key}/");
+                ImGui.TreePop();
+            }
+        }
+
+        foreach (string path in paths.Where(path => path.IndexOf('/', folder.Length) < 0))
+        {
+            if (ImGui.Selectable(path[folder.Length..], path == _current?.Path))
+            {
+                Open(path);
+            }
+
+            if (ImGui.BeginPopupContextItem())
+            {
+                if (ImGui.MenuItem("Find references"))
+                {
+                    FindReferences(path);
+                }
+
+                ImGui.EndPopup();
+            }
+        }
+    }
+
+    // ---- Open tags ----
+
+    private void DrawTabs()
+    {
+        _current = null;
+        if (_workspace.Documents.Count == 0)
+        {
+            ImGui.TextDisabled("Pick a tag on the left, or press New.");
+            return;
+        }
+
+        if (!ImGui.BeginTabBar("tabs", ImGuiTabBarFlags.Reorderable | ImGuiTabBarFlags.FittingPolicyScroll))
+        {
+            return;
+        }
+
+        foreach (TagDocument document in _workspace.Documents.ToList())
+        {
+            ImGuiTabItemFlags flags = document.IsDirty ? ImGuiTabItemFlags.UnsavedDocument : ImGuiTabItemFlags.None;
+            if (_select == document)
+            {
+                flags |= ImGuiTabItemFlags.SetSelected;
+                _select = null;
+            }
+
+            bool open = true;
+            string name = document.Path[(document.Path.LastIndexOf('/') + 1)..];
+            if (ImGui.BeginTabItem($"{name}###{document.Path}", ref open, flags))
+            {
+                _current = document;
+                DrawDocument(document);
+                ImGui.EndTabItem();
+            }
+
+            if (!open)
+            {
+                RequestClose(document);
+            }
+        }
+
+        ImGui.EndTabBar();
+    }
+
+    private void DrawDocument(TagDocument document)
+    {
+        ImGui.BeginDisabled(!document.IsDirty);
+        if (ImGui.Button("Save"))
+        {
+            Save(document);
+        }
+
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        ImGui.TextDisabled(document.Path);
+        ImGui.BeginChild("fields");
+        if (_grid.Draw(document) is string path)
+        {
+            Open(path);
+        }
+
+        ImGui.EndChild();
+    }
+
+    // ---- Results ----
+
+    private void DrawResults()
+    {
+        if (ImGui.RadioButton("Problems", !_showReferences))
+        {
+            _showReferences = false;
+        }
+
+        ImGui.SameLine();
+        if (ImGui.RadioButton("References", _showReferences))
+        {
+            _showReferences = true;
+        }
+
+        ImGui.SameLine();
+        if (_showReferences)
+        {
+            ImGui.BeginDisabled(_current is null);
+            if (ImGui.Button("Find references to this tag"))
+            {
+                FindReferences(_current!.Path);
+            }
+
+            ImGui.EndDisabled();
+            ImGui.Separator();
+            DrawReferences();
+        }
+        else
+        {
+            if (ImGui.Button("Check all tags"))
+            {
+                CheckAll();
+            }
+
+            ImGui.Separator();
+            DrawProblems();
+        }
+    }
+
+    private void DrawProblems()
+    {
+        // The open tag is checked as you type. Other tags show what the last full check found.
+        List<TagIssue> shown = _current is null ? [] : [.. _grid.Issues];
+        shown.AddRange((_issues ?? []).Where(issue => issue.Path != _current?.Path));
+        if (shown.Count == 0)
+        {
+            ImGui.TextDisabled(_issues is not null ? "No problems found."
+                : _current is not null ? "No problems in this tag."
+                : "Press 'Check all tags' to look for problems.");
+        }
+
+        for (int i = 0; i < shown.Count; i++)
+        {
+            ImGui.PushID(i);
+            if (ImGui.Selectable(shown[i].ToString()))
+            {
+                Open(shown[i].Path);
+            }
+
+            ImGui.PopID();
+        }
+    }
+
+    private void DrawReferences()
+    {
+        if (_referencesTo is null)
+        {
+            ImGui.TextDisabled("Shows every tag that uses the one you pick.");
+            return;
+        }
+
+        ImGui.TextUnformatted(_references.Count == 0
+            ? $"Nothing refers to {_referencesTo}."
+            : $"{_referencesTo} is used by:");
+        for (int i = 0; i < _references.Count; i++)
+        {
+            ImGui.PushID(i);
+            if (ImGui.Selectable($"{_references[i].Path}   {_references[i].Field}"))
+            {
+                Open(_references[i].Path);
+            }
+
+            ImGui.PopID();
+        }
+    }
+
+    // ---- Popups ----
+
+    private void DrawPopups()
+    {
+        if (_popup is not null)
+        {
+            ImGui.OpenPopup(_popup);
+            _popup = null;
+        }
+
+        const ImGuiWindowFlags Flags = ImGuiWindowFlags.AlwaysAutoResize;
+        if (ImGui.BeginPopupModal(NewTagPopup, Flags))
+        {
+            DrawNewTag();
+            ImGui.EndPopup();
+        }
+
+        if (ImGui.BeginPopupModal(UnsavedPopup, Flags))
+        {
+            DrawUnsaved();
+            ImGui.EndPopup();
+        }
+
+        if (ImGui.BeginPopupModal(FailedPopup, Flags))
+        {
+            ImGui.TextUnformatted(_failure);
+            if (ImGui.Button("OK"))
+            {
+                ImGui.CloseCurrentPopup();
+            }
+
+            ImGui.EndPopup();
+        }
+    }
+
+    private void StartNewTag()
+    {
+        _newPath = "";
+        _newError = null;
+        _popup = NewTagPopup;
+    }
+
+    private void DrawNewTag()
+    {
+        var types = _workspace.Library.Types.All;
+        if (ImGui.BeginCombo("Type", types[_newType].Name))
+        {
+            for (int i = 0; i < types.Length; i++)
+            {
+                if (ImGui.Selectable(types[i].Name, i == _newType))
+                {
+                    _newType = i;
+                }
+            }
+
+            ImGui.EndCombo();
+        }
+
+        if (ImGui.IsWindowAppearing())
+        {
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        bool enter = ImGui.InputTextWithHint(
+            "Name", "objects/crate", ref _newPath, 256, ImGuiInputTextFlags.EnterReturnsTrue);
+        string path = $"{_newPath}.{types[_newType].Name}";
+        ImGui.TextDisabled(_newError ?? $"Creates {path}");
+        if (ImGui.Button("Create") || enter)
+        {
+            if (_workspace.Create(path, out _newError) is TagDocument document)
+            {
+                _select = document;
+                _pathsReadAt = double.MinValue;
+                ImGui.CloseCurrentPopup();
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            ImGui.CloseCurrentPopup();
+        }
+    }
+
+    private void DrawUnsaved()
+    {
+        List<TagDocument> unsaved = _exitRequested
+            ? [.. _workspace.Documents.Where(document => document.IsDirty)]
+            : _closing is null ? [] : [_closing];
+        ImGui.TextUnformatted("These tags have changes that are not saved:");
+        foreach (TagDocument document in unsaved)
+        {
+            ImGui.BulletText(document.Path);
+        }
+
+        bool save = ImGui.Button("Save");
+        ImGui.SameLine();
+        bool discard = ImGui.Button("Don't save");
+        ImGui.SameLine();
+        bool cancel = ImGui.Button("Cancel");
+        if (!save && !discard && !cancel)
+        {
+            return;
+        }
+
+        ImGui.CloseCurrentPopup();
+        if (discard || (save && unsaved.All(Save)))
+        {
+            if (_closing is not null)
+            {
+                _workspace.Close(_closing);
+            }
+
+            CanExit = _exitRequested;
+        }
+
+        _closing = null;
+        _exitRequested = false;
+        _pathsReadAt = double.MinValue;
+    }
+
+    // ---- Actions ----
+
+    private void Open(string path)
+    {
+        TagDocument? document = _workspace.Open(path, out string? error);
+        if (document is null)
+        {
+            Fail(error!);
+        }
+
+        _select = document;
+    }
+
+    private void RequestClose(TagDocument document)
+    {
+        if (document.IsDirty)
+        {
+            _closing = document;
+            _popup = UnsavedPopup;
+        }
+        else
+        {
+            _workspace.Close(document);
+        }
+    }
+
+    /// <summary>Returns false, after telling the user, if the file could not be written.</summary>
+    private bool Save(TagDocument document)
+    {
+        try
+        {
+            document.Save();
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Fail($"{document.Path} was not saved. {exception.Message}");
+            return false;
+        }
+    }
+
+    private void SaveAll()
+    {
+        foreach (TagDocument document in _workspace.Documents.Where(document => document.IsDirty))
+        {
+            if (!Save(document))
+            {
+                return;
+            }
+        }
+    }
+
+    private void CheckAll()
+    {
+        _issues = _workspace.CheckAll();
+        _showReferences = false;
+    }
+
+    private void FindReferences(string path)
+    {
+        _references = _workspace.Library.FindReferences(path);
+        _referencesTo = path;
+        _showReferences = true;
+    }
+
+    private void Fail(string message)
+    {
+        _failure = message;
+        _popup = FailedPopup;
+    }
+}
