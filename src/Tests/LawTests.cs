@@ -33,12 +33,23 @@ public class LawTests
             "Parallel.", "Task.Run", "Microsoft.Xna",
         ];
         string source = Path.Combine(Repository.Root, "src", "Engine.Core");
-        foreach (string file in new[] { "Simulation", "Objects", "Scripting" }
+        foreach (string file in new[] { "Simulation", "Objects", "Physics", "Scripting" }
             .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(source, folder), "*.cs")))
         {
             string text = File.ReadAllText(file);
             Assert.All(banned, word => Assert.False(text.Contains(word, StringComparison.Ordinal), $"{file} uses {word}"));
         }
+    }
+
+    /// <summary>The binding has traps that PhysicsSystem knows how to avoid. See Part II of the constitution.</summary>
+    [Fact]
+    public void OnlyPhysicsSystem_UsesJolt()
+    {
+        IEnumerable<string> users = Directory
+            .EnumerateFiles(Path.Combine(Repository.Root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(file => Path.GetFileName(file) != "LawTests.cs" && File.ReadAllText(file).Contains("Evergine", StringComparison.Ordinal))
+            .Select(file => Path.GetFileName(file));
+        Assert.Equal(["PhysicsSystem.cs"], users);
     }
 
     [Fact]

@@ -8,7 +8,8 @@ namespace Tool;
 
 /// <summary>
 /// Runs a level many times, each in a new process, and checks that every run ends
-/// in exactly the same state. Half of them start from a snapshot taken halfway.
+/// in exactly the same state, with a pretend player running around shooting at
+/// things throughout. Half of the runs start from a snapshot taken halfway.
 /// New processes matter: some mistakes give the same answer until a restart.
 /// </summary>
 internal static class DeterminismCommand
@@ -99,8 +100,19 @@ internal static class DeterminismCommand
     {
         while (world.Tick < tick)
         {
-            world.Update();
+            world.Update(MakeInput(world.Tick));
         }
+    }
+
+    /// <summary>What the pretend player does. It depends only on the tick, so every run sees the same.</summary>
+    private static PlayerInput MakeInput(int tick)
+    {
+        // Change direction three times a second, and tap something every time.
+        var random = new SimulationRandom((ulong)(tick / 20));
+        var move = new System.Numerics.Vector2((int)random.Below(3) - 1, (int)random.Below(3) - 1);
+        PlayerButtons held = random.Below(3) > 0 ? PlayerButtons.Fire : PlayerButtons.None;
+        PlayerButtons tapped = tick % 20 == 0 ? (PlayerButtons)(1 << (int)(1 + random.Below(5))) : PlayerButtons.None;
+        return PlayerInput.From(move, MathF.Sin(tick * 0.011f) * 3, MathF.Sin(tick * 0.037f) * 0.35f - 0.1f, held | tapped);
     }
 
     private static string RunInNewProcess(string path, int ticks, string snapshot)

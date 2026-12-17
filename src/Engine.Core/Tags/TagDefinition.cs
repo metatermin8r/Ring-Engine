@@ -295,6 +295,11 @@ public sealed class TagTypes
         typeof(ScenarioTag),
         typeof(SceneryTag),
         typeof(CrateTag),
+        typeof(BipedTag),
+        typeof(WeaponTag),
+        typeof(ProjectileTag),
+        typeof(DamageEffectTag),
+        typeof(EffectTag),
         typeof(ModelTag),
         typeof(BitmapTag),
         typeof(PhysicsSettingsTag));

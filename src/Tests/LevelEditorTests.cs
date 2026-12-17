@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Engine.Core.Editor;
+using Engine.Core.Objects;
 using Engine.Core.Scripting;
 using Engine.Core.Simulation;
 using Engine.Core.Tags;
@@ -33,12 +34,23 @@ public sealed class LevelEditorTests : IDisposable
         File.WriteAllText(Path.Combine(_folder, "rock.scenery"), """{ "tag": "scenery", "version": 1, "size": [2, 2, 2] }""");
         File.WriteAllText(Path.Combine(_folder, "ball.scenery"), """{ "tag": "scenery", "version": 1, "shape": "sphere" }""");
         File.WriteAllText(Path.Combine(_folder, "box.crate"), """{ "tag": "crate", "version": 1 }""");
+        File.WriteAllText(Path.Combine(_folder, "weightless.physics_settings"),
+            """{ "tag": "physics_settings", "version": 1, "gravity": 0 }""");
         _workspace = new TagWorkspace(new TagLibrary(_folder, TagTypes.Engine));
     }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
-    private LevelEditor NewLevel() => new(_workspace.Create("level.scenario", out _)!, new TextScriptOutput(_log));
+    /// <summary>With no gravity, so that things stay exactly where they are put.</summary>
+    private LevelEditor NewLevel()
+    {
+        TagDocument document = _workspace.Create("level.scenario", out _)!;
+        TagStructDefinition definition = document.Slot.Definition.Struct;
+        TagField physics = definition.Fields.First(field => field.Name == "physics");
+        TagSlot weightless = _workspace.Library.Load("weightless.physics_settings")!;
+        document.Edit((Tag)definition.With(document.Slot.Tag, physics, physics.MakeReference(weightless)));
+        return new LevelEditor(document, new TextScriptOutput(_log));
+    }
 
     /// <summary>A rock, then crates called mover, target and spare, with a script using the first two.</summary>
     private LevelEditor NewScriptedLevel()
@@ -204,7 +216,7 @@ public sealed class LevelEditorTests : IDisposable
         editor.MoveSelected(new Vector3(0, 0, 50), Quaternion.Identity, false);
         editor.Step();
         Assert.Equal(new Vector3(0, 0, 50), Where(editor, "crates", 2));
-        Assert.Equal(new Vector3(2, 0, 0), Where(editor, "crates", 1));
+        Assert.True(Vector3.Distance(new Vector3(2, 0, 0), Where(editor, "crates", 1)) < 0.01f);
         RunTo(editor, 99);
         Assert.Equal(50, editor.World.Scripts.GetGlobal(0).AsInteger, 1.0);
         Assert.Equal(50, Where(editor, "crates", 0).X, 2f);
@@ -319,6 +331,107 @@ public sealed class LevelEditorTests : IDisposable
         Assert.Equal(new Vector3(0, 19, 0), Where(editor, "scenery", 1000));
     }
 
+    // ---- Playing inside the editor ----
+
+    private LevelEditor NewPlayableLevel()
+    {
+        File.WriteAllText(Path.Combine(_folder, "man.biped"), """{ "tag": "biped", "version": 1 }""");
+        LevelEditor editor = NewLevel();
+        TagField player = editor.Document.Slot.Definition.Struct.Fields.First(field => field.Name == "player");
+        SetField(editor, "player", player.MakeReference(_workspace.Library.Load("man.biped")));
+        return editor;
+    }
+
+    [Fact]
+    public void Possess_PrefersTheSelectedBiped_ThenThePlayers_ThenMakesOne()
+    {
+        LevelEditor editor = NewPlayableLevel();
+        Assert.Null(editor.Possess(new Vector3(9, 9, 9), Quaternion.Identity));
+        DatumHandle made = editor.World.Player.Biped;
+        Assert.Equal(new Vector3(9, 9, 9), editor.World.Objects.Get(made).Position);
+        Assert.Null(editor.Possess(Vector3.Zero, Quaternion.Identity));
+        Assert.Equal(made, editor.World.Player.Biped);
+
+        editor.Step();
+        Place(editor, "man.biped", new Vector3(3, 0, 0), "chosen");
+        Assert.Null(editor.Possess(Vector3.Zero, Quaternion.Identity));
+        Assert.Equal(editor.FindLive(new PlacedObject("bipeds", 0)), editor.World.Player.Biped);
+
+        // Selecting something that is not a biped changes nothing.
+        Place(editor, "box.crate", new Vector3(5, 0, 0), "");
+        Assert.Null(editor.Possess(Vector3.Zero, Quaternion.Identity));
+        Assert.Equal(editor.FindLive(new PlacedObject("bipeds", 0)), editor.World.Player.Biped);
+    }
+
+    [Fact]
+    public void Possess_ExplainsWhenThereIsNobody()
+    {
+        LevelEditor editor = NewLevel();
+        Assert.Contains("Select a biped", editor.Possess(Vector3.Zero, Quaternion.Identity));
+        Assert.True(editor.World.Player.Biped.IsNone);
+    }
+
+    [Fact]
+    public void PlayerStarts_AreEditedLikeObjects_ButNeverExist()
+    {
+        LevelEditor editor = NewPlayableLevel();
+        Assert.Null(editor.PlaceStart(new Vector3(4, 1, 0), 90));
+        editor.Update(0);
+        Assert.Equal(new PlacedObject("player_starts", 0), editor.Selection);
+        Assert.Equal(1, editor.World.Objects.Count);
+        Assert.Equal(new Vector3(4, 1, 0), editor.World.Objects.Get(editor.World.Player.Biped).Position);
+
+        editor.MoveSelected(new Vector3(6, 1, 0), Angles.ToQuaternion(new Vector3(90, 0, 0)), false);
+        Assert.Null(editor.DuplicateSelected());
+        editor.Update(0);
+        var scenario = (ScenarioTag)editor.Document.Slot.Tag;
+        Assert.Equal([new Vector3(6, 1, 0), new Vector3(6.5f, 1, 0.5f)], scenario.PlayerStarts.Select(start => start.Position));
+        Assert.Equal(new Vector3(90, 0, 0), scenario.PlayerStarts[1].Rotation);
+        Assert.Contains(editor.ListObjects(), item => item.Name == "player start 2");
+        editor.DeleteSelected();
+        editor.Update(0);
+        Assert.Single(((ScenarioTag)editor.Document.Slot.Tag).PlayerStarts);
+    }
+
+    [Fact]
+    public void EditingWhilePlaying_LeavesThePlayerAlone()
+    {
+        LevelEditor editor = NewPlayableLevel();
+        Place(editor, "box.crate", new Vector3(20, 0, 0), "");
+        editor.PlaceStart(Vector3.Zero, 0);
+        editor.IsRunning = true;
+        var forward = PlayerInput.From(Vector2.UnitY, 0, 0, PlayerButtons.None);
+        editor.Update(Tick * 1.5f, () => forward);
+        DatumHandle player = editor.World.Player.Biped;
+        for (int i = 0; i < 60; i++)
+        {
+            editor.Selection = new PlacedObject("crates", 0);
+            editor.MoveSelected(new Vector3(20, i, 0), Quaternion.Identity, i > 0);
+            editor.Update(Tick, () => forward);
+        }
+
+        Assert.Equal(player, editor.World.Player.Biped);
+        Assert.True(editor.World.Objects.Get(player).Position.Z < -0.5f);
+        Assert.Equal(59, editor.World.Objects.Get(editor.FindLive(new PlacedObject("crates", 0))).Position.Y, 0.01f);
+    }
+
+    /// <summary>What a palette entry refers to can change too, and then its objects have to be made again.</summary>
+    [Fact]
+    public void ChangingAPaletteEntry_ReplacesItsObjects()
+    {
+        LevelEditor editor = NewScriptedLevel();
+        RunTo(editor, 5);
+        TagField palette = editor.Document.Slot.Definition.Struct.Fields.First(field => field.Name == "scenery_palette");
+        TagField reference = palette.Element!.Fields.Single();
+        var block = (ITagBlock)palette.Get(editor.Document.Slot.Tag);
+        SetField(editor, "scenery_palette", TagEdits.Replace(
+            block, 0, palette.Element.With(block[0], reference, reference.MakeReference(_workspace.Library.Load("ball.scenery")))));
+        editor.Step();
+        DatumHandle live = editor.FindLive(new PlacedObject("scenery", 0));
+        Assert.Equal(ObjectShape.Sphere, ((SceneryTag)editor.World.Objects.GetDefinition(live)).Shape);
+        Assert.Equal(4, editor.World.Objects.Count);
+    }
+
     // ---- Picking and angles ----
 
     [Fact]
@@ -332,8 +445,8 @@ public sealed class LevelEditorTests : IDisposable
         Expect(new Vector3(0, 0, 10), -Vector3.UnitZ, 1, 4.5f, Vector3.UnitZ);
         Expect(new Vector3(0.9f, 10, 0.9f), -Vector3.UnitY, 0, 9, Vector3.UnitY);
         Expect(new Vector3(-10, 0.5f, 0), Vector3.UnitX, 0, 9, -Vector3.UnitX);
-        Assert.Null(ObjectPicker.Cast(editor.World, new Vector3(0, 10, 0), Vector3.UnitY));
-        Assert.Null(ObjectPicker.Cast(editor.World, new Vector3(1.1f, 10, 0), -Vector3.UnitY));
+        Assert.Null(RayCaster.Cast(editor.World, new Vector3(0, 10, 0), Vector3.UnitY));
+        Assert.Null(RayCaster.Cast(editor.World, new Vector3(1.1f, 10, 0), -Vector3.UnitY));
 
         // From inside the rock, see out to the ball.
         Expect(Vector3.Zero, Vector3.UnitZ, 1, 4.5f, -Vector3.UnitZ);
@@ -346,7 +459,7 @@ public sealed class LevelEditorTests : IDisposable
 
         void Expect(Vector3 origin, Vector3 direction, int index, float distance, Vector3? normal)
         {
-            PickHit hit = ObjectPicker.Cast(editor.World, origin, direction)!.Value;
+            RayHit hit = RayCaster.Cast(editor.World, origin, direction)!.Value;
             Assert.Equal(new PlacedObject("scenery", index), editor.FindPlaced(hit.Handle));
             Assert.Equal(distance, hit.Distance, 0.01f);
             Assert.True(normal is null || Vector3.Distance(normal.Value, hit.Normal) < 0.01f, $"{hit.Normal}");
@@ -372,7 +485,7 @@ public sealed class LevelEditorTests : IDisposable
         {
             Vector3 point = position + Vector3.Transform(vertex.Position * 0.9999f, rotation);
             Vector3 normal = Vector3.Transform(vertex.Normal, rotation);
-            PickHit? hit = ObjectPicker.Cast(editor.World, point + normal * 10, -normal);
+            RayHit? hit = RayCaster.Cast(editor.World, point + normal * 10, -normal);
             Assert.True(hit is not null && Vector3.Distance(hit.Value.Point, point) < 0.01f, $"{vertex.Position}: {hit}");
         }
     }

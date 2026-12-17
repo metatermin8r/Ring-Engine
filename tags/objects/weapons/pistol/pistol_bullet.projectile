@@ -1,0 +1,19 @@
+{
+  "tag": "projectile",
+  "version": 1,
+  "model": null,
+  "shape": "box",
+  "size": [0.025, 0.025, 1],
+  "color": [1, 0.75, 0.35],
+  "radius": 0,
+  "speed": 200,
+  "gravity": 0,
+  "fuse": "impact",
+  "lifetime": 2,
+  "bounciness": 0.4,
+  "grip": 0.3,
+  "impact_damage": "objects/weapons/pistol/pistol_bullet.damage_effect",
+  "impact_effect": "effects/bullet_impact.effect",
+  "detonation_damage": null,
+  "detonation_effect": null
+}

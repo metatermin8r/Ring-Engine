@@ -1,0 +1,177 @@
+using System.Numerics;
+using Engine.Core.Simulation;
+using Engine.Core.Tags;
+
+namespace Engine.Core.Objects;
+
+/// <param name="Point">Where the line met the surface. With a radius, where the middle of the ball was.</param>
+/// <param name="Normal">Which way the surface faces where it was hit.</param>
+public readonly record struct RayHit(DatumHandle Handle, float Distance, Vector3 Point, Vector3 Normal);
+
+public enum RayTarget
+{
+    /// <summary>Anything that gets in the way of a projectile.</summary>
+    Solid,
+    /// <summary>Only solid scenery, which is what blocks an explosion.</summary>
+    Scenery,
+    /// <summary>Anything that can be seen, for picking with the mouse.</summary>
+    Visible,
+}
+
+/// <summary>
+/// Finds what a line through the world hits first, using each object's simple
+/// shape. This does not use the physics library: when two surfaces are equally
+/// near, its answer can depend on things that are not saved. Here it is always the
+/// one in the lower slot.
+/// </summary>
+public static class RayCaster
+{
+    /// <param name="direction">Must have a length of 1.</param>
+    /// <param name="radius">Above 0, casts a ball of this size and not a thin line.</param>
+    /// <param name="ignore">An object to pass straight through.</param>
+    public static RayHit? Cast(
+        World world,
+        Vector3 origin,
+        Vector3 direction,
+        float distance = float.MaxValue,
+        RayTarget target = RayTarget.Visible,
+        float radius = 0,
+        DatumHandle ignore = default)
+    {
+        RayHit? nearest = null;
+        foreach (DatumHandle handle in world.Objects)
+        {
+            ref readonly ObjectData data = ref world.State.Objects.Get(handle);
+            if (handle == ignore || world.Level.Definitions[data.Definition].Tag is not IAppearance look
+                || !IsTarget(world, data, look, target))
+            {
+                continue;
+            }
+
+            // Skip anything whose surrounding ball is missed, which is nearly everything.
+            Vector3 size = look.Size;
+            Vector3 toCenter = data.Position - origin;
+            float reach = size.Length() / 2 + radius;
+            float along = Vector3.Dot(toCenter, direction);
+            if (along < -reach || along - reach > distance || toCenter.LengthSquared() - along * along > reach * reach)
+            {
+                continue;
+            }
+
+            // Work in the object's own space, where its shape is upright and centered.
+            Quaternion undo = Quaternion.Conjugate(data.Rotation);
+            Vector3 localOrigin = Vector3.Transform(-toCenter, undo);
+            Vector3 localDirection = Vector3.Transform(direction, undo);
+            (float Distance, Vector3 Normal)? hit = look.Shape == ObjectShape.Box
+                ? CastBox(localOrigin, localDirection, size / 2 + new Vector3(radius))
+                : CastRound(localOrigin, localDirection, size, radius, look.Shape);
+            if (hit is var (hitDistance, normal) && hitDistance <= distance
+                && (nearest is null || hitDistance < nearest.Value.Distance))
+            {
+                nearest = new RayHit(
+                    handle, hitDistance, origin + direction * hitDistance, Vector3.Transform(normal, data.Rotation));
+            }
+        }
+
+        return nearest;
+    }
+
+    private static bool IsTarget(World world, in ObjectData data, IAppearance look, RayTarget target)
+    {
+        bool isSolidScenery = look is SceneryTag scenery && scenery.IsSolid;
+        return target switch
+        {
+            RayTarget.Scenery => isSolidScenery,
+            RayTarget.Solid => isSolidScenery || data.Type is ObjectType.Crate or ObjectType.Biped,
+            _ => data.Type != ObjectType.Weapon || world.State.Weapons.Get(data.Details).Owner.IsNone,
+        };
+    }
+
+    private static (float Distance, Vector3 Normal)? CastBox(Vector3 origin, Vector3 direction, Vector3 half)
+    {
+        float enter = float.NegativeInfinity;
+        float leave = float.PositiveInfinity;
+        Vector3 normal = Vector3.Zero;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            if (MathF.Abs(direction[axis]) < 1e-8f)
+            {
+                if (MathF.Abs(origin[axis]) > half[axis])
+                {
+                    return null;
+                }
+
+                continue;
+            }
+
+            float side = direction[axis] > 0 ? -1 : 1;
+            float near = (side * half[axis] - origin[axis]) / direction[axis];
+            float far = (-side * half[axis] - origin[axis]) / direction[axis];
+            if (near > enter)
+            {
+                enter = near;
+                normal = Vector3.Zero;
+                normal[axis] = side;
+            }
+
+            leave = MathF.Min(leave, far);
+        }
+
+        // Starting inside does not count, or nothing could ever get out.
+        return enter <= leave && enter >= 0 ? (enter, normal) : null;
+    }
+
+    /// <summary>A sphere or capsule, matching the shapes in <see cref="Rendering.ShapeGeometry"/>.</summary>
+    private static (float Distance, Vector3 Normal)? CastRound(
+        Vector3 origin, Vector3 direction, Vector3 size, float extra, ObjectShape shape)
+    {
+        float straight = shape == ObjectShape.Capsule ? Math.Max(size.Y - Math.Max(size.X, size.Z), 0) : 0;
+        Vector3 radius = new Vector3(size.X, size.Y - straight, size.Z) / 2 + new Vector3(extra);
+
+        // Squash space so that every radius is 1. Distances along the line are unaffected.
+        Vector3 start = origin / radius;
+        Vector3 step = direction / radius;
+        float half = straight / 2 / radius.Y;
+        (float Distance, Vector3 Normal)? nearest = null;
+
+        // The straight section: an endless cylinder, cut off at its ends.
+        var flatStart = new Vector3(start.X, 0, start.Z);
+        var flatStep = new Vector3(step.X, 0, step.Z);
+        if (half > 0 && Solve(flatStart, flatStep) is float side && MathF.Abs(start.Y + step.Y * side) <= half)
+        {
+            nearest = (side, Vector3.Normalize((flatStart + flatStep * side) / radius));
+        }
+
+        foreach (float end in (ReadOnlySpan<float>)[half, -half])
+        {
+            Vector3 fromEnd = start - new Vector3(0, end, 0);
+            if (Solve(fromEnd, step) is float distance && (nearest is null || distance < nearest.Value.Distance))
+            {
+                // The half of each end that faces the middle is inside the capsule.
+                Vector3 point = fromEnd + step * distance;
+                if (half == 0 || point.Y * end >= 0)
+                {
+                    nearest = (distance, Vector3.Normalize(point / radius));
+                }
+            }
+        }
+
+        return nearest;
+
+        // Where a line first enters a circle or sphere of radius 1.
+        static float? Solve(Vector3 start, Vector3 step)
+        {
+            float a = Vector3.Dot(step, step);
+            float b = Vector3.Dot(start, step);
+            float c = Vector3.Dot(start, start) - 1;
+            float inside = b * b - a * c;
+            if (a < 1e-12f || inside < 0)
+            {
+                return null;
+            }
+
+            float distance = (-b - MathF.Sqrt(inside)) / a;
+            return distance >= 0 ? distance : null;
+        }
+    }
+}

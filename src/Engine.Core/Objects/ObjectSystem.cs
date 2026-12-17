@@ -4,32 +4,6 @@ using Engine.Core.Tags;
 
 namespace Engine.Core.Objects;
 
-/// <summary>
-/// The closed set of object types (Law 4). The rest of the list in the
-/// constitution joins as each is built; anything beyond it needs an amendment.
-/// </summary>
-public enum ObjectType
-{
-    None,
-    Scenery,
-    Crate,
-}
-
-/// <summary>One live object. What never changes about it stays in its tag (Law 1).</summary>
-public struct ObjectData
-{
-    public ObjectType Type;
-
-    /// <summary>Which tag it was made from: an index into <see cref="Level.Definitions"/>.</summary>
-    public int Definition;
-
-    /// <summary>Which placement in the level it came from, or -1. An index into <see cref="Level.Placements"/>.</summary>
-    public int Placement;
-
-    public Vector3 Position;
-    public Quaternion Rotation;
-}
-
 /// <summary>The only thing that creates and removes objects (Law 5).</summary>
 public sealed class ObjectSystem
 {
@@ -41,7 +15,7 @@ public sealed class ObjectSystem
 
     private DatumPool<ObjectData> Pool => _world.State.Objects;
 
-    /// <summary>Creates an object. Returns none, and says so, if there is no room left.</summary>
+    /// <summary>Creates an object. Returns none if there is no room left.</summary>
     /// <param name="definition">An index into <see cref="Level.Definitions"/>.</param>
     public DatumHandle Create(int definition, Vector3 position, Quaternion rotation) =>
         Create(definition, -1, position, rotation);
@@ -59,8 +33,38 @@ public sealed class ObjectSystem
         return Create(source.Definition, placement, source.Position, source.Rotation);
     }
 
-    /// <summary>Removes an object. Returns false if it was already gone.</summary>
-    public bool Destroy(DatumHandle handle) => Pool.Free(handle);
+    /// <summary>Removes an object, and anything it is carrying. Returns false if it was already gone.</summary>
+    public bool Destroy(DatumHandle handle)
+    {
+        if (!Pool.Contains(handle))
+        {
+            return false;
+        }
+
+        // Its body has to go first, while the object can still say what it was.
+        _world.Physics.Remove(handle);
+        ObjectData data = Pool.Get(handle);
+        switch (data.Type)
+        {
+            case ObjectType.Biped:
+                BipedData biped = _world.State.Bipeds.Get(data.Details);
+                _world.State.Bipeds.Free(data.Details);
+                Destroy(biped.Weapon);
+                Destroy(biped.SpareWeapon);
+                break;
+            case ObjectType.Weapon:
+                _world.State.Weapons.Free(data.Details);
+                break;
+            case ObjectType.Projectile:
+                _world.State.Projectiles.Free(data.Details);
+                break;
+            case ObjectType.EffectInstance:
+                _world.State.Effects.Free(data.Details);
+                break;
+        }
+
+        return Pool.Free(handle);
+    }
 
     public bool Exists(DatumHandle handle) => Pool.Contains(handle);
 
@@ -70,11 +74,22 @@ public sealed class ObjectSystem
     /// <summary>The tag an object was made from.</summary>
     public Tag GetDefinition(DatumHandle handle) => _world.Level.Definitions[Pool.Get(handle).Definition].Tag;
 
+    /// <summary>Puts an object somewhere else, at rest.</summary>
     public void SetTransform(DatumHandle handle, Vector3 position, Quaternion rotation)
     {
         ref ObjectData data = ref Pool.Get(handle);
+        Vector3 from = data.Position;
         data.Position = position;
         data.Rotation = rotation;
+        if (data.Type == ObjectType.Biped)
+        {
+            ref BipedData biped = ref _world.State.Bipeds.Get(data.Details);
+            (biped.Yaw, biped.Pitch) = BipedSystem.FindLook(rotation);
+            data.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
+            biped.Velocity = Vector3.Zero;
+        }
+
+        _world.Physics.Teleport(handle, from);
     }
 
     /// <summary>The live object made from a placement, or none.</summary>
@@ -92,7 +107,29 @@ public sealed class ObjectSystem
     }
 
     /// <summary>Goes through every object in slot order, which is always the same.</summary>
-    public Enumerator GetEnumerator() => new(Pool);
+    public Enumerator GetEnumerator() => new(Pool.GetEnumerator());
+
+    /// <summary>Removes whatever has fallen out of the level. Bipeds die, so the player comes back.</summary>
+    internal void RemoveFallen()
+    {
+        foreach (DatumHandle handle in this)
+        {
+            ObjectData data = Pool.Get(handle);
+            if (data.Position.Y >= _world.Level.Bottom)
+            {
+                continue;
+            }
+
+            if (data.Type == ObjectType.Biped)
+            {
+                _world.Bipeds.Hurt(handle, float.MaxValue, Vector3.Zero);
+            }
+            else if (data.Type != ObjectType.Weapon || _world.State.Weapons.Get(data.Details).Owner.IsNone)
+            {
+                Destroy(handle);
+            }
+        }
+    }
 
     /// <summary>Creates everything placed in the level, in order.</summary>
     internal void CreateLevel()
@@ -100,10 +137,7 @@ public sealed class ObjectSystem
         for (int i = 0; i < _world.Level.Placements.Length; i++)
         {
             Placement source = _world.Level.Placements[i];
-            if (Create(source.Definition, i, source.Position, source.Rotation).IsNone)
-            {
-                return;
-            }
+            Create(source.Definition, i, source.Position, source.Rotation);
         }
     }
 
@@ -113,85 +147,155 @@ public sealed class ObjectSystem
     internal void ApplyEdit(Level old, int[] placements)
     {
         Level next = _world.Level;
+
+        // First renumber everything, because creating and removing objects needs the numbers to be right.
+        var changed = new List<DatumHandle>();
         foreach (DatumHandle handle in this)
         {
             ref ObjectData data = ref Pool.Get(handle);
-            int placement = data.Placement < 0 ? -1 : placements[data.Placement];
-            int definition = placement < 0
-                ? next.Definitions.IndexOf(old.Definitions[data.Definition])
-                : next.Placements[placement].Definition;
-            if (definition < 0 || (placement < 0 && data.Placement >= 0))
+            TagSlot definition = old.Definitions[data.Definition];
+            Placement? before = data.Placement < 0 ? null : old.Placements[data.Placement];
+            data.Placement = data.Placement < 0 ? -1 : placements[data.Placement];
+            data.Definition = next.Definitions.IndexOf(definition);
+            if (data.Definition < 0 || (before is not null && (data.Placement < 0
+                || next.Definitions[next.Placements[data.Placement].Definition] != definition
+                || IsMoved(before.Value, next.Placements[data.Placement]))))
             {
-                Destroy(handle);
-                continue;
+                changed.Add(handle);
             }
+        }
 
-            if (placement >= 0)
+        // Removing one can remove others, such as the weapon it was holding.
+        foreach (DatumHandle handle in changed.Where(Pool.Contains))
+        {
+            ObjectData data = Pool.Get(handle);
+            if (data.Definition >= 0 && data.Placement >= 0)
             {
-                // Only jump if its place was edited. It may have moved since the level started.
-                Placement before = old.Placements[data.Placement];
-                Placement after = next.Placements[placement];
-                if (before.Position != after.Position || before.Rotation != after.Rotation)
+                Placement after = next.Placements[data.Placement];
+                if (after.Definition == data.Definition)
                 {
-                    data.Position = after.Position;
-                    data.Rotation = after.Rotation;
+                    // Only its place was edited, so it jumps there.
+                    SetTransform(handle, after.Position, after.Rotation);
+                    continue;
                 }
             }
 
-            data.Placement = placement;
-            data.Definition = definition;
+            // It was removed, or is now made from a different tag.
+            Destroy(handle);
+            if (data.Placement >= 0)
+            {
+                CreatePlaced(data.Placement);
+            }
         }
 
         foreach (int added in Enumerable.Range(0, next.Placements.Length).Except(placements))
         {
             CreatePlaced(added);
         }
+
+        static bool IsMoved(Placement before, Placement after) =>
+            before.Position != after.Position || before.Rotation != after.Rotation;
     }
 
     private DatumHandle Create(int definition, int placement, Vector3 position, Quaternion rotation)
     {
-        DatumHandle handle = Pool.Allocate(new ObjectData
+        Tag tag = _world.Level.Definitions[definition].Tag;
+        ObjectType type = ObjectTypes.Of(tag);
+        if (type == ObjectType.None)
         {
-            Type = _world.Level.Definitions[definition].Tag switch
+            throw new ArgumentException($"A {tag.GetType().Name} cannot be an object.", nameof(definition));
+        }
+
+        DatumHandle handle = _world.Physics.HasRoomFor(type)
+            ? Pool.Allocate(new ObjectData
             {
-                SceneryTag => ObjectType.Scenery,
-                CrateTag => ObjectType.Crate,
-                Tag other => throw new ArgumentException($"A {other.GetType().Name} cannot be an object.", nameof(definition)),
-            },
-            Definition = definition,
-            Placement = placement,
-            Position = position,
-            Rotation = rotation,
-        });
-        if (handle.IsNone)
+                Type = type,
+                Definition = definition,
+                Placement = placement,
+                Position = position,
+                Rotation = rotation,
+            })
+            : DatumHandle.None;
+        if (handle.IsNone || !AddDetails(handle, tag))
         {
-            _world.Output.Print("There is no room for another object, so it was not created.");
+            Pool.Free(handle);
+
+            // Running out of room for sparks is normal. Running out for anything else is worth knowing.
+            if (type is not (ObjectType.EffectInstance or ObjectType.Projectile))
+            {
+                _world.Output.Print("There is no room for another object, so it was not created.");
+            }
+
+            return DatumHandle.None;
+        }
+
+        _world.Physics.Add(handle);
+        if (type == ObjectType.Biped)
+        {
+            _world.Bipeds.Equip(handle);
         }
 
         return handle;
     }
 
+    /// <summary>Fills in the state that only some types have. Returns false if there is no room for it.</summary>
+    private bool AddDetails(DatumHandle handle, Tag tag)
+    {
+        ref ObjectData data = ref Pool.Get(handle);
+        GameState state = _world.State;
+        switch (tag)
+        {
+            case BipedTag biped:
+                (float yaw, float pitch) = BipedSystem.FindLook(data.Rotation);
+                data.Rotation = Quaternion.CreateFromYawPitchRoll(yaw, 0, 0);
+                data.Details = state.Bipeds.Allocate(new BipedData
+                {
+                    Object = handle,
+                    Yaw = yaw,
+                    Pitch = pitch,
+                    Health = biped.Health,
+                    Shield = biped.Shield,
+                    Grenades = biped.GrenadeCount,
+                });
+                return !data.Details.IsNone;
+            case WeaponTag weapon:
+                data.Details = state.Weapons.Allocate(new WeaponData
+                {
+                    Object = handle,
+                    Rounds = weapon.Magazine,
+                    SpareRounds = weapon.SpareAmmo,
+                });
+                return !data.Details.IsNone;
+            case ProjectileTag projectile:
+                data.Details = state.Projectiles.Allocate(new ProjectileData
+                {
+                    Object = handle,
+                    End = state.Tick + EngineInfo.ToTicks(projectile.Lifetime),
+                });
+                return !data.Details.IsNone;
+            case EffectTag effect:
+                data.Details = state.Effects.Allocate(new EffectData
+                {
+                    Object = handle,
+                    Start = state.Tick,
+                    End = state.Tick + EngineInfo.ToTicks(effect.Duration),
+                    Seed = (uint)state.Tick * 2654435761 ^ handle.Index,
+                });
+                return !data.Details.IsNone;
+            default:
+                return true;
+        }
+    }
+
     public struct Enumerator
     {
-        private readonly DatumPool<ObjectData> _pool;
-        private int _index;
+        // Not readonly, because moving on changes it.
+        private DatumPool<ObjectData>.Enumerator _inner;
 
-        internal Enumerator(DatumPool<ObjectData> pool) => _pool = pool;
+        internal Enumerator(DatumPool<ObjectData>.Enumerator inner) => _inner = inner;
 
-        public DatumHandle Current { get; private set; }
+        public readonly DatumHandle Current => _inner.Current;
 
-        public bool MoveNext()
-        {
-            while (_index < _pool.Capacity)
-            {
-                Current = _pool.HandleAt(_index++);
-                if (!Current.IsNone)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
+        public bool MoveNext() => _inner.MoveNext();
     }
 }

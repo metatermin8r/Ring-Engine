@@ -11,7 +11,7 @@ namespace Engine.Core.Rendering;
 /// </summary>
 public sealed class WorldClock(World world)
 {
-    private const float SecondsPerTick = 1f / EngineInfo.TicksPerSecond;
+    private const float SecondsPerTick = EngineInfo.SecondsPerTick;
 
     /// <summary>After a long pause, such as dragging the window, carry on from here and not race to catch up.</summary>
     private const int MostTicksAtOnce = 6;
@@ -25,7 +25,8 @@ public sealed class WorldClock(World world)
     public float Blend => _waiting / SecondsPerTick;
 
     /// <summary>Runs as many ticks as the elapsed time calls for.</summary>
-    public void Advance(float seconds)
+    /// <param name="readInput">Called once for each tick, for what the player is doing. Null if nobody is at the controls.</param>
+    public void Advance(float seconds, Func<PlayerInput>? readInput = null)
     {
         _waiting += seconds;
         for (int i = 0; _waiting >= SecondsPerTick; i++)
@@ -37,7 +38,7 @@ public sealed class WorldClock(World world)
             }
 
             Remember();
-            World.Update();
+            World.Update(readInput?.Invoke());
             _waiting -= SecondsPerTick;
         }
     }

@@ -24,6 +24,7 @@ and Q go up and down, and Shift goes faster.
 
 | Key | Does |
 |---|---|
+| Tab | Play, and go back to editing |
 | F5, F6, F7 | Run or pause, run one tick, reset |
 | W, E | Move, rotate |
 | F | Look at the selected object |
@@ -33,6 +34,17 @@ and Q go up and down, and Shift goes faster.
 
 Nothing is saved until you press Save. To edit what a crate *is*, such as its mass,
 use [Lifeworker](tags.md).
+
+## Playing
+
+Press **Tab** to play inside the level you are editing. You become the selected biped,
+or the level's player if none is selected. If the player has no biped yet, one is made
+where the camera is. Tab or Esc goes back to editing, with the level still running.
+The controls are in [the sandbox guide](sandbox.md).
+
+*Player start*, at the top of the list of things to place, marks where the player can
+begin. Who the player is comes from the scenario's `player` field, which is set in
+Lifeworker.
 
 ## Editing while it runs
 
@@ -54,7 +66,8 @@ level. They change what is happening now, and are never saved.
 | Class | Job |
 |---|---|
 | `LevelEditor` | Everything Builder can do to a level, with no window involved |
-| `ObjectPicker` | Finds what is under the mouse, using each object's simple shape |
+| `RayCaster` | Finds what is under the mouse, using each object's simple shape |
+| `PlayerView` | Playing as a biped |
 | `World.Edit` | Switches a running world to an edited level |
 | `BuilderInterface` | The panels, handles and mouse |
 

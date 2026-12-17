@@ -1,0 +1,53 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "objects/characters/trooper/trooper.glb",
+  "materials": [
+    {
+      "name": "shell",
+      "color": [0.72, 0.36, 0.2],
+      "bitmap": null
+    },
+    {
+      "name": "bone",
+      "color": [0.78, 0.74, 0.64],
+      "bitmap": null
+    },
+    {
+      "name": "cloth",
+      "color": [0.22, 0.2, 0.24],
+      "bitmap": null
+    },
+    {
+      "name": "lamp",
+      "color": [0.55, 0.95, 0.9],
+      "bitmap": null
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 60
+    },
+    {
+      "material": 1,
+      "first_triangle": 60,
+      "triangle_count": 72
+    },
+    {
+      "material": 2,
+      "first_triangle": 132,
+      "triangle_count": 108
+    },
+    {
+      "material": 3,
+      "first_triangle": 240,
+      "triangle_count": 12
+    }
+  ],
+  "size": [0.745, 1.89, 0.59000003],
+  "vertex_count": 504,
+  "triangle_count": 252,
+  "geometry": { "bytes": 19152, "hash": "b3bf5dd52ef85d5a" }
+}

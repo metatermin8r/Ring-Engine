@@ -1,3 +1,4 @@
+using Engine.Core.Rendering;
 using Engine.Core.Tags;
 using RingGame;
 
@@ -16,9 +17,8 @@ if (library.Load(path) is not { State: TagState.Loaded, Tag: ScenarioTag } scena
 }
 
 LevelWindow.Report(library);
-Console.WriteLine("Hold the right mouse button to look. W A S D move, E and Q go up and down, Shift is faster.");
-Console.WriteLine("P pauses. F5 saves a checkpoint and F9 goes back to it. Backspace starts the level again.");
-Console.WriteLine("R reloads every tag from disk and starts again. Esc quits.");
+Console.WriteLine(PlayerView.Help);
+Console.WriteLine(LevelWindow.Help);
 using var window = new LevelWindow(library, scenario);
 window.Run();
 return 0;

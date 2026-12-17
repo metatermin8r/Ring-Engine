@@ -7,6 +7,8 @@
 
   <!-- Dependencies are a closed list: see Part II of PROJECT_CONSTITUTION.md. -->
   <ItemGroup>
+    <!-- The last version for .NET 10. Only PhysicsSystem may use it, and changing it means rerunning the Phase 0.5 spike. -->
+    <PackageReference Include="Evergine.Bindings.JoltPhysics" Version="[2026.12.13.42]" />
     <PackageReference Include="Hexa.NET.ImGui" Version="2.2.9" />
     <PackageReference Include="Hexa.NET.ImGuizmo" Version="2.2.9" />
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />

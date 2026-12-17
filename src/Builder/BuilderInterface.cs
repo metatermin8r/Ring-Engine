@@ -1,5 +1,6 @@
 using System.Numerics;
 using Engine.Core.Editor;
+using Engine.Core.Objects;
 using Engine.Core.Rendering;
 using Engine.Core.Scripting;
 using Engine.Core.Simulation;
@@ -15,6 +16,10 @@ public sealed class BuilderInterface
 {
     private const string NewLevelPopup = "New level";
     private const string UnsavedPopup = "Unsaved changes";
+
+    /// <summary>Stands in for a tag in the list of things to place.</summary>
+    private const string PlayerStart = "player start";
+
     private const float MoveSnap = 0.25f;
     private const float TurnSnap = 15;
 
@@ -27,6 +32,7 @@ public sealed class BuilderInterface
     private readonly ConsoleLog _log = new();
 
     private LevelEditor? _editor;
+    private PlayerView? _player;
     private List<string> _paths = [];
     private double _pathsReadAt = double.MinValue;
     private string _placeFilter = "";
@@ -58,6 +64,9 @@ public sealed class BuilderInterface
     /// <summary>The running level, for drawing, or null if none is open.</summary>
     public WorldClock? Clock => _editor?.Clock;
 
+    /// <summary>Whoever is playing, or null while editing.</summary>
+    public PlayerView? Player => _player is { IsActive: true } ? _player : null;
+
     public FlyCamera Camera { get; } = new();
 
     /// <summary>The part of the window that shows the level.</summary>
@@ -73,8 +82,7 @@ public sealed class BuilderInterface
     {
         if (_editor is not null)
         {
-            _workspace.Close(_editor.Document);
-            _editor = null;
+            CloseLevel();
         }
 
         TagDocument? document = _workspace.Open(path, out string? error);
@@ -87,9 +95,18 @@ public sealed class BuilderInterface
         Show(document);
     }
 
-    public void Draw(float seconds)
+    /// <param name="look">How far the mouse moved while captured, in pixels.</param>
+    public void Draw(float seconds, Vector2 look)
     {
-        _editor?.Update(seconds);
+        if (ImGui.IsKeyPressed(ImGuiKey.Tab, false) && _editor is not null && !ImGui.GetIO().WantTextInput)
+        {
+            SwitchPlaying();
+        }
+
+        // Tab means play here, and Space means jump, so neither may also move around the panels.
+        ImGui.GetIO().ConfigFlags &= ~ImGuiConfigFlags.NavEnableKeyboard;
+        Player?.ReadControls(look);
+        _editor?.Update(seconds, Player is null ? null : Player.TakeInput);
         ImGuizmo.BeginFrame();
         ImGuiViewportPtr viewport = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos);
@@ -159,6 +176,14 @@ public sealed class BuilderInterface
         const int Ctrl = (int)ImGuiKey.ModCtrl;
         if (_editor is null)
         {
+            return;
+        }
+
+        if (Player is not null)
+        {
+            // Keys belong to the game while playing, apart from these.
+            OnKey((int)ImGuiKey.Escape, SwitchPlaying);
+            OnKey((int)ImGuiKey.F7, _editor.Reset);
             return;
         }
 
@@ -332,6 +357,12 @@ public sealed class BuilderInterface
         ImGui.SameLine();
         ImGui.Checkbox("Object's own axes", ref _useLocalAxes);
         ImGui.SameLine(0, 24);
+        if (ImGui.Button("Play (Tab)"))
+        {
+            SwitchPlaying();
+        }
+
+        ImGui.SameLine();
         ImGui.TextDisabled($"Tick {_editor.World.Tick}");
     }
 
@@ -354,7 +385,13 @@ public sealed class BuilderInterface
         ImGui.SeparatorText("Place");
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##filter", "Filter", ref _placeFilter, 256);
-        ImGui.BeginChild("choices", new Vector2(0, 170));
+        ImGui.BeginChild("choices", new Vector2(0, 190));
+        if (PlayerStart.Contains(_placeFilter, StringComparison.OrdinalIgnoreCase)
+            && ImGui.Selectable(PlayerStart, _placing == PlayerStart))
+        {
+            _placing = _placing == PlayerStart ? null : PlayerStart;
+        }
+
         foreach (string path in _paths.Where(path => LevelEditor.PlaceableTypes.Any(type => path.EndsWith("." + type, StringComparison.Ordinal))
             && path.Contains(_placeFilter, StringComparison.OrdinalIgnoreCase)))
         {
@@ -381,7 +418,7 @@ public sealed class BuilderInterface
         foreach ((PlacedObject placed, string name) in _editor.ListObjects())
         {
             // Objects that a script has removed are still part of the level, so show them dimmed.
-            bool isGone = !live.Contains(placed);
+            bool isGone = !live.Contains(placed) && !LevelEditor.IsMarker(placed);
             ImGui.PushID(placed.GetHashCode());
             if (isGone)
             {
@@ -418,6 +455,14 @@ public sealed class BuilderInterface
             return;
         }
 
+        if (Player is not null)
+        {
+            Player.DrawDisplay(ImGui.GetWindowDrawList(), View.Position, View.Size);
+            ImGui.SetCursorPos(new Vector2(12, View.Size.Y - 30));
+            ImGui.TextUnformatted("Tab or Esc: back to editing");
+            return;
+        }
+
         Matrix4x4 view = Camera.View.ToNumerics();
         Matrix4x4 projection = FlyCamera.GetProjection(View.Size.X / View.Size.Y).ToNumerics();
         ImDrawListPtr lines = ImGui.GetWindowDrawList();
@@ -431,6 +476,7 @@ public sealed class BuilderInterface
             _isDragging = false;
         }
 
+        DrawStarts(lines, view * projection);
         if (_editor.World.Objects.Count == 0)
         {
             ImGui.SetCursorPos(new Vector2(16, 16));
@@ -518,6 +564,26 @@ public sealed class BuilderInterface
         }
     }
 
+    /// <summary>Marks where the player can start, with a line showing which way they face.</summary>
+    private void DrawStarts(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        var scenario = (ScenarioTag)_editor!.Document.Slot.Tag;
+        for (int i = 0; i < scenario.PlayerStarts.Count; i++)
+        {
+            Vector3 start = scenario.PlayerStarts[i].Position;
+            Vector3 forward = Vector3.Transform(-Vector3.UnitZ, Angles.ToQuaternion(scenario.PlayerStarts[i].Rotation));
+            Vector4 from = Vector4.Transform(new Vector4(start, 1), camera);
+            Vector4 to = Vector4.Transform(new Vector4(start + forward, 1), camera);
+            if (from.W > 0.05f && to.W > 0.05f)
+            {
+                const uint Color = 0xFF60E060;
+                lines.AddLine(ToScreen(from), ToScreen(to), Color, 3);
+                lines.AddCircleFilled(ToScreen(from), 7, Color);
+                lines.AddText(ToScreen(from) + new Vector2(10, -9), Color, $"start {i + 1}");
+            }
+        }
+    }
+
     private Vector2 ToScreen(Vector4 clip) =>
         View.Position + new Vector2(clip.X / clip.W + 1, 1 - clip.Y / clip.W) / 2 * View.Size;
 
@@ -532,23 +598,25 @@ public sealed class BuilderInterface
         Vector4 far = Vector4.Transform(new Vector4(mouse.X * 2 - 1, 1 - mouse.Y * 2, 1, 1), toWorld);
         Vector3 origin = Camera.Position.ToNumerics();
         Vector3 direction = Vector3.Normalize(new Vector3(far.X, far.Y, far.Z) / far.W - origin);
-        PickHit? hit = ObjectPicker.Cast(_editor!.World, origin, direction);
+        RayHit? hit = RayCaster.Cast(_editor!.World, origin, direction);
         if (_placing is null)
         {
             _editor.Selection = hit is null ? null : _editor.FindPlaced(hit.Value.Handle);
             return;
         }
 
-        if (_workspace.Library.Load(_placing) is not { State: TagState.Loaded } what)
+        bool isStart = _placing == PlayerStart;
+        TagSlot? what = isStart ? _editor.World.Level.Scenario.Player.Slot : _workspace.Library.Load(_placing);
+        if (!isStart && what is not { State: TagState.Loaded })
         {
             _log.Add($"{_placing} could not be loaded, so it cannot be placed.", isError: true);
             return;
         }
 
         // Rest it on whatever was clicked, or on the ground, or failing that, put it in front of the camera.
-        Vector3 half = ((IAppearance)what.Tag).Size / 2;
+        Vector3 half = ((what?.Tag as IAppearance)?.Size ?? new Vector3(0.7f, 1.9f, 0.7f)) / 2;
         Vector3 position;
-        if (hit is PickHit surface)
+        if (hit is RayHit surface)
         {
             position = Snap(surface.Point, surface.Normal) + surface.Normal * Vector3.Dot(Vector3.Abs(surface.Normal), half);
         }
@@ -561,7 +629,9 @@ public sealed class BuilderInterface
             position = origin + direction * 5;
         }
 
-        Report(_editor.Place(what, position));
+        Report(isStart
+            ? _editor.PlaceStart(position, Camera.Yaw * (180 / MathF.PI))
+            : _editor.Place(what!, position));
     }
 
     /// <summary>Lines a point up with the grid, without lifting it off a level surface or pushing it through one.</summary>
@@ -670,6 +740,12 @@ public sealed class BuilderInterface
         }
 
         ImGui.SeparatorText("Right now");
+        if (LevelEditor.IsMarker(placed))
+        {
+            ImGui.TextDisabled("This only marks a place.");
+            return;
+        }
+
         DatumHandle handle = _editor.FindLive(placed);
         if (handle.IsNone)
         {
@@ -720,7 +796,7 @@ public sealed class BuilderInterface
             {
                 if (_editor is not null)
                 {
-                    _workspace.Close(_editor.Document);
+                    CloseLevel();
                 }
 
                 Show(document);
@@ -771,8 +847,41 @@ public sealed class BuilderInterface
         Camera.Position = new(6, 4, 9);
         Camera.LookAt(new(0, 1, 0));
         _editor = new LevelEditor(document, _log);
+        _player = new PlayerView(_editor.Clock);
         _log.World = _editor.World;
         _log.Add($"Opened {document.Path}. Press F5 to run it.");
+    }
+
+    private void CloseLevel()
+    {
+        _player?.Leave();
+        _workspace.Close(_editor!.Document);
+        _editor.World.Dispose();
+        _editor = null;
+    }
+
+    /// <summary>Starts playing as a biped in the running level, or goes back to editing from where they were.</summary>
+    private void SwitchPlaying()
+    {
+        if (Player is not null)
+        {
+            // Step back a little, to see who was being played.
+            Vector3 forward = Vector3.Transform(-Vector3.UnitZ, Player.Aim);
+            Camera.Position = Player.FindEye() - forward * 3 + new Vector3(0, 0.6f, 0);
+            Camera.LookAt(Player.FindEye() + forward * 2);
+            Player.Leave();
+            return;
+        }
+
+        _placing = null;
+        string? problem = _editor!.Possess(
+            Camera.Position.ToNumerics(), Quaternion.CreateFromYawPitchRoll(Camera.Yaw, Camera.Pitch, 0));
+        if (problem is null && _player!.Enter())
+        {
+            _editor.IsRunning = true;
+        }
+
+        Report(problem);
     }
 
     /// <summary>Does something that would lose unsaved changes, asking about them first.</summary>

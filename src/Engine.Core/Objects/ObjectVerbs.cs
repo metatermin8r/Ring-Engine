@@ -56,5 +56,43 @@ internal static class ObjectVerbs
                 context.Objects.SetTransform(handle, position, data.Rotation);
                 return ScriptValue.Void;
             }),
+        new("object_push", ScriptType.Void, [ScriptType.ObjectName, ScriptType.Real, ScriptType.Real, ScriptType.Real],
+            "Shoves a named object along x, y, z. Heavier objects need a harder push.",
+            (context, arguments) =>
+            {
+                DatumHandle handle = context.Objects.FindPlaced(arguments[0].Bits);
+                if (!handle.IsNone)
+                {
+                    var push = new Vector3(arguments[1].AsReal, arguments[2].AsReal, arguments[3].AsReal);
+                    Damage.Apply(context.World, handle, 0, push, context.Objects.Get(handle).Position);
+                }
+
+                return ScriptValue.Void;
+            }),
+        new("object_damage", ScriptType.Void, [ScriptType.ObjectName, ScriptType.Real],
+            "Hurts a named biped. Does nothing to other objects.",
+            (context, arguments) =>
+            {
+                DatumHandle handle = context.Objects.FindPlaced(arguments[0].Bits);
+                if (!handle.IsNone)
+                {
+                    Damage.Apply(context.World, handle, arguments[1].AsReal, Vector3.Zero, Vector3.Zero);
+                }
+
+                return ScriptValue.Void;
+            }),
+        new("object_health", ScriptType.Real, [ScriptType.ObjectName],
+            "The health and shield a named biped has left. 0 if it is gone, or is not a biped.",
+            (context, arguments) =>
+            {
+                DatumHandle handle = context.Objects.FindPlaced(arguments[0].Bits);
+                if (handle.IsNone || context.Objects.Get(handle).Type != ObjectType.Biped)
+                {
+                    return ScriptValue.FromReal(0);
+                }
+
+                BipedData biped = context.World.Bipeds.Get(handle);
+                return ScriptValue.FromReal(biped.Health + biped.Shield);
+            }),
     ];
 }

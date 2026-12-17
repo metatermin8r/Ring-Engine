@@ -44,8 +44,7 @@ Chosen: Evergine's, recorded in Part II of the constitution (v1.3).
 
 ## Not tested
 
-- Restoring when bodies were created or destroyed after the snapshot. The engine
-  will have to bring back the same bodies, with the same IDs, before restoring.
-- Character controllers. Jolt's `CharacterVirtual` is not part of the system
-  snapshot and has to be saved separately.
+- Restoring when bodies were created or destroyed after the snapshot, and character
+  controllers. Both were settled in Phase 6, and are covered by the test suite. See
+  [docs/simulation.md](../../docs/simulation.md).
 - Other PCs. Law 3 does not require it, but lockstep co-op would.

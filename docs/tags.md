@@ -17,6 +17,7 @@ dotnet run --project src/Lifeworker
 | `scenario` | A level: its physics, what is placed where, and its script |
 | `scenery` | Something that is part of a level and never moves |
 | `crate` | A loose object that can be moved around |
+| `biped`, `weapon`, `projectile`, `damage_effect`, `effect` | See [the sandbox](sandbox.md) |
 | `physics_settings` | Gravity, friction and similar values for a level |
 | `model` | A 3D shape and how its surfaces look, made by importing |
 | `bitmap` | An image, made by importing |
@@ -61,7 +62,7 @@ missing or mismatched file is an error.
 dotnet run --project src/Game -- levels/demo.scenario
 ```
 
-Press **R** in the game to reload every tag from disk and start the level again, so
+Press **F8** in the game to reload every tag from disk and start the level again, so
 you can save in Lifeworker and see the change straight away. Anything that fails to load is drawn
 in bright magenta, and the console says why.
 

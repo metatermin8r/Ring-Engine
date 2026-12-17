@@ -1,0 +1,53 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "objects/weapons/rifle/rifle.glb",
+  "materials": [
+    {
+      "name": "metal",
+      "color": [0.22, 0.24, 0.27],
+      "bitmap": null
+    },
+    {
+      "name": "grip",
+      "color": [0.12, 0.12, 0.13],
+      "bitmap": null
+    },
+    {
+      "name": "light",
+      "color": [0.45, 0.75, 0.95],
+      "bitmap": null
+    },
+    {
+      "name": "accent",
+      "color": [0.38, 0.42, 0.36],
+      "bitmap": null
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 36
+    },
+    {
+      "material": 1,
+      "first_triangle": 36,
+      "triangle_count": 36
+    },
+    {
+      "material": 2,
+      "first_triangle": 72,
+      "triangle_count": 12
+    },
+    {
+      "material": 3,
+      "first_triangle": 84,
+      "triangle_count": 24
+    }
+  ],
+  "size": [0.075, 0.24200001, 0.81],
+  "vertex_count": 216,
+  "triangle_count": 108,
+  "geometry": { "bytes": 8208, "hash": "fa936dc78a52b570" }
+}

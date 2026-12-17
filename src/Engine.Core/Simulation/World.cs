@@ -1,19 +1,27 @@
 using Engine.Core.Objects;
+using Engine.Core.Physics;
 using Engine.Core.Scripting;
 
 namespace Engine.Core.Simulation;
 
 /// <summary>
-/// A running level. The same level, seed and console commands always give exactly
-/// the same result, tick for tick, with or without a window attached (Law 3).
+/// A running level. The same level, seed, player input and console commands always
+/// give exactly the same result, tick for tick, with or without a window attached
+/// (Law 3).
 /// </summary>
-public sealed class World
+public sealed class World : IDisposable
 {
     public World(Level level, IScriptOutput output, ulong seed = 0)
     {
         Level = level;
         Output = output;
+        Physics = new PhysicsSystem(this);
+        State = new GameState(Physics);
         Objects = new ObjectSystem(this);
+        Bipeds = new BipedSystem(this);
+        Projectiles = new ProjectileSystem(this);
+        Effects = new EffectSystem(this);
+        Player = new PlayerSystem(this);
         Scripts = new ScriptSystem(this);
         Reset(seed);
     }
@@ -21,22 +29,37 @@ public sealed class World
     /// <summary>What the state was built from.</summary>
     public Level Level { get; private set; }
 
-    public GameState State { get; } = new();
+    public GameState State { get; }
 
     public ObjectSystem Objects { get; }
+
+    public BipedSystem Bipeds { get; }
+
+    public ProjectileSystem Projectiles { get; }
+
+    public EffectSystem Effects { get; }
+
+    public PlayerSystem Player { get; }
 
     public ScriptSystem Scripts { get; }
 
     public int Tick => State.Tick;
 
+    internal PhysicsSystem Physics { get; }
+
     /// <summary>Where messages go. Nothing in the simulation can read it back.</summary>
     internal IScriptOutput Output { get; }
+
+    /// <summary>Frees the physics library's memory straight away. Otherwise it goes whenever .NET gets to it.</summary>
+    public void Dispose() => Physics.Dispose();
 
     /// <summary>Starts the level again from the beginning.</summary>
     public void Reset(ulong seed)
     {
         State.Clear(Level.Fingerprint, seed);
         Objects.CreateLevel();
+        Player.Start();
+        Physics.FinishLoading();
         Scripts.Start();
     }
 
@@ -74,9 +97,16 @@ public sealed class World
     /// Advances the simulation by one tick. The order of systems here affects the
     /// result, so changing it means raising the version in <see cref="GameState"/>.
     /// </summary>
-    public void Update()
+    /// <param name="input">What the player is doing, or null if nobody is at the controls.</param>
+    public void Update(PlayerInput? input = null)
     {
         Scripts.Update();
+        Player.Update(input);
+        Bipeds.Update();
+        Projectiles.Update();
+        Physics.Update();
+        Effects.Update();
+        Objects.RemoveFallen();
         State.Tick++;
     }
 

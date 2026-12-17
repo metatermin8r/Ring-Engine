@@ -10,4 +10,9 @@ public static class EngineInfo
     /// PROJECT_CONSTITUTION.md, and only before Phase 4 completes.
     /// </summary>
     public const int TicksPerSecond = 60;
+
+    public const float SecondsPerTick = 1f / TicksPerSecond;
+
+    /// <summary>Tags give times in seconds. The simulation counts in whole ticks.</summary>
+    public static int ToTicks(float seconds) => (int)MathF.Round(Math.Min(seconds * TicksPerSecond, int.MaxValue / 2));
 }

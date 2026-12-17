@@ -1,0 +1,28 @@
+{
+  "tag": "effect",
+  "version": 1,
+  "bursts": [
+    {
+      "count": 30,
+      "color": [0.5, 0.8, 1],
+      "end_color": [0.2, 0.4, 0.9],
+      "size": 0.1,
+      "end_size": 0.01,
+      "speed": 5,
+      "spread": 180,
+      "gravity": 0.3,
+      "lifetime": 0.8
+    },
+    {
+      "count": 10,
+      "color": [0.7, 0.7, 0.75],
+      "end_color": [0.4, 0.4, 0.45],
+      "size": 0.3,
+      "end_size": 0.7,
+      "speed": 1.2,
+      "spread": 180,
+      "gravity": -0.05,
+      "lifetime": 1.2
+    }
+  ]
+}

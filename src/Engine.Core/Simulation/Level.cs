@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Numerics;
+using Engine.Core.Objects;
 using Engine.Core.Scripting;
 using Engine.Core.Tags;
 
@@ -17,44 +18,74 @@ public readonly record struct Placement(
 /// </summary>
 public sealed class Level
 {
+    private readonly Dictionary<TagSlot, int> _numbers = [];
+
     private Level(ScenarioTag scenario)
     {
+        Scenario = scenario;
+        Physics = scenario.Physics.Tag ?? new PhysicsSettingsTag();
         var definitions = new List<TagSlot>();
         var placements = new List<Placement>();
-        foreach (SceneryPlacement item in scenario.Scenery)
-        {
-            Place(item, item.Palette, index => scenario.SceneryPalette[index].Scenery.Slot,
-                scenario.SceneryPalette.Count, item.Name, item.Position, item.Rotation);
-        }
+        PlaceAll(scenario.Scenery, [.. scenario.SceneryPalette.Select(entry => entry.Scenery.Slot)]);
+        PlaceAll(scenario.Crates, [.. scenario.CratePalette.Select(entry => entry.Crate.Slot)]);
+        PlaceAll(scenario.Bipeds, [.. scenario.BipedPalette.Select(entry => entry.Biped.Slot)]);
+        PlaceAll(scenario.Weapons, [.. scenario.WeaponPalette.Select(entry => entry.Weapon.Slot)]);
+        Placements = [.. placements];
+        Bottom = scenario.Scenery.Select(item => item.Position.Y).DefaultIfEmpty(0).Min() - 60;
+        PlayerStarts = [.. scenario.PlayerStarts.Select(start => (start.Position, Angles.ToQuaternion(start.Rotation)))];
 
-        foreach (CratePlacement item in scenario.Crates)
+        // Things in the level can make other things: bipeds have weapons, which have projectiles, and so on.
+        Define(scenario.Player.Slot);
+        for (int i = 0; i < definitions.Count; i++)
         {
-            Place(item, item.Palette, index => scenario.CratePalette[index].Crate.Slot,
-                scenario.CratePalette.Count, item.Name, item.Position, item.Rotation);
+            foreach (TagSlot made in definitions[i].Definition.Struct.FindReferences(definitions[i].Tag))
+            {
+                Define(made);
+            }
         }
 
         Definitions = [.. definitions];
-        Placements = [.. placements];
 
-        void Place(
-            TagStruct source, int palette, Func<int, TagSlot?> find, int count, string name, Vector3 position, Vector3 rotation)
+        void PlaceAll(IReadOnlyList<IPlacement> items, TagSlot?[] palette)
         {
-            if (palette < 0 || palette >= count || find(palette) is not TagSlot slot)
+            foreach (IPlacement item in items)
             {
-                // Nothing was chosen yet, so there is nothing to create.
-                return;
+                // With nothing chosen yet, there is nothing to create.
+                if (item.Palette >= 0 && item.Palette < palette.Length && palette[item.Palette] is TagSlot slot)
+                {
+                    placements.Add(new Placement(
+                        (TagStruct)item, Define(slot), item.Name, item.Position, Angles.ToQuaternion(item.Rotation)));
+                }
+            }
+        }
+
+        int Define(TagSlot? slot)
+        {
+            if (slot is null || ObjectTypes.Of(slot.Tag) == ObjectType.None)
+            {
+                return -1;
             }
 
-            int definition = definitions.IndexOf(slot);
-            if (definition < 0)
+            if (!_numbers.TryGetValue(slot, out int number))
             {
-                definition = definitions.Count;
+                number = definitions.Count;
+                _numbers.Add(slot, number);
                 definitions.Add(slot);
             }
 
-            placements.Add(new Placement(source, definition, name, position, Angles.ToQuaternion(rotation)));
+            return number;
         }
     }
+
+    public ScenarioTag Scenario { get; }
+
+    public PhysicsSettingsTag Physics { get; }
+
+    /// <summary>Anything that falls past this height has left the level and is removed. Well below the lowest scenery.</summary>
+    public float Bottom { get; }
+
+    /// <summary>Where the player can start, and which way they face.</summary>
+    public ImmutableArray<(Vector3 Position, Quaternion Rotation)> PlayerStarts { get; }
 
     /// <summary>Every tag that objects in this level can be made from.</summary>
     public ImmutableArray<TagSlot> Definitions { get; }
@@ -63,6 +94,9 @@ public sealed class Level
     public ImmutableArray<Placement> Placements { get; }
 
     public ScriptProgram Program { get; private init; } = null!;
+
+    /// <summary>The number of a tag in <see cref="Definitions"/>.</summary>
+    internal int FindDefinition(TagSlot slot) => _numbers[slot];
 
     private string ScriptText { get; init; } = "";
 

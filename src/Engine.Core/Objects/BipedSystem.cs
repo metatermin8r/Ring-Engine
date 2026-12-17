@@ -1,0 +1,387 @@
+using System.Numerics;
+using Engine.Core.Simulation;
+using Engine.Core.Tags;
+
+namespace Engine.Core.Objects;
+
+/// <summary>
+/// Walks, aims and fires for every biped. Each does whatever its controls say, and
+/// it makes no difference who set them: the player now, AI later.
+/// </summary>
+public sealed class BipedSystem
+{
+    private const float PickUpReach = 2.2f;
+    private const float ThrowStrength = 4;
+
+    /// <summary>Where a held weapon sits, seen from the eyes: right, up and back.</summary>
+    internal static readonly Vector3 HandPosition = new(0.2f, -0.24f, -0.6f);
+
+    private readonly World _world;
+
+    internal BipedSystem(World world) => _world = world;
+
+    private DatumPool<BipedData> Pool => _world.State.Bipeds;
+
+    /// <summary>The rest of a biped's state.</summary>
+    public BipedData Get(DatumHandle biped) => Pool.Get(_world.Objects.Get(biped).Details);
+
+    /// <summary>The weapon in a biped's hands, with its tag, or null if it has none.</summary>
+    public (WeaponData Data, WeaponTag Tag)? GetWeapon(DatumHandle biped)
+    {
+        DatumHandle weapon = Get(biped).Weapon;
+        return weapon.IsNone
+            ? null
+            : (_world.State.Weapons.Get(_world.Objects.Get(weapon).Details), (WeaponTag)_world.Objects.GetDefinition(weapon));
+    }
+
+    /// <summary>How far a biped's eyes are above its middle.</summary>
+    public static float EyeOffset(BipedTag tag) => Math.Min(tag.EyeHeight, tag.Size.Y) - tag.Size.Y / 2;
+
+    /// <summary>Which way something looks, in radians.</summary>
+    internal static (float Yaw, float Pitch) FindLook(Quaternion rotation)
+    {
+        Vector3 forward = Vector3.Transform(-Vector3.UnitZ, rotation);
+        return (MathF.Atan2(-forward.X, -forward.Z), MathF.Asin(Math.Clamp(forward.Y, -1, 1)));
+    }
+
+    internal static Quaternion AimRotation(in BipedData biped) => Quaternion.CreateFromYawPitchRoll(biped.Yaw, biped.Pitch, 0);
+
+    /// <summary>Where the end of a held weapon's barrel is, seen from the eyes.</summary>
+    internal static Vector3 FindBarrel(WeaponTag weapon) => HandPosition - new Vector3(0, 0, weapon.Size.Z / 2);
+
+    /// <summary>Gives a new biped the weapons its tag says it starts with.</summary>
+    internal void Equip(DatumHandle handle)
+    {
+        var tag = (BipedTag)_world.Objects.GetDefinition(handle);
+        DatumHandle weapon = Make(tag.Weapon.Slot);
+        DatumHandle spare = Make(tag.SecondWeapon.Slot);
+        ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
+        (biped.Weapon, biped.SpareWeapon) = weapon.IsNone ? (spare, weapon) : (weapon, spare);
+
+        DatumHandle Make(TagSlot? slot)
+        {
+            if (slot is null)
+            {
+                return DatumHandle.None;
+            }
+
+            DatumHandle made = _world.Objects.Create(
+                _world.Level.FindDefinition(slot), _world.Objects.Get(handle).Position, Quaternion.Identity);
+            if (!made.IsNone)
+            {
+                Hold(made, handle);
+            }
+
+            return made;
+        }
+    }
+
+    internal void Update()
+    {
+        foreach (DatumHandle details in Pool)
+        {
+            ref BipedData biped = ref Pool.Get(details);
+            var tag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+            ForgetLostWeapons(ref biped);
+            Recharge(ref biped, tag);
+            Move(ref biped, tag);
+            UseWeapons(ref biped, tag);
+            CarryWeapons(biped, tag);
+            biped.LastButtons = biped.Buttons;
+        }
+    }
+
+    /// <summary>Hurts a biped, and removes it if that was too much.</summary>
+    internal void Hurt(DatumHandle handle, float damage, Vector3 push)
+    {
+        ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
+        var tag = (BipedTag)_world.Objects.GetDefinition(handle);
+        biped.Velocity += push / tag.Mass;
+        if (damage <= 0)
+        {
+            return;
+        }
+
+        float absorbed = Math.Min(biped.Shield, damage);
+        biped.Shield -= absorbed;
+        biped.Health -= damage - absorbed;
+        biped.LastHurt = _world.Tick;
+        if (biped.Health > 0)
+        {
+            return;
+        }
+
+        Vector3 position = _world.Objects.Get(handle).Position;
+        Drop(ref biped, biped.Weapon, Vector3.Zero);
+        Drop(ref biped, biped.SpareWeapon, Vector3.Zero);
+        _world.Effects.Create(tag.DeathEffect.Slot, position, Vector3.UnitY);
+        _world.Objects.Destroy(handle);
+    }
+
+    /// <summary>A script or an edit can remove a weapon that someone is holding.</summary>
+    private void ForgetLostWeapons(ref BipedData biped)
+    {
+        biped.Weapon = _world.Objects.Exists(biped.Weapon) ? biped.Weapon : DatumHandle.None;
+        biped.SpareWeapon = _world.Objects.Exists(biped.SpareWeapon) ? biped.SpareWeapon : DatumHandle.None;
+    }
+
+    private void Recharge(ref BipedData biped, BipedTag tag)
+    {
+        if (biped.Shield < tag.Shield && _world.Tick >= biped.LastHurt + EngineInfo.ToTicks(tag.ShieldDelay))
+        {
+            biped.Shield = Math.Min(biped.Shield + tag.ShieldRecharge * EngineInfo.SecondsPerTick, tag.Shield);
+        }
+    }
+
+    private void Move(ref BipedData biped, BipedTag tag)
+    {
+        const float Tick = EngineInfo.SecondsPerTick;
+        float gravity = _world.Level.Physics.Gravity;
+        Vector3 ground = biped.IsOnGround != 0 ? _world.Physics.GetGroundVelocity(biped.Object) : Vector3.Zero;
+
+        // Speed up, slow down or turn towards where it wants to go.
+        Vector2 move = biped.Move * tag.RunSpeed;
+        Vector3 wanted = Vector3.Transform(
+            new Vector3(move.X, 0, -move.Y), Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0));
+        Vector3 walking = biped.Velocity - ground;
+        walking.Y = 0;
+        Vector3 change = wanted - walking;
+        float most = (biped.IsOnGround != 0 ? tag.Acceleration : tag.AirAcceleration) * Tick;
+        if (biped.IsOnGround == 0 && biped.Move == Vector2.Zero)
+        {
+            // Letting go in the air keeps you flying the way you were.
+            change = Vector3.Zero;
+        }
+
+        if (change.Length() > most)
+        {
+            change = Vector3.Normalize(change) * most;
+        }
+
+        walking += change;
+        bool jumps = biped.IsOnGround != 0 && IsPressed(biped, PlayerButtons.Jump);
+        bool isRising = biped.Velocity.Y - ground.Y > 0.1f;
+        float up = jumps ? ground.Y + MathF.Sqrt(2 * gravity * tag.JumpHeight)
+            : biped.IsOnGround != 0 && !isRising ? ground.Y
+            : biped.Velocity.Y;
+        Vector3 velocity = new(walking.X + ground.X, up - gravity * Tick, walking.Z + ground.Z);
+        if (velocity.Length() > _world.Level.Physics.MaxSpeed)
+        {
+            velocity = Vector3.Normalize(velocity) * _world.Level.Physics.MaxSpeed;
+        }
+
+        ref ObjectData data = ref _world.State.Objects.Get(biped.Object);
+        Vector3 before = data.Position;
+        (data.Position, bool isOnGround) = _world.Physics.Walk(
+            biped.Object, velocity, sticksToGround: biped.IsOnGround != 0 && !jumps && !isRising);
+        data.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
+
+        // Walking into something stops it, so the speed it keeps is the speed it really went. On the
+        // ground its height follows the floor, and climbing a step must not count as flying upwards.
+        Vector3 moved = (data.Position - before) / Tick;
+        biped.Velocity = new Vector3(
+            Slowest(velocity.X, moved.X),
+            isOnGround && !jumps && !isRising ? ground.Y : Slowest(velocity.Y, moved.Y),
+            Slowest(velocity.Z, moved.Z));
+        biped.IsOnGround = isOnGround && !jumps ? 1 : 0;
+
+        // Never faster than it meant to go, or being nudged out of a wall would fling it.
+        static float Slowest(float meant, float went) =>
+            meant * went <= 0 ? 0 : MathF.Abs(went) < MathF.Abs(meant) ? went : meant;
+    }
+
+    // ---- Weapons ----
+
+    private void UseWeapons(ref BipedData biped, BipedTag tag)
+    {
+        if (IsPressed(biped, PlayerButtons.SwapWeapon) && !biped.SpareWeapon.IsNone)
+        {
+            StopReloading(biped.Weapon);
+            (biped.Weapon, biped.SpareWeapon) = (biped.SpareWeapon, biped.Weapon);
+        }
+
+        if (IsPressed(biped, PlayerButtons.PickUp))
+        {
+            PickUp(ref biped, tag);
+        }
+
+        if ((biped.Buttons & PlayerButtons.Grenade) != 0 && biped.Grenades > 0 && _world.Tick >= biped.NextGrenade
+            && tag.Grenade.Slot is TagSlot grenade)
+        {
+            biped.Grenades--;
+            biped.NextGrenade = _world.Tick + EngineInfo.ToTicks(0.8f);
+
+            // Thrown a little upwards, as people do.
+            Quaternion aim = Quaternion.CreateFromYawPitchRoll(
+                biped.Yaw, Math.Min(biped.Pitch + 0.15f, MathF.PI / 2), 0);
+            _world.Projectiles.Fire(grenade, biped.Object, FindEye(biped, tag), Vector3.Transform(-Vector3.UnitZ, aim));
+        }
+
+        if (!biped.Weapon.IsNone)
+        {
+            UseHeldWeapon(biped, tag);
+        }
+    }
+
+    private void UseHeldWeapon(in BipedData biped, BipedTag tag)
+    {
+        ref WeaponData weapon = ref _world.State.Weapons.Get(_world.Objects.Get(biped.Weapon).Details);
+        var weaponTag = (WeaponTag)_world.Objects.GetDefinition(biped.Weapon);
+        if (weapon.ReloadDone != 0)
+        {
+            if (_world.Tick < weapon.ReloadDone)
+            {
+                return;
+            }
+
+            int loaded = Math.Min(weaponTag.Magazine - weapon.Rounds, weapon.SpareRounds);
+            weapon.Rounds += loaded;
+            weapon.SpareRounds -= loaded;
+            weapon.ReloadDone = 0;
+        }
+
+        bool pullsTrigger = weaponTag.IsAutomatic
+            ? (biped.Buttons & PlayerButtons.Fire) != 0
+            : IsPressed(biped, PlayerButtons.Fire);
+        bool wantsReload = IsPressed(biped, PlayerButtons.Reload) || (pullsTrigger && weapon.Rounds == 0);
+        if (wantsReload && weapon.Rounds < weaponTag.Magazine && weapon.SpareRounds > 0)
+        {
+            weapon.ReloadDone = _world.Tick + Math.Max(EngineInfo.ToTicks(weaponTag.ReloadTime), 1);
+            return;
+        }
+
+        if (!pullsTrigger || weapon.Rounds == 0 || _world.Tick < weapon.NextShot
+            || weaponTag.Projectile.Slot is not TagSlot projectile)
+        {
+            return;
+        }
+
+        weapon.Rounds--;
+        weapon.NextShot = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / weaponTag.ShotsPerSecond), 1);
+        Vector3 eye = FindEye(biped, tag);
+        Quaternion aim = AimRotation(biped);
+        for (int i = 0; i < weaponTag.ProjectilesPerShot; i++)
+        {
+            _world.Projectiles.Fire(projectile, biped.Object, eye, Vector3.Transform(Scatter(weaponTag.Spread), aim));
+        }
+
+        _world.Effects.Create(
+            weaponTag.FireEffect.Slot,
+            eye + Vector3.Transform(FindBarrel(weaponTag), aim),
+            Vector3.Transform(-Vector3.UnitZ, aim));
+    }
+
+    /// <summary>A direction near straight ahead, evenly spread over a circle.</summary>
+    private Vector3 Scatter(float degrees)
+    {
+        if (degrees <= 0)
+        {
+            return -Vector3.UnitZ;
+        }
+
+        ref SimulationRandom random = ref _world.State.Random;
+        float off = MathF.Tan(degrees * (MathF.PI / 180)) * MathF.Sqrt(random.NextUnit());
+        float around = MathF.Tau * random.NextUnit();
+        return Vector3.Normalize(new Vector3(MathF.Cos(around) * off, MathF.Sin(around) * off, -1));
+    }
+
+    /// <summary>Takes the nearest weapon lying around, dropping the one in hand if both places are full.</summary>
+    private void PickUp(ref BipedData biped, BipedTag tag)
+    {
+        Vector3 position = _world.Objects.Get(biped.Object).Position;
+        DatumHandle nearest = DatumHandle.None;
+        float nearestDistance = PickUpReach;
+        foreach (DatumHandle details in _world.State.Weapons)
+        {
+            WeaponData weapon = _world.State.Weapons.Get(details);
+            float distance = Vector3.Distance(position, _world.Objects.Get(weapon.Object).Position);
+            if (weapon.Owner.IsNone && distance < nearestDistance)
+            {
+                (nearest, nearestDistance) = (weapon.Object, distance);
+            }
+        }
+
+        if (nearest.IsNone)
+        {
+            return;
+        }
+
+        if (!biped.Weapon.IsNone && !biped.SpareWeapon.IsNone)
+        {
+            Vector3 forward = Vector3.Transform(-Vector3.UnitZ, AimRotation(biped));
+            CarryWeapons(biped, tag);
+            Drop(ref biped, biped.Weapon, forward * ThrowStrength + Vector3.UnitY);
+        }
+        else if (!biped.Weapon.IsNone)
+        {
+            StopReloading(biped.Weapon);
+            biped.SpareWeapon = biped.Weapon;
+        }
+
+        Hold(nearest, biped.Object);
+        biped.Weapon = nearest;
+    }
+
+    /// <summary>Makes a weapon belong to a biped. It stops being a loose object until it is dropped.</summary>
+    private void Hold(DatumHandle weapon, DatumHandle owner)
+    {
+        _world.Physics.Remove(weapon);
+        _world.State.Weapons.Get(_world.Objects.Get(weapon).Details).Owner = owner;
+    }
+
+    private void Drop(ref BipedData biped, DatumHandle weapon, Vector3 velocity)
+    {
+        if (!_world.Objects.Exists(weapon))
+        {
+            return;
+        }
+
+        StopReloading(weapon);
+        biped.Weapon = biped.Weapon == weapon ? DatumHandle.None : biped.Weapon;
+        biped.SpareWeapon = biped.SpareWeapon == weapon ? DatumHandle.None : biped.SpareWeapon;
+        if (!_world.Physics.HasRoomFor(ObjectType.Weapon))
+        {
+            _world.Objects.Destroy(weapon);
+            return;
+        }
+
+        _world.State.Weapons.Get(_world.Objects.Get(weapon).Details).Owner = DatumHandle.None;
+        _world.Physics.Add(weapon);
+        _world.Physics.SetVelocity(weapon, biped.Velocity + velocity, Vector3.Zero);
+    }
+
+    private void StopReloading(DatumHandle weapon)
+    {
+        if (!weapon.IsNone)
+        {
+            _world.State.Weapons.Get(_world.Objects.Get(weapon).Details).ReloadDone = 0;
+        }
+    }
+
+    /// <summary>Keeps carried weapons with whoever is carrying them.</summary>
+    private void CarryWeapons(in BipedData biped, BipedTag tag)
+    {
+        ref readonly ObjectData body = ref _world.State.Objects.Get(biped.Object);
+        if (!biped.Weapon.IsNone)
+        {
+            Quaternion aim = AimRotation(biped);
+            ref ObjectData weapon = ref _world.State.Objects.Get(biped.Weapon);
+            weapon.Position = FindEye(biped, tag) + Vector3.Transform(HandPosition, aim);
+            weapon.Rotation = aim;
+        }
+
+        if (!biped.SpareWeapon.IsNone)
+        {
+            ref ObjectData spare = ref _world.State.Objects.Get(biped.SpareWeapon);
+            spare.Position = body.Position + Vector3.Transform(new Vector3(0, 0.2f, tag.Radius), body.Rotation);
+            spare.Rotation = body.Rotation * Quaternion.CreateFromYawPitchRoll(MathF.PI / 2, 0, 0.9f);
+        }
+    }
+
+    private Vector3 FindEye(in BipedData biped, BipedTag tag) =>
+        _world.Objects.Get(biped.Object).Position + new Vector3(0, EyeOffset(tag), 0);
+
+    /// <summary>True only on the tick a button goes down.</summary>
+    private static bool IsPressed(in BipedData biped, PlayerButtons button) =>
+        (biped.Buttons & ~biped.LastButtons & button) != 0;
+}

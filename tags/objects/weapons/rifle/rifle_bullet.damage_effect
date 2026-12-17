@@ -1,0 +1,7 @@
+{
+  "tag": "damage_effect",
+  "version": 1,
+  "damage": 9,
+  "push": 14,
+  "radius": 0
+}

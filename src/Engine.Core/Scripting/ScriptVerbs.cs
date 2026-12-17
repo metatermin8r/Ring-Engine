@@ -18,22 +18,23 @@ public sealed record ScriptVerb(
 /// <summary>What a verb may touch. It only exists while the verb is running.</summary>
 public readonly ref struct ScriptContext
 {
-    private readonly World _world;
     private readonly ScriptProgram _program;
 
     internal ScriptContext(World world, ScriptProgram program)
     {
-        _world = world;
+        World = world;
         _program = program;
     }
 
-    public int Tick => _world.Tick;
+    public World World { get; }
 
-    public ref SimulationRandom Random => ref _world.State.Random;
+    public int Tick => World.Tick;
 
-    public ObjectSystem Objects => _world.Objects;
+    public ref SimulationRandom Random => ref World.State.Random;
 
-    public IScriptOutput Output => _world.Output;
+    public ObjectSystem Objects => World.Objects;
+
+    public IScriptOutput Output => World.Output;
 
     public string GetString(ScriptValue value) => _program.Strings[value.Bits];
 }

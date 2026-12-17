@@ -1,0 +1,619 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Engine.Core.Objects;
+using Engine.Core.Rendering;
+using Engine.Core.Simulation;
+using Engine.Core.Tags;
+using Evergine.Bindings.JoltPhysics;
+
+namespace Engine.Core.Physics;
+
+/// <summary>
+/// Wraps Jolt, the physics library. Nothing else may use it directly.
+///
+/// Jolt keeps its own state, so this saves and restores all of it as part of the
+/// state block (Law 2). Which bodies exist is never saved, because it follows from
+/// the objects: each body's ID comes from its object's handle. Before restoring,
+/// the same bodies are put back, and then Jolt's state is poured into them.
+///
+/// Bodies are always visited in slot order, never in the order Jolt finds them,
+/// because that can depend on things that are not saved.
+/// </summary>
+internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
+{
+    /// <summary>The most crates and dropped weapons that can move at once.</summary>
+    public const int MaxMoving = 512;
+
+    /// <summary>
+    /// Space for Jolt's state. A tight pile of 512 crates was measured at 205 KB.
+    /// This also has to fit up to 2,048 bodies that are not moving.
+    /// </summary>
+    private const int Capacity = 640 * 1024;
+
+    private const int MaxBodyPairs = 8192;
+    private const int MaxContacts = 4096;
+    private const uint SaveEverything = 15;
+
+    private const ushort FixedLayer = 0;
+    private const ushort MovingLayer = 1;
+    private const ushort BipedLayer = 2;
+
+    /// <summary>Not for bodies: says what a walking biped is stopped by.</summary>
+    private const ushort WalkingLayer = 3;
+
+    private readonly World _world;
+    private readonly Entry[] _entries = new Entry[GameState.MaxObjects];
+    private readonly Dictionary<Tag, IntPtr> _shapes = [];
+    private readonly byte[] _buffer = new byte[Capacity];
+    private readonly uint* _ignoredBody = (uint*)NativeMemory.AllocZeroed(sizeof(uint));
+
+    private IntPtr _memory;
+    private IntPtr _jobs;
+    private IntPtr _broadLayers;
+    private IntPtr _layerPairs;
+    private IntPtr _layerFilter;
+    private IntPtr _system;
+    private IntPtr _walkingBroadFilter;
+    private IntPtr _walkingFilter;
+    private IntPtr _bodyFilter;
+    private IntPtr _shapeFilter;
+    private IntPtr _recorder;
+    private int _moving;
+
+    public PhysicsSystem(World world)
+    {
+        _world = world;
+        JoltLibrary.EnsureReady();
+        Create();
+    }
+
+    ~PhysicsSystem() => Release();
+
+    private enum BodyKind
+    {
+        None,
+        Fixed,
+        Moving,
+        Biped,
+    }
+
+    public int SizeInBytes => Capacity + sizeof(long);
+
+    private PhysicsSettingsTag Settings => _world.Level.Physics;
+
+    /// <summary>
+    /// Ask for this every time and never keep it. The binding hands every world on
+    /// a thread the same one, pointed at whichever world asked last.
+    /// </summary>
+    private IntPtr Bodies => JoltPhysics.PhysicsSystem_GetBodyInterface(_system);
+
+    public void Dispose()
+    {
+        Release();
+        GC.SuppressFinalize(this);
+    }
+
+    // ---- Objects coming and going ----
+
+    /// <summary>False if there is no room for another moving object of this kind.</summary>
+    public bool HasRoomFor(ObjectType type) =>
+        type is not (ObjectType.Crate or ObjectType.Weapon) || _moving < MaxMoving;
+
+    /// <summary>Gives an object a body, if it should have one.</summary>
+    public void Add(DatumHandle handle)
+    {
+        ObjectData data = _world.State.Objects.Get(handle);
+        Tag tag = _world.Level.Definitions[data.Definition].Tag;
+        BodyKind kind = FindKind(handle, data, tag);
+        if (kind == BodyKind.None)
+        {
+            return;
+        }
+
+        BodyCreationSettings settings = default;
+        JoltPhysics.BodyCreationSettings_SetDefault(&settings);
+        settings.Position = ToJoltPosition(data.Position);
+        settings.Rotation = ToJolt(kind == BodyKind.Biped ? Quaternion.Identity : Quaternion.Normalize(data.Rotation));
+        settings.Shape = GetShape(tag);
+        settings.Friction = Settings.Friction;
+        settings.Restitution = Settings.Bounciness;
+        settings.MaxLinearVelocity = Settings.MaxSpeed;
+        (settings.MotionType, settings.ObjectLayer) = kind switch
+        {
+            BodyKind.Fixed => (MotionType.Static, FixedLayer),
+            BodyKind.Moving => (MotionType.Dynamic, MovingLayer),
+            _ => (MotionType.Kinematic, BipedLayer),
+        };
+        if (kind == BodyKind.Moving)
+        {
+            // Checks the whole way between ticks, so that small fast things cannot skip through a thin floor.
+            settings.MotionQuality = MotionQuality.LinearCast;
+            settings.OverrideMassProperties = OverrideMassProperties.CalcInertia;
+            settings.MassPropertiesOverride.Mass = tag switch
+            {
+                CrateTag crate => crate.Mass,
+                WeaponTag weapon => weapon.Mass,
+                _ => 1,
+            };
+            _moving++;
+        }
+
+        uint id = BodyId(handle);
+        if (JoltPhysics.BodyInterface_CreateBodyWithID(Bodies, id, &settings) == IntPtr.Zero)
+        {
+            throw new InvalidOperationException($"Jolt would not create a body for object {handle}.");
+        }
+
+        JoltPhysics.BodyInterface_AddBody(
+            Bodies, id, kind == BodyKind.Fixed ? Activation.DontActivate : Activation.Activate);
+        _entries[handle.Index] = new Entry
+        {
+            Handle = handle,
+            Kind = kind,
+            Tag = tag,
+            Character = kind == BodyKind.Biped ? CreateCharacter((BipedTag)tag, data.Position) : IntPtr.Zero,
+        };
+    }
+
+    /// <summary>Takes away an object's body, if it has one, and wakes whatever was resting on it.</summary>
+    public void Remove(DatumHandle handle)
+    {
+        if (_entries[handle.Index].Handle == handle)
+        {
+            Vector3 size = ((IAppearance)_entries[handle.Index].Tag).Size;
+            RemoveBody(handle.Index);
+            WakeNear(_world.State.Objects.Get(handle).Position, size);
+        }
+    }
+
+    /// <summary>Call when an object has been put somewhere else, not moved there by physics.</summary>
+    public void Teleport(DatumHandle handle, Vector3 from)
+    {
+        ref Entry entry = ref _entries[handle.Index];
+        if (entry.Handle != handle)
+        {
+            return;
+        }
+
+        ObjectData data = _world.State.Objects.Get(handle);
+        Vector3 size = ((IAppearance)entry.Tag).Size;
+        if (entry.Kind == BodyKind.Biped)
+        {
+            JoltPhysics.CharacterVirtual_SetPosition(entry.Character, ToJoltPosition(data.Position));
+        }
+
+        JoltPhysics.BodyInterface_SetPositionAndRotation(
+            Bodies,
+            BodyId(handle),
+            ToJoltPosition(data.Position),
+            ToJolt(entry.Kind == BodyKind.Biped ? Quaternion.Identity : Quaternion.Normalize(data.Rotation)),
+            entry.Kind == BodyKind.Fixed ? Activation.DontActivate : Activation.Activate);
+        if (entry.Kind == BodyKind.Moving)
+        {
+            JoltPhysics.BodyInterface_SetLinearAndAngularVelocity(Bodies, BodyId(handle), default, default);
+        }
+
+        WakeNear(from, size);
+        WakeNear(data.Position, size);
+    }
+
+    /// <summary>Call once after creating a whole level, to make finding collisions quicker.</summary>
+    public void FinishLoading() => JoltPhysics.PhysicsSystem_OptimizeBroadPhase(_system);
+
+    // ---- Each tick ----
+
+    /// <summary>Moves everything loose, then copies where it all ended up back to the objects.</summary>
+    public void Update()
+    {
+        JoltPhysics.PhysicsSystem_SetGravity(_system, new Vec3 { Y = -Settings.Gravity });
+        JoltPhysics.PhysicsSystem_Update(_system, EngineInfo.SecondsPerTick, 1, _memory, _jobs);
+        foreach (ref Entry entry in _entries.AsSpan())
+        {
+            if (entry.Kind == BodyKind.Moving && JoltPhysics.BodyInterface_IsActive(Bodies, BodyId(entry.Handle)))
+            {
+                RVec3 position;
+                Quat rotation;
+                JoltPhysics.BodyInterface_GetPositionAndRotation(Bodies, BodyId(entry.Handle), &position, &rotation);
+                ref ObjectData data = ref _world.State.Objects.Get(entry.Handle);
+                data.Position = new Vector3((float)position.X, (float)position.Y, (float)position.Z);
+                data.Rotation = new Quaternion(rotation.X, rotation.Y, rotation.Z, rotation.W);
+            }
+        }
+    }
+
+    /// <summary>Gives a loose object a shove. Does nothing to anything else.</summary>
+    public void Push(DatumHandle handle, Vector3 impulse, Vector3 point)
+    {
+        if (_entries[handle.Index] is { Kind: BodyKind.Moving } entry && entry.Handle == handle)
+        {
+            JoltPhysics.BodyInterface_AddImpulseAtPosition(Bodies, BodyId(handle), ToJolt(impulse), ToJoltPosition(point));
+        }
+    }
+
+    public void SetVelocity(DatumHandle handle, Vector3 velocity, Vector3 spin)
+    {
+        if (_entries[handle.Index] is { Kind: BodyKind.Moving } entry && entry.Handle == handle)
+        {
+            JoltPhysics.BodyInterface_SetLinearAndAngularVelocity(Bodies, BodyId(handle), ToJolt(velocity), ToJolt(spin));
+        }
+    }
+
+    // ---- Bipeds ----
+
+    /// <summary>What a biped is standing on is moving this fast.</summary>
+    public Vector3 GetGroundVelocity(DatumHandle handle)
+    {
+        IntPtr character = _entries[handle.Index].Character;
+        JoltPhysics.CharacterVirtual_UpdateGroundVelocity(character);
+        return FromJolt(JoltPhysics.CharacterVirtual_GetGroundVelocity(character));
+    }
+
+    /// <summary>
+    /// Walks a biped for one tick, sliding along walls and climbing small steps.
+    /// Its body follows during <see cref="Update"/>, and pushes loose objects.
+    /// </summary>
+    /// <param name="sticksToGround">True to follow the ground down steps and slopes. False when jumping.</param>
+    /// <returns>Where it got to, and whether it is standing on something.</returns>
+    public (Vector3 Position, bool IsOnGround) Walk(DatumHandle handle, Vector3 velocity, bool sticksToGround)
+    {
+        Entry entry = _entries[handle.Index];
+        var tag = (BipedTag)entry.Tag;
+        IntPtr character = entry.Character;
+        JoltPhysics.CharacterVirtual_SetLinearVelocity(character, ToJolt(velocity));
+        var settings = new ExtendedUpdateSettings
+        {
+            StickToFloorStepDown = new Vec3 { Y = sticksToGround ? -Math.Max(tag.StepHeight, 0.05f) : 0 },
+            WalkStairsStepUp = new Vec3 { Y = tag.StepHeight },
+            WalkStairsMinStepForward = 0.02f,
+            WalkStairsStepForwardTest = 0.15f,
+            WalkStairsCosAngleForwardContact = 0.2588f,
+        };
+
+        // It must not be stopped by its own body.
+        *_ignoredBody = BodyId(handle);
+        JoltPhysics.CharacterVirtual_ExtendedUpdate_WithFilters(
+            character,
+            EngineInfo.SecondsPerTick,
+            new Vec3 { Y = -Settings.Gravity },
+            &settings,
+            _walkingBroadFilter,
+            _walkingFilter,
+            _bodyFilter,
+            _shapeFilter,
+            _memory);
+
+        RVec3 position = JoltPhysics.CharacterVirtual_GetPosition(character);
+        JoltPhysics.BodyInterface_MoveKinematic(
+            Bodies, BodyId(handle), position, new Quat { W = 1 }, EngineInfo.SecondsPerTick);
+        return (
+            new Vector3((float)position.X, (float)position.Y, (float)position.Z),
+            JoltPhysics.CharacterVirtual_GetGroundState(character) == GroundState.OnGround);
+    }
+
+    // ---- The state block ----
+
+    /// <summary>Starts again with nothing in it, exactly as if it were new.</summary>
+    public void Clear()
+    {
+        Release();
+        Create();
+    }
+
+    public void Write(Span<byte> destination)
+    {
+        ReadOnlySpan<byte> state = Record();
+        MemoryMarshal.Write(destination, (long)state.Length);
+        state.CopyTo(destination[sizeof(long)..]);
+        destination[(sizeof(long) + state.Length)..].Clear();
+    }
+
+    /// <summary>Objects must have been read already, because the bodies follow from them.</summary>
+    public void Read(ReadOnlySpan<byte> source)
+    {
+        MatchBodiesToObjects();
+        var length = (int)MemoryMarshal.Read<long>(source);
+        fixed (byte* bytes = source[sizeof(long)..])
+        {
+            JoltPhysics.StateRecorderImpl_SetData(_recorder, bytes, (ulong)length);
+        }
+
+        JoltPhysics.StateRecorderImpl_Rewind(_recorder);
+        if (!JoltPhysics.PhysicsSystem_RestoreState(_system, _recorder))
+        {
+            throw new InvalidOperationException("Jolt refused its own saved state, so the saved bodies must not match the objects.");
+        }
+
+        foreach (Entry entry in _entries)
+        {
+            if (entry.Character != IntPtr.Zero)
+            {
+                JoltPhysics.CharacterVirtual_RestoreState(entry.Character, _recorder);
+            }
+        }
+    }
+
+    public ulong Checksum() => StateHash.Compute(Record());
+
+    /// <summary>Copies Jolt's state into the buffer and returns the part that was used.</summary>
+    private ReadOnlySpan<byte> Record()
+    {
+        JoltPhysics.StateRecorderImpl_Clear(_recorder);
+        JoltPhysics.PhysicsSystem_SaveState(_system, _recorder, SaveEverything);
+        foreach (Entry entry in _entries)
+        {
+            if (entry.Character != IntPtr.Zero)
+            {
+                JoltPhysics.CharacterVirtual_SaveState(entry.Character, _recorder);
+            }
+        }
+
+        var length = (int)JoltPhysics.StateRecorderImpl_GetDataSize(_recorder);
+        if (length > Capacity)
+        {
+            throw new InvalidOperationException(
+                $"Physics needs {length} bytes to save, but only {Capacity} are set aside. Raise Capacity in PhysicsSystem.");
+        }
+
+        fixed (byte* bytes = _buffer)
+        {
+            JoltPhysics.StateRecorderImpl_CopyData(_recorder, bytes, Capacity);
+        }
+
+        return _buffer.AsSpan(0, length);
+    }
+
+    /// <summary>Removes bodies whose objects are gone or different, then adds any that are missing.</summary>
+    private void MatchBodiesToObjects()
+    {
+        DatumPool<ObjectData> objects = _world.State.Objects;
+        for (int i = 0; i < _entries.Length; i++)
+        {
+            Entry entry = _entries[i];
+            if (entry.Kind == BodyKind.None)
+            {
+                continue;
+            }
+
+            bool matches = objects.Contains(entry.Handle);
+            if (matches)
+            {
+                ObjectData data = objects.Get(entry.Handle);
+                Tag tag = _world.Level.Definitions[data.Definition].Tag;
+                matches = tag == entry.Tag && FindKind(entry.Handle, data, tag) == entry.Kind;
+            }
+
+            if (!matches)
+            {
+                RemoveBody(i);
+            }
+        }
+
+        foreach (DatumHandle handle in objects)
+        {
+            if (_entries[handle.Index].Kind == BodyKind.None)
+            {
+                Add(handle);
+            }
+        }
+    }
+
+    // ---- Helpers ----
+
+    /// <summary>What sort of body an object should have. This must depend only on saved state and tags.</summary>
+    private BodyKind FindKind(DatumHandle handle, in ObjectData data, Tag tag) => tag switch
+    {
+        SceneryTag scenery => scenery.IsSolid ? BodyKind.Fixed : BodyKind.None,
+        CrateTag => BodyKind.Moving,
+        BipedTag => BodyKind.Biped,
+        WeaponTag => _world.State.Weapons.Get(data.Details).Owner.IsNone ? BodyKind.Moving : BodyKind.None,
+        _ => BodyKind.None,
+    };
+
+    /// <summary>
+    /// Jolt IDs hold a slot in the low bits and a counter above, much like our
+    /// handles. The counter only has seven bits: Jolt crashes if the top one is set.
+    /// </summary>
+    private static uint BodyId(DatumHandle handle) => handle.Index | ((uint)(handle.Salt & 0x7F) << 24);
+
+    private void RemoveBody(int index)
+    {
+        Entry entry = _entries[index];
+        JoltPhysics.BodyInterface_RemoveBody(Bodies, BodyId(entry.Handle));
+        JoltPhysics.BodyInterface_DestroyBody(Bodies, BodyId(entry.Handle));
+        if (entry.Character != IntPtr.Zero)
+        {
+            JoltPhysics.CharacterVirtual_Destroy(entry.Character);
+        }
+
+        _moving -= entry.Kind == BodyKind.Moving ? 1 : 0;
+        _entries[index] = default;
+    }
+
+    /// <summary>Things at rest fall asleep, and do not notice when what they rest on goes away.</summary>
+    private void WakeNear(Vector3 position, Vector3 size)
+    {
+        float reach = size.Length() / 2 + 0.2f;
+        foreach (Entry entry in _entries)
+        {
+            if (entry.Kind == BodyKind.Moving)
+            {
+                float distance = reach + ((IAppearance)entry.Tag).Size.Length() / 2;
+                if (Vector3.DistanceSquared(position, _world.State.Objects.Get(entry.Handle).Position) < distance * distance)
+                {
+                    JoltPhysics.BodyInterface_ActivateBody(Bodies, BodyId(entry.Handle));
+                }
+            }
+        }
+    }
+
+    private IntPtr CreateCharacter(BipedTag tag, Vector3 position)
+    {
+        CharacterVirtualSettings settings = default;
+        JoltPhysics.CharacterVirtualSettings_SetDefault(&settings);
+        settings.Shape = GetShape(tag);
+        settings.Mass = tag.Mass;
+        settings.MaxStrength = tag.PushForce;
+        settings.MaxSlopeAngle = tag.SteepestSlope * (MathF.PI / 180);
+
+        // Only things touching the rounded bottom of the capsule can hold it up.
+        settings.SupportingVolumeNormal = new Vec3 { Y = 1 };
+        settings.SupportingVolumeConstant = Math.Max(tag.Size.Y / 2 - tag.Radius, 0);
+        return JoltPhysics.CharacterVirtual_Create(&settings, ToJoltPosition(position), new Quat { W = 1 }, 0, _system);
+    }
+
+    /// <summary>Tags never change, so each needs its shape made only once.</summary>
+    private IntPtr GetShape(Tag tag)
+    {
+        if (_shapes.TryGetValue(tag, out IntPtr shape))
+        {
+            return shape;
+        }
+
+        var look = (IAppearance)tag;
+        Vector3 size = look.Size;
+        bool isEvenAround = size.X == size.Z;
+        if (look.Shape == ObjectShape.Box)
+        {
+            float rounding = Math.Min(0.02f, Math.Min(size.X, Math.Min(size.Y, size.Z)) * 0.1f);
+            shape = JoltPhysics.BoxShape_Create(ToJolt(size / 2), rounding);
+        }
+        else if (isEvenAround && (look.Shape == ObjectShape.Sphere ? size.X == size.Y : size.Y <= size.X))
+        {
+            shape = JoltPhysics.SphereShape_Create(size.X / 2);
+        }
+        else if (isEvenAround && look.Shape == ObjectShape.Capsule)
+        {
+            shape = JoltPhysics.CapsuleShape_Create((size.Y - size.X) / 2, size.X / 2);
+        }
+        else
+        {
+            // Jolt has no squashed spheres, so wrap a solid around the corners of the drawn one.
+            ModelVertex[] vertices = ShapeGeometry.Create(look.Shape, size).Vertices;
+            Vec3[] points = [.. vertices.Select(vertex => vertex.Position).Distinct().Select(ToJolt)];
+            fixed (Vec3* first = points)
+            {
+                shape = JoltPhysics.ConvexHullShape_Create(first, points.Length, 0.01f);
+            }
+        }
+
+        if (shape == IntPtr.Zero)
+        {
+            throw new InvalidOperationException($"Jolt could not make a {look.Shape} of size {size}.");
+        }
+
+        _shapes.Add(tag, shape);
+        return shape;
+    }
+
+    private void Create()
+    {
+        _memory = JoltPhysics.TempAllocator_Create(16 * 1024 * 1024);
+
+        // One thread is plenty for this many bodies, and leaves one less thing that could vary.
+        _jobs = JoltPhysics.JobSystemSingleThreaded_Create(2048);
+        _broadLayers = JoltPhysics.BroadPhaseLayerInterfaceTable_Create(4, 2);
+        _layerPairs = JoltPhysics.ObjectLayerPairFilterTable_Create(4);
+        foreach (ushort layer in (ReadOnlySpan<ushort>)[FixedLayer, MovingLayer, BipedLayer, WalkingLayer])
+        {
+            JoltPhysics.BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(
+                _broadLayers, layer, layer == FixedLayer ? (byte)0 : (byte)1);
+        }
+
+        JoltPhysics.ObjectLayerPairFilterTable_EnableCollision(_layerPairs, MovingLayer, FixedLayer);
+        JoltPhysics.ObjectLayerPairFilterTable_EnableCollision(_layerPairs, MovingLayer, MovingLayer);
+        JoltPhysics.ObjectLayerPairFilterTable_EnableCollision(_layerPairs, MovingLayer, BipedLayer);
+        JoltPhysics.ObjectLayerPairFilterTable_EnableCollision(_layerPairs, WalkingLayer, FixedLayer);
+        JoltPhysics.ObjectLayerPairFilterTable_EnableCollision(_layerPairs, WalkingLayer, MovingLayer);
+        JoltPhysics.ObjectLayerPairFilterTable_EnableCollision(_layerPairs, WalkingLayer, BipedLayer);
+        _layerFilter = JoltPhysics.ObjectVsBroadPhaseLayerFilterTable_Create(_broadLayers, 2, _layerPairs, 4);
+
+        _system = JoltPhysics.PhysicsSystem_Create();
+        JoltPhysics.PhysicsSystem_Init(
+            _system, GameState.MaxObjects, 0, MaxBodyPairs, MaxContacts, _broadLayers, _layerFilter, _layerPairs);
+        _walkingBroadFilter = JoltPhysics.PhysicsSystem_GetDefaultBroadPhaseLayerFilter(_system, WalkingLayer);
+        _walkingFilter = JoltPhysics.PhysicsSystem_GetDefaultLayerFilter(_system, WalkingLayer);
+        _bodyFilter = JoltPhysics.BodyFilter_Create(
+            (IntPtr)(delegate* unmanaged[Cdecl]<void*, uint, int>)&ShouldCollide,
+            (IntPtr)(delegate* unmanaged[Cdecl]<void*, IntPtr, int>)&ShouldCollideLocked,
+            _ignoredBody);
+        _shapeFilter = JoltPhysics.ShapeFilter_Create(IntPtr.Zero, IntPtr.Zero, null);
+        _recorder = JoltPhysics.StateRecorderImpl_Create();
+    }
+
+    private void Release()
+    {
+        if (_system == IntPtr.Zero)
+        {
+            return;
+        }
+
+        for (int i = 0; i < _entries.Length; i++)
+        {
+            if (_entries[i].Kind != BodyKind.None)
+            {
+                RemoveBody(i);
+            }
+        }
+
+        foreach (IntPtr shape in _shapes.Values)
+        {
+            JoltPhysics.Shape_Destroy(shape);
+        }
+
+        _shapes.Clear();
+        JoltPhysics.StateRecorderImpl_Destroy(_recorder);
+        JoltPhysics.ShapeFilter_Destroy(_shapeFilter);
+        JoltPhysics.BodyFilter_Destroy(_bodyFilter);
+        JoltPhysics.ObjectLayerFilter_Destroy(_walkingFilter);
+        JoltPhysics.BroadPhaseLayerFilter_Destroy(_walkingBroadFilter);
+        JoltPhysics.PhysicsSystem_Destroy(_system);
+        JoltPhysics.ObjectVsBroadPhaseLayerFilter_Destroy(_layerFilter);
+        JoltPhysics.ObjectLayerPairFilter_Destroy(_layerPairs);
+        JoltPhysics.BroadPhaseLayerInterface_Destroy(_broadLayers);
+        JoltPhysics.JobSystem_Destroy(_jobs);
+        JoltPhysics.TempAllocator_Destroy(_memory);
+        _system = IntPtr.Zero;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ShouldCollide(void* ignoredBody, uint body) => body == *(uint*)ignoredBody ? 0 : 1;
+
+    /// <summary>Jolt asks twice. The first answer is enough.</summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ShouldCollideLocked(void* ignoredBody, IntPtr body) => 1;
+
+    private static Vec3 ToJolt(Vector3 value) => new() { X = value.X, Y = value.Y, Z = value.Z };
+
+    private static RVec3 ToJoltPosition(Vector3 value) => new() { X = value.X, Y = value.Y, Z = value.Z };
+
+    private static Quat ToJolt(Quaternion value) => new() { X = value.X, Y = value.Y, Z = value.Z, W = value.W };
+
+    private static Vector3 FromJolt(Vec3 value) => new(value.X, value.Y, value.Z);
+
+    /// <summary>The Jolt side of one object. Only a convenience: all of it can be worked out again from the state block.</summary>
+    private struct Entry
+    {
+        public DatumHandle Handle;
+        public BodyKind Kind;
+        public Tag Tag;
+        public IntPtr Character;
+    }
+
+    /// <summary>Jolt needs setting up once for the whole program.</summary>
+    private static class JoltLibrary
+    {
+        static JoltLibrary()
+        {
+            JoltPhysics.RegisterDefaultAllocator();
+            JoltPhysics.Init();
+            JoltPhysics.CreateFactory();
+            JoltPhysics.RegisterTypes();
+        }
+
+        /// <summary>Calling anything here runs the setup above, once, whichever thread gets there first.</summary>
+        public static void EnsureReady()
+        {
+        }
+    }
+}

@@ -107,7 +107,7 @@ and the others carry on. So is one that does too much in a single tick.
 | Nesting while running | 64 |
 | Steps per script per tick | 10,000 |
 
-These are in `ScriptLimits.cs`. They take 203 KB of the
+These are in `ScriptLimits.cs`. They take 198 KB of the
 [state block](simulation.md), which every checkpoint and rewind snapshot includes.
 
 ## How saving works

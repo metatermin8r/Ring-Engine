@@ -111,6 +111,30 @@ internal sealed class DatumPool<T> where T : unmanaged
     public DatumHandle HandleAt(int index) =>
         _slots.Items[index] is { IsUsed: 1 } slot ? new DatumHandle((ushort)index, slot.Salt) : DatumHandle.None;
 
+    /// <summary>Goes through everything in slot order, which is always the same.</summary>
+    public Enumerator GetEnumerator() => new(this);
+
+    public struct Enumerator(DatumPool<T> pool)
+    {
+        private int _index;
+
+        public DatumHandle Current { get; private set; }
+
+        public bool MoveNext()
+        {
+            while (_index < pool.Capacity)
+            {
+                Current = pool.HandleAt(_index++);
+                if (!Current.IsNone)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     private struct Slot
     {
         public ushort Salt;

@@ -1,0 +1,9 @@
+{
+  "tag": "scenery",
+  "version": 1,
+  "model": null,
+  "shape": "box",
+  "size": [7, 0.3, 5],
+  "color": [0.5, 0.5, 0.56],
+  "flags": []
+}

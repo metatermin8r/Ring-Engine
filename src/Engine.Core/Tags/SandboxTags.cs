@@ -1,0 +1,249 @@
+using System.Numerics;
+
+namespace Engine.Core.Tags;
+
+/// <summary>Something that walks: the player, and later everyone else.</summary>
+[Tag("biped", 1)]
+public sealed class BipedTag : Tag, IAppearance
+{
+    [TagField("What it looks like. With no model, it is drawn as a capsule.")]
+    public TagReference<ModelTag> Model { get; private set; }
+
+    [TagField("The color it is drawn in. Not used with a model.")]
+    public TagColor Color { get; private set; } = new(0.4f, 0.5f, 0.4f);
+
+    [TagField("From its feet to the top of its head.", Unit = "m", Min = 0.5f, Max = 10)]
+    public float Height { get; private set; } = 1.9f;
+
+    [TagField("Half as wide as it is.", Unit = "m", Min = 0.1f, Max = 3)]
+    public float Radius { get; private set; } = 0.35f;
+
+    [TagField("How far its eyes are from the ground.", Unit = "m", Min = 0.1f, Max = 10)]
+    public float EyeHeight { get; private set; } = 1.7f;
+
+    [TagField("How heavy it is. Heavier bipeds are pushed around less.", Unit = "kg", Min = 1, Max = 10_000)]
+    public float Mass { get; private set; } = 90;
+
+    [TagField("How hard it can shove loose objects out of its way.", Unit = "N", Min = 0, Max = 100_000)]
+    public float PushForce { get; private set; } = 400;
+
+    [TagField("Top speed on foot.", Unit = "m/s", Min = 0, Max = 30)]
+    public float RunSpeed { get; private set; } = 5.5f;
+
+    [TagField("How quickly it gets up to speed on the ground.", Unit = "m/s²", Min = 1, Max = 500)]
+    public float Acceleration { get; private set; } = 45;
+
+    [TagField("How quickly it can change direction in the air.", Unit = "m/s²", Min = 0, Max = 500)]
+    public float AirAcceleration { get; private set; } = 9;
+
+    [TagField("How high it can jump.", Unit = "m", Min = 0, Max = 20)]
+    public float JumpHeight { get; private set; } = 1.4f;
+
+    [TagField("The tallest step it can walk up without jumping.", Unit = "m", Min = 0, Max = 2)]
+    public float StepHeight { get; private set; } = 0.4f;
+
+    [TagField("The steepest slope it can walk up.", Unit = "°", Min = 0, Max = 89)]
+    public float SteepestSlope { get; private set; } = 45;
+
+    [TagField("Damage it can take once its shield is gone.", Min = 1, Max = 100_000)]
+    public float Health { get; private set; } = 60;
+
+    [TagField("Damage its shield can take. 0 for no shield.", Min = 0, Max = 100_000)]
+    public float Shield { get; private set; } = 100;
+
+    [TagField("How long it must go without being hurt before its shield comes back.", Unit = "s", Min = 0, Max = 60)]
+    public float ShieldDelay { get; private set; } = 4;
+
+    [TagField("How fast its shield comes back.", Unit = "per s", Min = 0, Max = 100_000)]
+    public float ShieldRecharge { get; private set; } = 50;
+
+    [TagField("The weapon it starts with in its hands.")]
+    public TagReference<WeaponTag> Weapon { get; private set; }
+
+    [TagField("The weapon it starts with on its back.")]
+    public TagReference<WeaponTag> SecondWeapon { get; private set; }
+
+    [TagField("What it throws as a grenade.")]
+    public TagReference<ProjectileTag> Grenade { get; private set; }
+
+    [TagField("How many grenades it starts with.", Min = 0, Max = 99)]
+    public int GrenadeCount { get; private set; } = 4;
+
+    [TagField("Appears where it dies.")]
+    public TagReference<EffectTag> DeathEffect { get; private set; }
+
+    public ObjectShape Shape => ObjectShape.Capsule;
+
+    public Vector3 Size => new(Radius * 2, Math.Max(Height, Radius * 2), Radius * 2);
+}
+
+/// <summary>Something that can be held and fired.</summary>
+[Tag("weapon", 1)]
+public sealed class WeaponTag : Tag, IAppearance
+{
+    [TagField("What it looks like, pointing along negative Z. With no model, it is drawn as a box.")]
+    public TagReference<ModelTag> Model { get; private set; }
+
+    [TagField("Width, height and length.", Unit = "m", Min = 0.01f, Max = 10)]
+    public Vector3 Size { get; private set; } = new(0.08f, 0.2f, 0.8f);
+
+    [TagField("The color it is drawn in. Not used with a model.")]
+    public TagColor Color { get; private set; } = new(0.25f, 0.27f, 0.3f);
+
+    [TagField("How heavy it is when dropped.", Unit = "kg", Min = 0.01f, Max = 1_000)]
+    public float Mass { get; private set; } = 4;
+
+    [TagField("What it fires.")]
+    public TagReference<ProjectileTag> Projectile { get; private set; }
+
+    [TagField("How many projectiles come out with each shot. More than one for a shotgun.", Min = 1, Max = 32)]
+    public int ProjectilesPerShot { get; private set; } = 1;
+
+    [TagField("How fast it can fire.", Unit = "per s", Min = 0.1f, Max = 60)]
+    public float ShotsPerSecond { get; private set; } = 10;
+
+    [TagField("Keeps firing for as long as the trigger is held.")]
+    public bool IsAutomatic { get; private set; } = true;
+
+    [TagField("How far shots can stray from where it is aimed.", Unit = "°", Min = 0, Max = 45)]
+    public float Spread { get; private set; } = 1;
+
+    [TagField("Shots before it must be reloaded.", Min = 1, Max = 1_000)]
+    public int Magazine { get; private set; } = 32;
+
+    [TagField("Shots carried besides those in the magazine.", Min = 0, Max = 10_000)]
+    public int SpareAmmo { get; private set; } = 96;
+
+    [TagField("How long reloading takes.", Unit = "s", Min = 0, Max = 30)]
+    public float ReloadTime { get; private set; } = 1.6f;
+
+    [TagField("Appears at the end of the barrel with each shot.")]
+    public TagReference<EffectTag> FireEffect { get; private set; }
+
+    public ObjectShape Shape => ObjectShape.Box;
+}
+
+public enum ProjectileFuse
+{
+    /// <summary>Goes off as soon as it hits anything.</summary>
+    Impact,
+    /// <summary>Bounces until its time runs out, then goes off.</summary>
+    Timer,
+}
+
+/// <summary>Something fired or thrown.</summary>
+[Tag("projectile", 1)]
+public sealed class ProjectileTag : Tag, IAppearance
+{
+    [TagField("What it looks like. With no model, it is drawn as its simple shape.")]
+    public TagReference<ModelTag> Model { get; private set; }
+
+    [TagField("The simple shape it is drawn as.")]
+    public ObjectShape Shape { get; private set; } = ObjectShape.Sphere;
+
+    [TagField("Width, height and length it is drawn at.", Unit = "m", Min = 0.001f, Max = 10)]
+    public Vector3 Size { get; private set; } = new(0.05f, 0.05f, 0.05f);
+
+    [TagField("The color it is drawn in. Not used with a model.")]
+    public TagColor Color { get; private set; } = new(1, 0.85f, 0.4f);
+
+    [TagField("How far it is from its middle to what it hits. 0 for a bullet.", Unit = "m", Min = 0, Max = 2)]
+    public float Radius { get; private set; }
+
+    [TagField("How fast it starts.", Unit = "m/s", Min = 0, Max = 2_000)]
+    public float Speed { get; private set; } = 100;
+
+    [TagField("How much gravity pulls on it. 0 flies straight, 1 falls normally.", Min = 0, Max = 10)]
+    public float Gravity { get; private set; }
+
+    [TagField("What makes it go off.")]
+    public ProjectileFuse Fuse { get; private set; }
+
+    [TagField("How long it lasts. A timer goes off at the end. Anything else disappears.", Unit = "s", Min = 0.02f, Max = 60)]
+    public float Lifetime { get; private set; } = 3;
+
+    [TagField("How much speed it keeps when it bounces straight back.", Min = 0, Max = 1)]
+    public float Bounciness { get; private set; } = 0.4f;
+
+    [TagField("How much sliding speed it loses with each bounce.", Min = 0, Max = 1)]
+    public float Grip { get; private set; } = 0.3f;
+
+    [TagField("Done to whatever it hits.")]
+    public TagReference<DamageEffectTag> ImpactDamage { get; private set; }
+
+    [TagField("Appears where it hits or bounces.")]
+    public TagReference<EffectTag> ImpactEffect { get; private set; }
+
+    [TagField("Done to everything nearby when it goes off.")]
+    public TagReference<DamageEffectTag> DetonationDamage { get; private set; }
+
+    [TagField("Appears when it goes off.")]
+    public TagReference<EffectTag> DetonationEffect { get; private set; }
+}
+
+/// <summary>What getting hurt by something does.</summary>
+[Tag("damage_effect", 1)]
+public sealed class DamageEffectTag : Tag
+{
+    [TagField("How much it hurts, before shields.", Min = 0, Max = 100_000)]
+    public float Damage { get; private set; } = 10;
+
+    [TagField("How hard it pushes things away.", Unit = "N·s", Min = 0, Max = 100_000)]
+    public float Push { get; private set; } = 20;
+
+    [TagField("For explosions: how far it reaches, fading to nothing at the edge.", Unit = "m", Min = 0, Max = 100)]
+    public float Radius { get; private set; }
+}
+
+/// <summary>A short burst of particles, such as sparks or an explosion.</summary>
+[Tag("effect", 1)]
+public sealed class EffectTag : Tag
+{
+    [TagField("The bursts that make it up. All start together.", MaxCount = 16)]
+    public TagBlock<EffectBurst> Bursts { get; private set; } = TagBlock<EffectBurst>.Empty;
+
+    /// <summary>How long until every particle is gone, in seconds.</summary>
+    public float Duration
+    {
+        get
+        {
+            float longest = 0;
+            for (int i = 0; i < Bursts.Count; i++)
+            {
+                longest = Math.Max(longest, Bursts[i].Lifetime);
+            }
+
+            return longest;
+        }
+    }
+}
+
+public sealed class EffectBurst : TagStruct
+{
+    [TagField("How many particles.", Min = 1, Max = 200)]
+    public int Count { get; private set; } = 12;
+
+    [TagField("Their color at the start.")]
+    public TagColor Color { get; private set; } = new(1, 0.8f, 0.3f);
+
+    [TagField("Their color as they fade away.")]
+    public TagColor EndColor { get; private set; } = new(0.6f, 0.2f, 0.1f);
+
+    [TagField("How big they start.", Unit = "m", Min = 0.001f, Max = 10)]
+    public float Size { get; private set; } = 0.05f;
+
+    [TagField("How big they end.", Unit = "m", Min = 0, Max = 10)]
+    public float EndSize { get; private set; }
+
+    [TagField("How fast the quickest ones fly out.", Unit = "m/s", Min = 0, Max = 100)]
+    public float Speed { get; private set; } = 4;
+
+    [TagField("How wide they spread. 0 is a jet, 180 goes every way.", Unit = "°", Min = 0, Max = 180)]
+    public float Spread { get; private set; } = 60;
+
+    [TagField("How much gravity pulls on them. Negative rises, like smoke.", Min = -10, Max = 10)]
+    public float Gravity { get; private set; } = 1;
+
+    [TagField("How long the longest ones last.", Unit = "s", Min = 0.02f, Max = 20)]
+    public float Lifetime { get; private set; } = 0.5f;
+}

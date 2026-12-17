@@ -1,3 +1,4 @@
+using Engine.Core.Objects;
 using Engine.Core.Simulation;
 using Engine.Core.Tags;
 using Microsoft.Xna.Framework;
@@ -23,6 +24,7 @@ public sealed class LevelRenderer : IDisposable
 
     private readonly GraphicsDevice _device;
     private readonly BasicEffect _effect;
+    private readonly ParticleRenderer _particles;
     private readonly Dictionary<Tag, Mesh> _meshes = [];
     private readonly Dictionary<BitmapTag, Texture2D> _textures = [];
     private readonly HashSet<Tag> _used = [];
@@ -41,11 +43,18 @@ public sealed class LevelRenderer : IDisposable
         _effect.DirectionalLight0.Direction = Vector3.Normalize(new Vector3(-0.5f, -1, -0.35f));
         _effect.DirectionalLight0.DiffuseColor = new Vector3(0.72f, 0.7f, 0.64f);
         _effect.DirectionalLight0.SpecularColor = Vector3.Zero;
-        _effect.DirectionalLight1.Enabled = false;
+
+        // A little light from the far side, so that shaded faces keep their shape.
+        _effect.DirectionalLight1.Enabled = true;
+        _effect.DirectionalLight1.Direction = Vector3.Normalize(new Vector3(0.7f, -0.15f, 0.5f));
+        _effect.DirectionalLight1.DiffuseColor = new Vector3(0.2f, 0.22f, 0.28f);
+        _effect.DirectionalLight1.SpecularColor = Vector3.Zero;
         _effect.DirectionalLight2.Enabled = false;
+        _particles = new ParticleRenderer(device);
     }
 
-    public void Draw(WorldClock clock, Matrix view, Matrix projection)
+    /// <param name="player">Whoever's eyes this is seen through, or null for a free camera.</param>
+    public void Draw(WorldClock clock, Matrix view, Matrix projection, PlayerView? player = null)
     {
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
@@ -58,15 +67,32 @@ public sealed class LevelRenderer : IDisposable
         _effect.Projection = projection;
         _used.Clear();
         World world = clock.World;
+        DatumHandle self = player?.Biped ?? DatumHandle.None;
+        BipedData? body = self.IsNone ? null : world.Bipeds.Get(self);
         foreach (DatumHandle handle in world.Objects)
         {
-            (System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) = clock.GetTransform(handle);
-            _effect.World = Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
             TagSlot definition = world.Level.Definitions[world.Objects.Get(handle).Definition];
-            DrawObject(definition.Tag, (IAppearance)definition.Tag, isMissing: definition.State != TagState.Loaded);
+            if (definition.Tag is not IAppearance look || (body is not null && (handle == self || handle == body.Value.SpareWeapon)))
+            {
+                // Nobody sees their own head, or the weapon on their back.
+                continue;
+            }
+
+            // The weapon in the player's hands moves with their view, not a tick behind it.
+            (System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) = body is not null && handle == body.Value.Weapon
+                ? player!.FindWeaponTransform()
+                : clock.GetTransform(handle);
+            if (definition.Tag is ProjectileTag projectile)
+            {
+                position += FindBarrelOffset(clock, handle, projectile, rotation);
+            }
+
+            _effect.World = Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
+            DrawObject(definition.Tag, look, isMissing: definition.State != TagState.Loaded);
         }
 
         ReleaseUnused();
+        _particles.Draw(clock, view, projection);
     }
 
     public void Dispose()
@@ -77,6 +103,29 @@ public sealed class LevelRenderer : IDisposable
         }
 
         _effect.Dispose();
+        _particles.Dispose();
+    }
+
+    /// <summary>
+    /// Projectiles really start at the eyes, so that they hit what is being aimed
+    /// at. Drawing them from the barrel at first, then easing onto their true path,
+    /// is what makes them visible to whoever fired them.
+    /// </summary>
+    private static System.Numerics.Vector3 FindBarrelOffset(
+        WorldClock clock, DatumHandle handle, ProjectileTag tag, System.Numerics.Quaternion rotation)
+    {
+        const float TicksToEase = 8;
+        World world = clock.World;
+        ProjectileData data = world.State.Projectiles.Get(world.Objects.Get(handle).Details);
+        float age = world.Tick + clock.Blend - (data.End - EngineInfo.ToTicks(tag.Lifetime));
+        if (age >= TicksToEase || data.HasBounced != 0 || !world.Objects.Exists(data.Owner)
+            || world.Bipeds.GetWeapon(data.Owner) is not var (_, weapon))
+        {
+            return System.Numerics.Vector3.Zero;
+        }
+
+        System.Numerics.Vector3 barrel = BipedSystem.FindBarrel(weapon) with { Z = 0 };
+        return System.Numerics.Vector3.Transform(barrel, rotation) * (1 - Math.Max(age, 0) / TicksToEase);
     }
 
     private void DrawObject(Tag tag, IAppearance look, bool isMissing)

@@ -9,7 +9,7 @@ using Engine.Core.Tags.Editing;
 namespace Engine.Core.Editor;
 
 /// <summary>An object placed in the level, whether or not it exists right now.</summary>
-/// <param name="Block">The block of the scenario it is in: <c>scenery</c> or <c>crates</c>.</param>
+/// <param name="Block">The block of the scenario it is in, such as <c>crates</c>.</param>
 public readonly record struct PlacedObject(string Block, int Index);
 
 /// <summary>
@@ -19,10 +19,16 @@ public readonly record struct PlacedObject(string Block, int Index);
 /// </summary>
 public sealed class LevelEditor
 {
+    /// <summary>Player starts are placed like objects, but nothing is ever made from them.</summary>
+    private const string StartBlock = "player_starts";
+
+    /// <summary>In the same order as the running level's placements.</summary>
     private static readonly (string Type, string Block, string Palette)[] Kinds =
     [
         ("scenery", "scenery", "scenery_palette"),
         ("crate", "crates", "crate_palette"),
+        ("biped", "bipeds", "biped_palette"),
+        ("weapon", "weapons", "weapon_palette"),
     ];
 
     private readonly IScriptOutput _output;
@@ -58,13 +64,50 @@ public sealed class LevelEditor
     private TagStructDefinition Definition => Document.Slot.Definition.Struct;
 
     /// <summary>Applies any edits to the running world, then lets time pass if it is running.</summary>
-    public void Update(float seconds)
+    /// <param name="readInput">Called once per tick for what the player is doing. Null if nobody is playing.</param>
+    public void Update(float seconds, Func<PlayerInput>? readInput = null)
     {
         ApplyEdits();
         if (IsRunning)
         {
-            Clock.Advance(seconds);
+            Clock.Advance(seconds, readInput);
         }
+    }
+
+    /// <summary>
+    /// Puts the player in control of the selected biped, or failing that, their own.
+    /// With neither, makes one for them, so that any level can be tried out anywhere.
+    /// </summary>
+    /// <param name="where">Where to make one, if it comes to that.</param>
+    /// <returns>Why nobody could be possessed, or null.</returns>
+    public string? Possess(Vector3 where, Quaternion facing)
+    {
+        ApplyEdits();
+        if (Selection is PlacedObject placed && FindLive(placed) is { IsNone: false } selected
+            && World.Objects.Get(selected).Type == ObjectType.Biped)
+        {
+            World.Player.Possess(selected);
+            return null;
+        }
+
+        if (!World.Player.Biped.IsNone)
+        {
+            return null;
+        }
+
+        if (World.Level.Scenario.Player.Slot is not TagSlot player)
+        {
+            return "Select a biped to possess, or choose the level's player in Lifeworker.";
+        }
+
+        DatumHandle made = World.Objects.Create(World.Level.FindDefinition(player), where, facing);
+        if (made.IsNone)
+        {
+            return "There is no room for another biped.";
+        }
+
+        World.Player.Possess(made);
+        return null;
     }
 
     /// <summary>Runs a single tick.</summary>
@@ -91,12 +134,20 @@ public sealed class LevelEditor
             ITagBlock block = GetBlock(blockName);
             for (int i = 0; i < block.Count; i++)
             {
-                (string name, int palette, _, _) = Describe(block[i]);
-                string type = GetPaletteSlot(paletteName, palette)?.Path ?? "(nothing chosen)";
-                yield return (new PlacedObject(blockName, i), name.Length > 0 ? $"{name} - {type}" : type);
+                var item = (IPlacement)block[i];
+                string type = GetPaletteSlot(paletteName, item.Palette)?.Path ?? "(nothing chosen)";
+                yield return (new PlacedObject(blockName, i), item.Name.Length > 0 ? $"{item.Name} - {type}" : type);
             }
         }
+
+        for (int i = 0; i < GetBlock(StartBlock).Count; i++)
+        {
+            yield return (new PlacedObject(StartBlock, i), $"player start {i + 1}");
+        }
     }
+
+    /// <summary>True for things that only mark a place, and never exist in the running level.</summary>
+    public static bool IsMarker(PlacedObject placed) => placed.Block == StartBlock;
 
     /// <summary>The live object made from a placement, or none if it has been removed or has nothing chosen.</summary>
     public DatumHandle FindLive(PlacedObject placed) => _placements.TryGetValue(placed, out int placement)
@@ -125,10 +176,11 @@ public sealed class LevelEditor
             return (position, rotation, ((IAppearance)World.Objects.GetDefinition(handle)).Size);
         }
 
-        (_, int palette, Vector3 start, Vector3 angles) = Describe(element);
-        string paletteName = Kinds.First(kind => kind.Block == placed.Block).Palette;
-        Vector3 size = (GetPaletteSlot(paletteName, palette)?.Tag as IAppearance)?.Size ?? Vector3.One;
-        return (start, Angles.ToQuaternion(angles), size);
+        var item = (IPlacement)element;
+        TagSlot? what = IsMarker(placed)
+            ? World.Level.Scenario.Player.Slot
+            : GetPaletteSlot(Kinds.First(kind => kind.Block == placed.Block).Palette, item.Palette);
+        return (item.Position, Angles.ToQuaternion(item.Rotation), (what?.Tag as IAppearance)?.Size ?? Vector3.One);
     }
 
     /// <summary>Gives the selected object a new starting place. If it exists, it goes there now as well.</summary>
@@ -141,7 +193,7 @@ public sealed class LevelEditor
         }
 
         // Keep angles that already mean the same thing, so that moving an object never rewrites its rotation.
-        Vector3 angles = Describe(element).Rotation;
+        Vector3 angles = ((IPlacement)element).Rotation;
         if (MathF.Abs(Quaternion.Dot(Angles.ToQuaternion(angles), Quaternion.Normalize(rotation))) < 0.9999999f)
         {
             angles = Round(Angles.FromQuaternion(rotation), 2);
@@ -187,6 +239,16 @@ public sealed class LevelEditor
         return Add(tag, field, GetBlock(blockName).Count, element);
     }
 
+    /// <summary>Adds a place for the player to start, and selects it.</summary>
+    /// <returns>Why it could not be added, or null.</returns>
+    public string? PlaceStart(Vector3 position, float yaw)
+    {
+        TagField field = GetField(StartBlock);
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "position", Round(position, 3));
+        element = TagEdits.Set(field.Element!, element, "rotation", Round(new Vector3(yaw, 0, 0), 1));
+        return Add(Document.Slot.Tag, field, GetBlock(StartBlock).Count, element);
+    }
+
     /// <summary>Copies the selected object and selects the copy.</summary>
     /// <returns>Why it could not be copied, or null.</returns>
     public string? DuplicateSelected()
@@ -198,8 +260,12 @@ public sealed class LevelEditor
 
         // Names must be different, so the copy starts without one.
         TagField field = GetField(placed.Block);
-        Vector3 position = Describe(element).Position;
-        element = TagEdits.Set(field.Element!, element, "name", "");
+        Vector3 position = ((IPlacement)element).Position;
+        if (!IsMarker(placed))
+        {
+            element = TagEdits.Set(field.Element!, element, "name", "");
+        }
+
         element = TagEdits.Set(field.Element!, element, "position", position + new Vector3(0.5f, 0, 0.5f));
         return Add(Document.Slot.Tag, field, placed.Index + 1, element);
     }
@@ -226,7 +292,7 @@ public sealed class LevelEditor
     {
         int total = Kinds.Sum(kind => GetBlock(kind.Block).Count);
         var block = (ITagBlock)field.Get(tag);
-        if (block.Count == field.MaxCount || total == GameState.MaxObjects)
+        if (block.Count == field.MaxCount || (field.Name != StartBlock && total == GameState.MaxObjects))
         {
             return $"The level is full. It can hold {field.MaxCount} {field.Label.ToLowerInvariant()}, "
                 + $"and {GameState.MaxObjects} objects in all.";
@@ -316,13 +382,6 @@ public sealed class LevelEditor
             ? ((ITagReference)field.Element!.Fields.Single().Get(palette[entry])).Slot
             : null;
     }
-
-    private static (string Name, int Palette, Vector3 Position, Vector3 Rotation) Describe(TagStruct element) => element switch
-    {
-        SceneryPlacement scenery => (scenery.Name, scenery.Palette, scenery.Position, scenery.Rotation),
-        CratePlacement crate => (crate.Name, crate.Palette, crate.Position, crate.Rotation),
-        _ => throw new ArgumentException($"{element.GetType().Name} is not something that can be placed.", nameof(element)),
-    };
 
     /// <summary>Keeps saved numbers short. Adding zero turns "-0" into "0".</summary>
     private static Vector3 Round(Vector3 value, int digits) => Vector3.Zero

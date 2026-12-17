@@ -5,12 +5,14 @@ Bungie's Blam engine (*Halo: Combat Evolved* through *Halo: Reach*). The goal
 is not to clone Halo. It is to rebuild the structure that made that kind of
 sandbox possible.
 
-**Status:** early days. The mission scripting language
-([RingScript](docs/ringscript.md)), the [tag system](docs/tags.md) with its
-editor, model importing and a simple renderer all work. Levels
-[run](docs/simulation.md) exactly the same way every time, with scripts, instant
-reset and checkpoints, and can be [edited](docs/builder.md) while they run. The
-physics engine (Jolt) is chosen but not connected, so there is nothing to play yet.
+**Status:** early days, but there is something to play: a
+[small sandbox](docs/sandbox.md) with physics, two weapons, grenades and practice
+targets. Nobody shoots back yet.
+
+Everything is built from [tags](docs/tags.md) and scripted in
+[RingScript](docs/ringscript.md). Levels [run](docs/simulation.md) exactly the same way
+every time, with instant reset and checkpoints, and can be
+[edited and played](docs/builder.md) at the same time.
 
 ## Vision
 
@@ -49,8 +51,7 @@ To run the demo mission script, start the console and type `:play 20`:
 dotnet run --project src/Tool -- script data/scripts/demo.rsc
 ```
 
-To run the demo level (hold the right mouse button to look, WASD to move, F5 and
-F9 to save and restore a checkpoint):
+To play the demo level (the [controls](docs/sandbox.md) are also shown in the console):
 
 ```
 dotnet run --project src/Game

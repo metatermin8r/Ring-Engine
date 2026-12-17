@@ -14,6 +14,7 @@ public abstract class EditorWindow : Game
     private ImGuiContextPtr _context;
     private ImGuiRenderer? _renderer;
     private int _lastWheel;
+    private bool _hadMouse;
 
     protected EditorWindow(string title)
     {
@@ -22,12 +23,22 @@ public abstract class EditorWindow : Game
             GraphicsProfile = GraphicsProfile.HiDef,
             PreferredBackBufferWidth = 1280,
             PreferredBackBufferHeight = 800,
+            PreferMultiSampling = true,
         };
         Window.Title = title;
         Window.AllowUserResizing = true;
         IsMouseVisible = true;
         IsFixedTimeStep = false;
     }
+
+    /// <summary>
+    /// Set this to hide the mouse and keep it, as for looking around in a game. ImGui
+    /// then sees the buttons but not the pointer.
+    /// </summary>
+    protected bool CapturesMouse { get; set; }
+
+    /// <summary>How far the mouse moved this frame while captured, in pixels.</summary>
+    protected Vector2 MouseLook { get; set; }
 
     /// <summary>Called once per frame to describe the interface.</summary>
     protected abstract void DrawInterface();
@@ -93,13 +104,30 @@ public abstract class EditorWindow : Game
     protected virtual void ReadInput(ImGuiIOPtr io)
     {
         io.AddFocusEvent(IsActive);
+        MouseLook = Vector2.Zero;
+        bool captures = CapturesMouse && IsActive;
+        IsMouseVisible = !captures;
         if (!IsActive)
         {
+            _hadMouse = false;
             return;
         }
 
         MouseState mouse = Mouse.GetState();
-        io.AddMousePosEvent(mouse.X, mouse.Y);
+        if (captures)
+        {
+            // Measure from the middle of the window and put the mouse back there, so it never runs out of room.
+            Point middle = new(GraphicsDevice.Viewport.Width / 2, GraphicsDevice.Viewport.Height / 2);
+            MouseLook = _hadMouse ? new Vector2(mouse.X - middle.X, mouse.Y - middle.Y) : Vector2.Zero;
+            Mouse.SetPosition(middle.X, middle.Y);
+            io.AddMousePosEvent(-float.MaxValue, -float.MaxValue);
+        }
+        else
+        {
+            io.AddMousePosEvent(mouse.X, mouse.Y);
+        }
+
+        _hadMouse = captures;
         io.AddMouseButtonEvent(0, mouse.LeftButton == ButtonState.Pressed);
         io.AddMouseButtonEvent(1, mouse.RightButton == ButtonState.Pressed);
         io.AddMouseButtonEvent(2, mouse.MiddleButton == ButtonState.Pressed);

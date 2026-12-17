@@ -35,12 +35,13 @@ public class BuilderWindow : EditorWindow
     protected override void Draw(GameTime gameTime)
     {
         _seconds = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        CapturesMouse = Interface.Player is not null;
         base.Draw(gameTime);
     }
 
     protected override void DrawInterface()
     {
-        Interface.Draw(_seconds);
+        Interface.Draw(_seconds, MouseLook.ToNumerics());
         if (Interface.CanExit)
         {
             Exit();
@@ -65,7 +66,9 @@ public class BuilderWindow : EditorWindow
 
         GraphicsDevice.Viewport = new Viewport(area);
         GraphicsDevice.Clear(LevelRenderer.SkyColor);
-        _renderer!.Draw(clock, Interface.Camera.View, FlyCamera.GetProjection(size.X / size.Y));
+        PlayerView? player = Interface.Player;
+        _renderer!.Draw(
+            clock, player?.FindViewMatrix() ?? Interface.Camera.View, FlyCamera.GetProjection(size.X / size.Y), player);
         GraphicsDevice.Viewport = whole;
     }
 

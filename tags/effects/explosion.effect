@@ -1,0 +1,39 @@
+{
+  "tag": "effect",
+  "version": 1,
+  "bursts": [
+    {
+      "count": 40,
+      "color": [1, 0.95, 0.75],
+      "end_color": [1, 0.35, 0.08],
+      "size": 0.45,
+      "end_size": 0.1,
+      "speed": 13,
+      "spread": 100,
+      "gravity": 0,
+      "lifetime": 0.4
+    },
+    {
+      "count": 30,
+      "color": [0.35, 0.32, 0.3],
+      "end_color": [0.15, 0.15, 0.15],
+      "size": 0.5,
+      "end_size": 1.5,
+      "speed": 5,
+      "spread": 95,
+      "gravity": -0.12,
+      "lifetime": 1.6
+    },
+    {
+      "count": 40,
+      "color": [1, 0.8, 0.4],
+      "end_color": [1, 0.3, 0.05],
+      "size": 0.05,
+      "end_size": 0.01,
+      "speed": 22,
+      "spread": 85,
+      "gravity": 1,
+      "lifetime": 1
+    }
+  ]
+}

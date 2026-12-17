@@ -6,13 +6,10 @@ constitution if it needs it, then delete the entry here.
 - **Tag edits during a recording.** A saved film only replays correctly against
   the tags it was recorded with. Decide what a live tag edit does to a recording
   in progress. Settle before Phase 9.
-- **Physics restore after bodies change.** Phase 0.5 did not cover restoring a
-  snapshot when bodies were created or destroyed after it was taken. The same
-  bodies, with the same IDs, must exist again first. Test early in Phase 6.
-- **Player character and snapshots.** Jolt's `CharacterVirtual` is not part of
-  its system snapshot and must be saved separately. Settle when choosing the
-  biped controller in Phase 6.
 - **Console commands and saved films.** A console command can change the
-  simulation, so a film has to record it as an input or stop there. Settle
-  before Phase 9.
+  simulation, so a film has to record it as an input or stop there. The same goes
+  for possessing a biped and editing in Builder. Settle before Phase 9.
+- **Review of Phase 6 choices.** These were made without the developer: pool sizes
+  (64 bipeds, 256 weapons, projectiles and effects, 512 moving objects), the fields
+  of the five new tag types, the controls, and shields that recharge.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

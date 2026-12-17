@@ -1,0 +1,17 @@
+{
+  "tag": "weapon",
+  "version": 1,
+  "model": "objects/weapons/pistol/pistol.model",
+  "size": [0.048, 0.19, 0.28],
+  "color": [0.25, 0.27, 0.3],
+  "mass": 1.5,
+  "projectile": "objects/weapons/pistol/pistol_bullet.projectile",
+  "projectiles_per_shot": 1,
+  "shots_per_second": 4,
+  "is_automatic": false,
+  "spread": 0.25,
+  "magazine": 10,
+  "spare_ammo": 50,
+  "reload_time": 1.3,
+  "fire_effect": "effects/muzzle_flash.effect"
+}

@@ -102,18 +102,18 @@ public sealed class WorldTests(ITestOutputHelper report) : IDisposable
     public void Replay_IsIdentical_AcrossAHundredRuns()
     {
         Level level = MakeLevel(BusyScript);
-        ulong[] expected = Replay.Run(level, 1, 1000, Commands, new TextScriptOutput(TextWriter.Null));
+        ulong[] expected = Replay.Run(level, 1, 1000, Commands, [], new TextScriptOutput(TextWriter.Null));
         Assert.Equal(expected.Length, expected.Distinct().Count());
         for (int i = 0; i < 100; i++)
         {
-            Assert.Equal(expected, Replay.Run(level, 1, 1000, Commands, new TextScriptOutput(TextWriter.Null)));
+            Assert.Equal(expected, Replay.Run(level, 1, 1000, Commands, [], new TextScriptOutput(TextWriter.Null)));
         }
 
-        Assert.NotEqual(expected[^1], Replay.Run(level, 2, 1000, Commands, new TextScriptOutput(TextWriter.Null))[^1]);
+        Assert.NotEqual(expected[^1], Replay.Run(level, 2, 1000, Commands, [], new TextScriptOutput(TextWriter.Null))[^1]);
 
         // Without the command that changes a global, it must end differently.
         ReplayCommand[] fewer = [.. Commands.Where(command => command.Text != "(set height 100)")];
-        Assert.NotEqual(expected[^1], Replay.Run(level, 1, 1000, fewer, new TextScriptOutput(TextWriter.Null))[^1]);
+        Assert.NotEqual(expected[^1], Replay.Run(level, 1, 1000, fewer, [], new TextScriptOutput(TextWriter.Null))[^1]);
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public sealed class WorldTests(ITestOutputHelper report) : IDisposable
     public void Replay_MatchesTheRecordedBaseline()
     {
         string file = Path.Combine(Repository.Root, "src", "Tests", "Replays", "busy.txt");
-        string[] actual = [.. Replay.Run(MakeLevel(BusyScript), 1, 1000, Commands, new TextScriptOutput(TextWriter.Null))
+        string[] actual = [.. Replay.Run(MakeLevel(BusyScript), 1, 1000, Commands, [], new TextScriptOutput(TextWriter.Null))
             .Select((checksum, i) => $"{i * 100} {checksum:x16}")];
         if (Environment.GetEnvironmentVariable("RING_REBASELINE") == "1")
         {
