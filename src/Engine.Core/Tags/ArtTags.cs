@@ -11,7 +11,7 @@ public readonly record struct ModelVertex(Vector3 Position, Vector3 Normal, Vect
 }
 
 /// <summary>A 3D shape, made by Tool from a glTF file.</summary>
-[Tag("model", 1)]
+[Tag("model", 1, IsArt = true)]
 public sealed class ModelTag : Tag
 {
     [TagField("The file it was imported from.", IsImported = true)]
@@ -96,7 +96,7 @@ public enum BitmapFilter
 }
 
 /// <summary>An image, made by Tool from a PNG or TGA file or an image inside a model.</summary>
-[Tag("bitmap", 1)]
+[Tag("bitmap", 1, IsArt = true)]
 public sealed class BitmapTag : Tag
 {
     /// <summary>The widest and tallest image that every supported graphics card can draw.</summary>

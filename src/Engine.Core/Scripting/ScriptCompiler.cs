@@ -11,6 +11,7 @@ public sealed record ScriptCompileResult(ScriptProgram? Program, ImmutableArray<
 public sealed class ScriptCompiler
 {
     private readonly ScriptVerbs _verbs;
+    private readonly ImmutableDictionary<string, int> _objectNames;
     private readonly List<ScriptNode> _nodes = [];
     private readonly List<string> _strings = [];
     private readonly List<ScriptGlobal> _globals = [];
@@ -19,13 +20,20 @@ public sealed class ScriptCompiler
     private readonly Dictionary<string, int> _globalIndex = [];
     private readonly Dictionary<string, int> _scriptIndex = [];
 
-    private ScriptCompiler(ScriptVerbs verbs) => _verbs = verbs;
-
-    public static ScriptCompileResult Compile(string source, ScriptVerbs verbs)
+    private ScriptCompiler(ScriptVerbs verbs, ImmutableDictionary<string, int> objectNames)
     {
+        _verbs = verbs;
+        _objectNames = objectNames;
+    }
+
+    /// <param name="objectNames">Names scripts can use for objects, and the number each stands for.</param>
+    public static ScriptCompileResult Compile(
+        string source, ScriptVerbs verbs, IReadOnlyDictionary<string, int>? objectNames = null)
+    {
+        ImmutableDictionary<string, int> names = objectNames?.ToImmutableDictionary() ?? ImmutableDictionary<string, int>.Empty;
         var errors = new List<ScriptError>();
         ScriptProgram? program = null;
-        Collect(errors, () => program = new ScriptCompiler(verbs).CompileFile(source, errors));
+        Collect(errors, () => program = new ScriptCompiler(verbs, names).CompileFile(source, errors));
         return new ScriptCompileResult(
             errors.Count == 0 ? program : null, [.. errors.OrderBy(error => error.Line)]);
     }
@@ -35,8 +43,7 @@ public sealed class ScriptCompiler
     /// the expression added, so the program itself stays unchanged.
     /// </summary>
     /// <param name="root">The node to run, if there were no errors.</param>
-    internal static ScriptCompileResult CompileExpression(
-        string source, ScriptProgram program, ScriptVerbs verbs, out int root)
+    internal static ScriptCompileResult CompileExpression(string source, ScriptProgram program, out int root)
     {
         root = -1;
         try
@@ -47,7 +54,7 @@ public sealed class ScriptCompiler
                 throw new ScriptErrorException(1, "Enter one expression at a time.");
             }
 
-            var compiler = new ScriptCompiler(verbs);
+            var compiler = new ScriptCompiler(program.Verbs, program.ObjectNames);
             compiler.LoadFrom(program);
             root = compiler.Expression(items[0]);
             return new ScriptCompileResult(compiler.Build(program.Fingerprint), []);
@@ -59,7 +66,7 @@ public sealed class ScriptCompiler
     }
 
     private ScriptProgram Build(ulong fingerprint) =>
-        new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], fingerprint);
+        new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], _verbs, _objectNames, fingerprint);
 
     private void LoadFrom(ScriptProgram program)
     {
@@ -124,6 +131,11 @@ public sealed class ScriptCompiler
         foreach (ScriptVerb verb in _verbs.All)
         {
             identity.Append('\0').Append(verb.ReturnType).Append(verb.Usage);
+        }
+
+        foreach ((string name, int number) in _objectNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('=').Append(number);
         }
 
         return Build(StateHash.Compute(Encoding.UTF8.GetBytes(identity.ToString())));
@@ -242,7 +254,16 @@ public sealed class ScriptCompiler
 
     // ---- Expressions ----
 
-    private int Expression(Syntax syntax, ScriptType type) => Convert(Expression(syntax), type, syntax.Line);
+    private int Expression(Syntax syntax, ScriptType type) => type == ScriptType.ObjectName
+        ? ObjectName(syntax)
+        : Convert(Expression(syntax), type, syntax.Line);
+
+    private int ObjectName(Syntax syntax) =>
+        syntax.Kind == SyntaxKind.Symbol && _objectNames.TryGetValue(syntax.Text, out int number)
+            ? Literal(new ScriptValue(number, ScriptType.ObjectName), syntax.Line)
+            : throw new ScriptErrorException(syntax.Line, syntax.Kind == SyntaxKind.Symbol
+                ? $"There is no object called '{syntax.Text}' in this level."
+                : "Expected the name of an object, without quotes.");
 
     private int Expression(Syntax syntax)
     {

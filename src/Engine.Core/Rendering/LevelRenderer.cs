@@ -1,3 +1,4 @@
+using Engine.Core.Simulation;
 using Engine.Core.Tags;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -5,8 +6,8 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Engine.Core.Rendering;
 
 /// <summary>
-/// Draws a level straight from its tags, lit by one sun. It only reads tags, so
-/// it can never affect the simulation.
+/// Draws a running world, lit by one sun. It only ever reads, so it cannot affect
+/// the simulation.
 /// </summary>
 public sealed class LevelRenderer : IDisposable
 {
@@ -42,7 +43,7 @@ public sealed class LevelRenderer : IDisposable
         _effect.DirectionalLight2.Enabled = false;
     }
 
-    public void Draw(ScenarioTag level, Matrix view, Matrix projection)
+    public void Draw(WorldClock clock, Matrix view, Matrix projection)
     {
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
@@ -54,19 +55,13 @@ public sealed class LevelRenderer : IDisposable
         _effect.View = view;
         _effect.Projection = projection;
         _used.Clear();
-        foreach (SceneryPlacement placement in level.Scenery)
+        World world = clock.World;
+        foreach (DatumHandle handle in world.Objects)
         {
-            if (placement.Palette < 0 || placement.Palette >= level.SceneryPalette.Count
-                || level.SceneryPalette[placement.Palette].Scenery is not { IsNone: false } reference)
-            {
-                continue;
-            }
-
-            _effect.World = Matrix.CreateFromYawPitchRoll(
-                MathHelper.ToRadians(placement.Rotation.X),
-                MathHelper.ToRadians(placement.Rotation.Y),
-                MathHelper.ToRadians(placement.Rotation.Z)) * Matrix.CreateTranslation(placement.Position);
-            DrawScenery(reference.Tag!, isMissing: reference.Slot!.State != TagState.Loaded);
+            (System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) = clock.GetTransform(handle);
+            _effect.World = Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
+            TagSlot definition = world.Level.Definitions[world.Objects.Get(handle).Definition];
+            DrawObject(definition.Tag, (IAppearance)definition.Tag, isMissing: definition.State != TagState.Loaded);
         }
 
         ReleaseUnused();
@@ -82,12 +77,12 @@ public sealed class LevelRenderer : IDisposable
         _effect.Dispose();
     }
 
-    private void DrawScenery(SceneryTag scenery, bool isMissing)
+    private void DrawObject(Tag tag, IAppearance look, bool isMissing)
     {
-        if (!scenery.Model.IsNone)
+        if (!look.Model.IsNone)
         {
-            ModelTag model = scenery.Model.Tag!;
-            if (scenery.Model.Slot!.State == TagState.Loaded
+            ModelTag model = look.Model.Tag!;
+            if (look.Model.Slot!.State == TagState.Loaded
                 && GetMesh(model, () => MakeModel(model)) is Mesh { IsEmpty: false } modelMesh)
             {
                 DrawModel(model, modelMesh);
@@ -98,10 +93,10 @@ public sealed class LevelRenderer : IDisposable
         }
 
         // Anything that failed to load is drawn in a color nobody would choose.
-        Color color = isMissing ? MissingColor : new Color(scenery.Color.Red, scenery.Color.Green, scenery.Color.Blue);
-        Mesh mesh = GetMesh(scenery, () =>
+        Color color = isMissing ? MissingColor : new Color(look.Color.Red, look.Color.Green, look.Color.Blue);
+        Mesh mesh = GetMesh(tag, () =>
         {
-            (ModelVertex[] vertices, int[] indices) = ShapeGeometry.Create(scenery.Shape, scenery.Size);
+            (ModelVertex[] vertices, int[] indices) = ShapeGeometry.Create(look.Shape, look.Size);
             return new Mesh(_device, vertices, indices);
         });
         DrawTriangles(mesh, 0, mesh.TriangleCount, color, null);

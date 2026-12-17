@@ -13,6 +13,28 @@ dotnet run --project src/Tool -- script data/scripts/demo.rsc
 In the console, `:reference` lists every function. That list is generated from
 the tables the compiler reads, so it is always current.
 
+## Scripts in a level
+
+Write the script in `/data`, then put it into its level:
+
+```
+dotnet run --project src/Tool -- import-script data/levels/demo.rsc
+```
+
+That finds `levels/demo.scenario` by the file's place. If the script has mistakes
+they are listed and the level is left alone. Import again after each change. To
+try a level's script in the console, use
+`dotnet run --project src/Tool -- script levels/demo.scenario`.
+
+Scripts refer to placed objects by the names given to them in the level, without
+quotes:
+
+```
+(object_destroy stack_top)
+(sleep (seconds 1))
+(object_create stack_top)
+```
+
 ## The basics
 
 Everything is written `(function argument argument ...)`. Comments start with
@@ -85,15 +107,15 @@ and the others carry on. So is one that does too much in a single tick.
 | Nesting while running | 64 |
 | Steps per script per tick | 10,000 |
 
-These are in `ScriptLimits.cs`. The state takes 203 KB, and every checkpoint and
-rewind snapshot includes all of it.
+These are in `ScriptLimits.cs`. They take 203 KB of the
+[state block](simulation.md), which every checkpoint and rewind snapshot includes.
 
 ## How saving works
 
 The interpreter never uses C#'s own call stack to remember where a script is. Each
 script has its own small stacks in `ScriptState`, made only of plain numbers, so a
-snapshot is a straight copy. A snapshot loads only into the same script file and
-verbs that made it, and damaged ones are rejected.
+snapshot is a straight copy. A snapshot loads only into the level that made it, and
+damaged ones are rejected.
 
 ## The console
 

@@ -1,0 +1,72 @@
+using System.Numerics;
+using Engine.Core.Objects;
+using Engine.Core.Simulation;
+
+namespace Engine.Core.Rendering;
+
+/// <summary>
+/// Runs a world at its fixed rate however fast the screen updates, and works out
+/// where things should appear between ticks. The simulation never sees real time;
+/// this only decides how many ticks to run (Law 3).
+/// </summary>
+public sealed class WorldClock(World world)
+{
+    private const float SecondsPerTick = 1f / EngineInfo.TicksPerSecond;
+
+    /// <summary>After a long pause, such as dragging the window, carry on from here and not race to catch up.</summary>
+    private const int MostTicksAtOnce = 6;
+
+    private readonly Snapshot[] _before = new Snapshot[GameState.MaxObjects];
+    private float _waiting;
+
+    public World World { get; } = world;
+
+    /// <summary>How far it is from the last tick to the next, from 0 to 1.</summary>
+    public float Blend => _waiting / SecondsPerTick;
+
+    /// <summary>Runs as many ticks as the elapsed time calls for.</summary>
+    public void Advance(float seconds)
+    {
+        _waiting += seconds;
+        for (int i = 0; _waiting >= SecondsPerTick; i++)
+        {
+            if (i == MostTicksAtOnce)
+            {
+                _waiting = 0;
+                return;
+            }
+
+            Remember();
+            World.Update();
+            _waiting -= SecondsPerTick;
+        }
+    }
+
+    /// <summary>Call after a reset or restore, so nothing slides from its old place to its new one.</summary>
+    public void Jump()
+    {
+        _waiting = 0;
+        Array.Clear(_before);
+    }
+
+    /// <summary>Where to draw an object: between its last two positions. New objects appear where they are.</summary>
+    public (Vector3 Position, Quaternion Rotation) GetTransform(DatumHandle handle)
+    {
+        ObjectData now = World.Objects.Get(handle);
+        Snapshot before = _before[handle.Index];
+        return before.Handle == handle
+            ? (Vector3.Lerp(before.Position, now.Position, Blend), Quaternion.Slerp(before.Rotation, now.Rotation, Blend))
+            : (now.Position, now.Rotation);
+    }
+
+    private void Remember()
+    {
+        foreach (DatumHandle handle in World.Objects)
+        {
+            ObjectData data = World.Objects.Get(handle);
+            _before[handle.Index] = new Snapshot(handle, data.Position, data.Rotation);
+        }
+    }
+
+    private readonly record struct Snapshot(DatumHandle Handle, Vector3 Position, Quaternion Rotation);
+}

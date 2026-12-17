@@ -14,8 +14,9 @@ dotnet run --project src/Lifeworker
 
 | Type | What it is |
 |---|---|
-| `scenario` | A level: its physics, its palette of scenery, and what is placed where |
+| `scenario` | A level: its physics, what is placed where, and its script |
 | `scenery` | Something that is part of a level and never moves |
+| `crate` | A loose object that can be moved around |
 | `physics_settings` | Gravity, friction and similar values for a level |
 | `model` | A 3D shape and how its surfaces look, made by importing |
 | `bitmap` | An image, made by importing |
@@ -43,7 +44,9 @@ file outside `/data`, add a tag name at the end.
 - **Not supported yet:** animation, skeletons and see-through materials. Tool warns
   when it leaves something out.
 
-A scenery tag's `model` field says what it looks like. Its shape and size are for
+To give a level its script, see [RingScript](ringscript.md).
+
+The `model` field of scenery and crates says what they look like. Shape and size are for
 collision, and are drawn only if there is no model.
 
 ### Data files
@@ -58,8 +61,8 @@ missing or mismatched file is an error.
 dotnet run --project src/Game -- levels/demo.scenario
 ```
 
-Press **R** in the game to reload every tag from disk, so you can save in
-Lifeworker and see the change straight away. Anything that fails to load is drawn
+Press **R** in the game to reload every tag from disk and start the level again, so
+you can save in Lifeworker and see the change straight away. Anything that fails to load is drawn
 in bright magenta, and the console says why.
 
 ## Adding a field or a type

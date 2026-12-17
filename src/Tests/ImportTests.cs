@@ -339,12 +339,12 @@ public sealed class ImportTests : IDisposable
     // ---- Simple shapes ----
 
     [Theory]
-    [InlineData(SceneryShape.Box, "1 2 3")]
-    [InlineData(SceneryShape.Sphere, "2 2 2")]
-    [InlineData(SceneryShape.Sphere, "1 2 3")]
-    [InlineData(SceneryShape.Capsule, "1 4 1")]
-    [InlineData(SceneryShape.Capsule, "2 1 2")]
-    public void Shape_FillsItsSize_AndFacesOutward(SceneryShape shape, string sizeText)
+    [InlineData(ObjectShape.Box, "1 2 3")]
+    [InlineData(ObjectShape.Sphere, "2 2 2")]
+    [InlineData(ObjectShape.Sphere, "1 2 3")]
+    [InlineData(ObjectShape.Capsule, "1 4 1")]
+    [InlineData(ObjectShape.Capsule, "2 1 2")]
+    public void Shape_FillsItsSize_AndFacesOutward(ObjectShape shape, string sizeText)
     {
         float[] parts = [.. sizeText.Split(' ').Select(part => float.Parse(part, CultureInfo.InvariantCulture))];
         var size = new Vector3(parts[0], parts[1], parts[2]);

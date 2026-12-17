@@ -1,4 +1,5 @@
 using System.Numerics;
+using Engine.Core.Simulation;
 
 namespace Engine.Core.Scripting;
 
@@ -17,48 +18,34 @@ public sealed class ScriptSystem
     private const string CannotSleep = "Only scripts can sleep. The console and global starting values cannot.";
     private const string TooComplicated = "This expression is too complicated. Split it up.";
 
-    private readonly ScriptProgram _program;
-    private readonly ScriptVerbs _verbs;
-    private readonly IScriptOutput _output;
-    private readonly ScriptState _state = new();
+    private readonly World _world;
 
-    /// <param name="verbs">Must be the same verbs the program was compiled with.</param>
-    public ScriptSystem(ScriptProgram program, ScriptVerbs verbs, IScriptOutput output, ulong seed = 0)
+    internal ScriptSystem(World world) => _world = world;
+
+    public ScriptProgram Program => _world.Level.Program;
+
+    private ScriptState State => _world.State.Scripts;
+
+    /// <summary>Sets every global and starts the scripts. The state must have just been cleared.</summary>
+    internal void Start()
     {
-        _program = program;
-        _verbs = verbs;
-        _output = output;
-        Reset(seed);
-    }
-
-    public ScriptProgram Program => _program;
-
-    /// <summary>How many ticks have run.</summary>
-    public int Tick => _state.Header.Tick;
-
-    public int SnapshotSize => _state.SizeInBytes;
-
-    /// <summary>Stops everything and starts the program again from the beginning.</summary>
-    public void Reset(ulong seed)
-    {
-        _state.Clear(_program.Fingerprint, seed);
-        for (int i = 0; i < _program.Globals.Length; i++)
+        for (int i = 0; i < Program.Globals.Length; i++)
         {
             // Zero it first, in case working out the starting value fails.
-            ScriptGlobal global = _program.Globals[i];
-            _state.Globals[i] = new ScriptValue(0, global.Type);
-            string? error = RunImmediate(_program, global.Initializer, out ScriptValue value, out int line);
+            ScriptGlobal global = Program.Globals[i];
+            State.Globals[i] = new ScriptValue(0, global.Type);
+            string? error = RunImmediate(Program, global.Initializer, out ScriptValue value, out int line);
             if (error is null)
             {
-                _state.Globals[i] = value;
+                State.Globals[i] = value;
             }
             else
             {
-                _output.Error(global.Name, line, error);
+                _world.Output.Error(global.Name, line, error);
             }
         }
 
-        foreach (ScriptInfo script in _program.Threads)
+        foreach (ScriptInfo script in Program.Threads)
         {
             if (script.Kind != ScriptKind.Dormant)
             {
@@ -68,23 +55,23 @@ public sealed class ScriptSystem
     }
 
     /// <summary>Runs every script that is awake, in the order they were declared.</summary>
-    public void Update()
+    internal void Update()
     {
-        int tick = Tick;
-        for (int i = 0; i < _program.Threads.Length; i++)
+        int tick = _world.Tick;
+        for (int i = 0; i < Program.Threads.Length; i++)
         {
-            ref ScriptThread thread = ref _state.Threads[i];
+            ref ScriptThread thread = ref State.Threads[i];
             if (thread.Status != ScriptStatus.Running || thread.WakeTick > tick)
             {
                 continue;
             }
 
-            ScriptInfo script = _program.Threads[i];
-            string? error = Run(i, _program, out int line);
+            ScriptInfo script = Program.Threads[i];
+            string? error = Run(i, Program, out int line);
             if (error is not null)
             {
                 thread = new ScriptThread { Status = ScriptStatus.Faulted };
-                _output.Error(script.Name, line, error);
+                _world.Output.Error(script.Name, line, error);
             }
             else if (thread.WakeTick <= tick)
             {
@@ -99,14 +86,12 @@ public sealed class ScriptSystem
                 }
             }
         }
-
-        _state.Header.Tick++;
     }
 
     /// <summary>Runs one expression right now, between ticks. This is the debug console.</summary>
-    public ScriptEvaluation Evaluate(string source)
+    internal ScriptEvaluation Evaluate(string source)
     {
-        ScriptCompileResult compiled = ScriptCompiler.CompileExpression(source, _program, _verbs, out int root);
+        ScriptCompileResult compiled = ScriptCompiler.CompileExpression(source, Program, out int root);
         if (compiled.Program is not ScriptProgram program)
         {
             return new ScriptEvaluation(ScriptValue.Void, null, compiled.Errors[0].Message);
@@ -121,25 +106,14 @@ public sealed class ScriptSystem
         return new ScriptEvaluation(value, value.Type == ScriptType.String ? program.Strings[value.Bits] : null, null);
     }
 
-    /// <summary>Writes a snapshot of every running script into a buffer of <see cref="SnapshotSize"/> bytes.</summary>
-    public void Serialize(Span<byte> destination) => _state.Serialize(destination);
-
-    /// <summary>
-    /// Restores a snapshot. Returns false, changing nothing, if the data is
-    /// damaged or came from a different program.
-    /// </summary>
-    public bool TryDeserialize(ReadOnlySpan<byte> source) => _state.TryDeserialize(source, _program.Fingerprint);
-
-    public ulong Checksum() => _state.Checksum();
-
     /// <param name="index">An index into <see cref="ScriptProgram.Globals"/>.</param>
-    public ScriptValue GetGlobal(int index) => _state.Globals[index];
+    public ScriptValue GetGlobal(int index) => State.Globals[index];
 
     /// <param name="thread">An index into <see cref="ScriptProgram.Threads"/>.</param>
     /// <param name="wakeTick">The next tick it runs on, or null if it won't without being woken.</param>
     public ScriptStatus GetStatus(int thread, out int? wakeTick)
     {
-        ScriptThread state = _state.Threads[thread];
+        ScriptThread state = State.Threads[thread];
         bool willRun = state.Status == ScriptStatus.Running && state.WakeTick != ScriptThread.Forever;
         wakeTick = willRun ? state.WakeTick : null;
         return state.Status;
@@ -147,21 +121,21 @@ public sealed class ScriptSystem
 
     private void Start(ScriptInfo script, int tick)
     {
-        ref ScriptThread thread = ref _state.Threads[script.Thread];
+        ref ScriptThread thread = ref State.Threads[script.Thread];
         thread = new ScriptThread { Status = ScriptStatus.Running, WakeTick = tick };
-        Begin(ref thread, script.Thread, _program, script.Root);
+        Begin(ref thread, script.Thread, Program, script.Root);
     }
 
     /// <summary>Runs an expression to the end, without letting it sleep. Returns an error, or null.</summary>
     private string? RunImmediate(ScriptProgram program, int root, out ScriptValue value, out int line)
     {
         const int Index = ScriptState.ImmediateThread;
-        ref ScriptThread thread = ref _state.Threads[Index];
+        ref ScriptThread thread = ref State.Threads[Index];
         thread = new ScriptThread { Status = ScriptStatus.Running };
         Begin(ref thread, Index, program, root);
         string? error = Run(Index, program, out line);
         value = thread.Result;
-        _state.ClearImmediate();
+        State.ClearImmediate();
         return error;
     }
 
@@ -170,11 +144,11 @@ public sealed class ScriptSystem
     /// <summary>Runs a script until it ends, goes to sleep or fails. Returns the failure, or null.</summary>
     private string? Run(int index, ScriptProgram program, out int line)
     {
-        ref ScriptThread thread = ref _state.Threads[index];
+        ref ScriptThread thread = ref State.Threads[index];
         line = 0;
         for (int steps = 0; thread.FrameCount > 0; steps++)
         {
-            line = program.Nodes[_state.FramesOf(index)[thread.FrameCount - 1].Node].Line;
+            line = program.Nodes[State.FramesOf(index)[thread.FrameCount - 1].Node].Line;
             if (steps == ScriptLimits.StepsPerTick)
             {
                 return "The script did too much in one tick and was stopped. Is it calling itself?";
@@ -197,9 +171,9 @@ public sealed class ScriptSystem
     private string? Step(ref ScriptThread thread, int index, ScriptProgram program, out bool asleep)
     {
         asleep = false;
-        int tick = Tick;
-        Span<ScriptValue> values = _state.ValuesOf(index);
-        ref ScriptFrame frame = ref _state.FramesOf(index)[thread.FrameCount - 1];
+        int tick = _world.Tick;
+        Span<ScriptValue> values = State.ValuesOf(index);
+        ref ScriptFrame frame = ref State.FramesOf(index)[thread.FrameCount - 1];
         ScriptNode node = program.Nodes[frame.Node];
         ScriptValue result = thread.Result;
         bool hasResult = result.Type != ScriptType.None;
@@ -229,7 +203,7 @@ public sealed class ScriptSystem
                     return Finish(ref thread, index, ScriptValue.Void);
                 }
 
-                uint skip = _state.Header.Random.Below((uint)remaining);
+                uint skip = _world.State.Random.Below((uint)remaining);
                 int child = node.FirstChild;
                 for (int bit = 0; ; bit++, child = program.Nodes[child].Next)
                 {
@@ -269,13 +243,13 @@ public sealed class ScriptSystem
                     return BeginNext(ref thread, ref frame, index, program);
                 }
 
-                if (result.Type == ScriptType.String && result.Bits >= _program.Strings.Length)
+                if (result.Type == ScriptType.String && result.Bits >= Program.Strings.Length)
                 {
                     // Console text is gone after the command, so the state must not refer to it.
                     return "A global can only hold text that appears in the script file.";
                 }
 
-                _state.Globals[node.Value] = result;
+                State.Globals[node.Value] = result;
                 return Finish(ref thread, index, result);
             }
 
@@ -304,8 +278,8 @@ public sealed class ScriptSystem
                 ReadOnlySpan<ScriptValue> arguments = values[frame.ValueBase..thread.ValueCount];
                 if (node.Kind == NodeKind.CallVerb)
                 {
-                    var context = new ScriptContext(_state, program, _output);
-                    return Finish(ref thread, index, _verbs.All[node.Value].Body(context, arguments));
+                    var context = new ScriptContext(_world, program);
+                    return Finish(ref thread, index, program.Verbs.All[node.Value].Body(context, arguments));
                 }
 
                 string? error = ScriptMath.Apply((ScriptOperator)node.Value, arguments, out ScriptValue answer);
@@ -351,8 +325,8 @@ public sealed class ScriptSystem
         ref ScriptThread thread, ref ScriptFrame frame, int index, ScriptProgram program, ScriptValue result, out bool asleep)
     {
         asleep = false;
-        int tick = Tick;
-        Span<ScriptValue> values = _state.ValuesOf(index);
+        int tick = _world.Tick;
+        Span<ScriptValue> values = State.ValuesOf(index);
         bool hasResult = result.Type != ScriptType.None;
         if (hasResult && frame.Step == 3)
         {
@@ -420,7 +394,7 @@ public sealed class ScriptSystem
 
         if (node.Kind == NodeKind.Global)
         {
-            thread.Result = _state.Globals[node.Value];
+            thread.Result = State.Globals[node.Value];
             return null;
         }
 
@@ -436,7 +410,7 @@ public sealed class ScriptSystem
         }
 
         thread.Result = default;
-        _state.FramesOf(index)[thread.FrameCount++] = new ScriptFrame
+        State.FramesOf(index)[thread.FrameCount++] = new ScriptFrame
         {
             Node = nodeIndex,
             Next = node.FirstChild,
@@ -449,7 +423,7 @@ public sealed class ScriptSystem
     private string? Finish(ref ScriptThread thread, int index, ScriptValue result)
     {
         thread.FrameCount--;
-        thread.ValueCount = _state.FramesOf(index)[thread.FrameCount].ValueBase;
+        thread.ValueCount = State.FramesOf(index)[thread.FrameCount].ValueBase;
         thread.Result = result;
         return null;
     }
@@ -458,11 +432,11 @@ public sealed class ScriptSystem
     /// <param name="ticks">Negative means forever.</param>
     private string? Sleep(ref ScriptThread thread, int index, int target, int ticks, out bool asleep)
     {
-        int wakeTick = ticks < 0 ? ScriptThread.Forever : Later(Tick, ticks);
+        int wakeTick = ticks < 0 ? ScriptThread.Forever : Later(_world.Tick, ticks);
         asleep = target < 0 || target == index;
         if (!asleep)
         {
-            _state.Threads[target].WakeTick = wakeTick;
+            State.Threads[target].WakeTick = wakeTick;
             return null;
         }
 
@@ -477,10 +451,10 @@ public sealed class ScriptSystem
 
     private void Wake(int target, int tick)
     {
-        ref ScriptThread thread = ref _state.Threads[target];
+        ref ScriptThread thread = ref State.Threads[target];
         if (thread.Status == ScriptStatus.Dormant)
         {
-            Start(_program.Threads[target], tick);
+            Start(Program.Threads[target], tick);
         }
         else if (thread.Status == ScriptStatus.Running)
         {

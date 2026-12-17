@@ -3,11 +3,18 @@ using Engine.Core.Tags;
 
 namespace Tool;
 
-/// <summary>Runs <c>import-model</c> and <c>import-bitmap</c>.</summary>
+internal enum ImportKind
+{
+    Model,
+    Bitmap,
+    Script,
+}
+
+/// <summary>Runs the import commands.</summary>
 internal static class ImportCommand
 {
     /// <param name="arguments">The source file, then optionally a tag name and --fresh.</param>
-    public static int Run(bool isModel, IEnumerable<string> arguments)
+    public static int Run(ImportKind kind, IEnumerable<string> arguments)
     {
         List<string> rest = [.. arguments];
         bool fresh = rest.Remove("--fresh");
@@ -42,9 +49,12 @@ internal static class ImportCommand
         try
         {
             var library = new TagLibrary(tags, TagTypes.Engine);
-            ImportResult result = isModel
-                ? Importer.ImportModel(library, file, tagName, sourceName, fresh)
-                : Importer.ImportBitmap(library, file, tagName, sourceName, fresh);
+            ImportResult result = kind switch
+            {
+                ImportKind.Model => Importer.ImportModel(library, file, tagName, sourceName, fresh),
+                ImportKind.Bitmap => Importer.ImportBitmap(library, file, tagName, sourceName, fresh),
+                _ => Importer.ImportScript(library, file, tagName, sourceName),
+            };
             foreach (string warning in result.Warnings)
             {
                 Console.WriteLine($"warning: {warning}");

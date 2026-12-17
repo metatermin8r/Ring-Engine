@@ -9,11 +9,11 @@ public static class ShapeGeometry
     private const int Segments = 24;
 
     /// <summary>Makes a shape centered on the origin that fills the given size.</summary>
-    public static (ModelVertex[] Vertices, int[] Indices) Create(SceneryShape shape, Vector3 size) => shape switch
+    public static (ModelVertex[] Vertices, int[] Indices) Create(ObjectShape shape, Vector3 size) => shape switch
     {
-        SceneryShape.Box => CreateBox(size),
-        SceneryShape.Sphere => CreateRound(size, 0),
-        SceneryShape.Capsule => CreateRound(size, Math.Max(size.Y - Math.Max(size.X, size.Z), 0)),
+        ObjectShape.Box => CreateBox(size),
+        ObjectShape.Sphere => CreateRound(size, 0),
+        ObjectShape.Capsule => CreateRound(size, Math.Max(size.Y - Math.Max(size.X, size.Z), 0)),
         _ => throw new ArgumentOutOfRangeException(nameof(shape)),
     };
 

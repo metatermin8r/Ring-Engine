@@ -21,3 +21,5 @@ jobs:
       # Build the whole solution: `dotnet test` alone skips the front-ends.
       - run: dotnet build src/RingEngine.slnx --configuration Release
       - run: dotnet test src/RingEngine.slnx --configuration Release --no-build
+      # Law 3: a permanent gate. Every run is a new process.
+      - run: dotnet run --project src/Tool --configuration Release --no-build -- check-determinism levels/demo.scenario

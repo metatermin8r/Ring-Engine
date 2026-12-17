@@ -1,14 +1,11 @@
 {
   "tag": "scenario",
   "version": 1,
-  "description": "A stack of crates and one of each simple shape.",
+  "description": "A stack of crates, a lift, and one of each simple shape.",
   "physics": "globals/default.physics_settings",
   "scenery_palette": [
     {
       "scenery": "objects/test_shapes/floor.scenery"
-    },
-    {
-      "scenery": "objects/crate/crate.scenery"
     },
     {
       "scenery": "objects/test_shapes/ball.scenery"
@@ -25,64 +22,73 @@
       "rotation": [0, 0, 0]
     },
     {
-      "name": "",
+      "name": "ball",
       "palette": 1,
-      "position": [-1.1, 0.5, 0],
-      "rotation": [4, 0, 0]
-    },
-    {
-      "name": "",
-      "palette": 1,
-      "position": [0, 0.5, 0.05],
-      "rotation": [-3, 0, 0]
-    },
-    {
-      "name": "",
-      "palette": 1,
-      "position": [1.1, 0.5, -0.05],
-      "rotation": [8, 0, 0]
-    },
-    {
-      "name": "",
-      "palette": 1,
-      "position": [-0.5, 1.5, 0],
-      "rotation": [-12, 0, 0]
-    },
-    {
-      "name": "",
-      "palette": 1,
-      "position": [0.6, 1.5, 0],
-      "rotation": [15, 0, 0]
-    },
-    {
-      "name": "",
-      "palette": 1,
-      "position": [0.05, 2.5, 0],
-      "rotation": [32, 0, 0]
-    },
-    {
-      "name": "",
-      "palette": 1,
-      "position": [3.4, 0.5, 1.8],
-      "rotation": [40, 0, 0]
-    },
-    {
-      "name": "",
-      "palette": 2,
       "position": [-3.2, 0.75, 1.6],
       "rotation": [0, 0, 0]
     },
     {
       "name": "",
-      "palette": 3,
+      "palette": 2,
       "position": [-4, 1.5, -3],
       "rotation": [0, 0, 0]
     },
     {
       "name": "",
-      "palette": 3,
+      "palette": 2,
       "position": [4, 1.5, -3],
       "rotation": [0, 0, 0]
     }
-  ]
+  ],
+  "crate_palette": [
+    {
+      "crate": "objects/crate/crate.crate"
+    }
+  ],
+  "crates": [
+    {
+      "name": "",
+      "palette": 0,
+      "position": [-1.1, 0.5, 0],
+      "rotation": [4, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 0,
+      "position": [0, 0.5, 0.05],
+      "rotation": [-3, 0, 0]
+    },
+    {
+      "name": "",
+      "palette": 0,
+      "position": [1.1, 0.5, -0.05],
+      "rotation": [8, 0, 0]
+    },
+    {
+      "name": "stack_left",
+      "palette": 0,
+      "position": [-0.5, 1.5, 0],
+      "rotation": [-12, 0, 0]
+    },
+    {
+      "name": "stack_right",
+      "palette": 0,
+      "position": [0.6, 1.5, 0],
+      "rotation": [15, 0, 0]
+    },
+    {
+      "name": "stack_top",
+      "palette": 0,
+      "position": [0.05, 2.5, 0],
+      "rotation": [32, 0, 0]
+    },
+    {
+      "name": "lift",
+      "palette": 0,
+      "position": [3.4, 0.5, 1.8],
+      "rotation": [40, 0, 0]
+    }
+  ],
+  "script_source": "levels/demo.rsc",
+  "script": "; Shows a level being run by its script: a lift that never stops, and a stack of\n; crates that comes apart and puts itself back together in a different order.\n; After changing this file, run: Tool import-script data/levels/demo.rsc\n\n(global real lift_height 0.5)\n(global real lift_speed 0.02)\n(global short rounds 0)\n\n; The lift goes up and down between 0.5 and 3.5 meters.\n(script continuous run_lift\n  (set lift_height (+ lift_height lift_speed))\n  (if (or (> lift_height 3.5) (< lift_height 0.5))\n    (set lift_speed (- lift_speed)))\n  (object_set_position lift 3.4 lift_height 1.8))\n\n(script static void take_one_away\n  (begin_random\n    (begin (object_destroy stack_left) (sleep (random_range 10 40)))\n    (begin (object_destroy stack_right) (sleep (random_range 10 40)))\n    (begin (object_destroy stack_top) (sleep (random_range 10 40)))))\n\n(script static void put_one_back\n  (begin_random\n    (begin (object_create stack_left) (sleep (random_range 10 40)))\n    (begin (object_create stack_right) (sleep (random_range 10 40)))\n    (begin (object_create stack_top) (sleep (random_range 10 40)))))\n\n(script continuous shuffle_stack\n  (sleep (seconds 2))\n  (take_one_away)\n  (sleep (seconds 1))\n  (put_one_back)\n  (set rounds (+ rounds 1)))\n\n(script startup demo\n  (print \"The demo level is running.\")\n  (sleep_until (= rounds 3))\n  (print \"The stack has been rebuilt three times.\"))\n"
 }

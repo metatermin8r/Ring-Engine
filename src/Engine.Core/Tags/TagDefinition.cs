@@ -196,6 +196,29 @@ public sealed class TagStructDefinition
 
     public TagStruct Create() => (TagStruct)Activator.CreateInstance(_type)!;
 
+    /// <summary>Every tag that a struct refers to directly, including from inside its blocks.</summary>
+    public IEnumerable<TagSlot> FindReferences(TagStruct instance)
+    {
+        foreach (TagField field in Fields)
+        {
+            if (field.Kind == TagFieldKind.Reference && ((ITagReference)field.Get(instance)).Slot is TagSlot slot)
+            {
+                yield return slot;
+            }
+            else if (field.Kind == TagFieldKind.Block)
+            {
+                var block = (ITagBlock)field.Get(instance);
+                for (int i = 0; i < block.Count; i++)
+                {
+                    foreach (TagSlot inner in field.Element!.FindReferences(block[i]))
+                    {
+                        yield return inner;
+                    }
+                }
+            }
+        }
+    }
+
     /// <summary>Copies a struct, changing one field. The original is left alone.</summary>
     public TagStruct With(TagStruct instance, TagField field, object value)
     {
@@ -218,6 +241,7 @@ public sealed class TagDefinition
             ?? throw new ArgumentException($"{type.Name} is not marked [Tag].");
         Name = attribute.Name;
         Version = attribute.Version;
+        IsArt = attribute.IsArt;
         Struct = new TagStructDefinition(type);
         Data = Struct.Fields.SingleOrDefault(field => field.Kind == TagFieldKind.Data);
         if (AllFields(Struct).Count(field => field.Kind == TagFieldKind.Data) > (Data is null ? 0 : 1))
@@ -238,6 +262,9 @@ public sealed class TagDefinition
     public string Name { get; }
 
     public int Version { get; }
+
+    /// <inheritdoc cref="TagAttribute.IsArt"/>
+    public bool IsArt { get; }
 
     public TagStructDefinition Struct { get; }
 
@@ -267,6 +294,7 @@ public sealed class TagTypes
     public static TagTypes Engine { get; } = new(
         typeof(ScenarioTag),
         typeof(SceneryTag),
+        typeof(CrateTag),
         typeof(ModelTag),
         typeof(BitmapTag),
         typeof(PhysicsSettingsTag));

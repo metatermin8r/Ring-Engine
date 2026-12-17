@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Numerics;
 using Engine.Core.Simulation;
 
 namespace Engine.Core.Tags;
@@ -18,6 +19,9 @@ public abstract class Tag : TagStruct
     /// wrong, or null. Anything that reads the data must check this first.
     /// </summary>
     public virtual string? FindDataProblem() => null;
+
+    /// <summary>Checks anything that involves more than one field. Gives the field to blame and what is wrong.</summary>
+    public virtual IEnumerable<(string Field, string Message)> FindProblems() => [];
 }
 
 /// <param name="name">The tag type's name, which is also its file extension.</param>
@@ -28,6 +32,9 @@ public sealed class TagAttribute(string name, int version) : Attribute
     public string Name { get; } = name;
 
     public int Version { get; } = version;
+
+    /// <summary>True if this only affects how things look or sound, so changing it cannot affect the simulation.</summary>
+    public bool IsArt { get; init; }
 }
 
 /// <summary>Marks a property as part of the tag, and says how to check and edit it.</summary>
@@ -182,6 +189,18 @@ public sealed record TagIssue(string Path, string Field, string Message, bool Is
 {
     public override string ToString() =>
         $"{(IsError ? "error" : "warning")}: {Path}{(Field.Length > 0 ? $" ({Field})" : "")}: {Message}";
+}
+
+/// <summary>What anything drawn as an object has in common.</summary>
+public interface IAppearance
+{
+    TagReference<ModelTag> Model { get; }
+
+    ObjectShape Shape { get; }
+
+    Vector3 Size { get; }
+
+    TagColor Color { get; }
 }
 
 /// <summary>A color with each part from 0 to 1.</summary>

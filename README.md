@@ -7,9 +7,10 @@ sandbox possible.
 
 **Status:** early days. The mission scripting language
 ([RingScript](docs/ringscript.md)), the [tag system](docs/tags.md) with its
-editor, model importing and a simple renderer all work, and the physics engine
-(Jolt) has passed its determinism test. You can fly around a level, but there is
-nothing to play yet.
+editor, model importing and a simple renderer all work. Levels
+[run](docs/simulation.md) exactly the same way every time, with scripts, instant
+reset and checkpoints. The physics engine (Jolt) is chosen but not connected, so
+there is nothing to play yet.
 
 ## Vision
 
@@ -48,7 +49,8 @@ To run the demo mission script, start the console and type `:play 20`:
 dotnet run --project src/Tool -- script data/scripts/demo.rsc
 ```
 
-To fly around the demo level (hold the right mouse button to look, WASD to move):
+To run the demo level (hold the right mouse button to look, WASD to move, F5 and
+F9 to save and restore a checkpoint):
 
 ```
 dotnet run --project src/Game

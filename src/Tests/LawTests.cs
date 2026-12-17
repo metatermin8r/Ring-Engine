@@ -24,6 +24,33 @@ public class LawTests
         Assert.Equal(2, FindMutableStatics([typeof(Offender)]).Count);
     }
 
+    [Fact]
+    public void Law3_SimulationCodeNeverUsesClocksOrOtherSourcesOfChance()
+    {
+        string[] banned =
+        [
+            "DateTime", "Stopwatch", "Environment.Tick", "Random.Shared", "new Random(", "Guid.NewGuid", "GetHashCode",
+            "Parallel.", "Task.Run", "Microsoft.Xna",
+        ];
+        string source = Path.Combine(Repository.Root, "src", "Engine.Core");
+        foreach (string file in new[] { "Simulation", "Objects", "Scripting" }
+            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(source, folder), "*.cs")))
+        {
+            string text = File.ReadAllText(file);
+            Assert.All(banned, word => Assert.False(text.Contains(word, StringComparison.Ordinal), $"{file} uses {word}"));
+        }
+    }
+
+    [Fact]
+    public void Law5_OnlyTheObjectSystemCreatesObjects()
+    {
+        IEnumerable<string> creators = Directory
+            .EnumerateFiles(Path.Combine(Repository.Root, "src", "Engine.Core"), "*.cs", SearchOption.AllDirectories)
+            .Where(file => File.ReadAllText(file).Contains(".Allocate(", StringComparison.Ordinal))
+            .Select(file => Path.GetFileName(file));
+        Assert.Equal(["ObjectSystem.cs"], creators);
+    }
+
     /// <summary>
     /// Finds static fields that can be reassigned. It cannot see a readonly
     /// field whose contents change (such as a static List), so reviews still

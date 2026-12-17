@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Engine.Core.Objects;
 using Engine.Core.Simulation;
 
 namespace Engine.Core.Scripting;
@@ -11,27 +12,28 @@ public sealed record ScriptVerb(
 {
     public string Usage => Parameters.IsEmpty
         ? $"({Name})"
-        : $"({Name} {string.Join(' ', Parameters.Select(type => $"<{type.ToString().ToLowerInvariant()}>"))})";
+        : $"({Name} {string.Join(' ', Parameters.Select(type => type == ScriptType.ObjectName ? "<object name>" : $"<{type.ToString().ToLowerInvariant()}>"))})";
 }
 
 /// <summary>What a verb may touch. It only exists while the verb is running.</summary>
 public readonly ref struct ScriptContext
 {
-    private readonly ScriptState _state;
+    private readonly World _world;
     private readonly ScriptProgram _program;
 
-    internal ScriptContext(ScriptState state, ScriptProgram program, IScriptOutput output)
+    internal ScriptContext(World world, ScriptProgram program)
     {
-        _state = state;
+        _world = world;
         _program = program;
-        Output = output;
     }
 
-    public int Tick => _state.Header.Tick;
+    public int Tick => _world.Tick;
 
-    public ref SimulationRandom Random => ref _state.Header.Random;
+    public ref SimulationRandom Random => ref _world.State.Random;
 
-    public IScriptOutput Output { get; }
+    public ObjectSystem Objects => _world.Objects;
+
+    public IScriptOutput Output => _world.Output;
 
     public string GetString(ScriptValue value) => _program.Strings[value.Bits];
 }
@@ -118,6 +120,9 @@ public sealed class ScriptVerbs
                 return ScriptValue.FromReal(low + (high - low) * context.Random.NextUnit());
             }),
     ];
+
+    /// <summary>Every verb in the engine. Systems add theirs here.</summary>
+    public static ScriptVerbs Engine { get; } = new([.. Core, .. ObjectVerbs.All]);
 
     public bool TryFind(string name, out int index) => _byName.TryGetValue(name, out index);
 }

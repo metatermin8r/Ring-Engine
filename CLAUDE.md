@@ -10,4 +10,6 @@ stop and flag it.
 - Reference on how Blam worked: `docs/knowledge-base.md` (advice, not rules)
 - The scripting language: `docs/ringscript.md`
 - The tag system and Lifeworker: `docs/tags.md`
+- How levels run, and determinism: `docs/simulation.md`
+- Determinism check: `dotnet run --project src/Tool -- check-determinism levels/demo.scenario`
 - Parked decisions: `docs/open-questions.md`

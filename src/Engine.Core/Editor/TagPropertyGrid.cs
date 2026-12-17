@@ -99,7 +99,7 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
                 DrawLabel(field, where);
                 ImGui.TableNextColumn();
                 ImGui.SetNextItemWidth(-1);
-                ImGui.BeginDisabled(field.IsImported);
+                ImGui.BeginDisabled(field.IsImported && value is not string);
                 changed = DrawValue(field, value, ref open);
                 ImGui.EndDisabled();
             }
@@ -192,8 +192,15 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
 
             case TagFieldKind.Text:
                 string text = (string)value;
+                if (field.IsImported && text.Contains('\n'))
+                {
+                    ImGui.InputTextMultiline("##value", ref text, (nuint)(text.Length * 4 + 1), new Vector2(-1, 200), ImGuiInputTextFlags.ReadOnly);
+                    return null;
+                }
+
                 nuint size = (nuint)Math.Max(4096, text.Length * 4);
-                return ImGui.InputText("##value", ref text, size) ? text : null;
+                ImGuiInputTextFlags flags = field.IsImported ? ImGuiInputTextFlags.ReadOnly : ImGuiInputTextFlags.None;
+                return ImGui.InputText("##value", ref text, size, flags) ? text : null;
 
             case TagFieldKind.Choice:
                 return DrawChoice(field, (int)value);

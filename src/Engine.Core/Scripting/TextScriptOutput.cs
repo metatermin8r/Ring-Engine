@@ -1,0 +1,31 @@
+using System.Globalization;
+using Engine.Core.Simulation;
+
+namespace Engine.Core.Scripting;
+
+/// <summary>Writes script messages as lines of text, each with the game time it happened at.</summary>
+public sealed class TextScriptOutput(TextWriter writer) : IScriptOutput
+{
+    /// <summary>The world to take the time from. Messages before this is set show as time zero.</summary>
+    public World? World { get; set; }
+
+    public static string Format(ScriptValue value, string? text) => value.Type switch
+    {
+        ScriptType.Boolean => value.AsBoolean ? "true" : "false",
+        ScriptType.Real => value.AsReal.ToString(CultureInfo.InvariantCulture),
+        ScriptType.String => $"\"{text}\"",
+        _ => value.AsInteger.ToString(CultureInfo.InvariantCulture),
+    };
+
+    public void Print(string text) => Write(text);
+
+    public void Inspect(ScriptValue value, string? text) => Write(Format(value, text));
+
+    public void Error(string script, int line, string message) => Write($"ERROR in {script}, line {line}: {message}");
+
+    private void Write(string text)
+    {
+        float seconds = (float)(World?.Tick ?? 0) / EngineInfo.TicksPerSecond;
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"[{seconds,6:F2}s] {text}"));
+    }
+}

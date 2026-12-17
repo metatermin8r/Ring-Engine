@@ -6,17 +6,26 @@ switch (args)
     case ["script"] or ["script", _]:
         return ScriptConsole.Run(args.Length > 1 ? args[1] : null);
     case ["import-model", ..]:
-        return ImportCommand.Run(isModel: true, args.Skip(1));
+        return ImportCommand.Run(ImportKind.Model, args.Skip(1));
     case ["import-bitmap", ..]:
-        return ImportCommand.Run(isModel: false, args.Skip(1));
+        return ImportCommand.Run(ImportKind.Bitmap, args.Skip(1));
+    case ["import-script", ..]:
+        return ImportCommand.Run(ImportKind.Script, args.Skip(1));
+    case ["check-determinism", ..]:
+        return DeterminismCommand.Check(args[1..]);
+    case ["run-level", ..]:
+        return DeterminismCommand.RunOnce(args[1..]);
 }
 
 Console.WriteLine($"""
     {EngineInfo.Name} - Tool
     Usage:
-      Tool script [file]                  open a RingScript console, optionally with a script file loaded
+      Tool script [file or level]         open a RingScript console, optionally with a script or level loaded
       Tool import-model <file> [tag]      turn a glTF or GLB model into tags, along with its images
       Tool import-bitmap <file> [tag]     turn a PNG or TGA image into a tag
+      Tool import-script <file> [level]   put a RingScript file into a level
+      Tool check-determinism <level> [runs] [ticks]
+                                          check that a level always plays out the same way
 
     Files inside the data folder keep their place: data/objects/crate.glb becomes objects/crate.model.
     Importing again keeps settings you changed by hand. Add --fresh to replace them.

@@ -1,9 +1,9 @@
 {
-  "tag": "scenery",
+  "tag": "crate",
   "version": 1,
   "model": "objects/crate/crate.model",
   "shape": "box",
   "size": [1, 1, 1],
   "color": [0.6, 0.6, 0.6],
-  "flags": []
+  "mass": 50
 }

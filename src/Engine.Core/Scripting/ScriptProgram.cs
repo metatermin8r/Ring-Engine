@@ -28,12 +28,16 @@ public sealed class ScriptProgram
         ImmutableArray<string> strings,
         ImmutableArray<ScriptGlobal> globals,
         ImmutableArray<ScriptInfo> scripts,
+        ScriptVerbs verbs,
+        ImmutableDictionary<string, int> objectNames,
         ulong fingerprint)
     {
         Nodes = nodes;
         Strings = strings;
         Globals = globals;
         Scripts = scripts;
+        Verbs = verbs;
+        ObjectNames = objectNames;
         Fingerprint = fingerprint;
         Threads = [.. scripts.Where(script => script.Thread >= 0).OrderBy(script => script.Thread)];
     }
@@ -49,7 +53,13 @@ public sealed class ScriptProgram
     /// <summary>Scripts that run on their own, in the order they run each tick.</summary>
     public ImmutableArray<ScriptInfo> Threads { get; }
 
-    /// <summary>Identifies the source and verbs, so saves only load into the program that made them.</summary>
+    /// <summary>The verbs it was compiled with. Nodes refer to them by number.</summary>
+    public ScriptVerbs Verbs { get; }
+
+    /// <summary>The level's object names, and which placement each one means.</summary>
+    public ImmutableDictionary<string, int> ObjectNames { get; }
+
+    /// <summary>Identifies the source, verbs and object names.</summary>
     public ulong Fingerprint { get; }
 }
 

@@ -15,6 +15,11 @@ public static class TagValidator
             Add(slot.Definition.Data?.Name ?? "", problem);
         }
 
+        foreach ((string field, string message) in slot.Tag.FindProblems())
+        {
+            Add(field, message);
+        }
+
         return issues;
 
         void Check(TagStructDefinition definition, TagStruct instance, string prefix)

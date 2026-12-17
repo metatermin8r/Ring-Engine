@@ -5,9 +5,10 @@ namespace Engine.Core.Simulation;
 /// <summary>A fast 64-bit checksum for state buffers. Not cryptographic.</summary>
 public static class StateHash
 {
+    private const ulong Prime = 0x9E3779B97F4A7C15;
+
     public static ulong Compute(ReadOnlySpan<byte> data)
     {
-        const ulong Prime = 0x9E3779B97F4A7C15;
         ulong hash = Prime ^ (ulong)data.Length;
         while (data.Length >= 8)
         {
@@ -21,11 +22,14 @@ public static class StateHash
         }
 
         return hash;
+    }
 
-        static ulong Mix(ulong value)
-        {
-            value *= Prime;
-            return value ^ (value >> 32);
-        }
+    /// <summary>Adds another hash to a running total. The order matters.</summary>
+    public static ulong Combine(ulong total, ulong hash) => Mix(Mix(total ^ Prime) ^ hash);
+
+    private static ulong Mix(ulong value)
+    {
+        value *= Prime;
+        return value ^ (value >> 32);
     }
 }

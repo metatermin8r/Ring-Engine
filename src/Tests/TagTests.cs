@@ -60,7 +60,7 @@ public sealed class TagTests : IDisposable
         Set(crate, "size", new Vector3(1, 2.5f, 1e-2f));
         Set(crate, "flags", SceneryFlags.NoShadow | SceneryFlags.NoCollision);
         TagDocument ball = Create(workspace, "objects/ball.scenery");
-        Set(ball, "shape", SceneryShape.Sphere);
+        Set(ball, "shape", ObjectShape.Sphere);
         Set(ball, "color", new TagColor(0.1f, 0.2f, 1));
 
         TagDocument level = Create(workspace, "levels/test.scenario");
@@ -110,7 +110,7 @@ public sealed class TagTests : IDisposable
         Assert.Equal(new Vector3(1, 2.5f, 1e-2f), crate.Size);
         Assert.Equal(SceneryFlags.NoShadow | SceneryFlags.NoCollision, crate.Flags);
         SceneryTag ball = level.SceneryPalette[level.Scenery[1].Palette].Scenery.Tag!;
-        Assert.Equal(SceneryShape.Sphere, ball.Shape);
+        Assert.Equal(ObjectShape.Sphere, ball.Shape);
         Assert.Equal(new TagColor(0.1f, 0.2f, 1), ball.Color);
     }
 

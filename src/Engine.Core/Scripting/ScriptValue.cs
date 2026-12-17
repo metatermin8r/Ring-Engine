@@ -10,6 +10,8 @@ public enum ScriptType
     Long,
     Real,
     String,
+    /// <summary>An object placed in the level, as an index into its placements. Written as a bare name.</summary>
+    ObjectName,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
 }

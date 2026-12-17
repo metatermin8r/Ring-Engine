@@ -1,12 +1,13 @@
 using Engine.Core;
 using Engine.Core.Scripting;
+using Engine.Core.Simulation;
 
 namespace Tests;
 
 /// <summary>Collects script output as text, such as "12: hello" for tick 12.</summary>
 internal sealed class ScriptLog : IScriptOutput
 {
-    public ScriptSystem? System { get; set; }
+    public World? System { get; set; }
 
     public List<string> Lines { get; } = [];
 
@@ -28,7 +29,7 @@ internal sealed class ScriptLog : IScriptOutput
 
 public class ScriptTests
 {
-    private static readonly ScriptVerbs Verbs = new(ScriptVerbs.Core);
+    private static readonly ScriptVerbs Verbs = ScriptVerbs.Engine;
 
     private static ScriptProgram Compile(string source)
     {
@@ -37,22 +38,22 @@ public class ScriptTests
         return result.Program;
     }
 
-    private static (ScriptSystem System, ScriptLog Log) Load(string source, ulong seed = 0)
+    private static (World System, ScriptLog Log) Load(string source, ulong seed = 0)
     {
         var log = new ScriptLog();
-        var system = new ScriptSystem(Compile(source), Verbs, log, seed);
+        var system = new World(Level.FromScript(Compile(source)), log, seed);
         log.System = system;
         return (system, log);
     }
 
     private static List<string> Run(string source, int ticks)
     {
-        (ScriptSystem system, ScriptLog log) = Load(source);
+        (World system, ScriptLog log) = Load(source);
         RunTicks(system, ticks);
         return log.Lines;
     }
 
-    private static void RunTicks(ScriptSystem system, int ticks)
+    private static void RunTicks(World system, int ticks)
     {
         for (int i = 0; i < ticks; i++)
         {
@@ -99,17 +100,17 @@ public class ScriptTests
     [Fact]
     public void AndOr_StopEarly()
     {
-        (ScriptSystem system, _) = Load("(global short calls 0) (script static boolean yes (set calls (+ calls 1)) true)");
+        (World system, _) = Load("(global short calls 0) (script static boolean yes (set calls (+ calls 1)) true)");
         system.Evaluate("(or (yes) (yes))");
         system.Evaluate("(and (yes) false (yes))");
-        Assert.Equal(2, system.GetGlobal(0).AsInteger);
+        Assert.Equal(2, system.Scripts.GetGlobal(0).AsInteger);
     }
 
     [Fact]
     public void Globals_ConvertToTheirType()
     {
-        (ScriptSystem system, _) = Load("(global short s 0) (global real r 0) (global long from_seconds (seconds 2))");
-        Assert.Equal("120", ScriptLog.Format(system.GetGlobal(2)));
+        (World system, _) = Load("(global short s 0) (global real r 0) (global long from_seconds (seconds 2))");
+        Assert.Equal("120", ScriptLog.Format(system.Scripts.GetGlobal(2)));
         Assert.Equal("-2", ScriptLog.Format(system.Evaluate("(set s -2.9)").Value));
         Assert.Equal("32767", ScriptLog.Format(system.Evaluate("(set s (* 1000 1000))").Value));
         Assert.Equal(ScriptType.Real, system.Evaluate("(set r 3)").Value.Type);
@@ -118,7 +119,7 @@ public class ScriptTests
     [Fact]
     public void StaticScripts_CallEachOtherInAnyOrder()
     {
-        (ScriptSystem system, _) = Load("""
+        (World system, _) = Load("""
             (script static long twice_next (* 2 (next)))
             (script static short next (+ n 1))
             (global short n 4)
@@ -196,7 +197,7 @@ public class ScriptTests
         var orders = new HashSet<string>();
         for (ulong seed = 0; seed < 20; seed++)
         {
-            (ScriptSystem system, ScriptLog log) = Load(Source, seed);
+            (World system, ScriptLog log) = Load(Source, seed);
             system.Update();
             Assert.Equal(["0: 1", "0: 2", "0: 3", "0: 4", "0: 5"], log.Lines.Order());
             orders.Add(string.Concat(log.Lines));
@@ -208,7 +209,7 @@ public class ScriptTests
     [Fact]
     public void RandomRange_StaysInRange()
     {
-        (ScriptSystem system, _) = Load("");
+        (World system, _) = Load("");
         var seen = new HashSet<int>();
         for (int i = 0; i < 500; i++)
         {
@@ -303,10 +304,10 @@ public class ScriptTests
         static string Scripts(int count) => string.Concat(Enumerable.Range(0, count).Select(i => $"(script startup s{i} (sleep 1))\n"));
         static string Globals(int count) => string.Concat(Enumerable.Range(0, count).Select(i => $"(global long g{i} {i})\n"));
 
-        (ScriptSystem system, _) = Load(Scripts(ScriptLimits.RunningScripts) + Globals(ScriptLimits.Globals));
+        (World system, _) = Load(Scripts(ScriptLimits.RunningScripts) + Globals(ScriptLimits.Globals));
         RunTicks(system, 5);
-        Assert.Equal(ScriptLimits.Globals - 1, system.GetGlobal(ScriptLimits.Globals - 1).AsInteger);
-        Assert.Equal(ScriptStatus.Finished, system.GetStatus(ScriptLimits.RunningScripts - 1, out _));
+        Assert.Equal(ScriptLimits.Globals - 1, system.Scripts.GetGlobal(ScriptLimits.Globals - 1).AsInteger);
+        Assert.Equal(ScriptStatus.Finished, system.Scripts.GetStatus(ScriptLimits.RunningScripts - 1, out _));
 
         Assert.Null(ScriptCompiler.Compile(Scripts(ScriptLimits.RunningScripts + 1), Verbs).Program);
         Assert.Null(ScriptCompiler.Compile(Globals(ScriptLimits.Globals + 1), Verbs).Program);
@@ -317,7 +318,7 @@ public class ScriptTests
     [Fact]
     public void Console_WakesScriptsOnTheNextTickToRun()
     {
-        (ScriptSystem system, ScriptLog log) = Load("(script dormant a (print \"awake\"))");
+        (World system, ScriptLog log) = Load("(script dormant a (print \"awake\"))");
         RunTicks(system, 10);
         Assert.Null(system.Evaluate("(wake a)").Error);
         RunTicks(system, 10);
@@ -334,7 +335,7 @@ public class ScriptTests
     [InlineData("", "one expression")]
     public void Console_RefusesWhatItCannotDo_AndLeavesNoTrace(string source, string message)
     {
-        (ScriptSystem system, _) = Load("(global string text \"in the file\") (script static void pause (sleep 5))");
+        (World system, _) = Load("(global string text \"in the file\") (script static void pause (sleep 5))");
         ulong before = system.Checksum();
         Assert.Contains(message, system.Evaluate(source).Error);
         Assert.Equal(before, system.Checksum());
@@ -379,14 +380,14 @@ public class ScriptTests
     public void Restore_AtAnyTick_ContinuesExactly()
     {
         const int Ticks = 200;
-        (ScriptSystem whole, ScriptLog wholeLog) = Load(Busy, 42);
+        (World whole, ScriptLog wholeLog) = Load(Busy, 42);
         var saves = new byte[Ticks][];
         var checksums = new ulong[Ticks + 1];
         for (int i = 0; i < Ticks; i++)
         {
             checksums[i] = whole.Checksum();
-            saves[i] = new byte[whole.SnapshotSize];
-            whole.Serialize(saves[i]);
+            saves[i] = new byte[whole.State.SizeInBytes];
+            whole.Save(saves[i]);
             whole.Update();
         }
 
@@ -397,10 +398,10 @@ public class ScriptTests
         for (int start = 0; start < Ticks; start++)
         {
             // A new system with a different seed: everything must come from the save.
-            (ScriptSystem restored, ScriptLog log) = Load(Busy, 7);
+            (World restored, ScriptLog log) = Load(Busy, 7);
             RunTicks(restored, 13);
             log.Lines.Clear();
-            Assert.True(restored.TryDeserialize(saves[start]));
+            Assert.True(restored.TryRestore(saves[start]));
             for (int tick = start; tick < Ticks; tick++)
             {
                 Assert.Equal(checksums[tick], restored.Checksum());
@@ -415,7 +416,7 @@ public class ScriptTests
     [Fact]
     public void Reset_IsTheSameAsStartingFresh()
     {
-        (ScriptSystem system, _) = Load(Busy, 5);
+        (World system, _) = Load(Busy, 5);
         ulong fresh = system.Checksum();
         RunTicks(system, 77);
         Assert.NotEqual(fresh, system.Checksum());
@@ -426,20 +427,20 @@ public class ScriptTests
     [Fact]
     public void Restore_RejectsBadData_AndChangesNothing()
     {
-        (ScriptSystem system, _) = Load(Busy);
+        (World system, _) = Load(Busy);
         RunTicks(system, 20);
         ulong before = system.Checksum();
-        var save = new byte[system.SnapshotSize];
-        system.Serialize(save);
+        var save = new byte[system.State.SizeInBytes];
+        system.Save(save);
 
-        Assert.False(system.TryDeserialize(save.AsSpan(1)));
-        Assert.False(system.TryDeserialize([]));
+        Assert.False(system.TryRestore(save.AsSpan(1)));
+        Assert.False(system.TryRestore([]));
         save[5000] ^= 1;
-        Assert.False(system.TryDeserialize(save));
+        Assert.False(system.TryRestore(save));
 
-        (ScriptSystem other, _) = Load(Busy + "\n(global short extra 0)");
-        other.Serialize(save);
-        Assert.False(system.TryDeserialize(save));
+        (World other, _) = Load(Busy + "\n(global short extra 0)");
+        other.Save(save);
+        Assert.False(system.TryRestore(save));
         Assert.Equal(before, system.Checksum());
     }
 
@@ -447,8 +448,8 @@ public class ScriptTests
     public void Update_DoesNotAllocate()
     {
         var program = Compile(Busy);
-        var system = new ScriptSystem(program, Verbs, new SilentOutput(), 3);
-        var save = new byte[system.SnapshotSize];
+        var system = new World(Level.FromScript(program), new SilentOutput(), 3);
+        var save = new byte[system.State.SizeInBytes];
         Work(50);
 
         long before = GC.GetAllocatedBytesForCurrentThread();
@@ -458,8 +459,8 @@ public class ScriptTests
         void Work(int ticks)
         {
             RunTicks(system, ticks);
-            system.Serialize(save);
-            system.TryDeserialize(save);
+            system.Save(save);
+            system.TryRestore(save);
             system.Checksum();
         }
     }
