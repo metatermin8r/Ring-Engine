@@ -17,8 +17,8 @@ TestResults/
 /data/sound/dialog/**/*.wav
 /tags/sound/dialog/
 
-# The Sentinel test character. It stays on the developer's computer until where it
-# comes from and its licence are settled. Nothing that is committed refers to it.
+# The Sentinel test character. It is the developer's own and is not part of the engine,
+# so it stays on their computer. Nothing that is committed refers to it.
 /data/objects/characters/sentinel/
 /tags/objects/characters/sentinel/
 /tags/levels/animation_test.*
