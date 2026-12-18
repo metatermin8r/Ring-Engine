@@ -31,6 +31,12 @@ the tick, where the camera is, and whether pathfinding is out of date.
 Hold the right mouse button in the Game window to look. While holding it, W A S D move, E
 and Q go up and down, and Shift goes faster.
 
+**Tags saved elsewhere are picked up by themselves.** Once a second Builder looks for
+tags that another program has saved, such as a model in Lifeworker or an import by Tool.
+It reads them again and the level carries on: nothing starts over, and the Output window
+says what was reloaded. A tag that can no longer be read is reported there and replaced
+by a stand-in. A level with unsaved changes here is never overwritten by its file.
+
 ## Editing
 
 - **Find:** click a folder in the Hierarchy view to list what is in it. *Level* lists
@@ -108,7 +114,7 @@ in Halo. The selected actor always shows its sight, props and state.
 | Paths | `ai_render_paths` | Where characters can walk, and where each one is going |
 | Sight | `ai_render_vision_cones` | The edge of what each actor can see |
 | Props | `ai_render_props` | A line to where each actor thinks its enemies are |
-| States | `ai_render_states` | What each actor is doing, above its head |
+| States | `ai_render_states` | What each actor is doing, above its head, and under that the clip it is playing and the frame it is on |
 | Positions | `ai_render_firing_positions` | Every firing position, with the letter of its group. On to begin with. |
 | Ratings | `ai_render_evaluations` | How much the selected actor likes each firing position |
 | Speech | `ai_render_speech` | What each character [says](sound.md), above its head as it says it |

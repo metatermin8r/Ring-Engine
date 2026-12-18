@@ -59,6 +59,15 @@ public sealed class TagDocument
     /// <summary>Throws away unsaved changes by going back to the file.</summary>
     internal void Discard() => _library.Reload(Slot);
 
+    /// <summary>Reads the file again after another program changed it. There must be no unsaved changes, and nothing is left to undo.</summary>
+    internal void ReadAgain()
+    {
+        _library.Reload(Slot);
+        _saved = Slot.State == TagState.Missing ? null : Slot.Tag;
+        _undo.Clear();
+        _redo.Clear();
+    }
+
     private void Step(Stack<Tag> from, Stack<Tag> to)
     {
         if (from.TryPop(out Tag? tag))
@@ -135,6 +144,38 @@ public sealed class TagWorkspace(TagLibrary library)
     {
         Library.ReloadAll(except: [.. _documents.Select(document => document.Slot)]);
         return Library.ValidateAll();
+    }
+
+    /// <summary>
+    /// Reads again every loaded tag that another program has changed on disk, such as
+    /// one saved in Lifeworker or imported by Tool. An open tag with unsaved changes is
+    /// left alone, so nothing typed here is lost. Only between ticks (Law 1).
+    /// </summary>
+    /// <returns>The tags that were read again.</returns>
+    public List<TagSlot> ReloadChanged()
+    {
+        var reloaded = new List<TagSlot>();
+        foreach (TagSlot slot in Library.FindChanged())
+        {
+            TagDocument? document = _documents.Find(open => open.Slot == slot);
+            if (document is { IsDirty: true })
+            {
+                continue;
+            }
+
+            if (document is not null)
+            {
+                document.ReadAgain();
+            }
+            else
+            {
+                Library.Reload(slot);
+            }
+
+            reloaded.Add(slot);
+        }
+
+        return reloaded;
     }
 
     /// <summary>Closes a document. Unsaved changes are lost.</summary>

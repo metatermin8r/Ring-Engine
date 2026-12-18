@@ -73,6 +73,29 @@ public sealed partial class TagLibrary
         LoadWaiting();
     }
 
+    /// <summary>
+    /// Every loaded tag whose file has been written since it was read or saved here,
+    /// by another program such as Lifeworker or Tool. In order of path. Editors use
+    /// this to pick up changes without being started again.
+    /// </summary>
+    public List<TagSlot> FindChanged()
+    {
+        // A file written a moment ago may be half of a pair, the tag and its data, so it is left for the next look.
+        long settled = DateTime.UtcNow.Ticks - TimeSpan.FromMilliseconds(250).Ticks;
+        var changed = new List<TagSlot>();
+        foreach (TagSlot slot in _slots.Values)
+        {
+            (long tag, long data) = FindStamp(slot.Path);
+            if ((tag, data) != slot.Stamp && Math.Max(tag, data) < settled)
+            {
+                changed.Add(slot);
+            }
+        }
+
+        changed.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
+        return changed;
+    }
+
     /// <summary>The path of every tag file, in order. Files whose names are not valid tag paths are left out.</summary>
     public List<string> ListFiles() => [.. AllFiles().Where(IsValidPath)];
 
@@ -176,6 +199,7 @@ public sealed partial class TagLibrary
         }
 
         WriteSafely(file, stream => stream.Write(TagSerializer.Write(slot.Definition, slot.Tag)));
+        slot.Stamp = FindStamp(slot.Path);
 
         static void WriteSafely(string file, Action<Stream> write)
         {
@@ -218,6 +242,9 @@ public sealed partial class TagLibrary
             var issues = new List<TagIssue>();
             Tag? tag = null;
             slot.State = TagState.Invalid;
+
+            // Taken before reading, so that a file written while it is being read is seen as changed afterwards.
+            slot.Stamp = FindStamp(slot.Path);
             try
             {
                 string file = FileName(slot.Path);
@@ -250,6 +277,13 @@ public sealed partial class TagLibrary
         PathPattern().IsMatch(path) ? _types.Find(path[(path.IndexOf('.') + 1)..]) : null;
 
     private string FileName(string path) => System.IO.Path.Combine(Folder, path);
+
+    /// <summary>When a tag's file and its data file were last written. A file that is not there gives the same answer every time.</summary>
+    private (long Tag, long Data) FindStamp(string path)
+    {
+        string file = FileName(path);
+        return (File.GetLastWriteTimeUtc(file).Ticks, File.GetLastWriteTimeUtc(file + DataSuffix).Ticks);
+    }
 
     private IEnumerable<string> AllFiles()
     {

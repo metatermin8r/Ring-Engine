@@ -188,6 +188,7 @@ public sealed class BuilderInterface
             // Tags can also be added outside the editor, so look again every second.
             _paths = _workspace.ListPaths();
             _pathsReadAt = ImGui.GetTime();
+            ReloadChangedTags();
         }
 
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Ui.Size(8, 6));
@@ -259,6 +260,24 @@ public sealed class BuilderInterface
         }
 
         ImGui.End();
+    }
+
+    /// <summary>
+    /// Picks up tags that were saved by another program, and says which. The level
+    /// carries on as it was, between one tick and the next.
+    /// </summary>
+    private void ReloadChangedTags()
+    {
+        if (_editor is null)
+        {
+            return;
+        }
+
+        foreach (TagSlot slot in _editor.ReloadChangedTags(_workspace))
+        {
+            bool failed = slot.State != TagState.Loaded;
+            _log.Add(failed ? $"{slot.Path} changed and could not be read. {slot.LoadIssues[0].Message}" : $"Reloaded {slot.Path}.", isError: failed);
+        }
     }
 
     /// <summary>Covers everything except the view, so the level does not show between the panels.</summary>
@@ -1209,12 +1228,25 @@ public sealed class BuilderInterface
         {
             ObjectData data = world.Objects.Get(handle);
             // The selected actor shows everything. The others show whatever is turned on.
-            bool isSelected = _editor.FindPlaced(handle) == _editor.Selection;
+            // Something that no placement made, such as a body the player was given, is never the selection.
+            bool isSelected = _editor.Selection is not null && _editor.FindPlaced(handle) == _editor.Selection;
             bool showsSight = isSelected || _log.Shows(DebugOverlays.VisionCones);
             bool showsProps = isSelected || _log.Shows(DebugOverlays.Props);
             bool showsState = isSelected || _log.Shows(DebugOverlays.States);
-            if (data.Type != ObjectType.Biped || !world.Actors.Get(handle).IsActive || !(showsSight || showsProps || showsState))
+            if (data.Type != ObjectType.Biped || !(showsSight || showsProps || showsState))
             {
+                continue;
+            }
+
+            if (!world.Actors.Get(handle).IsActive)
+            {
+                // Nobody is thinking for it, as with the player's own biped, but it still has clips to show.
+                if (showsState)
+                {
+                    float top = ((BipedTag)world.Objects.GetDefinition(handle)).Size.Y / 2 + 0.25f;
+                    DrawText(lines, camera, _editor.Clock.GetTransform(handle).Position + new Vector3(0, top, 0), 0xFFC0C0C0, LevelEditor.DescribeClips(world, handle));
+                }
+
                 continue;
             }
 
@@ -1264,7 +1296,9 @@ public sealed class BuilderInterface
 
             if (showsState)
             {
-                DrawText(lines, camera, position + new Vector3(0, half + 0.25f, 0), color, label);
+                // What it is doing, and under that the clip it is playing and the frame it is on.
+                string clips = LevelEditor.DescribeClips(world, handle);
+                DrawText(lines, camera, position + new Vector3(0, half + 0.25f, 0), color, clips.Length > 0 ? $"{label}\n{clips}" : label);
             }
         }
     }

@@ -72,7 +72,8 @@ dotnet run --project src/Game -- levels/demo.scenario
 ```
 
 Press **F8** in the game to reload every tag from disk and start the level again, so
-you can save in Lifeworker and see the change straight away. Anything that fails to load is drawn
+you can save in Lifeworker and see the change straight away. [Builder](builder.md) does
+it by itself, once a second, and without starting the level again. Anything that fails to load is drawn
 in bright magenta, and the console says why.
 
 ## Adding a field or a type

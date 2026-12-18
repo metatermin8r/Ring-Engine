@@ -705,6 +705,117 @@ public sealed class LevelEditorTests : IDisposable
         }
     }
 
+    // ---- Tags changed by another program ----
+
+    /// <summary>Writes a tag file as another program would, dated a little while ago so that it counts as finished.</summary>
+    private void WriteOutside(string path, string json, int secondsAgo)
+    {
+        string file = Path.Combine(_folder, path);
+        File.WriteAllText(file, json);
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(-secondsAgo));
+    }
+
+    [Fact]
+    public void ATagSavedElsewhere_IsPickedUp_AndTheLevelCarriesOn()
+    {
+        LevelEditor editor = NewScriptedLevel();
+        RunTo(editor, 50);
+        Assert.Empty(editor.ReloadChangedTags(_workspace));
+        Vector3 spare = Where(editor, "crates", 2);
+        float moved = Where(editor, "crates", 0).X;
+        int objects = editor.World.Objects.Count;
+
+        // Half the size and a different weight, as if saved in Lifeworker.
+        WriteOutside("box.crate", """{ "tag": "crate", "version": 1, "size": [0.5, 0.5, 0.5], "mass": 7 }""", 2);
+        TagSlot reloaded = Assert.Single(editor.ReloadChangedTags(_workspace));
+        Assert.Equal(("box.crate", TagState.Loaded), (reloaded.Path, reloaded.State));
+        Assert.Empty(editor.ReloadChangedTags(_workspace));
+
+        // Nothing started again: the same tick, the same objects where they were, and the script still counting.
+        Assert.Equal((50, objects), (editor.World.Tick, editor.World.Objects.Count));
+        Assert.Equal(spare, Where(editor, "crates", 2));
+        DatumHandle live = editor.FindLive(new PlacedObject("crates", 2));
+        Assert.Equal(7, ((CrateTag)editor.World.Objects.GetDefinition(live)).Mass);
+
+        // It is its new size to anything that asks, and still there to be hit.
+        RayHit hit = RayCaster.Cast(editor.World, spare + new Vector3(0, 5, 0), -Vector3.UnitY)!.Value;
+        Assert.Equal(live, hit.Handle);
+        Assert.InRange(hit.Distance, 4.74f, 4.76f);
+        RunTo(editor, 70);
+        Assert.True(Where(editor, "crates", 0).X > moved);
+        Assert.Equal("", _log.ToString());
+    }
+
+    [Fact]
+    public void UnsavedWorkHere_IsKept_AndAFileThatCannotBeRead_IsReported()
+    {
+        LevelEditor editor = NewLevel();
+        Place(editor, "box.crate", new Vector3(1, 0, 0), "first");
+        editor.Document.Save();
+        Place(editor, "box.crate", new Vector3(2, 0, 0), "second");
+        editor.Update(0);
+        Assert.True(editor.Document.IsDirty);
+
+        // The level's own file changes on disk while it has unsaved changes here. What was typed here wins.
+        WriteOutside("level.scenario", """{ "tag": "scenario", "version": 2 }""", 2);
+        Assert.Empty(editor.ReloadChangedTags(_workspace));
+        Assert.Equal(2, editor.World.Objects.Count);
+        editor.Document.Save();
+        Assert.Empty(editor.ReloadChangedTags(_workspace));
+
+        // With nothing unsaved, the file wins, and there is nothing left to undo.
+        WriteOutside("level.scenario", """{ "tag": "scenario", "version": 2 }""", 3);
+        Assert.Equal("level.scenario", Assert.Single(editor.ReloadChangedTags(_workspace)).Path);
+        Assert.False(editor.Document.IsDirty || editor.Document.CanUndo);
+        Assert.Equal(0, editor.World.Objects.Count);
+
+        // A tag that can no longer be read becomes a stand-in with default values, and nothing fails.
+        Place(editor, "box.crate", new Vector3(1, 0, 0), "first");
+        editor.Update(0);
+        WriteOutside("box.crate", "{", 4);
+        TagSlot broken = Assert.Single(editor.ReloadChangedTags(_workspace));
+        Assert.Equal(("box.crate", TagState.Invalid), (broken.Path, broken.State));
+        Assert.NotEmpty(broken.LoadIssues);
+        editor.Step();
+        Assert.Equal(1, editor.World.Objects.Count);
+    }
+
+    [Fact]
+    public void ABiped_SaysWhichClipItIsPlaying_AndWhichFrame()
+    {
+        File.WriteAllText(Path.Combine(_folder, "moves.animation_graph"), """
+            {
+              "tag": "animation_graph", "version": 1,
+              "animations": [{ "name": "idle", "frame_count": 31 }, { "name": "reload", "frame_count": 16 }],
+              "units": [{ "label": "stand", "weapons": [{ "label": "rifle", "animations": [
+                { "action": "idle", "animation": 0 }, { "action": "airborne", "animation": 0 }, { "action": "reload1", "animation": 1 }] }] }]
+            }
+            """);
+        File.WriteAllText(Path.Combine(_folder, "plain.biped"), """{ "tag": "biped", "version": 1 }""");
+        File.WriteAllText(Path.Combine(_folder, "mover.biped"), """{ "tag": "biped", "version": 1, "animation_graph": "moves.animation_graph" }""");
+        LevelEditor editor = NewLevel();
+        Place(editor, "plain.biped", new Vector3(5, 0, 0), "plain");
+        Place(editor, "mover.biped", Vector3.Zero, "mover");
+        editor.Update(0);
+        DatumHandle mover = editor.FindLive(new PlacedObject("bipeds", 1));
+        Assert.Equal("", LevelEditor.DescribeClips(editor.World, editor.FindLive(new PlacedObject("bipeds", 0))));
+
+        // Thirty frames a second is half a frame a tick, and the clip comes round after thirty frames.
+        RunTo(editor, 1);
+        int started = editor.World.Bipeds.Get(mover).AnimationStart;
+        RunTo(editor, started + 21);
+        Assert.Equal("idle 10/30", LevelEditor.DescribeClips(editor.World, mover));
+        RunTo(editor, started + 61);
+        Assert.Equal("idle 0/30", LevelEditor.DescribeClips(editor.World, mover));
+
+        // A clip laid over it is shown beside it until it has played through, which takes fifteen frames.
+        editor.World.Bipeds.PlayOver(mover, AnimationAction.Reload1);
+        RunTo(editor, started + 71);
+        Assert.Equal("idle 5/30 + reload 5/15", LevelEditor.DescribeClips(editor.World, mover));
+        RunTo(editor, started + 100);
+        Assert.Equal("idle 20/30", LevelEditor.DescribeClips(editor.World, mover));
+    }
+
     [Fact]
     public void Angles_SurviveGoingThereAndBack()
     {

@@ -5,7 +5,8 @@ constitution if it needs it, then delete the entry here.
 
 - **Tag edits during a recording.** A saved film only replays correctly against
   the tags it was recorded with. Decide what a live tag edit does to a recording
-  in progress. Settle before Phase 9.
+  in progress. Settle before Phase 9. Builder now reloads changed tags by itself while
+  a level runs, which makes this more pressing.
 - **Console commands and saved films.** A console command can change the
   simulation, so a film has to record it as an input or stop there. The same goes
   for possessing a biped and editing in Builder. Settle before Phase 9.
@@ -56,15 +57,23 @@ constitution if it needs it, then delete the entry here.
   numbers on the demo's door, and its sounds. The demo's door is in a new south wall,
   out of the fight's way on purpose, so no actor needs it. Nobody has watched actors
   use one.
-- **Doors and pathfinding.** Pathfinding does not know a door is there. An actor will
-  walk into a door that never opens, and one standing on a firing position in a doorway
-  holds the door open. Halo marks a machine as an obstacle, and as one only when shut.
+- **Review of doors in pathfinding.** A machine's tag has Halo's two flags,
+  `pathfinding_obstacle` and `but_not_when_open`, and the path search will not lead
+  across one that is in the way. Made without the developer: that a door with neither
+  flag is ignored as before, that a shut door counts as half a meter wider than itself,
+  and that the navmesh is not cut, so a door standing in the open with no walls beside
+  it is judged less exactly. Not done: a door that opens by itself is not treated as
+  passable when it is also marked as an obstacle, so one tag should not be used both
+  ways. And an actor on a firing position in a doorway still holds the door open.
 - **The no-allocation test was touchy.** `Update_DoesNotAllocate` allows one of its ten
   measurements to be off, for a charge .NET makes once. Four times that charge landed
   across the first two measurements and failed the test, never twice running. The test
   now does its work three times before it measures, and is as strict as before on what
   it measures. If it fails that way again, the cause is something else.
-- **A tag reload in Builder.** Builder cannot yet reload a changed tag while a level
-  runs, which the constitution describes and Halo's later tools do by themselves. The
-  game does it with F8, by starting the level again.
+- **Review of tags reloading in Builder.** Builder looks once a second for tags that
+  another program has saved, reads them again and carries on, as the constitution
+  describes and Halo's later tools do. Made without the developer: that it is always
+  on, that an open tag with unsaved changes is left alone without a word, and that a
+  crate or biped whose tag changed is put back at rest where it is. Lifeworker does not
+  do this yet, and the game still uses F8.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

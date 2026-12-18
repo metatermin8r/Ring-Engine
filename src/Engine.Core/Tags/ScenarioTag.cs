@@ -315,7 +315,7 @@ public sealed class MachinePaletteEntry : TagStruct
 
 /// <summary>How a machine starts out in a level. The names are Halo's.</summary>
 [Flags]
-public enum MachineFlags
+public enum MachinePlacementFlags
 {
     None = 0,
     InitiallyOpen = 1 << 0,
@@ -340,7 +340,7 @@ public sealed class MachinePlacement : TagStruct, IPlacement
     public Vector3 Rotation { get; private set; }
 
     [TagField("How it starts out.")]
-    public MachineFlags Flags { get; private set; }
+    public MachinePlacementFlags Flags { get; private set; }
 }
 
 public sealed class CratePaletteEntry : TagStruct

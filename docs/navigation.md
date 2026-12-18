@@ -69,6 +69,12 @@ state block, so a checkpoint can catch someone halfway through a jump.
 **Paths are found again once a second** for anyone walking. If many are needed at once,
 some wait a tick, which keeps every tick short.
 
+**Doors are not part of the navmesh.** It is never cut while a level runs. A
+[door](sandbox.md) marked as a pathfinding obstacle is a rectangle the search will not
+lead across, asked for afresh every tick. Paths are found again once a second, so
+everyone learns that a door has shut or opened within that time. Whoever is standing in
+the doorway can still plan a way out.
+
 ## Not here yet
 
 - Lifts and other moving surfaces, which need walkable areas of their own.

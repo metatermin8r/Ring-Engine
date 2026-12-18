@@ -323,16 +323,16 @@ public sealed class ObjectSystem
                 return !data.Details.IsNone;
             case DeviceMachineTag:
                 // How it starts out is the level's to say, so one made by a script starts shut, on, and automatic.
-                MachineFlags flags = data.Placement >= 0 && _world.Level.Placements[data.Placement].Source is MachinePlacement placed
-                    ? placed.Flags : MachineFlags.None;
-                float position = (flags & MachineFlags.InitiallyOpen) != 0 ? 1 : 0;
+                MachinePlacementFlags flags = data.Placement >= 0 && _world.Level.Placements[data.Placement].Source is MachinePlacement placed
+                    ? placed.Flags : MachinePlacementFlags.None;
+                float position = (flags & MachinePlacementFlags.InitiallyOpen) != 0 ? 1 : 0;
                 data.Details = state.Devices.Allocate(new DeviceData
                 {
                     Object = handle,
                     Position = position,
                     DesiredPosition = position,
-                    Power = (flags & MachineFlags.InitiallyOff) != 0 ? 0 : 1,
-                    IsAutomatic = (flags & MachineFlags.DoesNotOperateAutomatically) != 0 ? 0 : 1,
+                    Power = (flags & MachinePlacementFlags.InitiallyOff) != 0 ? 0 : 1,
+                    IsAutomatic = (flags & MachinePlacementFlags.DoesNotOperateAutomatically) != 0 ? 0 : 1,
                     IsSolid = position < DeviceSystem.SolidBelow ? 1 : 0,
                 });
                 return !data.Details.IsNone;

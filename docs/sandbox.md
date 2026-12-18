@@ -86,8 +86,11 @@ none, it stays where it is.
 - **A level sets how it starts,** with Halo's flags: `initially_open`, `initially_off`
   for no power, and `does_not_operate_automatically`. Builder places machines like
   scenery, under **Objects > Machines**.
-- **Pathfinding takes no notice of doors,** so a doorway counts as open ground. That
-  suits doors that open by themselves. An actor will walk into one that never opens.
+- **Pathfinding takes no notice of a door unless its tag says so,** with Halo's two
+  `machine_flags`. A doorway counts as open ground, which suits a door that opens for
+  whoever comes. For one that may stay shut, set `pathfinding_obstacle` and
+  `but_not_when_open`: then nobody plans a way through it while it is shut, and they go
+  round or wait as near as they can get. With only the first, nobody ever does.
 
 A level can hold 32 machines.
 

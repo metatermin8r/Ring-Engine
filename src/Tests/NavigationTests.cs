@@ -74,6 +74,105 @@ public sealed class NavigationTests : IDisposable
         return ticks;
     }
 
+    // ---- Doors ----
+
+    /// <summary>
+    /// A wall along Z with a doorway in the middle and a door in it, which no script or
+    /// biped has opened. The wall stops 11 meters either way, so there is a long way round.
+    /// </summary>
+    /// <param name="flags">What the door's tag says pathfinding should make of it.</param>
+    private World StartAtDoor(string flags)
+    {
+        _level.Write("door.device_machine", $$"""
+            { "tag": "device_machine", "version": 1, "size": [2.4, 2.6, 0.2], "position_transition_time": 0.5, "machine_flags": [{{flags}}] }
+            """);
+        _level.AddFloor();
+        _level.Place("scenery", "wall.scenery", new Vector3(0, 1.5f, -6.4f));
+        _level.Place("scenery", "wall.scenery", new Vector3(0, 1.5f, 6.4f));
+        int index = _level.Place("machines", "door.device_machine", new Vector3(0, 1.3f, 0), "gate", new Vector3(90, 0, 0));
+        Engine.Core.Tags.TagField machines = _level.Field("machines");
+        var block = (Engine.Core.Tags.ITagBlock)machines.Get(_level.FindTag("level.scenario").Tag);
+        _level.Set("machines", Engine.Core.Tags.Editing.TagEdits.Replace(
+            block, index, Engine.Core.Tags.Editing.TagEdits.Set(machines.Element!, block[index], "flags", MachinePlacementFlags.DoesNotOperateAutomatically)));
+        AddTrooper(new Vector3(-4, 0, 0));
+        Assert.Empty(_level.GeneratePathfinding());
+        World world = _level.Start();
+        for (int i = 0; i < 20; i++)
+        {
+            world.Update();
+        }
+
+        return world;
+    }
+
+    /// <summary>Sends the trooper to the far side of the wall, straight across from where it starts.</summary>
+    private int CrossTheWall(World world, int limit = 900)
+    {
+        Assert.True(world.Navigation.WalkTo(_level.FindHandle(world, "walker"), new Vector3(4, 0, 0)));
+        return WalkUntilDone(world, limit);
+    }
+
+    [Fact]
+    public void AShutDoorThatIsAnObstacle_IsGoneRound_AndWalkedThroughOnceItIsOpen()
+    {
+        World world = StartAtDoor("\"pathfinding_obstacle\", \"but_not_when_open\"");
+        int round = CrossTheWall(world);
+        Assert.Equal(WalkState.Arrived, State(world));
+        AssertNear(new Vector3(4, 0, 0), Feet(world));
+        Assert.Equal(0, world.Devices.Get(_level.FindHandle(world, "gate")).Position);
+
+        // Open, it is the short way back.
+        Assert.Null(world.Evaluate("(device_set_position gate 1)").Error);
+        for (int i = 0; i < 40; i++)
+        {
+            world.Update();
+        }
+
+        Assert.True(world.Navigation.WalkTo(_level.FindHandle(world, "walker"), new Vector3(-4, 0, 0)));
+        int through = WalkUntilDone(world, 900);
+        Assert.Equal(WalkState.Arrived, State(world));
+        AssertNear(new Vector3(-4, 0, 0), Feet(world));
+        Assert.True(through < 200 && round > through * 2, $"round {round}, through {through}");
+    }
+
+    [Fact]
+    public void ADoorThatIsAlwaysAnObstacle_IsGoneRoundEvenWhenOpen()
+    {
+        World world = StartAtDoor("\"pathfinding_obstacle\"");
+        Assert.Null(world.Evaluate("(device_set_position_immediate gate 1)").Error);
+        int round = CrossTheWall(world);
+        Assert.Equal(WalkState.Arrived, State(world));
+        Assert.True(round > 250, $"round {round}");
+    }
+
+    [Fact]
+    public void ADoorThatIsNotAnObstacle_IsWalkedInto_AsBefore()
+    {
+        // Pathfinding takes no notice of it, which is right for a door that opens for whoever comes. This one never does.
+        World world = StartAtDoor("");
+        CrossTheWall(world, 400);
+        Assert.True(Feet(world).X < 0, $"{Feet(world)}");
+        Assert.InRange(MathF.Abs(Feet(world).Z), 0, 1.5f);
+    }
+
+    [Fact]
+    public void WhoeverIsStandingInADoorway_CanStillPlanAWayOut()
+    {
+        World world = StartAtDoor("\"pathfinding_obstacle\", \"but_not_when_open\"");
+        Assert.Null(world.Evaluate("(device_set_position_immediate gate 1)").Error);
+        Assert.Null(world.Evaluate("(object_set_position walker 0 1 0)").Error);
+        for (int i = 0; i < 30; i++)
+        {
+            world.Update();
+        }
+
+        // The door tries to shut and waits for them. To pathfinding it is shut, and they are inside it.
+        Assert.Null(world.Evaluate("(device_set_position_immediate gate 0)").Error);
+        int ticks = CrossTheWall(world);
+        Assert.Equal(WalkState.Arrived, State(world));
+        Assert.True(ticks < 150, $"{ticks}");
+    }
+
     [Fact]
     public void Trooper_WalksStraight_AtFullSpeed()
     {

@@ -32,6 +32,9 @@ public sealed class NavigationSystem
     private const float LookAhead = 1.2f;
     private const float LookAround = 4;
 
+    /// <summary>How much wider than itself a shut door counts as when planning, which is more than anyone's radius.</summary>
+    private const float BlockMargin = 0.5f;
+
     private const float Tick = EngineInfo.SecondsPerTick;
 
     private readonly World _world;
@@ -40,6 +43,7 @@ public sealed class NavigationSystem
     private readonly PathCorner[] _found = new PathCorner[WalkCorners.Count];
     private readonly Obstacle[] _obstacles = new Obstacle[GameState.MaxObjects];
     private readonly int[] _near = new int[64];
+    private readonly PathBlock[] _blocks = new PathBlock[GameState.MaxDevices];
     private PathFinder? _finder;
     private int _obstacleCount;
 
@@ -149,6 +153,7 @@ public sealed class NavigationSystem
             if (!hasLooked)
             {
                 FindObstacles();
+                _finder?.SetBlocks(_blocks.AsSpan(0, _world.Devices.ListPathBlocks(_blocks, BlockMargin)));
                 hasLooked = true;
             }
 

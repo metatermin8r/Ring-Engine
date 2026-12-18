@@ -9,6 +9,19 @@ public enum MachineType
     Door,
 }
 
+/// <summary>What pathfinding makes of a machine. The names are Halo's.</summary>
+[Flags]
+public enum MachineFlags
+{
+    None = 0,
+
+    /// <summary>Nobody plans a way through it. Without this, pathfinding takes no notice of it, which suits a door that opens for whoever comes.</summary>
+    PathfindingObstacle = 1 << 0,
+
+    /// <summary>With the one above: it is only in the way while it is shut.</summary>
+    ButNotWhenOpen = 1 << 1,
+}
+
 /// <summary>
 /// Something in a level that opens and closes: a door, for now. Halo calls these
 /// devices. It has a position, from 0 for shut to 1 for open, and its clip is not
@@ -34,6 +47,9 @@ public sealed class DeviceMachineTag : Tag, IAppearance
 
     [TagField("What kind of machine it is.")]
     public MachineType MachineType { get; private set; }
+
+    [TagField("What pathfinding makes of it. A door that may stay shut should be an obstacle, but not when open.")]
+    public MachineFlags MachineFlags { get; private set; }
 
     [TagField("How long it takes to go from shut to open, or back.", Unit = "s", Min = 0, Max = 600)]
     public float PositionTransitionTime { get; private set; } = 1;

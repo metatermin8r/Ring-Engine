@@ -98,6 +98,9 @@ public sealed class World : IDisposable
         State.Adopt(next.Fingerprint);
         Navigation.UseLevel();
         Objects.ApplyEdit(old, placements);
+
+        // A tag that was read again may give its objects another shape.
+        Physics.MatchBodies();
         if (old.HasSameScript(next) && Scripts.TryRenumber(placements))
         {
             return true;

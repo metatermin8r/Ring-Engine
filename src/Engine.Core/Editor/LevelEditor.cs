@@ -61,6 +61,7 @@ public sealed class LevelEditor
     private string _scriptErrors = "";
     private Tag _applied;
     private Tag? _appliedNavmesh;
+    private bool _tagsWereReloaded;
     private TagDocument? _navmesh;
 
     // Remembers the last answer, because it is asked for on every frame.
@@ -107,6 +108,54 @@ public sealed class LevelEditor
             }
 
             return _needsPathfinding;
+        }
+    }
+
+    /// <summary>
+    /// Picks up tags that another program has changed on disk, such as a model saved in
+    /// Lifeworker, and carries on with the level as it is: nothing starts again. Halo's
+    /// later tools do the same. A tag that is open here with unsaved changes is left alone.
+    /// </summary>
+    /// <param name="workspace">The workspace the level's document is open in.</param>
+    /// <returns>The tags that were read again.</returns>
+    public List<TagSlot> ReloadChangedTags(TagWorkspace workspace)
+    {
+        List<TagSlot> reloaded = workspace.ReloadChanged();
+        if (reloaded.Count > 0)
+        {
+            _tagsWereReloaded = true;
+            ApplyEdits();
+        }
+
+        return reloaded;
+    }
+
+    /// <summary>
+    /// What a biped is playing, for the States overlay: its clip and the frame it is on,
+    /// and the clip laid over that while one is. "" if it has no clips.
+    /// </summary>
+    public static string DescribeClips(World world, DatumHandle biped)
+    {
+        BipedData body = world.Bipeds.Get(biped);
+        if (((BipedTag)world.Objects.GetDefinition(biped)).AnimationGraph.Tag is not AnimationGraphTag graph
+            || body.Animation <= 0 || body.Animation > graph.Animations.Count)
+        {
+            return "";
+        }
+
+        string text = Describe(body.Animation - 1, world.Tick - body.AnimationStart, goesRound: true)!;
+        return body.Overlay > 0 && body.Overlay <= graph.Animations.Count
+            && Describe(body.Overlay - 1, world.Tick - body.OverlayStart, goesRound: false) is string over
+            ? $"{text} + {over}"
+            : text;
+
+        // Null for a clip that plays once and has finished.
+        string? Describe(int animation, int ticks, bool goesRound)
+        {
+            AnimationClip clip = graph.Animations[animation];
+            int last = clip.FrameCount - 1;
+            int frame = last <= 0 ? 0 : (int)(ticks * clip.FramesPerSecond * EngineInfo.SecondsPerTick);
+            return !goesRound && frame >= last && last > 0 ? null : $"{clip.Name} {(last <= 0 ? 0 : frame % last)}/{last}";
         }
     }
 
@@ -776,11 +825,12 @@ public sealed class LevelEditor
 
     private void ApplyEdits()
     {
-        if ((_applied, _appliedNavmesh) == FindTags())
+        if ((_applied, _appliedNavmesh) == FindTags() && !_tagsWereReloaded)
         {
             return;
         }
 
+        _tagsWereReloaded = false;
         (_applied, _appliedNavmesh) = FindTags();
         Level next = LoadLevel();
         if (World.Tick == 0)

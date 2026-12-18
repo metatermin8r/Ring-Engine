@@ -363,6 +363,9 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         return _buffer.AsSpan(0, length);
     }
 
+    /// <summary>Makes again the body of any object whose tag is not the one its body was made from. For editors, between ticks.</summary>
+    public void MatchBodies() => MatchBodiesToObjects();
+
     /// <summary>Removes bodies whose objects are gone or different, then adds any that are missing.</summary>
     private void MatchBodiesToObjects()
     {

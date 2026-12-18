@@ -84,6 +84,39 @@ public sealed class DeviceSystem
         return true;
     }
 
+    /// <summary>
+    /// Lists the machines that nobody should plan a way through right now, as Halo's
+    /// flags have it: every one marked as an obstacle, unless it is marked as not one
+    /// when open and is open enough to walk through. Returns how many.
+    /// </summary>
+    /// <param name="margin">How much wider than itself each counts as, so that nobody plans to squeeze past its end.</param>
+    internal int ListPathBlocks(Span<Navigation.PathBlock> blocks, float margin)
+    {
+        int count = 0;
+        foreach (DatumHandle details in Pool)
+        {
+            DeviceData device = Pool.Get(details);
+            var tag = (DeviceMachineTag)_world.Objects.GetDefinition(device.Object);
+            bool isOpen = device.IsSolid == 0;
+            if ((tag.MachineFlags & MachineFlags.PathfindingObstacle) == 0
+                || ((tag.MachineFlags & MachineFlags.ButNotWhenOpen) != 0 && isOpen) || count == blocks.Length)
+            {
+                continue;
+            }
+
+            ObjectData placed = _world.Objects.Get(device.Object);
+            Vector3 along = Vector3.Transform(Vector3.UnitX, placed.Rotation);
+            var across = new Vector2(along.X, along.Z);
+            blocks[count++] = new Navigation.PathBlock(
+                new Vector2(placed.Position.X, placed.Position.Z),
+                across.LengthSquared() < 1e-6f ? Vector2.UnitX : Vector2.Normalize(across),
+                tag.Size.X / 2 + margin, tag.Size.Z / 2 + 0.05f,
+                placed.Position.Y - tag.Size.Y / 2 - 0.5f, placed.Position.Y + tag.Size.Y / 2);
+        }
+
+        return count;
+    }
+
     internal void Update()
     {
         foreach (DatumHandle details in Pool)

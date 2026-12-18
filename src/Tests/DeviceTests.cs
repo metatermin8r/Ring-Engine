@@ -38,7 +38,7 @@ public sealed class DeviceTests : IDisposable
 
     /// <summary>Places the door standing on the floor at the origin, and a player if asked for.</summary>
     /// <param name="player">Where the player's feet start, or null for nobody.</param>
-    private World Start(MachineFlags flags = MachineFlags.DoesNotOperateAutomatically, Vector3? player = null)
+    private World Start(MachinePlacementFlags flags = MachinePlacementFlags.DoesNotOperateAutomatically, Vector3? player = null)
     {
         int index = _level.Place("machines", "door.device_machine", new Vector3(0, 1.3f, 0), "gate");
         TagField machines = _level.Field("machines");
@@ -113,7 +113,7 @@ public sealed class DeviceTests : IDisposable
     [Fact]
     public void WithNoPower_ADoorStaysWhereItIs()
     {
-        World world = Start(MachineFlags.DoesNotOperateAutomatically | MachineFlags.InitiallyOff);
+        World world = Start(MachinePlacementFlags.DoesNotOperateAutomatically | MachinePlacementFlags.InitiallyOff);
         Assert.Equal(0f, Ask(world, "(device_get_power gate)"));
         Tell(world, "(device_set_position gate 1)");
         Run(world, 120);
@@ -131,7 +131,7 @@ public sealed class DeviceTests : IDisposable
     [Fact]
     public void ALevelCanStartADoorOpen_AndAScriptCanPutItAnywhereAtOnce()
     {
-        World world = Start(MachineFlags.DoesNotOperateAutomatically | MachineFlags.InitiallyOpen);
+        World world = Start(MachinePlacementFlags.DoesNotOperateAutomatically | MachinePlacementFlags.InitiallyOpen);
         Assert.Equal((1, 1, 0), (Gate(world).Position, Gate(world).DesiredPosition, Gate(world).IsSolid));
         Tell(world, "(device_set_position_immediate gate 0.25)");
         Assert.Equal((0.25f, 0.25f, 1), (Gate(world).Position, Gate(world).DesiredPosition, Gate(world).IsSolid));
@@ -209,7 +209,7 @@ public sealed class DeviceTests : IDisposable
     [Fact]
     public void ADoorDoesNotShutOnSomeone_AndWaitsUntilTheyHaveGone()
     {
-        World world = Start(MachineFlags.DoesNotOperateAutomatically | MachineFlags.InitiallyOpen, player: Vector3.Zero);
+        World world = Start(MachinePlacementFlags.DoesNotOperateAutomatically | MachinePlacementFlags.InitiallyOpen, player: Vector3.Zero);
         Run(world, 30);
         Tell(world, "(device_set_position gate 0)");
         Run(world, 120);
@@ -227,7 +227,7 @@ public sealed class DeviceTests : IDisposable
     [Fact]
     public void ADoorOpensForWhoeverComesNear_StaysOpenAWhile_AndShuts_MakingItsEffects()
     {
-        World world = Start(MachineFlags.None, player: new Vector3(0, 0, 8));
+        World world = Start(MachinePlacementFlags.None, player: new Vector3(0, 0, 8));
         var made = new List<string>();
         var seen = new HashSet<DatumHandle>();
         void Watch(int ticks, float forward)
@@ -289,7 +289,7 @@ public sealed class DeviceTests : IDisposable
     [Fact]
     public void RunningDoors_CostsNoMemory_AndAFullPoolRefusesAnotherDoor()
     {
-        World world = Start(MachineFlags.None, player: new Vector3(0, 0, 2));
+        World world = Start(MachinePlacementFlags.None, player: new Vector3(0, 0, 2));
         Run(world, 30);
         SteadyState.AssertNoAllocation(() => Run(world, 300, forward: 1));
 

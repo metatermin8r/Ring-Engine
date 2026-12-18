@@ -21,6 +21,15 @@ public readonly record struct PathCorner(Vector3 Position, bool IsJump);
 internal readonly record struct FoundPath(int CornerCount, PathEnd End, float Length);
 
 /// <summary>
+/// Something no path may cross, such as a shut door: a rectangle seen from above,
+/// between two heights. The navmesh is never cut for these. The search just will not
+/// lead across one.
+/// </summary>
+/// <param name="Center">Its middle, as x and z.</param>
+/// <param name="Across">Which way its width runs, as x and z, 1 long.</param>
+internal readonly record struct PathBlock(Vector2 Center, Vector2 Across, float HalfWidth, float HalfDepth, float Bottom, float Top);
+
+/// <summary>
 /// Finds the way from one place to another. The library is only asked simple
 /// questions. Its own search is slow on big levels, allocates memory, and can lead
 /// people through walls: see /spikes/pathfinding-determinism. All working space is
@@ -41,6 +50,8 @@ internal sealed class PathFinder : DtNavMeshQuery
     private readonly int[] _open;
     private readonly long[] _path = new long[MaxPieces];
     private readonly long[] _crossed = new long[16];
+    private readonly PathBlock[] _blocks = new PathBlock[Simulation.GameState.MaxDevices];
+    private int _blockCount;
     private int _openCount;
     private int _search;
 
@@ -62,6 +73,66 @@ internal sealed class PathFinder : DtNavMeshQuery
 
     /// <summary>How many pieces the last search looked at, which is nearly all of what it costs.</summary>
     public int Visited { get; private set; }
+
+    /// <summary>Says what no path may cross from now on. It is asked again every tick, because doors open and shut.</summary>
+    public void SetBlocks(ReadOnlySpan<PathBlock> blocks)
+    {
+        _blockCount = Math.Min(blocks.Length, _blocks.Length);
+        blocks[.._blockCount].CopyTo(_blocks);
+    }
+
+    /// <summary>
+    /// True if walking straight from one place to another would cross something that
+    /// is in the way. Starting inside it does not count, so that whoever is standing
+    /// in a doorway as it shuts can still leave.
+    /// </summary>
+    private bool IsBlocked(Vector3 from, Vector3 to)
+    {
+        for (int i = 0; i < _blockCount; i++)
+        {
+            ref readonly PathBlock block = ref _blocks[i];
+            if (Math.Max(from.Y, to.Y) < block.Bottom || Math.Min(from.Y, to.Y) > block.Top)
+            {
+                continue;
+            }
+
+            // Measured along and across the rectangle, where it is upright and centered.
+            var deep = new Vector2(-block.Across.Y, block.Across.X);
+            Vector2 start = new Vector2(from.X, from.Z) - block.Center;
+            Vector2 end = new Vector2(to.X, to.Z) - block.Center;
+            (float startAcross, float startDeep) = (Vector2.Dot(start, block.Across), Vector2.Dot(start, deep));
+            (float endAcross, float endDeep) = (Vector2.Dot(end, block.Across), Vector2.Dot(end, deep));
+            if (MathF.Abs(startAcross) < block.HalfWidth && MathF.Abs(startDeep) < block.HalfDepth)
+            {
+                continue;
+            }
+
+            // The part of the step that is between each pair of sides. If the two parts overlap, it goes through.
+            float enter = 0;
+            float leave = 1;
+            if (Clip(startAcross, endAcross - startAcross, block.HalfWidth, ref enter, ref leave)
+                && Clip(startDeep, endDeep - startDeep, block.HalfDepth, ref enter, ref leave))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        static bool Clip(float start, float step, float half, ref float enter, ref float leave)
+        {
+            if (MathF.Abs(step) < 1e-6f)
+            {
+                return MathF.Abs(start) < half;
+            }
+
+            float a = (-half - start) / step;
+            float b = (half - start) / step;
+            enter = Math.Max(enter, Math.Min(a, b));
+            leave = Math.Min(leave, Math.Max(a, b));
+            return enter <= leave;
+        }
+    }
 
     /// <summary>Finds the nearest place to stand.</summary>
     /// <param name="piece">Which piece of the mesh it is on. Only means anything until the mesh changes.</param>
@@ -170,6 +241,14 @@ internal sealed class PathFinder : DtNavMeshQuery
                     _mesh.GetTileAndPolyByRefUnsafe(neighbor, out DtMeshTile nextTile, out DtPoly nextPiece);
                     RcVec3f middle = default;
                     GetEdgeMidPoint(node.Piece, piece, tile, neighbor, nextPiece, nextTile, ref middle);
+                    Vector3 position = Navmesh.ToNumerics(middle);
+                    if (_blockCount > 0 && (IsBlocked(node.Position, position) || (index == last && IsBlocked(position, goal))))
+                    {
+                        // A shut door is in the way of coming in by this edge. The piece is left as if it had
+                        // not been seen, so that it is judged afresh if it is reached by another edge.
+                        continue;
+                    }
+
                     next = new Node
                     {
                         Piece = neighbor,
@@ -177,10 +256,14 @@ internal sealed class PathFinder : DtNavMeshQuery
                         OpenAt = -1,
                         Search = _search,
                         IsJump = nextPiece.GetPolyType() == DtPolyTypes.DT_POLYTYPE_OFFMESH_CONNECTION,
-                        Position = Navmesh.ToNumerics(middle),
+                        Position = position,
                         Cost = float.MaxValue,
                         Total = float.MaxValue,
                     };
+                }
+                else if (_blockCount > 0 && IsBlocked(node.Position, next.Position))
+                {
+                    continue;
                 }
 
                 float cost = node.Cost + Vector3.Distance(node.Position, next.Position) + (next.IsJump ? JumpCost : 0);

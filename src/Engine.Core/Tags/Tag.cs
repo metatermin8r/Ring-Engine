@@ -197,6 +197,9 @@ public sealed class TagSlot
     /// <summary>The bulk data last read from or written to disk, to avoid writing it again needlessly.</summary>
     internal TagData? DataOnDisk { get; set; }
 
+    /// <summary>When its file and its data file were last written, as of the last time it was read or saved here.</summary>
+    internal (long Tag, long Data) Stamp { get; set; }
+
     /// <summary>Problems found while reading the file.</summary>
     public IReadOnlyList<TagIssue> LoadIssues { get; internal set; } = [];
 }
