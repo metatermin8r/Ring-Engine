@@ -177,6 +177,10 @@ public abstract class EditorWindow : Game
         {
             _renderer.Dispose();
             _renderer = null;
+
+            // The handles' library keeps its own note of the context. Left pointing at one that is gone, the
+            // program sometimes ended with an access violation after its window had closed, once handles had been used.
+            ImGuizmo.SetImGuiContext(default);
             ImGui.DestroyContext(_context);
         }
 
