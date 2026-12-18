@@ -3,10 +3,14 @@ using Engine.Core.Editor;
 using Engine.Core.Tags;
 using Engine.Core.Tags.Editing;
 using Hexa.NET.ImGui;
+using Hexa.NET.ImGuizmo;
 
 namespace Lifeworker;
 
-/// <summary>Lifeworker's layout: tags on the left, open tags in tabs, problems and references below.</summary>
+/// <summary>
+/// Lifeworker's layout: tags on the left, open tags in tabs, problems and references
+/// below. A tag that can be looked at has a 3D view beside its fields.
+/// </summary>
 public sealed class LifeworkerInterface
 {
     private const string NewTagPopup = "New tag";
@@ -40,7 +44,11 @@ public sealed class LifeworkerInterface
     {
         _workspace = new TagWorkspace(library);
         _grid = new TagPropertyGrid(_workspace);
+        Preview = new ModelPreview(_workspace);
     }
+
+    /// <summary>The 3D view of the open tag. The window draws its 3D once the interface is laid out.</summary>
+    public ModelPreview Preview { get; }
 
     /// <summary>True once it is safe to close the window.</summary>
     public bool CanExit { get; private set; }
@@ -61,11 +69,15 @@ public sealed class LifeworkerInterface
 
     public void Draw()
     {
+        ImGuizmo.BeginFrame();
+        Preview.StartFrame();
         ImGuiViewportPtr viewport = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos);
         ImGui.SetNextWindowSize(viewport.Size);
+
+        // The window has no background of its own, so that a preview's 3D can show through it. See DrawBackground.
         const ImGuiWindowFlags Flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove
-            | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.MenuBar;
+            | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.MenuBar | ImGuiWindowFlags.NoBackground;
         ImGui.Begin("Lifeworker", Flags);
         DrawMenu();
 
@@ -85,6 +97,25 @@ public sealed class LifeworkerInterface
 
         DrawPopups();
         ImGui.End();
+        DrawBackground(viewport.Pos, viewport.Pos + viewport.Size);
+    }
+
+    /// <summary>Paints the window's background everywhere except where a preview's 3D is, as Builder does around its level.</summary>
+    private void DrawBackground(Vector2 start, Vector2 end)
+    {
+        ImDrawListPtr background = ImGui.GetBackgroundDrawList();
+        uint color = ImGui.GetColorU32(ImGuiCol.WindowBg);
+        if (Preview.View is not var (position, size))
+        {
+            background.AddRectFilled(start, end, color);
+            return;
+        }
+
+        Vector2 viewEnd = position + size;
+        background.AddRectFilled(start, new Vector2(end.X, position.Y), color);
+        background.AddRectFilled(new Vector2(start.X, viewEnd.Y), end, color);
+        background.AddRectFilled(new Vector2(start.X, position.Y), new Vector2(position.X, viewEnd.Y), color);
+        background.AddRectFilled(new Vector2(viewEnd.X, position.Y), new Vector2(end.X, viewEnd.Y), color);
     }
 
     // ---- Menu ----
@@ -287,13 +318,30 @@ public sealed class LifeworkerInterface
         ImGui.EndDisabled();
         ImGui.SameLine();
         ImGui.TextDisabled(document.Path);
-        ImGui.BeginChild("fields");
+        if (!PreviewScene.Supports(document.Slot.Tag))
+        {
+            ImGui.BeginChild("fields");
+            DrawFields(document);
+            ImGui.EndChild();
+            return;
+        }
+
+        // The fields on the left and the view on the right, with the edge between them to drag.
+        ImGui.BeginChild("fields beside view", new Vector2(ImGui.GetContentRegionAvail().X * 0.42f, 0), ImGuiChildFlags.ResizeX);
+        DrawFields(document);
+        ImGui.EndChild();
+        ImGui.SameLine();
+        ImGui.BeginChild("view", Vector2.Zero, ImGuiChildFlags.Borders, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+        Preview.Draw(document);
+        ImGui.EndChild();
+    }
+
+    private void DrawFields(TagDocument document)
+    {
         if (_grid.Draw(document) is string path)
         {
             Open(path);
         }
-
-        ImGui.EndChild();
     }
 
     // ---- Results ----

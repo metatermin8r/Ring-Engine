@@ -116,6 +116,49 @@ public sealed class Poser
         return (uint)place.Node < (uint)model.Nodes.Count ? local * _world[place.Node] : local;
     }
 
+    /// <summary>
+    /// Where a bone is compared with its model, as the bones were left by the last call to
+    /// <see cref="FindBones(ModelTag, in Playing, Span{Matrix4x4})"/> for that model.
+    /// </summary>
+    public Matrix4x4 FindNode(int node) => _world[node];
+
+    /// <summary>
+    /// Where a marker is compared with its model when nothing is moving the model.
+    /// Only valid when the model's <see cref="ModelTag.FindDataProblem"/> returns null.
+    /// </summary>
+    public static Matrix4x4 FindRestMarker(ModelTag model, int marker)
+    {
+        ModelMarker place = model.Markers[marker];
+        Matrix4x4 result = Matrix4x4.CreateFromQuaternion(Angles.ToQuaternion(place.Rotation)) * Matrix4x4.CreateTranslation(place.Position);
+        for (int node = place.Node; (uint)node < (uint)model.Nodes.Count; node = model.Nodes[node].Parent)
+        {
+            result *= model.NodeData[node].Rest.ToMatrix();
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Where something held goes, compared with the model holding it: its grip marker on
+    /// the holder's hand marker, as in Halo. With no grip marker, its own middle goes
+    /// there. Null if the holder has no such hand marker. The holder's bones are as the
+    /// last call to <see cref="FindBones(ModelTag, in Playing, Span{Matrix4x4})"/> left them.
+    /// </summary>
+    /// <param name="held">What is held, or null. Its <see cref="ModelTag.FindDataProblem"/> must return null.</param>
+    public Matrix4x4? FindHeld(ModelTag holder, string handMarker, ModelTag? held, string gripMarker)
+    {
+        if (holder.FindMarker(handMarker) is not (>= 0 and int hand))
+        {
+            return null;
+        }
+
+        Matrix4x4 place = FindMarker(holder, hand);
+        return held is not null && held.FindMarker(gripMarker) is >= 0 and int grip
+            && Matrix4x4.Invert(FindRestMarker(held, grip), out Matrix4x4 toGrip)
+            ? toGrip * place
+            : place;
+    }
+
     /// <summary>Lets the clip that is laid over take the bones it moves, easing in and out again.</summary>
     private void LayOver(AnimationGraphTag graph, in Playing playing)
     {

@@ -183,6 +183,15 @@ int Add<T>(ReadOnlySpan<T> values, string type, int componentType, int count, st
 
 // Written so that reading it back gives exactly the same number, which the smallest and largest of each list must be.
 static string N(float value) => value.ToString("R", CultureInfo.InvariantCulture);
+
+// The turn that points something's +X one way and its +Z another. Its +Y follows from those.
+static Quaternion Facing(Vector3 x, Vector3 z)
+{
+    (x, z) = (Vector3.Normalize(x), Vector3.Normalize(z));
+    Vector3 y = Vector3.Cross(z, x);
+    return Quaternion.CreateFromRotationMatrix(new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1));
+}
+
 static string V(Vector3 value) => $"[{N(value.X)},{N(value.Y)},{N(value.Z)}]";
 static string Q(Quaternion value) => $"[{N(value.X)},{N(value.Y)},{N(value.Z)},{N(value.W)}]";
 
@@ -232,18 +241,25 @@ int bind = Add<float>(binds, "MAT4", 5126, bones.Length);
 (Quaternion upperTurn, Quaternion foreTurn) = Arm("r", rightElbow, rightHand);
 Quaternion handTurn = Quaternion.Concatenate(foreTurn, upperTurn);
 int marker = bones.Length;
-int body = bones.Length + 1;
+int back = bones.Length + 1;
+int hip = bones.Length + 2;
+int body = bones.Length + 3;
 var nodes = bones.Select((bone, index) =>
 {
     var children = Enumerable.Range(0, bones.Length).Where(other => bones[other].Parent == index).ToList();
-    if (bone.Name == "r hand")
+    if (bone.Name is "r hand" or "spine" or "r thigh")
     {
-        children.Add(marker);
+        children.Add(bone.Name == "r hand" ? marker : bone.Name == "spine" ? back : hip);
     }
 
     return $"{{\"name\":\"{bone.Name}\",\"translation\":{V(bone.Offset)}{(children.Count > 0 ? $",\"children\":[{string.Join(',', children)}]" : "")}}}";
 }).ToList();
 nodes.Add($"{{\"name\":\"#right hand\",\"translation\":{V(new Vector3(0, -0.06f, 0))},\"rotation\":{Q(Quaternion.Inverse(handTurn))}}}");
+
+// Where a spare weapon is stowed. A weapon points along -Z with its top along +Y. On the back it lies
+// on its side with the barrel down and a little across. On the hip it lies against the thigh, barrel down.
+nodes.Add($"{{\"name\":\"#back\",\"translation\":{V(new Vector3(0, 0.2f, 0.17f))},\"rotation\":{Q(Facing(new Vector3(0, 0, 1), new Vector3(-0.4f, 0.9f, 0)))}}}");
+nodes.Add($"{{\"name\":\"#hip\",\"translation\":{V(new Vector3(0.11f, -0.16f, 0))},\"rotation\":{Q(Facing(new Vector3(1, 0, 0), new Vector3(0, 1, 0)))}}}");
 nodes.Add("{\"name\":\"trooper\",\"mesh\":0,\"skin\":0}");
 
 var animations = new List<string>();

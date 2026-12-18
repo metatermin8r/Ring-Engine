@@ -4,7 +4,6 @@ using Engine.Core.Editor;
 using Engine.Core.Navigation;
 using Engine.Core.Rendering;
 using Engine.Core.Tags;
-using Hexa.NET.ImGuizmo;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -33,15 +32,6 @@ public class BuilderWindow : EditorWindow
     protected override void Initialize()
     {
         base.Initialize();
-        ImGuizmo.SetImGuiContext(Hexa.NET.ImGui.ImGui.GetCurrentContext());
-
-        // The handles are sized in pixels too.
-        StylePtr handles = ImGuizmo.GetStyle();
-        handles.TranslationLineThickness *= Scale;
-        handles.TranslationLineArrowSize *= Scale;
-        handles.RotationLineThickness *= Scale;
-        handles.RotationOuterLineThickness *= Scale;
-        handles.CenterCircleSize *= Scale;
         _renderer = new LevelRenderer(GraphicsDevice);
         _navmeshRenderer = new NavmeshRenderer(GraphicsDevice);
         _sounds = SoundPlayer.TryCreate();

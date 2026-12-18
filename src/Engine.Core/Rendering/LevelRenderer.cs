@@ -9,7 +9,7 @@ namespace Engine.Core.Rendering;
 
 /// <summary>
 /// Draws a running world, lit by one sun. It only ever reads, so it cannot affect
-/// the simulation.
+/// the simulation. It can also draw models by themselves, for an editor to show one.
 /// </summary>
 public sealed class LevelRenderer : IDisposable
 {
@@ -42,9 +42,9 @@ public sealed class LevelRenderer : IDisposable
     private readonly System.Numerics.Matrix4x4[] _bones = new System.Numerics.Matrix4x4[ModelTag.MaxNodes];
     private readonly Matrix[] _boneMatrices = new Matrix[ModelTag.MaxNodes];
     private readonly ParticleRenderer _particles;
-    private readonly Dictionary<Tag, Mesh> _meshes = [];
+    private readonly Dictionary<object, Mesh> _meshes = [];
     private readonly Dictionary<BitmapTag, Texture2D> _textures = [];
-    private readonly HashSet<Tag> _used = [];
+    private readonly HashSet<object> _used = [];
 
     public LevelRenderer(GraphicsDevice device)
     {
@@ -75,8 +75,11 @@ public sealed class LevelRenderer : IDisposable
         effect.DirectionalLight2.Enabled = false;
     }
 
-    /// <param name="player">Whoever's eyes this is seen through, or null for a free camera.</param>
-    public void Draw(WorldClock clock, Matrix view, Matrix projection, PlayerView? player = null)
+    /// <summary>
+    /// Gets ready to draw models one at a time with <see cref="DrawModel"/>. Finish with
+    /// <see cref="End"/>. Drawing a level does both by itself.
+    /// </summary>
+    public void Begin(Matrix view, Matrix projection)
     {
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
@@ -90,6 +93,32 @@ public sealed class LevelRenderer : IDisposable
         _skinned.View = view;
         _skinned.Projection = projection;
         _used.Clear();
+    }
+
+    /// <summary>
+    /// Draws one model, between <see cref="Begin"/> and <see cref="End"/>. Returns false
+    /// if there is nothing to draw, because its data is damaged or it is empty.
+    /// </summary>
+    /// <param name="bones">From a <see cref="Poser"/>, one for each of the model's bones. Not used for a model with none.</param>
+    /// <param name="world">Where the model's origin goes.</param>
+    public bool DrawModel(ModelTag model, ReadOnlySpan<System.Numerics.Matrix4x4> bones, Matrix world)
+    {
+        if (GetModelMesh(model) is not Mesh { IsEmpty: false } mesh)
+        {
+            return false;
+        }
+
+        DrawPosed(model, mesh, bones, world);
+        return true;
+    }
+
+    /// <summary>Frees graphics memory for whatever was not drawn since <see cref="Begin"/>.</summary>
+    public void End() => ReleaseUnused();
+
+    /// <param name="player">Whoever's eyes this is seen through, or null for a free camera.</param>
+    public void Draw(WorldClock clock, Matrix view, Matrix projection, PlayerView? player = null)
+    {
+        Begin(view, projection);
         World world = clock.World;
         DatumHandle self = player?.Biped ?? DatumHandle.None;
         BipedData? body = self.IsNone ? null : world.Bipeds.Get(self);
@@ -112,15 +141,15 @@ public sealed class LevelRenderer : IDisposable
             }
 
             _effect.World = Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
-            if (definition.Tag is WeaponTag && (body is null || handle != body.Value.Weapon) && FindHand(clock, handle, look) is Matrix inHand)
+            if (definition.Tag is WeaponTag carried && (body is null || handle != body.Value.Weapon) && FindCarried(clock, handle, carried) is Matrix onBody)
             {
-                _effect.World = inHand;
+                _effect.World = onBody;
             }
 
             DrawObject(clock, handle, definition.Tag, look, isMissing: definition.State != TagState.Loaded);
         }
 
-        ReleaseUnused();
+        End();
         _particles.Draw(clock, view, projection);
     }
 
@@ -164,15 +193,9 @@ public sealed class LevelRenderer : IDisposable
         if (!look.Model.IsNone)
         {
             ModelTag model = look.Model.Tag!;
-            if (look.Model.Slot!.State == TagState.Loaded
-                && GetMesh(model, () => MakeModel(model)) is Mesh { IsEmpty: false } modelMesh)
+            if (look.Model.Slot!.State == TagState.Loaded && GetModelMesh(model) is Mesh { IsEmpty: false } modelMesh)
             {
-                if (modelMesh.IsSkinned)
-                {
-                    Pose(clock, handle, tag, model);
-                }
-
-                DrawModel(model, modelMesh);
+                DrawPosed(model, modelMesh, _bones, modelMesh.IsSkinned ? Pose(clock, handle, tag, model) : _effect.World);
                 return;
             }
 
@@ -189,26 +212,45 @@ public sealed class LevelRenderer : IDisposable
         DrawTriangles(mesh, 0, mesh.TriangleCount, color, null);
     }
 
-    /// <summary>Gets a model's bones ready to be drawn: by the clips its biped is playing, or at rest for anything else.</summary>
-    private void Pose(WorldClock clock, DatumHandle handle, Tag tag, ModelTag model)
+    /// <summary>
+    /// Works out a model's bones: by the clips its biped is playing, or at rest for
+    /// anything else. Returns where the model's origin goes.
+    /// </summary>
+    private Matrix Pose(WorldClock clock, DatumHandle handle, Tag tag, ModelTag model)
     {
-        _skinned.World = _effect.World;
+        Matrix world = _effect.World;
         var playing = default(Playing);
         if (tag is BipedTag biped)
         {
             playing = FindPlaying(clock, handle, biped);
 
             // A character is made standing on its origin, and a biped's place is its middle.
-            _skinned.World = Matrix.CreateTranslation(0, -biped.Height / 2, 0) * _effect.World;
+            world = Matrix.CreateTranslation(0, -biped.Height / 2, 0) * world;
         }
 
         _poser.FindBones(model, playing, _bones);
-        for (int i = 0; i < model.Nodes.Count; i++)
+        return world;
+    }
+
+    /// <summary>Draws a model with its bones where they have been worked out to be. Every model is drawn through here.</summary>
+    private void DrawPosed(ModelTag model, Mesh mesh, ReadOnlySpan<System.Numerics.Matrix4x4> bones, Matrix world)
+    {
+        if (mesh.IsSkinned)
         {
-            _boneMatrices[i] = _bones[i];
+            for (int i = 0; i < model.Nodes.Count; i++)
+            {
+                _boneMatrices[i] = bones[i];
+            }
+
+            _skinned.World = world;
+            _skinned.SetBoneTransforms(_boneMatrices);
+        }
+        else
+        {
+            _effect.World = world;
         }
 
-        _skinned.SetBoneTransforms(_boneMatrices);
+        DrawParts(model, mesh);
     }
 
     /// <summary>Reads what a biped is playing from the state block, as times in seconds.</summary>
@@ -232,29 +274,50 @@ public sealed class LevelRenderer : IDisposable
     }
 
     /// <summary>
-    /// Where to draw a weapon so that it sits in its owner's hand: its grip marker on the
-    /// owner's hand marker, as in Halo. Null if nobody holds it that way, and it is then
-    /// drawn where the simulation has it.
+    /// Where to draw a weapon so that it sits on whoever carries it, as in Halo. In hand,
+    /// its grip marker goes on the owner's hand marker. Stowed, its stow marker goes on
+    /// the marker of the owner's that the weapon names. Null if it is not carried that
+    /// way, and it is then drawn where the simulation has it.
     /// </summary>
-    private Matrix? FindHand(WorldClock clock, DatumHandle weapon, IAppearance look)
+    private Matrix? FindCarried(WorldClock clock, DatumHandle weapon, WeaponTag tag)
     {
         World world = clock.World;
         DatumHandle owner = world.State.Weapons.Get(world.Objects.Get(weapon).Details).Owner;
         if (!world.Objects.Exists(owner) || world.Objects.GetDefinition(owner) is not BipedTag biped
-            || world.Bipeds.Get(owner).Weapon != weapon || biped.Model.Tag is not ModelTag { HasSkeleton: true } body
-            || biped.Model.Slot!.State != TagState.Loaded || body.FindMarker(ModelTag.HandMarker) is not (>= 0 and int hand)
-            || GetMesh(body, () => MakeModel(body)).IsEmpty)
+            || biped.Model.Tag is not ModelTag { HasSkeleton: true } body || biped.Model.Slot!.State != TagState.Loaded)
+        {
+            return null;
+        }
+
+        string hand;
+        string grip;
+        BipedData carrier = world.Bipeds.Get(owner);
+        if (carrier.Weapon == weapon)
+        {
+            // The character's clips for this kind of weapon say which two markers meet.
+            (hand, grip) = biped.AnimationGraph.Tag?.FindMarkers(AnimationGraphTag.Standing, tag.Label)
+                ?? (ModelTag.HandMarker, ModelTag.GripMarker);
+        }
+        else if (carrier.SpareWeapon == weapon && tag.StowMarker.Length > 0)
+        {
+            (hand, grip) = (tag.StowMarker, ModelTag.StowMarker);
+        }
+        else
+        {
+            return null;
+        }
+
+        if (body.FindMarker(hand) < 0 || GetModelMesh(body).IsEmpty)
         {
             return null;
         }
 
         // The owner's bones have to be worked out here, because it may not have been drawn yet.
+        ModelTag? held = tag.Model.Tag is ModelTag model && tag.Model.Slot!.State == TagState.Loaded && !GetModelMesh(model).IsEmpty ? model : null;
         _poser.FindBones(body, FindPlaying(clock, owner, biped), _bones);
-        System.Numerics.Matrix4x4 place = _poser.FindMarker(body, hand);
-        if (look.Model.Tag is ModelTag held && held.FindMarker(ModelTag.GripMarker) is >= 0 and int grip
-            && System.Numerics.Matrix4x4.Invert(_poser.FindMarker(held, grip), out System.Numerics.Matrix4x4 toGrip))
+        if (_poser.FindHeld(body, hand, held, grip) is not System.Numerics.Matrix4x4 place)
         {
-            place = toGrip * place;
+            return null;
         }
 
         (System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) = clock.GetTransform(owner);
@@ -262,7 +325,7 @@ public sealed class LevelRenderer : IDisposable
             * Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
     }
 
-    private void DrawModel(ModelTag model, Mesh mesh)
+    private void DrawParts(ModelTag model, Mesh mesh)
     {
         foreach (ModelPart part in model.Parts)
         {
@@ -318,14 +381,20 @@ public sealed class LevelRenderer : IDisposable
         : model.HasSkeleton ? new Mesh(_device, model.Vertices, model.Skin, model.Indices.ToArray())
         : new Mesh(_device, model.Vertices.ToArray(), model.Indices.ToArray());
 
-    /// <summary>Tags never change, so the tag itself identifies what was made from it.</summary>
-    private Mesh GetMesh(Tag tag, Func<Mesh> make)
+    /// <summary>
+    /// A model's mesh is kept by its geometry and not by its tag. An editor makes a new
+    /// tag for every change, such as to a marker, and they all share the one geometry.
+    /// </summary>
+    private Mesh GetModelMesh(ModelTag model) => GetMesh(model.Geometry.Bytes.IsEmpty ? model : model.Geometry, () => MakeModel(model));
+
+    /// <summary>Tags and their data never change, so either can identify what was made from it.</summary>
+    private Mesh GetMesh(object from, Func<Mesh> make)
     {
-        _used.Add(tag);
-        if (!_meshes.TryGetValue(tag, out Mesh? mesh))
+        _used.Add(from);
+        if (!_meshes.TryGetValue(from, out Mesh? mesh))
         {
             mesh = make();
-            _meshes.Add(tag, mesh);
+            _meshes.Add(from, mesh);
         }
 
         return mesh;
@@ -380,9 +449,9 @@ public sealed class LevelRenderer : IDisposable
     /// <summary>Frees graphics memory for tags that were edited, reloaded or removed from the level.</summary>
     private void ReleaseUnused()
     {
-        foreach (Tag tag in _meshes.Keys.Where(tag => !_used.Contains(tag)).ToList())
+        foreach (object from in _meshes.Keys.Where(from => !_used.Contains(from)).ToList())
         {
-            _meshes.Remove(tag, out Mesh? mesh);
+            _meshes.Remove(from, out Mesh? mesh);
             mesh!.Dispose();
         }
 

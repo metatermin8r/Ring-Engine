@@ -77,11 +77,14 @@ public sealed class ModelTag : Tag
     [TagField("Named places on it, such as the hand that holds a weapon. Importing again keeps the ones here, and adds any new ones.", MaxCount = 32)]
     public TagBlock<ModelMarker> Markers { get; private set; } = TagBlock<ModelMarker>.Empty;
 
-    /// <summary>The marker on a character that a weapon is held at. The name is Halo's.</summary>
+    /// <summary>The marker on a character that a weapon is held at, unless its animation graph names another. The name is Halo's.</summary>
     public const string HandMarker = "right hand";
 
-    /// <summary>The marker on a weapon that goes in the hand.</summary>
+    /// <summary>The marker on a weapon that goes in the hand, unless the holder's animation graph names another.</summary>
     public const string GripMarker = "grip";
+
+    /// <summary>The marker on a weapon that goes where it is stowed. With none, its origin goes there.</summary>
+    public const string StowMarker = "stow";
 
     /// <summary>The marker with a name, or -1.</summary>
     public int FindMarker(string name)

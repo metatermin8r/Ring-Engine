@@ -22,9 +22,9 @@ the bone arithmetic can change how a level plays out.
 | Tag | What it holds |
 |---|---|
 | `model` | Besides its shape: `nodes`, the bones, each after its parent, and which bones move each vertex. A model with no nodes is rigid, as before. Also `markers`: named places on it. |
-| `animation_graph` | Every clip a character has, and which clip goes in which slot. Halo calls this `model_animations`. |
+| `animation_graph` | Every clip a character has, and which clip goes in which slot. For each kind of weapon, also the two markers that meet when it is held. Halo calls this `model_animations`. |
 | `biped` | Names its `animation_graph`. With none, its model is drawn stiff. |
-| `weapon` | Has a `label`, such as `rifle`, that picks which set of a character's clips goes with it. |
+| `weapon` | Has a `label`, such as `rifle`, that picks which set of a character's clips goes with it, and a `stow_marker` for where it is carried when not in hand. |
 
 A model and its graph find each other's bones by name, so a graph can serve any model with
 the same skeleton. A bone the clips say nothing about stays at rest.
@@ -72,7 +72,7 @@ The layers are fixed, as in Halo, and the same for every character:
 In a file, Halo's names are used as they are: `stand rifle fire-1`, `stand rifle
 aim-still`. A clip that is laid over should only have keys on the bones it is about.
 
-## Markers, and the weapon in the hand
+## Markers, and where weapons sit
 
 A marker is a named place on a model that moves with one of its bones. In a source file
 it is a node whose name starts with `#`, as in Halo.
@@ -82,19 +82,76 @@ there, and turned the same way. A weapon with no `grip` is held by its middle. A
 character with no `right hand`, or no bones, has its weapon drawn where it always was, at
 a fixed place in front of it.
 
-**To line a weapon up,** open the character's model in Lifeworker and change the
-`position` and `rotation` of its `right hand` marker, or the weapon's `grip`. A marker can
-also be added there by hand, for a model that came without one. Importing again keeps
-the markers a tag already has, and only adds new ones from the file.
+As in Halo, the animation graph names the two markers. Each kind of weapon in it has a
+`hand_marker` and a `grip_marker`, which start as `right hand` and `grip`. Change them to
+hold a pistol at another place than a rifle, or in the other hand. Importing the clips
+again keeps what you put there.
+
+**The spare weapon** works the same way, with the names the other way round, as in Halo
+3. A `weapon` tag has a `stow_marker`: the name of a marker on whoever carries it, such
+as `back` or `hip`. The weapon is drawn there when it is not in hand, riding on that
+bone. If the weapon's model has a marker called `stow`, that is the part of it that goes
+there. With none, its origin does. A weapon with no `stow_marker`, or a character with no
+marker of that name, shows the spare behind the character as it always was.
+
+A marker can be added to a model by hand in Lifeworker, for a model that came without
+one. Importing again keeps the markers a tag already has, and only adds new ones from
+the file.
 
 This is only for looks. Shots still leave from in front of the eye, and the simulation
 never asks where a hand is.
+
+## Looking at a character in Lifeworker
+
+Open a `model`, an `animation_graph` or a `biped` in Lifeworker and a 3D view appears
+beside its fields. It shows the character in any of its clips, with a weapon in its hand.
+
+| To | Do this |
+|---|---|
+| Look around | Drag to turn. Drag with the middle button to slide. The wheel zooms. **Frame it** starts again. |
+| Play a clip | Pick it under **Clip**. They are listed by slot, such as `stand rifle move-front`. |
+| Hold a frame | Drag the bar under the clip, or step with **<** and **>**. |
+| See a reload while running | Pick the run under **Clip** and the reload under **Laid over it**. Each has its own bar. |
+| Aim up and down | Drag **Aim**. |
+| Change who is shown, or what they carry | **Shown with** picks a biped, **In hand** a weapon, and **Stowed** the spare. |
+| See the skeleton | Tick **Bones**. |
+
+The view asks the same code as the game where every bone is, so what it shows is what
+the game shows.
+
+**To line a weapon up with a hand:**
+
+1. Open the character's model. Pick `right hand` under **Move marker**, or click the
+   marker in the view.
+2. Drag the handles. **Move** slides the marker and **Turn** turns it. The weapon follows.
+3. Or type into the marker's `position` and `rotation` on the left. The view follows that
+   too.
+4. Hold the clip on different frames, and try other clips, to see that it suits them all.
+5. Save. Until then nothing is written, and Ctrl+Z takes back a whole drag.
+
+To change where one weapon is held and leave the rest alone, open the weapon's model
+and pick its `grip`. The view shows it in the hand of whoever carries it. The handles
+are then on the weapon itself: drag it to where it should sit, and its `grip` is worked
+out from that.
+
+**To change where a spare weapon sits:**
+
+- For every weapon that stows there, open the character's model and move its `back` or
+  `hip` marker. Set **In hand** and **Stowed** to see the weapon you mean.
+- For one weapon only, open that weapon's model. It is shown twice, in the hand and
+  stowed. Pick its `stow` marker and the handles go on the stowed one.
+- To stow a weapon somewhere else, change `stow_marker` on the `weapon` tag.
+
+Only the open tag's markers can be moved, because that is the tag the changes go to.
+What the view remembers, such as the clip and the camera, lasts until Lifeworker is
+closed and is never written to a tag.
 
 ## The basic trooper
 
 The repository's own character is made by a script: boxes on sixteen bones, with ten
 crude clips worked out from sines and a few hand positions. It is a stand-in, like the
-weapon sounds, so that a clone has something that moves.
+weapon sounds, so that a clone has something that moves. It has three markers:
+`right hand`, `back` for the rifle and `hip` for the pistol.
 
 ```
 dotnet run scripts/make-trooper.cs
@@ -156,3 +213,7 @@ blender -b --factory-startup --python scripts/to-gltf.py -- character.fbx charac
 - Halo has many more slots. Ours has only what our bipeds can already do.
 - Halo checks that a model and its clips have the same bones. Ours matches them by name
   and leaves the rest alone.
+- Halo's tag editor shows bitmaps and plays sounds, and has no view of a model. Models
+  were looked at in the level editor or the game. Lifeworker's view goes past that.
+- Halo pulls a hand onto the weapon with IK points. Ours does not yet: the weapon is
+  pinned to the right hand, and the left hand goes wherever the clip puts it.

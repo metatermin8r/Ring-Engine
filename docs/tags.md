@@ -10,6 +10,9 @@ Open the editor with:
 dotnet run --project src/Lifeworker
 ```
 
+A `model`, an `animation_graph` or a `biped` has a 3D view beside its fields, which shows
+the character in any clip with a weapon in its hand. See [animation](animation.md).
+
 ## Tag types so far
 
 | Type | What it is |

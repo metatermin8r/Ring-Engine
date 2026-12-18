@@ -374,6 +374,42 @@ public sealed class AnimationTests : IDisposable
         Assert.Empty(NewLibrary().ValidateAll());
     }
 
+    [Fact]
+    public void TheMarkersThatMeet_AreNamedByTheGraph_AndKeptWhenImportingAgain()
+    {
+        (_, AnimationGraphTag graph) = ImportRig();
+        Assert.Equal(("right hand", "grip"), graph.FindMarkers("stand", "rifle"));
+
+        // As in Halo, each kind of weapon can be held at its own marker, by its own marker.
+        string file = Path.Combine(_folder, "tags", "rig.animation_graph");
+        string text = File.ReadAllText(file);
+        Assert.Contains("\"hand_marker\": \"right hand\"", text, StringComparison.Ordinal);
+        File.WriteAllText(file, text
+            .Replace("\"hand_marker\": \"right hand\"", "\"hand_marker\": \"left hand\"", StringComparison.Ordinal)
+            .Replace("\"grip_marker\": \"grip\"", "\"grip_marker\": \"stock\"", StringComparison.Ordinal));
+        Importer.ImportAnimations(NewLibrary(), Path.Combine(_folder, "clips"), "rig", "clips");
+        graph = (AnimationGraphTag)NewLibrary().Load("rig.animation_graph")!.Tag;
+        Assert.Equal(("left hand", "stock"), graph.FindMarkers("stand", "rifle"));
+
+        // A weapon it has no clips for is held the way its first is, as its clips are.
+        Assert.Equal(("left hand", "stock"), graph.FindMarkers("stand", "pistol"));
+        Assert.Equal(("right hand", "grip"), new AnimationGraphTag().FindMarkers("stand", "rifle"));
+        Assert.Empty(NewLibrary().ValidateAll());
+    }
+
+    [Fact]
+    public void AnActionsName_IsHalos_AndFindsItsSlotAgain()
+    {
+        Assert.Equal("move-front", AnimationGraphTag.GetName(AnimationAction.MoveFront));
+        Assert.Equal("fire-1", AnimationGraphTag.GetName(AnimationAction.Fire1));
+        Assert.Equal("idle", AnimationGraphTag.GetName(AnimationAction.Idle));
+        foreach (AnimationAction action in Enum.GetValues<AnimationAction>())
+        {
+            // The importer compares names without their dashes.
+            Assert.Equal(action.ToString().ToLowerInvariant(), AnimationGraphTag.GetName(action).Replace("-", "", StringComparison.Ordinal));
+        }
+    }
+
     // ---- Which clip a biped plays ----
 
     /// <summary>A graph with slots and no bones, which is all the simulation looks at.</summary>

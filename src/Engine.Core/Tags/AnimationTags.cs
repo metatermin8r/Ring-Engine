@@ -126,6 +126,32 @@ public sealed class AnimationGraphTag : Tag
     public int FindExactly(string unit, string weapon, AnimationAction action) =>
         FindSet(unit, weapon) is AnimationWeapon held ? FindIn(held, action) : -1;
 
+    /// <summary>
+    /// The two markers that meet when a weapon is held: the one on the character, and
+    /// the one on the weapon. As in Halo, each kind of weapon names its own.
+    /// </summary>
+    /// <param name="weapon">The weapon's label.</param>
+    public (string Hand, string Grip) FindMarkers(string unit, string weapon) =>
+        FindSet(unit, weapon) is AnimationWeapon held ? (held.HandMarker, held.GripMarker) : (ModelTag.HandMarker, ModelTag.GripMarker);
+
+    /// <summary>An action's name as it is written in a clip's name, which is Halo's: Fire1 is fire-1.</summary>
+    public static string GetName(AnimationAction action)
+    {
+        string name = action.ToString();
+        var result = new System.Text.StringBuilder();
+        for (int i = 0; i < name.Length; i++)
+        {
+            if (i > 0 && (char.IsUpper(name[i]) || char.IsDigit(name[i])))
+            {
+                result.Append('-');
+            }
+
+            result.Append(char.ToLowerInvariant(name[i]));
+        }
+
+        return result.ToString();
+    }
+
     /// <summary>The clips for a stance and a weapon, or the character's first of each if it has none for those.</summary>
     private AnimationWeapon? FindSet(string unit, string weapon)
     {
@@ -224,6 +250,12 @@ public sealed class AnimationWeapon : TagStruct
 {
     [TagField("Which weapons these are for, such as rifle. It is matched against a weapon's label.", IsImported = true)]
     public string Label { get; private set; } = "";
+
+    [TagField("The marker on the weapon's model that goes in the hand. Importing again keeps what you put here.")]
+    public string GripMarker { get; private set; } = ModelTag.GripMarker;
+
+    [TagField("The marker on the character's model that the weapon is held at. Importing again keeps what you put here.")]
+    public string HandMarker { get; private set; } = ModelTag.HandMarker;
 
     [TagField("Which clip is played for each thing the character can be doing.", MaxCount = 64, IsImported = true)]
     public TagBlock<AnimationSlot> Animations { get; private set; } = TagBlock<AnimationSlot>.Empty;

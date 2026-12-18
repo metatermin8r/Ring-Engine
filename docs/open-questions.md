@@ -28,4 +28,18 @@ constitution if it needs it, then delete the entry here.
   laid-over clip always takes bones over, that aiming looks up pitch only, the marker
   names `right hand` and `grip`, and where the grips are on the rifle and the pistol.
   Nobody has watched a character fire, reload or aim.
+- **Review of Lifeworker's 3D view.** Made without the developer: how the view is laid
+  out, which biped a model is first shown with (the first that uses it, by name), that
+  only the open tag's markers can be moved, that a weapon's `grip` is moved by dragging
+  the weapon, and that marker numbers are rounded to a tenth of a millimeter and a
+  hundredth of a degree. The handles were tried by a script, not by hand.
+- **Marker names in the animation graph.** Each kind of weapon now names its
+  `hand_marker` and `grip_marker`, as Halo does. Nothing uses any but the defaults yet.
+- **Review of stowed weapons.** Made without the developer: the field's name
+  `stow_marker`, the weapon's own marker being called `stow`, the marker names `back` and
+  `hip` and where they are on the trooper, and the rifle on the back with the pistol on
+  the hip. How Halo names these in its own models is not something I have found.
+- **A tag reload in Builder.** Builder cannot yet reload a changed tag while a level
+  runs, which the constitution describes and Halo's later tools do by themselves. The
+  game does it with F8, by starting the level again.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

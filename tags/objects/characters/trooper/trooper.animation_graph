@@ -127,6 +127,8 @@
       "weapons": [
         {
           "label": "rifle",
+          "grip_marker": "grip",
+          "hand_marker": "right hand",
           "animations": [
             {
               "action": "idle",

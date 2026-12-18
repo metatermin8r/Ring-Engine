@@ -111,6 +111,9 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("Which of a character's clips go with it, such as rifle or pistol. With none, the character's first set is used.")]
     public string Label { get; private set; } = "";
 
+    [TagField("The marker on whoever carries it that it is drawn at when it is not in hand, such as back or hip. With none, it is drawn behind them.")]
+    public string StowMarker { get; private set; } = "";
+
     [TagField("What it fires.")]
     public TagReference<ProjectileTag> Projectile { get; private set; }
 

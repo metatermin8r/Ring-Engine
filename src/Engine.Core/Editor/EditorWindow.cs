@@ -1,4 +1,5 @@
 using Hexa.NET.ImGui;
+using Hexa.NET.ImGuizmo;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -87,6 +88,15 @@ public abstract class EditorWindow : Game
         style.TabRounding = 3;
         style.ScaleAllSizes(Scale);
         style.FontScaleDpi = Scale;
+
+        // The move and turn handles are drawn through ImGui by another library, and are sized in pixels too.
+        ImGuizmo.SetImGuiContext(_context);
+        Hexa.NET.ImGuizmo.StylePtr handles = ImGuizmo.GetStyle();
+        handles.TranslationLineThickness *= Scale;
+        handles.TranslationLineArrowSize *= Scale;
+        handles.RotationLineThickness *= Scale;
+        handles.RotationOuterLineThickness *= Scale;
+        handles.CenterCircleSize *= Scale;
 
         _renderer = new ImGuiRenderer(GraphicsDevice);
         Window.TextInput += (_, input) =>

@@ -109,7 +109,7 @@ public sealed partial class Importer
             ("nodes", MakeNodes(definition.Fields.First(field => field.Name == "nodes"), shared)),
             ("animations", animations.EmptyBlock!.With(clips.Select(clip => Set(animations.Element!, animations.Element!.Create(),
                 ("name", clip.Name), ("frame_count", clip.FrameCount), ("frames_per_second", clip.FramesPerSecond))))),
-            ("units", MakeSlots(definition.Fields.First(field => field.Name == "units"), [.. clips.Select(clip => clip.Name)], folder)),
+            ("units", MakeSlots(definition.Fields.First(field => field.Name == "units"), [.. clips.Select(clip => clip.Name)], folder, existing)),
             ("frames", new TagData([.. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(frames)), .. masks]))));
     }
 
@@ -191,7 +191,8 @@ public sealed partial class Importer
     }
 
     /// <summary>Puts each clip whose name is a slot into that slot, along with any other names the rename file gives it.</summary>
-    private ITagBlock MakeSlots(TagField units, string[] clips, string folder)
+    /// <param name="existing">The graph as it was. The marker names on it are kept.</param>
+    private ITagBlock MakeSlots(TagField units, string[] clips, string folder, AnimationGraphTag existing)
     {
         var names = clips.Select((name, index) => (Name: name, Clip: index)).ToList();
         string renames = Path.Combine(folder, RenameFile);
@@ -268,7 +269,9 @@ public sealed partial class Importer
             {
                 ITagBlock filled = actions.EmptyBlock!.With(list.Select(slot => Set(actions.Element!, actions.Element!.Create(),
                     ("action", slot.Action), ("animation", slot.Clip))));
-                sets.Add(Set(weapons.Element, weapons.Element.Create(), ("label", weapon), ("animations", filled)));
+                AnimationWeapon? before = existing.Units.FirstOrDefault(unit => unit.Label == label)?.Weapons.FirstOrDefault(set => set.Label == weapon);
+                TagStruct set = Set(weapons.Element, weapons.Element.Create(), ("label", weapon), ("animations", filled));
+                sets.Add(before is null ? set : Set(weapons.Element, set, ("grip_marker", before.GripMarker), ("hand_marker", before.HandMarker)));
             }
 
             stances.Add(Set(units.Element, units.Element.Create(), ("label", label), ("weapons", weapons.EmptyBlock!.With(sets))));
