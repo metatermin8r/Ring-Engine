@@ -11,6 +11,7 @@ public enum SoundClass
     WeaponEmpty,
     ProjectileImpact,
     ProjectileDetonation,
+    UnitFootsteps,
 }
 
 /// <summary>

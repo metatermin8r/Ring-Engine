@@ -1,12 +1,13 @@
 # Sound and what characters say
 
-There are two kinds of sound so far. Weapons, shots landing and explosions are heard
-through the [effects](sandbox.md) they already make. And characters call out as they
+There are two kinds of sound so far. Weapons, shots landing, explosions and footsteps are
+heard through the [effects](sandbox.md) they already make. And characters call out as they
 fight: on seeing someone, losing them, being hurt, throwing a grenade, running away. Halo
 calls those lines dialogue, and so do we. The tags and their fields follow Halo: Combat
 Evolved. The words and the sounds are our own.
 
-Footsteps, music and anything that loops are not here yet.
+Footsteps come from a character's clips: see [animation](animation.md). Music and
+anything that loops are not here yet.
 
 ## The tags
 
@@ -27,7 +28,7 @@ permutations of one sound, not three sounds. Its settings:
 | `maximum_distance` | Beyond this, it is not heard. Between the two it fades evenly. |
 | `random_pitch_bounds` | How much higher or lower it may be played each time |
 | `gain` | How loud it is. Each permutation has a `gain` of its own as well. |
-| `sound_class` | What kind it is, by Halo's names: `weapon_fire`, `weapon_ready`, `weapon_reload`, `weapon_empty`, `projectile_impact`, `projectile_detonation` or `unit_dialog` |
+| `sound_class` | What kind it is, by Halo's names: `weapon_fire`, `weapon_ready`, `weapon_reload`, `weapon_empty`, `projectile_impact`, `projectile_detonation`, `unit_footsteps` or `unit_dialog` |
 
 ## Weapons and effects
 
@@ -137,7 +138,8 @@ The words become the permutation's name, which is what the overlay shows.
 
 They are made from noise and tones by `scripts/make-sounds.ps1`, by a short recipe for
 each: a shot is a burst of noise over a falling thump, an explosion is a longer and duller
-one. They are stand-ins, as the capsules were, and they are in the repository.
+one, and a footstep is a short dull thud. They are stand-ins, as the capsules were, and
+they are in the repository.
 
 ```
 powershell -File scripts/make-sounds.ps1

@@ -304,6 +304,24 @@ public sealed class PreviewTests : IDisposable
     }
 
     [Fact]
+    public void TheFrameAFootComesDownOn_IsSetOnOneClip_AndLeavesTheRestAlone()
+    {
+        TagDocument document = _workspace.Open($"{Trooper}.animation_graph", out _)!;
+        var graph = (AnimationGraphTag)document.Slot.Tag;
+        int run = graph.Find("stand", "rifle", AnimationAction.MoveFront);
+        Assert.Equal((13, 4), (graph.Animations[run].LeftFootFrameIndex, graph.Animations[run].RightFootFrameIndex));
+
+        var changed = (AnimationGraphTag)PreviewScene.SetFootFrames(document.Slot.Definition, graph, run, 2, -1);
+        Assert.Equal((2, -1), (changed.Animations[run].LeftFootFrameIndex, changed.Animations[run].RightFootFrameIndex));
+        Assert.Equal(graph.Animations[run].Name, changed.Animations[run].Name);
+        Assert.Same(graph.Frames, changed.Frames);
+        for (int i = 0; i < graph.Animations.Count; i++)
+        {
+            Assert.True(i == run || ReferenceEquals(graph.Animations[i], changed.Animations[i]));
+        }
+    }
+
+    [Fact]
     public void WhatIsHeld_GoesToTheMarkersItIsTold_OrNowhereIfTheHolderHasNone()
     {
         var body = Get<ModelTag>($"{Trooper}.model");

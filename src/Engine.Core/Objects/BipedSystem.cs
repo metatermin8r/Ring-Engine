@@ -23,6 +23,9 @@ public sealed class BipedSystem
     /// <summary>The weapon label a biped with nothing in hand looks for among its clips.</summary>
     private const string Unarmed = "unarmed";
 
+    /// <summary>How far to each side of its middle a biped's feet come down, as a share of its radius.</summary>
+    private const float FootSpread = 0.4f;
+
     private readonly World _world;
 
     internal BipedSystem(World world) => _world = world;
@@ -104,10 +107,11 @@ public sealed class BipedSystem
             ForgetLostWeapons(ref biped);
             Recharge(ref biped, tag);
             Move(ref biped, tag);
-            MakeFootsteps(biped, tag, details.Index);
+            MakeRunningNoise(biped, tag, details.Index);
             UseWeapons(ref biped, tag);
             CarryWeapons(biped, tag);
             Animate(ref biped, tag);
+            StepFeet(biped, tag);
             biped.LastButtons = biped.Buttons;
         }
     }
@@ -137,6 +141,42 @@ public sealed class BipedSystem
         {
             (biped.LastAnimation, biped.LastAnimationStart) = (biped.Animation, biped.AnimationStart);
             (biped.Animation, biped.AnimationStart) = (clip, _world.Tick);
+        }
+    }
+
+    /// <summary>
+    /// Makes the biped's footstep effect each time its clip brings a foot down, as Halo
+    /// does from the foot frames of an animation. Only which frame the clip is on is
+    /// asked. Where the foot really is belongs to drawing, so the effect goes under
+    /// that side of the body.
+    /// </summary>
+    private void StepFeet(in BipedData biped, BipedTag tag)
+    {
+        if (tag.Footsteps.Slot is not TagSlot effect || biped.IsOnGround == 0 || biped.Animation <= 0
+            || tag.AnimationGraph.Tag is not AnimationGraphTag graph || biped.Animation > graph.Animations.Count)
+        {
+            return;
+        }
+
+        int ticks = _world.Tick - biped.AnimationStart;
+        AnimationClip clip = graph.Animations[biped.Animation - 1];
+        bool left = graph.Passes(biped.Animation - 1, clip.LeftFootFrameIndex, ticks);
+        bool right = graph.Passes(biped.Animation - 1, clip.RightFootFrameIndex, ticks);
+        if (!left && !right)
+        {
+            return;
+        }
+
+        Vector3 ground = _world.Objects.Get(biped.Object).Position - new Vector3(0, tag.Height / 2, 0);
+        Vector3 side = new Vector3(MathF.Cos(biped.Yaw), 0, -MathF.Sin(biped.Yaw)) * (tag.Radius * FootSpread);
+        if (left)
+        {
+            _world.Effects.Create(effect, ground - side, Vector3.UnitY);
+        }
+
+        if (right)
+        {
+            _world.Effects.Create(effect, ground + side, Vector3.UnitY);
         }
     }
 
@@ -287,8 +327,12 @@ public sealed class BipedSystem
             meant * went <= 0 ? 0 : MathF.Abs(went) < MathF.Abs(meant) ? went : meant;
     }
 
-    /// <summary>Running can be heard. Stopping, or being in the air, cannot.</summary>
-    private void MakeFootsteps(in BipedData biped, BipedTag tag, int slot)
+    /// <summary>
+    /// Running can be heard by actors. Stopping, or being in the air, cannot. This is
+    /// what they hear, at a steady beat whatever the character looks like. The steps a
+    /// person hears come from the clips. See <see cref="StepFeet"/>.
+    /// </summary>
+    private void MakeRunningNoise(in BipedData biped, BipedTag tag, int slot)
     {
         const int TicksPerStep = 20;
         var pace = new Vector2(biped.Velocity.X, biped.Velocity.Z);

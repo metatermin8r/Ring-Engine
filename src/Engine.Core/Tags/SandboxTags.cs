@@ -84,6 +84,9 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("The clips that move its model. With none, the model is drawn stiff.")]
     public TagReference<AnimationGraphTag> AnimationGraph { get; private set; }
 
+    [TagField("Appears under a foot each time a clip brings it down, which is how steps are heard.")]
+    public TagReference<EffectTag> Footsteps { get; private set; }
+
     [TagField("What it says. With none, it is silent.", IsMadeLocally = true)]
     public TagReference<DialogueTag> Dialogue { get; private set; }
 

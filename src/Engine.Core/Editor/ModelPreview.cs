@@ -23,6 +23,8 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
     private const uint BoneColor = 0xFFFFD080;
     private const uint LabelColor = 0xFFE0E0E0;
     private const uint ChosenColor = 0xFF40E0FF;
+    private const uint LeftFootColor = 0xFFFFC070;
+    private const uint RightFootColor = 0xFF70C0FF;
     private const int GridCells = 8;
 
     private static readonly Microsoft.Xna.Framework.Color Backdrop = new(44, 46, 52);
@@ -88,7 +90,7 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         PreviewScene scene = PreviewScene.Make(workspace.Library, document.Slot, state.Holder, state.Weapon, state.Stowed);
         Advance(scene, state, ImGui.GetIO().DeltaTime);
         DrawPickers(document.Slot.Tag, state);
-        DrawClips(scene, state);
+        DrawClips(document, scene, state);
         DrawOptions(document.Slot.Tag, scene, state);
         DrawView(document, scene, state);
         ImGui.PopID();
@@ -300,7 +302,7 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         return changed;
     }
 
-    private static void DrawClips(PreviewScene scene, ViewState state)
+    private static void DrawClips(TagDocument document, PreviewScene scene, ViewState state)
     {
         if (scene.Graph is not AnimationGraphTag graph || scene.Model is not { HasSkeleton: true })
         {
@@ -330,9 +332,15 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         if ((uint)state.Clip < (uint)graph.Animations.Count)
         {
             float seconds = state.Seconds;
-            if (DrawBar("clip", graph, state.Clip, ref seconds))
+            if (DrawBar("clip", graph, state.Clip, ref seconds, showsFeet: true))
             {
                 (state.Seconds, state.IsPlaying) = (seconds, false);
+            }
+
+            // Only the open tag can be changed, because that is the tag these changes go to.
+            if (ReferenceEquals(document.Slot.Tag, graph))
+            {
+                DrawFeet(document, graph, state);
             }
         }
 
@@ -406,8 +414,46 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         return changed;
     }
 
+    /// <summary>
+    /// Buttons that mark the frame being shown as the one a foot comes down on, which is
+    /// where a step is heard. As in Halo, these are set by hand on each clip.
+    /// </summary>
+    private static void DrawFeet(TagDocument document, AnimationGraphTag graph, ViewState state)
+    {
+        AnimationClip clip = graph.Animations[state.Clip];
+        int last = clip.FrameCount - 1;
+        int frame = last <= 0 ? 0 : (int)MathF.Round(state.Seconds * clip.FramesPerSecond) % last;
+        (int left, int right) = (clip.LeftFootFrameIndex, clip.RightFootFrameIndex);
+        ImGui.BeginDisabled(last <= 0);
+        if (ImGui.Button("Left foot lands here"))
+        {
+            left = frame;
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Right foot lands here"))
+        {
+            right = frame;
+        }
+
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        ImGui.BeginDisabled(left < 0 && right < 0);
+        if (ImGui.Button("Neither"))
+        {
+            (left, right) = (-1, -1);
+        }
+
+        ImGui.EndDisabled();
+        if ((left, right) != (clip.LeftFootFrameIndex, clip.RightFootFrameIndex))
+        {
+            document.Edit(PreviewScene.SetFootFrames(document.Slot.Definition, graph, state.Clip, left, right));
+        }
+    }
+
     /// <summary>A bar to drag through a clip's frames, with a step back and forward. Returns true if it was moved.</summary>
-    private static bool DrawBar(string id, AnimationGraphTag graph, int clip, ref float seconds)
+    /// <param name="showsFeet">True to mark the frames on which a foot comes down.</param>
+    private static bool DrawBar(string id, AnimationGraphTag graph, int clip, ref float seconds, bool showsFeet = false)
     {
         AnimationClip playing = graph.Animations[clip];
         int last = playing.FrameCount - 1;
@@ -429,6 +475,12 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         ImGui.SameLine();
         ImGui.SetNextItemWidth(-Ui.Size(110));
         changed |= ImGui.SliderFloat("##bar", ref frame, 0, Math.Max(last, 1), $"frame %.1f of {last}");
+        if (showsFeet && last > 0)
+        {
+            DrawFootMark(playing.LeftFootFrameIndex, last, "L", LeftFootColor);
+            DrawFootMark(playing.RightFootFrameIndex, last, "R", RightFootColor);
+        }
+
         ImGui.EndDisabled();
         ImGui.SameLine();
         ImGui.TextDisabled($"{seconds:0.00} s");
@@ -441,6 +493,24 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         }
 
         return changed && last > 0;
+    }
+
+    /// <summary>Marks a frame on the bar that was just drawn, with a letter for which foot.</summary>
+    private static void DrawFootMark(int frame, int last, string letter, uint color)
+    {
+        if (frame < 0 || frame >= last)
+        {
+            return;
+        }
+
+        // The bar's handle stops half its own width short of each end.
+        Vector2 start = ImGui.GetItemRectMin();
+        Vector2 end = ImGui.GetItemRectMax();
+        float handle = ImGui.GetStyle().GrabMinSize;
+        float x = start.X + handle / 2 + (end.X - start.X - handle) * frame / last;
+        ImDrawListPtr lines = ImGui.GetWindowDrawList();
+        lines.AddLine(new Vector2(x, start.Y), new Vector2(x, end.Y), color, Ui.Size(2));
+        lines.AddText(new Vector2(x + Ui.Size(3), start.Y), color, letter);
     }
 
     private void DrawOptions(Tag tag, PreviewScene scene, ViewState state)

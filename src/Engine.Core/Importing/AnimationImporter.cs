@@ -107,11 +107,17 @@ public sealed partial class Importer
             ("source", sourceName),
             ("turn_around", turns),
             ("nodes", MakeNodes(definition.Fields.First(field => field.Name == "nodes"), shared)),
-            ("animations", animations.EmptyBlock!.With(clips.Select(clip => Set(animations.Element!, animations.Element!.Create(),
-                ("name", clip.Name), ("frame_count", clip.FrameCount), ("frames_per_second", clip.FramesPerSecond))))),
+            ("animations", animations.EmptyBlock!.With(clips.Select(clip => KeepFeet(animations.Element!, existing, Set(animations.Element!, animations.Element!.Create(),
+                ("name", clip.Name), ("frame_count", clip.FrameCount), ("frames_per_second", clip.FramesPerSecond)), clip.Name)))),
             ("units", MakeSlots(definition.Fields.First(field => field.Name == "units"), [.. clips.Select(clip => clip.Name)], folder, existing)),
             ("frames", new TagData([.. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(frames)), .. masks]))));
     }
+
+    /// <summary>Gives a clip the frames its feet come down on, if the graph had a clip of that name before. They are set by hand.</summary>
+    private static TagStruct KeepFeet(TagStructDefinition definition, AnimationGraphTag existing, TagStruct clip, string name) =>
+        existing.Animations.FirstOrDefault(before => before.Name == name) is AnimationClip before
+            ? Set(definition, clip, ("left_foot_frame_index", before.LeftFootFrameIndex), ("right_foot_frame_index", before.RightFootFrameIndex))
+            : clip;
 
     /// <summary>Works out every frame of a clip and adds them to the list. Returns how many, and how many a second.</summary>
     /// <param name="masks">Gains a bit for each bone, set for the ones this clip moves.</param>

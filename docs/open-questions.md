@@ -39,6 +39,10 @@ constitution if it needs it, then delete the entry here.
   `stow_marker`, the weapon's own marker being called `stow`, the marker names `back` and
   `hip` and where they are on the trooper, and the rifle on the back with the pistol on
   the hip. How Halo names these in its own models is not something I have found.
+- **Review of footsteps.** Made without the developer: that a biped's `footsteps` is one
+  effect and not chosen by surface, that the effect goes a fixed way to each side of the
+  body and not under the drawn foot, that what actors hear is left as it was, and the
+  footstep sound, its volume and its dust. Nobody has listened to it.
 - **A tag reload in Builder.** Builder cannot yet reload a changed tag while a level
   runs, which the constitution describes and Halo's later tools do by themselves. The
   game does it with F8, by starting the level again.

@@ -22,8 +22,8 @@ the bone arithmetic can change how a level plays out.
 | Tag | What it holds |
 |---|---|
 | `model` | Besides its shape: `nodes`, the bones, each after its parent, and which bones move each vertex. A model with no nodes is rigid, as before. Also `markers`: named places on it. |
-| `animation_graph` | Every clip a character has, and which clip goes in which slot. For each kind of weapon, also the two markers that meet when it is held. Halo calls this `model_animations`. |
-| `biped` | Names its `animation_graph`. With none, its model is drawn stiff. |
+| `animation_graph` | Every clip a character has, and which clip goes in which slot. For each clip, the frames its feet come down on. For each kind of weapon, the two markers that meet when it is held. Halo calls this `model_animations`. |
+| `biped` | Names its `animation_graph`. With none, its model is drawn stiff. Also names its `footsteps`, the effect a step makes. |
 | `weapon` | Has a `label`, such as `rifle`, that picks which set of a character's clips goes with it, and a `stow_marker` for where it is carried when not in hand. |
 
 A model and its graph find each other's bones by name, so a graph can serve any model with
@@ -101,6 +101,27 @@ the file.
 This is only for looks. Shots still leave from in front of the eye, and the simulation
 never asks where a hand is.
 
+## Footsteps
+
+A step is heard when a clip brings a foot down. As in Halo, each clip says on which frame
+that is: `left_foot_frame_index` and `right_foot_frame_index`, or -1 for a clip in which
+that foot never lands. They are set by hand, and importing the clips again keeps them.
+
+A `biped` names its `footsteps`, an [effect](sandbox.md). Each time the clip it is
+playing passes a foot frame while it is on the ground, that effect appears under that
+side of the body, with its sound and a little dust. A character with no `footsteps`, or
+clips with no foot frames, makes none.
+
+The simulation only asks which frame the clip is on. It never works out where the foot
+is, so the effect goes a fixed way to the left or right of the biped's middle.
+
+**To set them,** open the animation graph in Lifeworker, pick the clip, and hold it on the
+frame where a foot meets the floor. Press **Left foot lands here** or **Right foot lands
+here**. The bar shows each with an L or an R. **Neither** takes both away.
+
+This is not what [actors](actors.md) hear. They hear running at a steady beat that does
+not depend on the clips, so that changing a character's looks never changes a fight.
+
 ## Looking at a character in Lifeworker
 
 Open a `model`, an `animation_graph` or a `biped` in Lifeworker and a 3D view appears
@@ -151,7 +172,8 @@ closed and is never written to a tag.
 The repository's own character is made by a script: boxes on sixteen bones, with ten
 crude clips worked out from sines and a few hand positions. It is a stand-in, like the
 weapon sounds, so that a clone has something that moves. It has three markers:
-`right hand`, `back` for the rifle and `hip` for the pistol.
+`right hand`, `back` for the rifle and `hip` for the pistol. Its run has a foot frame for
+each foot.
 
 ```
 dotnet run scripts/make-trooper.cs
@@ -215,5 +237,8 @@ blender -b --factory-startup --python scripts/to-gltf.py -- character.fbx charac
   and leaves the rest alone.
 - Halo's tag editor shows bitmaps and plays sounds, and has no view of a model. Models
   were looked at in the level editor or the game. Lifeworker's view goes past that.
+- Halo's footsteps go through a tag that picks an effect by what is underfoot: dirt,
+  metal, water. Our surfaces have no materials yet, so a biped names one effect.
+- Halo's clips also mark a key frame and a frame for a sound. Ours mark only the feet.
 - Halo pulls a hand onto the weapon with IK points. Ours does not yet: the weapon is
   pinned to the right hand, and the left hand goes wherever the clip puts it.

@@ -62,7 +62,11 @@ $recipes = @(
         @{ Gain = 0.8; Decay = 0.020; LowPass = 6000 },
         @{ Gain = 1.0; Decay = 0.250; LowPass = 900 },
         @{ Gain = 1.0; Decay = 0.300; Tone = 75; ToneEnd = 30 },
-        @{ Gain = 0.5; Decay = 0.550; LowPass = 300 }) }
+        @{ Gain = 0.5; Decay = 0.550; LowPass = 300 }) },
+    @{ File = 'effects/footstep'; Seconds = 0.14; Versions = 4; Layers = @(
+        @{ Gain = 1.0; Decay = 0.018; LowPass = 700 },
+        @{ Gain = 0.6; Decay = 0.025; Tone = 95; ToneEnd = 55 },
+        @{ Gain = 0.25; Decay = 0.008; LowPass = 4000; HighPass = 1200 }) }
 )
 
 # Adds up the layers of a recipe. Pitch makes every tone and filter that much higher.

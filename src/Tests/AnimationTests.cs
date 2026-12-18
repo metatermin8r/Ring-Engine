@@ -523,6 +523,102 @@ public sealed class AnimationTests : IDisposable
         Assert.Equal(7, Body(world).Overlay);
     }
 
+    // ---- Footsteps ----
+
+    /// <summary>Runs a level and lists each footstep effect as it appears: how long the clip had been playing, and which side of the biped it is on.</summary>
+    private static List<(int Ticks, int Side)> ListSteps(World world, int ticks, float forward)
+    {
+        var steps = new List<(int, int)>();
+        var seen = new HashSet<DatumHandle>();
+        for (int i = 0; i < ticks; i++)
+        {
+            world.Update(PlayerInput.From(new Vector2(0, forward), 0, 0, PlayerButtons.None));
+            BipedData body = Body(world);
+            foreach (DatumHandle handle in world.Objects)
+            {
+                ObjectData made = world.Objects.Get(handle);
+                if (made.Type == ObjectType.EffectInstance && seen.Add(handle))
+                {
+                    // It faces along negative Z, so its right is positive X. The effect is at its feet.
+                    ObjectData biped = world.Objects.Get(world.Player.Biped);
+                    Assert.InRange(made.Position.Y, biped.Position.Y - 1.1f, biped.Position.Y - 0.8f);
+                    steps.Add((world.Tick - 1 - body.AnimationStart, MathF.Sign(made.Position.X - biped.Position.X)));
+                }
+            }
+        }
+
+        return steps;
+    }
+
+    private World StartStepper(string run = "\"left_foot_frame_index\": 13, \"right_foot_frame_index\": 4")
+    {
+        _level.Write("step.effect", """{ "tag": "effect", "version": 1 }""");
+        _level.Write("steps.animation_graph", Moves.Replace(
+            "{ \"name\": \"run\" }", $"{{ \"name\": \"run\", \"frame_count\": 19, {run} }}", StringComparison.Ordinal));
+        return StartBiped("\"steps.animation_graph\", \"footsteps\": \"step.effect\"");
+    }
+
+    [Fact]
+    public void AClipPassesAFrame_OnTheTickItReachesIt_EachTimeRound()
+    {
+        _level.Write("steps.animation_graph", Moves.Replace("{ \"name\": \"run\" }", "{ \"name\": \"run\", \"frame_count\": 19 }", StringComparison.Ordinal));
+        var graph = (AnimationGraphTag)_level.FindTag("steps.animation_graph").Tag;
+
+        // 19 frames at 30 a second is half a frame a tick, and 36 ticks to come round.
+        Assert.Equal([8, 44, 80], Enumerable.Range(0, 100).Where(tick => graph.Passes(1, 4, tick)));
+        Assert.Equal([0, 36, 72], Enumerable.Range(0, 100).Where(tick => graph.Passes(1, 0, tick)));
+        Assert.Equal([34, 70], Enumerable.Range(0, 100).Where(tick => graph.Passes(1, 17, tick)));
+
+        // No frame, the last frame (which is the first again), and a clip that is one still pose.
+        Assert.DoesNotContain(Enumerable.Range(0, 100), tick => graph.Passes(1, -1, tick) || graph.Passes(1, 18, tick) || graph.Passes(0, 0, tick));
+    }
+
+    [Fact]
+    public void AFootComingDown_MakesTheBipedsFootstepEffect_UnderThatFoot()
+    {
+        World world = StartStepper();
+        Assert.Empty(ListSteps(world, 60, forward: 0));
+
+        // The right foot comes down on frame 4 and the left on frame 13, half a frame a tick.
+        List<(int Ticks, int Side)> steps = ListSteps(world, 90, forward: 1);
+        Assert.Equal(2, Body(world).Animation);
+        Assert.Equal([(8, 1), (26, -1), (44, 1), (62, -1), (80, 1)], steps);
+
+        // Standing again, it stops.
+        ListSteps(world, 30, forward: 0);
+        Assert.Empty(ListSteps(world, 60, forward: 0));
+    }
+
+    [Fact]
+    public void AClipWithNoFootFrames_MakesNoSteps()
+    {
+        Assert.Empty(ListSteps(StartStepper("\"left_foot_frame_index\": -1"), 90, forward: 1));
+    }
+
+    [Fact]
+    public void ABipedWithNoFootstepEffect_MakesNone()
+    {
+        _level.Write("steps.animation_graph", Moves.Replace(
+            "{ \"name\": \"run\" }", "{ \"name\": \"run\", \"frame_count\": 19, \"right_foot_frame_index\": 4 }", StringComparison.Ordinal));
+        Assert.Empty(ListSteps(StartBiped("\"steps.animation_graph\""), 90, forward: 1));
+    }
+
+    [Fact]
+    public void FootFramesSetByHand_AreKeptWhenImportingAgain()
+    {
+        ImportRig();
+        string file = Path.Combine(_folder, "tags", "rig.animation_graph");
+        string text = File.ReadAllText(file);
+        Assert.Contains("\"left_foot_frame_index\": -1", text, StringComparison.Ordinal);
+        File.WriteAllText(file, text
+            .Replace("\"left_foot_frame_index\": -1", "\"left_foot_frame_index\": 7", StringComparison.Ordinal)
+            .Replace("\"right_foot_frame_index\": -1", "\"right_foot_frame_index\": 22", StringComparison.Ordinal));
+        Importer.ImportAnimations(NewLibrary(), Path.Combine(_folder, "clips"), "rig", "clips");
+        AnimationClip clip = Assert.Single(((AnimationGraphTag)NewLibrary().Load("rig.animation_graph")!.Tag).Animations);
+        Assert.Equal((7, 22), (clip.LeftFootFrameIndex, clip.RightFootFrameIndex));
+        Assert.Empty(NewLibrary().ValidateAll());
+    }
+
     [Fact]
     public void WithNoClips_NothingIsKept()
     {

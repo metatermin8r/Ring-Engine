@@ -1,0 +1,18 @@
+{
+  "tag": "effect",
+  "version": 1,
+  "bursts": [
+    {
+      "count": 3,
+      "color": [0.62, 0.6, 0.55],
+      "end_color": [0.55, 0.53, 0.5],
+      "size": 0.04,
+      "end_size": 0.14,
+      "speed": 0.5,
+      "spread": 80,
+      "gravity": -0.03,
+      "lifetime": 0.35
+    }
+  ],
+  "sound": "sound/effects/footstep.sound"
+}

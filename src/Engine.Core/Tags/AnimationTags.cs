@@ -88,6 +88,27 @@ public sealed class AnimationGraphTag : Tag
     /// <summary>How long a clip takes to play once, in seconds.</summary>
     public float GetDuration(int animation) => (Animations[animation].FrameCount - 1) / Animations[animation].FramesPerSecond;
 
+    /// <summary>
+    /// True if a clip that goes round passes one of its frames during one tick. A frame
+    /// is passed on the tick the clip reaches it, so frame 0 is passed as the clip starts
+    /// and again each time it comes round.
+    /// </summary>
+    /// <param name="frame">The frame, or -1 for none. One at or past the clip's last frame is never passed.</param>
+    /// <param name="ticks">How many ticks the clip has been playing, counting this one. 0 on the tick it starts.</param>
+    public bool Passes(int animation, int frame, int ticks)
+    {
+        AnimationClip clip = Animations[animation];
+        int last = clip.FrameCount - 1;
+        if (frame < 0 || frame >= last || ticks < 0)
+        {
+            return false;
+        }
+
+        // How many times round it has reached the frame by now, and by the tick before.
+        float perTick = clip.FramesPerSecond * EngineInfo.SecondsPerTick;
+        return MathF.Floor((ticks * perTick - frame) / last) > MathF.Floor(((ticks - 1) * perTick - frame) / last);
+    }
+
     /// <summary>The frames of one clip, one bone after another. Only valid when <see cref="FindDataProblem"/> returns null.</summary>
     public ReadOnlySpan<NodePose> GetFrames(int animation)
     {
@@ -235,6 +256,12 @@ public sealed class AnimationClip : TagStruct
 
     [TagField("How fast it was made to be played.", Unit = "per s", Min = 1, Max = 240, IsImported = true)]
     public float FramesPerSecond { get; private set; } = 30;
+
+    [TagField("The frame on which the left foot comes down, or -1 if it never does. Importing again keeps what you put here.", Min = -1, Max = 100_000)]
+    public int LeftFootFrameIndex { get; private set; } = -1;
+
+    [TagField("The frame on which the right foot comes down, or -1 if it never does. Importing again keeps what you put here.", Min = -1, Max = 100_000)]
+    public int RightFootFrameIndex { get; private set; } = -1;
 }
 
 public sealed class AnimationUnit : TagStruct

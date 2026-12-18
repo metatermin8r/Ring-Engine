@@ -229,6 +229,18 @@ public sealed record PreviewScene(
         return (Tag)definition.Struct.With(model, markers, TagEdits.Replace(model.Markers, marker, moved));
     }
 
+    /// <summary>A copy of an animation graph with the frames on which one clip's feet come down changed. Editors only (Law 1).</summary>
+    /// <param name="definition">The animation graph tag's definition.</param>
+    /// <param name="left">The frame for the left foot, or -1 for none.</param>
+    /// <param name="right">The frame for the right foot, or -1 for none.</param>
+    public static Tag SetFootFrames(TagDefinition definition, AnimationGraphTag graph, int animation, int left, int right)
+    {
+        TagField clips = definition.Struct.Fields.First(field => field.Name == "animations");
+        TagStruct changed = TagEdits.Set(clips.Element!, graph.Animations[animation], "left_foot_frame_index", left);
+        changed = TagEdits.Set(clips.Element!, changed, "right_foot_frame_index", right);
+        return (Tag)definition.Struct.With(graph, clips, TagEdits.Replace(graph.Animations, animation, changed));
+    }
+
     private static (string Hand, string Grip) FindMarkers(AnimationGraphTag? graph, string label) =>
         graph?.FindMarkers(AnimationGraphTag.Standing, label) ?? (ModelTag.HandMarker, ModelTag.GripMarker);
 

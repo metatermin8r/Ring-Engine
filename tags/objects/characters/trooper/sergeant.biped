@@ -27,5 +27,6 @@
   "grenade_count": 4,
   "death_effect": "effects/death.effect",
   "animation_graph": "objects/characters/trooper/trooper.animation_graph",
+  "footsteps": "effects/footstep.effect",
   "dialogue": "sound/dialog/sergeant/sergeant.dialogue"
 }
