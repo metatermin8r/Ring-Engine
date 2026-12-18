@@ -13,6 +13,7 @@ stop and flag it.
 - How levels run, and determinism: `docs/simulation.md`
 - Characters, weapons and physics: `docs/sandbox.md`
 - How characters think, see and hear: `docs/actors.md`
+- Encounters, squads and the `ai_` script functions: `docs/encounters.md`
 - How characters find their way: `docs/navigation.md`
 - Builder, the level editor: `docs/builder.md`
 - Determinism check: `dotnet run --project src/Tool -- check-determinism levels/demo.scenario`

@@ -187,7 +187,11 @@ internal static class TagSerializer
                     field => field.Name == name || (_isOldVersion && field.OldNames.Contains(name)));
                 if (field is null)
                 {
-                    if (_isOldVersion)
+                    if (_isOldVersion && result is Tag tag && tag.TryReadOldField(name, property.Value))
+                    {
+                        issues.Add(new TagIssue(path, prefix + name, "This field has been replaced. Save the tag to keep what was made of it.", IsError: false));
+                    }
+                    else if (_isOldVersion)
                     {
                         issues.Add(new TagIssue(path, prefix + name, "This field no longer exists and was ignored.", IsError: false));
                     }

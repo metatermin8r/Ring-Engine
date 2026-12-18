@@ -10,8 +10,8 @@ How characters think: what they see and hear, what they remember, and how they f
 | `actor` | The mind: how far it sees and hears, and how quickly it reacts |
 | `actor_variant` | The rank: which body goes with which mind, how it shoots, and what it carries |
 
-Place an `actor_variant` in [Builder](builder.md), not a biped. A biped on its own just
-stands there.
+Actors are placed in squads, which belong to [encounters](encounters.md). A biped placed
+on its own just stands there.
 
 ## What an actor can tell
 
@@ -52,10 +52,11 @@ knows the direction but guesses no further than 15 m.
 
 - **It can be fooled.** It only knows what it saw or heard. A grenade in a far corner
   sends it to that corner.
-- **It gives up** after the *target search time*, and goes back to its post. It stays on
-  guard from then on, and so reacts faster.
-- **Its post** is where it was placed, or where a script last sent it. If it is busy with
-  an enemy when it is sent somewhere, it goes there afterwards.
+- **It gives up** after the *target search time*. It stays on guard from then on, and so
+  reacts faster. What it does next is up to [its squad](encounters.md).
+- **Its post** is where it stands when its squad gives it nowhere to walk: where it was
+  placed, where a fight left it, or where it was last sent. If it is busy with an enemy
+  when it is sent somewhere, it goes there afterwards.
 - **A player who takes control** of it does its thinking. It carries on once they let go.
 
 ## How it fights
@@ -122,13 +123,11 @@ Evolved, by name where possible. The values are our own.
   ammunition, and shooting while running from a grenade.
 - **Not quite like a player:** actors have their own accuracy and damage, as in Halo. A
   player who takes control of one does not get them.
-- **Simpler for now:** actors are placed one by one. Halo groups them into encounters and
-  squads.
 
 | Not here yet | Waiting for |
 |---|---|
 | Choosing where to stand, taking cover, keeping a distance | Firing positions, the next step of Phase 7 |
-| Taking turns to throw grenades | Encounters, the same step |
+| Taking turns to throw grenades | The same step |
 | Going berserk, panic, retreating | The step after that |
 | Melee, crouching, diving | Animation, in Phase 8 |
 | Noticing and using vehicles | Phase 10 |

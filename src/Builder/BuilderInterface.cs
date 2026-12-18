@@ -32,6 +32,7 @@ public sealed class BuilderInterface
     /// <summary>These stand in for a tag in the list of things to place.</summary>
     private const string PlayerStart = "player start";
     private const string Jump = "jump";
+    private const string MovePosition = "move position";
 
     private const float MoveSnap = 0.25f;
     private const float TurnSnap = 15;
@@ -41,6 +42,10 @@ public sealed class BuilderInterface
     private static readonly Vector4 GoneColor = new(0.5f, 0.5f, 0.5f, 1);
     private static readonly Vector4 OutdatedColor = new(1, 0.62f, 0.2f, 1);
 
+    /// <summary>This one has a folder inside for each encounter, and one inside that for each squad.</summary>
+    private static readonly Folder Encounters = new(
+        "Encounters", LevelEditor.StartingLocationBlock, LevelEditor.MovePositionBlock);
+
     private static readonly Folder Root = new(
         "Level",
         new Folder(
@@ -49,10 +54,7 @@ public sealed class BuilderInterface
             new Folder("Crates", FindBlock("crate")),
             new Folder("Bipeds", FindBlock("biped")),
             new Folder("Weapons", FindBlock("weapon"))),
-        new Folder(
-            "AI",
-            new Folder("Actors", FindBlock("actor_variant")),
-            new Folder("Jumps", LevelEditor.JumpBlock)),
+        new Folder("AI", Encounters, new Folder("Jumps", LevelEditor.JumpBlock)),
         new Folder("Player starts", LevelEditor.StartBlock));
 
     private readonly TagWorkspace _workspace;
@@ -65,6 +67,10 @@ public sealed class BuilderInterface
     private List<string> _paths = [];
     private double _pathsReadAt = double.MinValue;
     private Folder _folder = Root;
+
+    /// <summary>Which encounter and squad are open in the Hierarchy view, or -1. Only while the folder is Encounters.</summary>
+    private int _encounter = -1;
+    private int _squad = -1;
     private PlacedObject? _shownSelection;
     private string? _placing;
     private Vector3? _jumpStart;
@@ -527,14 +533,15 @@ public sealed class BuilderInterface
         }
 
         List<(PlacedObject Placed, string Name, string Tag)> objects = [.. _editor.ListObjects()];
+        ForgetMissingGroup();
         bool isNewSelection = _editor.Selection != _shownSelection;
         if (isNewSelection)
         {
             // Clicking something in the level opens the folder it is in.
             _shownSelection = _editor.Selection;
-            if (_shownSelection is PlacedObject selected && !_folder.Blocks.Contains(selected.Block))
+            if (_shownSelection is PlacedObject selected && !IsShown(selected))
             {
-                ShowFolder(Root.Find(selected.Block) ?? Root);
+                ShowFolder(Root.Find(selected.Block) ?? Root, selected.Encounter, selected.Squad);
             }
         }
 
@@ -558,7 +565,7 @@ public sealed class BuilderInterface
 
         foreach ((PlacedObject placed, string name, string tag) in objects)
         {
-            if (!_folder.Blocks.Contains(placed.Block))
+            if (!IsShown(placed))
             {
                 continue;
             }
@@ -602,24 +609,32 @@ public sealed class BuilderInterface
         ImGui.EndGroup();
     }
 
+    /// <summary>True if something belongs in the folder that is open.</summary>
+    private bool IsShown(PlacedObject placed) => _folder.Blocks.Contains(placed.Block)
+        && (_encounter < 0 || placed.Encounter == _encounter) && (_squad < 0 || placed.Squad == _squad);
+
+    /// <summary>An undo can take away the encounter or squad whose folder is open.</summary>
+    private void ForgetMissingGroup()
+    {
+        TagBlock<Encounter> encounters = ((ScenarioTag)_editor!.Document.Slot.Tag).Encounters;
+        if (_encounter >= encounters.Count)
+        {
+            ShowFolder(Encounters);
+        }
+        else if (_encounter >= 0 && _squad >= encounters[_encounter].Squads.Count)
+        {
+            ShowFolder(Encounters, _encounter);
+        }
+    }
+
     private void DrawFolder(Folder folder, List<(PlacedObject Placed, string Name, string Tag)> objects)
     {
-        // A jump has two ends in the list, but is one thing.
-        int count = objects.Count(item => item.Placed.Part == 0 && folder.Blocks.Contains(item.Placed.Block));
-        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.OpenOnArrow
-            | ImGuiTreeNodeFlags.OpenOnDoubleClick | ImGuiTreeNodeFlags.DefaultOpen;
-        if (folder.Inside.Length == 0)
-        {
-            flags |= ImGuiTreeNodeFlags.Leaf;
-        }
-
-        if (folder == _folder)
-        {
-            flags |= ImGuiTreeNodeFlags.Selected;
-        }
-
-        bool isOpen = ImGui.TreeNodeEx($"{folder.Name} ({count})###{folder.Name}", flags);
-        if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen())
+        TagBlock<Encounter> encounters = ((ScenarioTag)_editor!.Document.Slot.Tag).Encounters;
+        bool hasInside = folder.Inside.Length > 0 || (folder == Encounters && encounters.Count > 0);
+        bool isOpen = DrawFolderName(
+            folder.Name, folder.Name, Count(objects, folder, -1, -1), hasInside, folder == _folder && _encounter < 0,
+            out bool isClicked);
+        if (isClicked)
         {
             ShowFolder(folder);
         }
@@ -634,22 +649,95 @@ public sealed class BuilderInterface
             DrawFolder(inside, objects);
         }
 
+        for (int i = 0; folder == Encounters && i < encounters.Count; i++)
+        {
+            Encounter encounter = encounters[i];
+            bool isChosen = _folder == Encounters && _encounter == i;
+            if (!DrawFolderName(
+                encounter.Name.Length > 0 ? encounter.Name : $"encounter {i + 1}", $"encounter{i}", Count(objects, folder, i, -1),
+                encounter.Squads.Count > 0, isChosen && _squad < 0, out isClicked))
+            {
+                ClickGroup(isClicked, i, -1);
+                continue;
+            }
+
+            ClickGroup(isClicked, i, -1);
+            for (int j = 0; j < encounter.Squads.Count; j++)
+            {
+                DrawFolderName(
+                    LevelEditor.DescribeSquad(encounter.Squads[j], j), $"squad{j}", Count(objects, folder, i, j), false,
+                    isChosen && _squad == j, out isClicked);
+                ClickGroup(isClicked, i, j);
+            }
+
+            ImGui.TreePop();
+        }
+
         ImGui.TreePop();
+
+        void ClickGroup(bool isClicked, int encounter, int squad)
+        {
+            if (isClicked)
+            {
+                // With nothing selected, the Properties palette shows the encounter or squad itself.
+                _editor.Selection = _shownSelection = null;
+                ShowFolder(Encounters, encounter, squad);
+            }
+        }
+
+        // A jump has two ends in the list, but is one thing. Move positions are not things at all.
+        static int Count(List<(PlacedObject Placed, string Name, string Tag)> objects, Folder folder, int encounter, int squad) =>
+            objects.Count(item => item.Placed.Part == 0 && folder.Blocks.Contains(item.Placed.Block)
+                && item.Placed.Block != LevelEditor.MovePositionBlock
+                && (encounter < 0 || item.Placed.Encounter == encounter) && (squad < 0 || item.Placed.Squad == squad));
     }
 
-    private void ShowFolder(Folder folder)
+    /// <summary>Draws one line of the folder tree. Returns true if it is open, and so needs closing with TreePop.</summary>
+    private static bool DrawFolderName(string name, string id, int count, bool hasInside, bool isChosen, out bool isClicked)
     {
-        _folder = folder;
+        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.OpenOnArrow
+            | ImGuiTreeNodeFlags.OpenOnDoubleClick | ImGuiTreeNodeFlags.DefaultOpen;
+        flags |= hasInside ? ImGuiTreeNodeFlags.None : ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
+        flags |= isChosen ? ImGuiTreeNodeFlags.Selected : ImGuiTreeNodeFlags.None;
+        bool isOpen = ImGui.TreeNodeEx($"{name} ({count})###{id}", flags);
+        isClicked = ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen();
+        return isOpen && hasInside;
+    }
+
+    private void ShowFolder(Folder folder, int encounter = -1, int squad = -1)
+    {
+        (_folder, _encounter, _squad) = (folder, folder == Encounters ? encounter : -1, folder == Encounters ? squad : -1);
         if (_placing is not null && !FindChoices().Contains(_placing))
         {
             StartPlacing(null);
         }
     }
 
-    /// <summary>Draws the list of things that can be placed from this folder.</summary>
+    /// <summary>Draws the list of things that can be placed from this folder, or a button to make room for some.</summary>
     private void DrawChoices()
     {
+        if (_folder == Encounters && _squad < 0)
+        {
+            // Actors go in squads, and squads in encounters, so those come first.
+            if (ImGui.Button(_encounter < 0 ? "New encounter" : "New squad", new Vector2(-1, 0)))
+            {
+                int added = _encounter < 0 ? _editor!.AddEncounter() : _editor!.AddSquad(_encounter);
+                if (added < 0)
+                {
+                    _log.Add("There is no room for another.", isError: true);
+                }
+                else
+                {
+                    _editor.Selection = _shownSelection = null;
+                    ShowFolder(Encounters, _encounter < 0 ? added : _encounter, _encounter < 0 ? -1 : added);
+                }
+            }
+
+            return;
+        }
+
         ImGui.SetNextItemWidth(-1);
+
         // The list gives whole paths. Once one is picked, its name is enough.
         if (ImGui.BeginCombo("##place", _placing is null ? "Place something..." : $"Placing {Path.GetFileName(_placing)}"))
         {
@@ -675,6 +763,18 @@ public sealed class BuilderInterface
     private List<string> FindChoices()
     {
         List<string> choices = [];
+        if (_folder == Encounters)
+        {
+            // Only a squad can have anything put in it.
+            if (_squad >= 0)
+            {
+                choices.Add(MovePosition);
+                choices.AddRange(_paths.Where(path => path.EndsWith(".actor_variant", StringComparison.Ordinal)));
+            }
+
+            return choices;
+        }
+
         if (_folder.Blocks.Contains(LevelEditor.StartBlock))
         {
             choices.Add(PlayerStart);
@@ -728,6 +828,7 @@ public sealed class BuilderInterface
         }
 
         DrawStarts(lines, view * projection);
+        DrawSquads(lines, view * projection);
         DrawJumps(lines, view * projection);
         DrawWalks(lines, view * projection);
         DrawSenses(lines, view * projection);
@@ -835,6 +936,47 @@ public sealed class BuilderInterface
                 lines.AddCircleFilled(ToScreen(from), Ui.Size(7), Color);
                 lines.AddText(ToScreen(from) + Ui.Size(10, -9), Color, $"start {i + 1}");
             }
+        }
+    }
+
+    /// <summary>Marks where squads patrol, and any starting location that has nobody standing on it right now.</summary>
+    private void DrawSquads(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        const uint Color = 0xFFFFC850;
+        TagBlock<Encounter> encounters = ((ScenarioTag)_editor!.Document.Slot.Tag).Encounters;
+        for (int i = 0; i < encounters.Count; i++)
+        {
+            for (int j = 0; j < encounters[i].Squads.Count; j++)
+            {
+                Squad squad = encounters[i].Squads[j];
+                string name = LevelEditor.DescribeSquad(squad, j);
+                for (int k = 0; k < squad.StartingLocations.Count; k++)
+                {
+                    StartingLocation start = squad.StartingLocations[k];
+                    if (_editor.FindLive(new PlacedObject(LevelEditor.StartingLocationBlock, k, 0, i, j)).IsNone)
+                    {
+                        DrawMarker(start.Position, start.Facing, $"{name} {k + 1}");
+                    }
+                }
+
+                for (int k = 0; k < squad.MovePositions.Count; k++)
+                {
+                    MovePosition move = squad.MovePositions[k];
+                    DrawMarker(move.Position, move.Facing, $"{name} move {k + 1}");
+                    if (k > 0)
+                    {
+                        DrawLine(lines, camera, squad.MovePositions[k - 1].Position, move.Position, Color & 0x80FFFFFF, 1.5f);
+                    }
+                }
+            }
+        }
+
+        void DrawMarker(Vector3 position, float facing, string label)
+        {
+            Vector3 forward = Vector3.Transform(-Vector3.UnitZ, Angles.ToQuaternion(new Vector3(facing, 0, 0)));
+            DrawLine(lines, camera, position, position + forward * 0.7f, Color, 3);
+            DrawDot(lines, camera, position, Color);
+            DrawText(lines, camera, position, Color, label);
         }
     }
 
@@ -1045,7 +1187,7 @@ public sealed class BuilderInterface
         Vector3 origin = Camera.Position.ToNumerics();
         Vector3 direction = Vector3.Normalize(new Vector3(far.X, far.Y, far.Z) / far.W - origin);
         RayHit? hit = RayCaster.Cast(_editor!.World, origin, direction);
-        if (sendsSelected || _placing == Jump)
+        if (sendsSelected || _placing is Jump or MovePosition)
         {
             if (hit is not RayHit ground)
             {
@@ -1055,6 +1197,11 @@ public sealed class BuilderInterface
             if (sendsSelected)
             {
                 Report(_editor.WalkSelected(ground.Point));
+            }
+            else if (_placing == MovePosition)
+            {
+                Report(_editor.PlaceMovePosition(
+                    _encounter, _squad, Snap(ground.Point, ground.Normal), Camera.Yaw * (180 / MathF.PI)));
             }
             else if (_jumpStart is not Vector3 start)
             {
@@ -1099,9 +1246,10 @@ public sealed class BuilderInterface
             position = origin + direction * 5;
         }
 
-        Report(isStart
-            ? _editor.PlaceStart(position, Camera.Yaw * (180 / MathF.PI))
-            : _editor.Place(what!, position));
+        float yaw = Camera.Yaw * (180 / MathF.PI);
+        Report(isStart ? _editor.PlaceStart(position, yaw)
+            : what!.Tag is ActorVariantTag ? _editor.PlaceActor(what, _encounter, _squad, position, yaw)
+            : _editor.Place(what, position));
     }
 
     /// <summary>Lines a point up with the grid, without lifting it off a level surface or pushing it through one.</summary>
@@ -1179,12 +1327,20 @@ public sealed class BuilderInterface
     {
         if (_editor?.Selection is not PlacedObject placed || _editor.GetElement(placed) is null)
         {
-            ImGui.TextDisabled(_editor is null ? "" : "Click an object to see its details.");
+            if (_editor is not null && _encounter >= 0)
+            {
+                DrawGroup();
+            }
+            else
+            {
+                ImGui.TextDisabled(_editor is null ? "" : "Click an object to see its details.");
+            }
+
             return;
         }
 
         ImGui.SeparatorText("Starting place");
-        string? open = _grid.DrawElement(_editor.Document, placed.Block, placed.Index);
+        string? open = _grid.DrawElement(_editor.Document, LevelEditor.FindPath(placed));
         if (open is not null)
         {
             _log.Add($"Use Lifeworker to edit {open}.");
@@ -1228,6 +1384,24 @@ public sealed class BuilderInterface
         if (_editor.World.Objects.Get(handle).Type == ObjectType.Biped)
         {
             DrawWalking(handle);
+        }
+    }
+
+    /// <summary>Shows the settings of the encounter or squad whose folder is open.</summary>
+    private void DrawGroup()
+    {
+        ImGui.SeparatorText(_squad < 0 ? "Encounter" : "Squad");
+        if (ImGui.Button(_squad < 0 ? "Delete encounter" : "Delete squad"))
+        {
+            _editor!.DeleteGroup(_encounter, _squad);
+            ShowFolder(Encounters, _squad < 0 ? -1 : _encounter);
+            return;
+        }
+
+        string? open = _grid.DrawElement(_editor!.Document, LevelEditor.FindPath(new PlacedObject("", 0, 0, _encounter, _squad)));
+        if (open is not null)
+        {
+            _log.Add($"Use Lifeworker to edit {open}.");
         }
     }
 
@@ -1479,11 +1653,11 @@ public sealed class BuilderInterface
     /// <summary>A folder in the Hierarchy view. It holds whatever is in the scenario blocks it names.</summary>
     private sealed class Folder
     {
-        /// <param name="block">The scenario block this folder shows, such as <c>crates</c>.</param>
-        public Folder(string name, string block)
+        /// <param name="blocks">The scenario blocks this folder shows, such as <c>crates</c>.</param>
+        public Folder(string name, params string[] blocks)
         {
             Name = name;
-            Blocks = [block];
+            Blocks = blocks;
             Inside = [];
         }
 
@@ -1506,7 +1680,7 @@ public sealed class BuilderInterface
         {
             if (Inside.Length == 0)
             {
-                return Blocks[0] == block ? this : null;
+                return Blocks.Contains(block) ? this : null;
             }
 
             foreach (Folder inside in Inside)

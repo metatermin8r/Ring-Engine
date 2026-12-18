@@ -35,6 +35,13 @@ quotes:
 (object_create stack_top)
 ```
 
+[Encounters and squads](encounters.md) are written the same way: `yard` for an encounter,
+and `yard/gate` for one squad of it.
+
+```
+(ai_place yard/gate)
+```
+
 ## The basics
 
 Everything is written `(function argument argument ...)`. Comments start with

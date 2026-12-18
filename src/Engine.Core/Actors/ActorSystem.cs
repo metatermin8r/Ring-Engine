@@ -32,7 +32,11 @@ public sealed class ActorSystem
         _world = world;
         _senses = new Senses(world, this);
         _combat = new Combat(world, this);
+        Squads = new Squads(world, this, _senses);
     }
+
+    /// <summary>What scripts can ask of encounters and squads.</summary>
+    internal Squads Squads { get; }
 
     private Span<ActorData> Actors => _world.State.Actors.Items;
 
@@ -59,20 +63,27 @@ public sealed class ActorSystem
 
     // ---- What the rest of the simulation tells it ----
 
-    /// <summary>Gives a new biped a mind of its own.</summary>
-    /// <param name="variant">An index into <see cref="Level.Actors"/>.</param>
-    internal void Start(DatumHandle biped, int variant)
+    /// <summary>Gives a new biped a mind of its own, and puts it in its squad.</summary>
+    /// <param name="placement">The starting location it was made from.</param>
+    internal void Start(DatumHandle biped, in Placement placement)
     {
         ObjectData body = _world.Objects.Get(biped);
         ref ActorData actor = ref Actors[body.Details.Index];
-        actor = new ActorData { Variant = variant + 1 };
+        actor = new ActorData { Variant = placement.Actor + 1 };
         MovePost(biped);
-        TagBounds grenades = GetTags(actor).Variant.GrenadeCount;
         ref BipedData data = ref _world.State.Bipeds.Get(body.Details);
-        (data.Health, data.Shield) = _world.Bipeds.FindVitality(biped);
+        Renew(actor, ref data);
+        Squads.Join(ref actor, ref data, placement.Encounter, placement.Squad);
+    }
+
+    /// <summary>Makes an actor as good as new: full health and shield, and its grenades back.</summary>
+    internal void Renew(in ActorData actor, ref BipedData biped)
+    {
+        TagBounds grenades = GetTags(actor).Variant.GrenadeCount;
+        (biped.Health, biped.Shield) = _world.Bipeds.FindVitality(biped.Object);
 
         // Every whole number in the range is equally likely.
-        data.Grenades = (int)(grenades.Min + (grenades.Max - grenades.Min + 1) * _world.State.Random.NextUnit());
+        biped.Grenades = (int)(grenades.Min + (grenades.Max - grenades.Min + 1) * _world.State.Random.NextUnit());
     }
 
     /// <summary>Makes wherever a biped is now the place it belongs.</summary>
@@ -131,7 +142,7 @@ public sealed class ActorSystem
         }
     }
 
-    /// <summary>Call after an edit, because each version of a level numbers its actors separately.</summary>
+    /// <summary>Call after an edit, because each version of a level numbers its actors and squads separately.</summary>
     internal void Renumber(Level old)
     {
         foreach (ref ActorData actor in Actors)
@@ -141,6 +152,8 @@ public sealed class ActorSystem
                 actor.Variant = _world.Level.Actors.IndexOf(old.Actors[actor.Variant - 1]) + 1;
             }
         }
+
+        Squads.Renumber(old);
     }
 
     /// <param name="isPlayed">True if someone is at the player's controls, and so thinking for that biped.</param>
@@ -150,7 +163,8 @@ public sealed class ActorSystem
         {
             ref ActorData actor = ref Actors[details.Index];
             ref BipedData biped = ref _world.State.Bipeds.Get(details);
-            actor.IsThinking = actor.IsActive && !(isPlayed && biped.Object == _world.Player.Biped) ? 1 : 0;
+            actor.IsThinking =
+                actor.IsActive && actor.IsBraindead == 0 && !(isPlayed && biped.Object == _world.Player.Biped) ? 1 : 0;
             if (actor.IsThinking != 0)
             {
                 (ActorVariantTag variant, ActorTag tag) = GetTags(actor);
@@ -218,10 +232,17 @@ public sealed class ActorSystem
                 actor.NextLook = 0;
             }
 
+            if (actor.HadTarget != 0)
+            {
+                actor.HadTarget = 0;
+                Squads.Settle(ref actor, biped, feet);
+            }
+
             StandGuard(ref actor, ref biped, bodyTag, tag, feet, eye);
             return;
         }
 
+        actor.HadTarget = 1;
         ref Prop prop = ref actor.Props[target];
         if (prop.IsVisible != 0)
         {
@@ -258,9 +279,14 @@ public sealed class ActorSystem
                 Face(ref biped, bodyTag, eye, prop.Position);
             }
 
-            if (_world.Tick >= actor.WatchEnd)
+            if (_world.Tick >= actor.WatchEnd && !Squads.MaySearch(actor))
             {
-                actor.SearchEnd = _world.Tick + Pick(tag.TargetSearchTime);
+                // It is not allowed to go and look, so that is that.
+                prop = default;
+            }
+            else if (_world.Tick >= actor.WatchEnd)
+            {
+                actor.SearchEnd = _world.Tick + PickSearchTime(actor, tag);
                 StartSearch(ref actor, biped, prop);
             }
 
@@ -325,7 +351,7 @@ public sealed class ActorSystem
         if (prop.LastSensed > actor.SearchStart)
         {
             // A new clue is worth more than an old plan.
-            actor.SearchEnd = Math.Max(actor.SearchEnd, _world.Tick + Pick(tag.TargetSearchTime));
+            actor.SearchEnd = Math.Max(actor.SearchEnd, _world.Tick + PickSearchTime(actor, tag));
             StartSearch(ref actor, biped, prop);
             return;
         }
@@ -403,6 +429,7 @@ public sealed class ActorSystem
             }
 
             (actor.LookYaw, actor.NextLook) = (actor.PostYaw, _world.Tick + PickLook(actor, tag));
+            Squads.Arrive(ref actor);
         }
         else if (Vector3.Distance(feet, actor.Post) > PostReach)
         {
@@ -416,7 +443,17 @@ public sealed class ActorSystem
             (actor.LookYaw, actor.NextLook) = (actor.PostYaw, _world.Tick + PickLook(actor, tag));
         }
 
-        if (_world.Tick >= actor.NextLook)
+        if (Squads.Patrol(ref actor, biped, feet))
+        {
+            return;
+        }
+
+        if (actor.State == SquadState.Alert)
+        {
+            // On guard, it keeps its eyes forward.
+            actor.LookYaw = actor.PostYaw;
+        }
+        else if (_world.Tick >= actor.NextLook)
         {
             float aside = (_world.State.Random.NextUnit() * 2 - 1) * tag.IdleFacingRange * RadiansPerDegree;
             actor.LookYaw = actor.PostYaw + aside;
@@ -425,6 +462,9 @@ public sealed class ActorSystem
 
         BipedSystem.Turn(ref biped, bodyTag, actor.LookYaw, 0);
     }
+
+    private int PickSearchTime(in ActorData actor, ActorTag tag) =>
+        Pick(tag.TargetSearchTime) * (Squads.IsTenacious(actor) ? 3 : 1);
 
     private int PickLook(in ActorData actor, ActorTag tag) =>
         Pick(actor.Alertness == Alertness.NonCombat ? tag.NonCombatIdleFacing : tag.GuardIdleFacing);
@@ -443,5 +483,5 @@ public sealed class ActorSystem
         }
     }
 
-    private static Vector3 FindFeet(in ObjectData body, BipedTag tag) => body.Position - new Vector3(0, tag.Size.Y / 2, 0);
+    internal static Vector3 FindFeet(in ObjectData body, BipedTag tag) => body.Position - new Vector3(0, tag.Size.Y / 2, 0);
 }

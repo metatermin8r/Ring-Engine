@@ -90,11 +90,34 @@ public sealed class Senses
 
     internal void Update(ref ActorData actor, in BipedData biped, ActorVariantTag variant, ActorTag tag)
     {
-        Hear(ref actor, biped, tag);
+        if (actor.IsDeaf == 0)
+        {
+            Hear(ref actor, biped, tag);
+        }
+
+        if (actor.IsBlind != 0)
+        {
+            foreach (ref Prop prop in (Span<Prop>)actor.Props)
+            {
+                prop.IsVisible = 0;
+            }
+
+            return;
+        }
+
         KeepTrack(ref actor);
         if ((_world.Tick + _world.Objects.Get(biped.Object).Details.Index) % TicksPerLook == 0)
         {
             Look(ref actor, biped, variant, tag);
+        }
+    }
+
+    /// <summary>Tells an actor where someone is, as if by magic. Does nothing if they are not its enemy.</summary>
+    internal void Reveal(ref ActorData actor, in BipedData biped, DatumHandle unit)
+    {
+        if (unit != biped.Object && IsEnemy(biped, unit))
+        {
+            Suspect(ref actor, unit, _world.Objects.Get(unit).Position, isCertain: true);
         }
     }
 

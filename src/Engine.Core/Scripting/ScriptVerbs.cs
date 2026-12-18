@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Engine.Core.Actors;
 using Engine.Core.Navigation;
 using Engine.Core.Objects;
 using Engine.Core.Simulation;
@@ -13,7 +14,14 @@ public sealed record ScriptVerb(
 {
     public string Usage => Parameters.IsEmpty
         ? $"({Name})"
-        : $"({Name} {string.Join(' ', Parameters.Select(type => type == ScriptType.ObjectName ? "<object name>" : $"<{type.ToString().ToLowerInvariant()}>"))})";
+        : $"({Name} {string.Join(' ', Parameters.Select(Describe))})";
+
+    private static string Describe(ScriptType type) => type switch
+    {
+        ScriptType.ObjectName => "<object name>",
+        ScriptType.Ai => "<encounter or squad>",
+        _ => $"<{type.ToString().ToLowerInvariant()}>",
+    };
 }
 
 /// <summary>What a verb may touch. It only exists while the verb is running.</summary>
@@ -124,7 +132,7 @@ public sealed class ScriptVerbs
     ];
 
     /// <summary>Every verb in the engine. Systems add theirs here.</summary>
-    public static ScriptVerbs Engine { get; } = new([.. Core, .. ObjectVerbs.All, .. NavigationVerbs.All]);
+    public static ScriptVerbs Engine { get; } = new([.. Core, .. ObjectVerbs.All, .. NavigationVerbs.All, .. ActorVerbs.All]);
 
     public bool TryFind(string name, out int index) => _byName.TryGetValue(name, out index);
 }

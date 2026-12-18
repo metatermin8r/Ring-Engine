@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Engine.Core.Navigation;
 using Engine.Core.Physics;
@@ -8,7 +9,7 @@ using Engine.Core.Simulation;
 namespace Engine.Core.Tags;
 
 /// <summary>The root tag of a level. Everything a level needs is reached through it.</summary>
-[Tag("scenario", 1)]
+[Tag("scenario", 2)]
 public sealed partial class ScenarioTag : Tag
 {
     [TagField("Notes about the level. The game does not use them.")]
@@ -44,8 +45,9 @@ public sealed partial class ScenarioTag : Tag
     [TagField("The kinds of actor this level can use.", MaxCount = 64)]
     public TagBlock<ActorPaletteEntry> ActorPalette { get; private set; } = TagBlock<ActorPaletteEntry>.Empty;
 
-    [TagField("Actors placed in the level: bipeds that think for themselves.", MaxCount = GameState.MaxBipeds)]
-    public TagBlock<ActorPlacement> Actors { get; private set; } = TagBlock<ActorPlacement>.Empty;
+    [TagField("Fights. Each is a group of squads in one place. Nobody who thinks for themselves is placed outside one.",
+        MaxCount = GameState.MaxEncounters)]
+    public TagBlock<Encounter> Encounters { get; private set; } = TagBlock<Encounter>.Empty;
 
     [TagField("The kinds of weapon this level can use.", MaxCount = 64)]
     public TagBlock<WeaponPaletteEntry> WeaponPalette { get; private set; } = TagBlock<WeaponPaletteEntry>.Empty;
@@ -67,7 +69,10 @@ public sealed partial class ScenarioTag : Tag
 
     public override IEnumerable<(string Field, string Message)> FindProblems()
     {
-        int total = Scenery.Count + Crates.Count + Bipeds.Count + Actors.Count + Weapons.Count;
+        // Encounters that are placed later only need room when that happens.
+        int actors = Encounters.Where(encounter => (encounter.Flags & EncounterFlags.NotInitiallyCreated) == 0)
+            .Sum(encounter => encounter.Squads.Sum(squad => squad.FindSize()));
+        int total = Scenery.Count + Crates.Count + Bipeds.Count + actors + Weapons.Count;
         if (total > GameState.MaxObjects)
         {
             yield return ("", $"{total} objects are placed, and the most a level can hold is {GameState.MaxObjects}.");
@@ -79,9 +84,9 @@ public sealed partial class ScenarioTag : Tag
                 + $"and the most that can move at once is {PhysicsSystem.MaxMoving}.");
         }
 
-        if (Bipeds.Count + Actors.Count > GameState.MaxBipeds)
+        if (Bipeds.Count + actors > GameState.MaxBipeds)
         {
-            yield return ("", $"{Bipeds.Count + Actors.Count} bipeds and actors are placed, and the most there can be is {GameState.MaxBipeds}.");
+            yield return ("", $"{Bipeds.Count + actors} bipeds and actors are placed, and the most there can be is {GameState.MaxBipeds}.");
         }
 
         if (!Player.IsNone && PlayerStarts.Count == 0)
@@ -102,6 +107,35 @@ public sealed partial class ScenarioTag : Tag
             }
         }
 
+        // Scripts write "yard" for an encounter and "yard/gate" for a squad, so those need names of their own.
+        var encounters = new HashSet<string>();
+        for (int i = 0; i < Encounters.Count; i++)
+        {
+            Encounter encounter = Encounters[i];
+            if (!NamePattern().IsMatch(encounter.Name) || ScriptLanguage.IsReserved(encounter.Name))
+            {
+                yield return ($"encounters[{i}].name", "Use lower case letters, digits and underscores, starting with a letter.");
+            }
+            else if (!encounters.Add(encounter.Name))
+            {
+                yield return ($"encounters[{i}].name", $"Another encounter is already called '{encounter.Name}'.");
+            }
+
+            var squads = new HashSet<string>();
+            for (int j = 0; j < encounter.Squads.Count; j++)
+            {
+                string name = encounter.Squads[j].Name;
+                if (name.Length > 0 && !NamePattern().IsMatch(name))
+                {
+                    yield return ($"encounters[{i}].squads[{j}].name", "Use lower case letters, digits and underscores, starting with a letter.");
+                }
+                else if (name.Length > 0 && !squads.Add(name))
+                {
+                    yield return ($"encounters[{i}].squads[{j}].name", $"Another squad in this encounter is already called '{name}'.");
+                }
+            }
+        }
+
         foreach (ScriptError error in Level.CompileScript(this).Errors)
         {
             yield return ("script", error.ToString());
@@ -114,13 +148,74 @@ public sealed partial class ScenarioTag : Tag
         {
             yield return ("navmesh", "The level has changed since pathfinding was generated. Generate it again.");
         }
+
+        for (int i = 0; i < Encounters.Count; i++)
+        {
+            for (int j = 0; j < Encounters[i].Squads.Count; j++)
+            {
+                Squad squad = Encounters[i].Squads[j];
+                if (squad.Count > squad.StartingLocations.Count)
+                {
+                    yield return ($"encounters[{i}].squads[{j}].count",
+                        $"Only {squad.StartingLocations.Count} will be placed, because that is how many starting locations there are.");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Levels from before encounters placed each actor on its own. Each becomes a
+    /// squad of one, in an encounter called "actors". Scripts that used their names
+    /// need changing by hand.
+    /// </summary>
+    internal override bool TryReadOldField(string name, JsonElement value)
+    {
+        if (name != "actors" || value.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        var squads = new List<Squad>();
+        foreach (JsonElement actor in value.EnumerateArray())
+        {
+            if (actor.ValueKind != JsonValueKind.Object || squads.Count == GameState.MaxSquads)
+            {
+                return false;
+            }
+
+            string squad = actor.TryGetProperty("name", out JsonElement text) && text.ValueKind == JsonValueKind.String ? text.GetString()! : "";
+            int palette = actor.TryGetProperty("palette", out JsonElement number) && number.TryGetInt32(out int entry) ? entry : -1;
+            float[] position = ReadNumbers(actor, "position");
+            float[] rotation = ReadNumbers(actor, "rotation");
+            squads.Add(new Squad(squad, palette, new Vector3(position[0], position[1], position[2]), rotation[0]));
+        }
+
+        if (squads.Count > 0)
+        {
+            Encounters = TagBlock<Encounter>.Of([.. Encounters, new Encounter("actors", squads)]);
+        }
+
+        return true;
+
+        static float[] ReadNumbers(JsonElement actor, string field)
+        {
+            var numbers = new float[3];
+            if (actor.TryGetProperty(field, out JsonElement list) && list.ValueKind == JsonValueKind.Array && list.GetArrayLength() == 3)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    numbers[i] = list[i].ValueKind == JsonValueKind.Number && list[i].TryGetSingle(out float one) && float.IsFinite(one) ? one : 0;
+                }
+            }
+
+            return numbers;
+        }
     }
 
     private IEnumerable<(string Field, string Name)> Names() =>
         Scenery.Select((item, i) => ($"scenery[{i}].name", item.Name))
             .Concat(Crates.Select((item, i) => ($"crates[{i}].name", item.Name)))
             .Concat(Bipeds.Select((item, i) => ($"bipeds[{i}].name", item.Name)))
-            .Concat(Actors.Select((item, i) => ($"actors[{i}].name", item.Name)))
             .Concat(Weapons.Select((item, i) => ($"weapons[{i}].name", item.Name)));
 
     [GeneratedRegex(@"\A[a-z][a-z0-9_]*\z")]
@@ -223,19 +318,174 @@ public sealed class ActorPaletteEntry : TagStruct
     public TagReference<ActorVariantTag> Actor { get; private set; }
 }
 
-public sealed class ActorPlacement : TagStruct, IPlacement
+[Flags]
+public enum EncounterFlags
 {
-    [TagField("An optional name, for scripts to refer to.")]
+    None = 0,
+    /// <summary>Nobody appears until a script places the encounter.</summary>
+    NotInitiallyCreated = 1 << 0,
+    InitiallyBlind = 1 << 1,
+    InitiallyDeaf = 1 << 2,
+    /// <summary>They stand still and do nothing until a script wakes them.</summary>
+    InitiallyBraindead = 1 << 3,
+}
+
+public enum SearchBehavior
+{
+    Normal,
+    /// <summary>They watch where they lost someone, but never go to look.</summary>
+    Never,
+    /// <summary>They go on looking for three times as long.</summary>
+    Tenacious,
+}
+
+/// <summary>What the actors of a squad do when they have nobody to fight.</summary>
+public enum SquadState
+{
+    /// <summary>Stand where they are, looking around now and then.</summary>
+    None,
+    /// <summary>Stand where they are, on guard and facing forward.</summary>
+    Alert,
+    /// <summary>Walk the move positions in order, then start again from the first.</summary>
+    MovingLoop,
+    /// <summary>Walk the move positions in order, then back the way they came.</summary>
+    MovingLoopBackAndForth,
+    /// <summary>Walk to any move position but the one they are at.</summary>
+    MovingLoopRandomly,
+    /// <summary>Walk to any move position, which may be the one they are at.</summary>
+    MovingRandomly,
+    /// <summary>Pick one move position, and go back to it whenever they have left.</summary>
+    MovingRepeatSamePosition,
+}
+
+[Flags]
+public enum SquadFlags
+{
+    None = 0,
+    /// <summary>They watch where they lost someone, but never go to look.</summary>
+    NeverSearch = 1 << 0,
+}
+
+/// <summary>One fight in one place: the squads that take part in it.</summary>
+public sealed class Encounter : TagStruct
+{
+    public Encounter()
+    {
+    }
+
+    internal Encounter(string name, IEnumerable<Squad> squads)
+    {
+        Name = name;
+        Squads = TagBlock<Squad>.Of(squads);
+    }
+
+    [TagField("What scripts call it.")]
     public string Name { get; private set; } = "";
 
-    [TagField("Which palette entry to place.", IndexOf = nameof(ScenarioTag.ActorPalette))]
-    public int Palette { get; private set; } = -1;
+    [TagField("Whose side everyone in it is on. 'None' leaves each on the side their biped comes with.")]
+    public Team TeamIndex { get; private set; }
 
-    [TagField("Where its center starts. It comes back here when there is nothing else to do.", Unit = "m", Min = -10_000, Max = 10_000)]
+    [TagField("How it starts out.")]
+    public EncounterFlags Flags { get; private set; }
+
+    [TagField("Whether they go looking for an enemy they have lost.")]
+    public SearchBehavior SearchBehavior { get; private set; }
+
+    [TagField("The groups of actors that make it up.", MaxCount = GameState.MaxSquads)]
+    public TagBlock<Squad> Squads { get; private set; } = TagBlock<Squad>.Empty;
+}
+
+/// <summary>Actors that are placed together and do the same thing.</summary>
+public sealed class Squad : TagStruct
+{
+    public Squad()
+    {
+    }
+
+    /// <summary>A squad of one.</summary>
+    internal Squad(string name, int actorType, Vector3 position, float facing)
+    {
+        Name = name;
+        ActorType = actorType;
+        Count = 1;
+        StartingLocations = TagBlock<StartingLocation>.Of([new StartingLocation(position, facing)]);
+    }
+
+    [TagField("An optional name. Scripts then write the encounter's name, a slash, and this.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("Which entry in the actor palette they are.", IndexOf = nameof(ScenarioTag.ActorPalette))]
+    public int ActorType { get; private set; } = -1;
+
+    [TagField("How many to place. They take the starting locations in order.", Min = 0, Max = GameState.MaxSquadSize)]
+    public int Count { get; private set; }
+
+    [TagField("What they do when they are placed.")]
+    public SquadState InitialState { get; private set; }
+
+    [TagField("What they do once they have lost track of every enemy.")]
+    public SquadState ReturnState { get; private set; }
+
+    [TagField("Things they never do.")]
+    public SquadFlags Flags { get; private set; }
+
+    [TagField("Where each one appears.", MaxCount = GameState.MaxSquadSize)]
+    public TagBlock<StartingLocation> StartingLocations { get; private set; } = TagBlock<StartingLocation>.Empty;
+
+    [TagField("Places to walk between while their state is one of the moving ones.", MaxCount = 32)]
+    public TagBlock<MovePosition> MovePositions { get; private set; } = TagBlock<MovePosition>.Empty;
+
+    /// <summary>How many are placed, which is never more than there are places to put them.</summary>
+    public int FindSize() => Math.Clamp(Count, 0, StartingLocations.Count);
+}
+
+public sealed class StartingLocation : TagStruct, IPlacement
+{
+    public StartingLocation()
+    {
+    }
+
+    internal StartingLocation(Vector3 position, float facing)
+    {
+        Position = position;
+        Facing = facing;
+    }
+
+    [TagField("Where the middle of the actor starts.", Unit = "m", Min = -10_000, Max = 10_000)]
     public Vector3 Position { get; private set; }
 
-    [TagField("Which way it faces: yaw, pitch and roll. Roll is not used.", Unit = "°", Min = -360, Max = 360)]
-    public Vector3 Rotation { get; private set; }
+    [TagField("Which way it faces.", Unit = "°", Min = -360, Max = 360)]
+    public float Facing { get; private set; }
+
+    [TagField("Makes this one a different actor from the rest of its squad. -1 for the same.", IndexOf = nameof(ScenarioTag.ActorPalette))]
+    public int ActorType { get; private set; } = -1;
+
+    string IPlacement.Name => "";
+
+    int IPlacement.Palette => ActorType;
+
+    Vector3 IPlacement.Rotation => new(Facing, 0, 0);
+}
+
+public sealed class MovePosition : TagStruct, IPlacement
+{
+    [TagField("Where to stand, on the ground.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 Position { get; private set; }
+
+    [TagField("Which way to face there.", Unit = "°", Min = -360, Max = 360)]
+    public float Facing { get; private set; }
+
+    [TagField("How likely it is to be picked, compared with the others. Only matters when picking at random.", Min = 0, Max = 100)]
+    public float Weight { get; private set; } = 1;
+
+    [TagField("How long to stay before moving on.", Unit = "s", Min = 0, Max = 600)]
+    public TagBounds Time { get; private set; }
+
+    string IPlacement.Name => "";
+
+    int IPlacement.Palette => -1;
+
+    Vector3 IPlacement.Rotation => new(Facing, 0, 0);
 }
 
 public sealed class WeaponPaletteEntry : TagStruct

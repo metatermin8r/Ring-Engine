@@ -51,6 +51,32 @@ public struct ActorData
     public Alertness Alertness;
     public ActorAction Action;
 
+    /// <summary>The encounter it belongs to: an index into <see cref="Level.Encounters"/>, plus 1. 0 if it has lost its encounter to an edit.</summary>
+    internal int Encounter;
+
+    /// <summary>Its squad: an index into the encounter's squads.</summary>
+    internal int Squad;
+
+    /// <summary>What it does when it has nobody to fight.</summary>
+    public SquadState State;
+
+    /// <summary>The move position it is at or on its way to: an index into its squad's, plus 1. 0 if it has not picked one.</summary>
+    internal int MovePosition;
+
+    /// <summary>1 or -1: which way along the move positions it is going.</summary>
+    internal int MoveStep;
+
+    /// <summary>When to leave for the next move position.</summary>
+    internal int MoveEnd;
+
+    /// <summary>1 if it had someone to fight or look for on the last tick.</summary>
+    internal int HadTarget;
+
+    /// <summary>Each is 1 while a script has turned that off.</summary>
+    internal int IsBlind;
+    internal int IsDeaf;
+    internal int IsBraindead;
+
     /// <summary>Where it belongs when there is nothing else to do, on the ground, and which way it faces there.</summary>
     public Vector3 Post;
     internal float PostYaw;
@@ -160,6 +186,13 @@ public struct Props
     public const int Count = 8;
 
     private Prop _first;
+}
+
+/// <summary>How one squad is doing.</summary>
+internal struct SquadData
+{
+    /// <summary>How many actors have been placed in it since the level started.</summary>
+    public int Placed;
 }
 
 /// <summary>A sound that actors will hear on the next tick.</summary>

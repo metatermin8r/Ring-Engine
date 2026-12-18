@@ -16,4 +16,8 @@ constitution if it needs it, then delete the entry here.
   how far each loudness carries, and the numbers on the trooper's actor tag.
 - **Review of fighting.** The trooper's numbers were tuned by measuring how long one guard takes to
   kill a player, and nobody has judged them by hand. Actors never run out of ammunition.
+- **Review of encounters.** What each squad state does, and how `ai_strength`,
+  `ai_living_fraction`, `ai_status`, `ai_migrate` and `tenacious` searching work, are our
+  reading of names that Halo's documentation does not explain. Actors in squads have no
+  names of their own, so scripts cannot pick one out.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

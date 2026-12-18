@@ -77,11 +77,26 @@ bottom says so in orange when the level has changed since. Then select a trooper
 **Ctrl+click** to send it somewhere.
 See [navigation](navigation.md).
 
+## Encounters and squads
+
+Characters that think for themselves are placed in squads, and squads belong to
+[encounters](encounters.md). They are under **AI > Encounters** in the Hierarchy view.
+
+1. Click *Encounters*, then **New encounter**.
+2. Click the encounter, then **New squad**.
+3. Click the squad, pick an *actor variant* from *Place something*, and click in the level.
+   The first one decides what the squad is made of.
+4. For a patrol, pick *move position* and click along the route. Then set the squad's
+   *initial state* to one of the moving ones.
+
+With an encounter or squad's folder open and nothing selected, the Properties palette shows
+its settings. Starting locations with nobody on them, and move positions, are marked in
+light blue.
+
 ## Senses
 
-Place an *actor variant* for a character that thinks for itself. *Senses* in the Tool window draws what
-each one can see, where it thinks its enemies are, and what it is doing. Press Tab to walk
-around in front of them. See [actors](actors.md).
+*Senses* in the Tool window draws what each actor can see, where it thinks its enemies are,
+and what it is doing. Press Tab to walk around in front of them. See [actors](actors.md).
 
 ## Editing while it runs
 

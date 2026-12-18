@@ -30,6 +30,7 @@ public sealed class ScriptProgram
         ImmutableArray<ScriptInfo> scripts,
         ScriptVerbs verbs,
         ImmutableDictionary<string, int> objectNames,
+        ImmutableDictionary<string, int> aiNames,
         ulong fingerprint)
     {
         Nodes = nodes;
@@ -38,6 +39,7 @@ public sealed class ScriptProgram
         Scripts = scripts;
         Verbs = verbs;
         ObjectNames = objectNames;
+        AiNames = aiNames;
         Fingerprint = fingerprint;
         Threads = [.. scripts.Where(script => script.Thread >= 0).OrderBy(script => script.Thread)];
     }
@@ -59,7 +61,10 @@ public sealed class ScriptProgram
     /// <summary>The level's object names, and which placement each one means.</summary>
     public ImmutableDictionary<string, int> ObjectNames { get; }
 
-    /// <summary>Identifies the source, verbs and object names.</summary>
+    /// <summary>The level's encounters and squads, and the number each one means. See <see cref="Simulation.Level.FindAiNames"/>.</summary>
+    public ImmutableDictionary<string, int> AiNames { get; }
+
+    /// <summary>Identifies the source, verbs and names.</summary>
     public ulong Fingerprint { get; }
 }
 

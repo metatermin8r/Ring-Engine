@@ -13,7 +13,9 @@ namespace Engine.Core.Editor;
 /// <summary>An object placed in the level, whether or not it exists right now.</summary>
 /// <param name="Block">The block of the scenario it is in, such as <c>crates</c>.</param>
 /// <param name="Part">For a jump, 0 is where it starts and 1 is where it ends. Otherwise always 0.</param>
-public readonly record struct PlacedObject(string Block, int Index, int Part = 0);
+/// <param name="Encounter">For something that belongs to a squad, which encounter that is in. Otherwise -1.</param>
+/// <param name="Squad">Which squad of that encounter.</param>
+public readonly record struct PlacedObject(string Block, int Index, int Part = 0, int Encounter = -1, int Squad = -1);
 
 /// <summary>
 /// A level that is open for editing and running at the same time. Everything here
@@ -28,15 +30,24 @@ public sealed class LevelEditor
     /// <summary>So are jumps, except that each has two ends to place.</summary>
     public const string JumpBlock = "jump_hints";
 
-    private static readonly Vector3 JumpMarkerSize = new(0.3f);
+    /// <summary>Where each actor of a squad appears. These are inside a squad, which is inside an encounter.</summary>
+    public const string StartingLocationBlock = "starting_locations";
 
-    /// <summary>In the same order as the running level's placements.</summary>
+    /// <summary>Where a squad patrols. Like player starts, nothing is ever made from them.</summary>
+    public const string MovePositionBlock = "move_positions";
+
+    private const string EncounterBlock = "encounters";
+    private const string SquadBlock = "squads";
+    private const string ActorPalette = "actor_palette";
+
+    private static readonly Vector3 MarkerSize = new(0.3f);
+
+    /// <summary>In the same order as the running level's placements. Squads' actors come after all of these.</summary>
     private static readonly (string Type, string Block, string Palette)[] Kinds =
     [
         ("scenery", "scenery", "scenery_palette"),
         ("crate", "crates", "crate_palette"),
         ("biped", "bipeds", "biped_palette"),
-        ("actor_variant", "actors", "actor_palette"),
         ("weapon", "weapons", "weapon_palette"),
     ];
 
@@ -249,10 +260,56 @@ public sealed class LevelEditor
             yield return (new PlacedObject(JumpBlock, i, 0), $"jump {i + 1} start", "");
             yield return (new PlacedObject(JumpBlock, i, 1), $"jump {i + 1} end", "");
         }
+
+        var scenario = (ScenarioTag)Document.Slot.Tag;
+        for (int i = 0; i < scenario.Encounters.Count; i++)
+        {
+            for (int j = 0; j < scenario.Encounters[i].Squads.Count; j++)
+            {
+                Squad squad = scenario.Encounters[i].Squads[j];
+                string group = $"{scenario.Encounters[i].Name}/{DescribeSquad(squad, j)}";
+                for (int k = 0; k < squad.StartingLocations.Count; k++)
+                {
+                    string tag = FindActor(squad, squad.StartingLocations[k])?.Path ?? "";
+                    string type = tag.Length > 0 ? Path.GetFileNameWithoutExtension(tag) : "(nothing chosen)";
+                    yield return (new PlacedObject(StartingLocationBlock, k, 0, i, j), $"{group} {k + 1} - {type}", tag);
+                }
+
+                for (int k = 0; k < squad.MovePositions.Count; k++)
+                {
+                    yield return (new PlacedObject(MovePositionBlock, k, 0, i, j), $"{group} move {k + 1}", "");
+                }
+            }
+        }
     }
 
+    /// <summary>A squad's name, or failing that, its number.</summary>
+    public static string DescribeSquad(Squad squad, int index) => squad.Name.Length > 0 ? squad.Name : $"squad {index + 1}";
+
     /// <summary>True for things that only mark a place, and never exist in the running level.</summary>
-    public static bool IsMarker(PlacedObject placed) => placed.Block is StartBlock or JumpBlock;
+    public static bool IsMarker(PlacedObject placed) => placed.Block is StartBlock or JumpBlock or MovePositionBlock;
+
+    /// <summary>Where a placement, encounter or squad is in the scenario: each block to go into, and which of its elements.</summary>
+    /// <param name="placed">For an encounter or squad, anything with its numbers and an empty block name.</param>
+    public static IReadOnlyList<(string Block, int Index)> FindPath(PlacedObject placed)
+    {
+        List<(string, int)> path = [];
+        if (placed.Encounter >= 0)
+        {
+            path.Add((EncounterBlock, placed.Encounter));
+            if (placed.Squad >= 0)
+            {
+                path.Add((SquadBlock, placed.Squad));
+            }
+        }
+
+        if (placed.Block.Length > 0)
+        {
+            path.Add((placed.Block, placed.Index));
+        }
+
+        return path;
+    }
 
     /// <summary>The live object made from a placement, or none if it has been removed or has nothing chosen.</summary>
     public DatumHandle FindLive(PlacedObject placed) => _placements.TryGetValue(placed, out int placement)
@@ -276,7 +333,12 @@ public sealed class LevelEditor
 
         if (element is JumpHint jump)
         {
-            return (placed.Part == 0 ? jump.Start : jump.End, Quaternion.Identity, JumpMarkerSize);
+            return (placed.Part == 0 ? jump.Start : jump.End, Quaternion.Identity, MarkerSize);
+        }
+
+        if (element is MovePosition move)
+        {
+            return (move.Position, Angles.ToQuaternion(new Vector3(move.Facing, 0, 0)), MarkerSize);
         }
 
         DatumHandle handle = FindLive(placed);
@@ -287,9 +349,11 @@ public sealed class LevelEditor
         }
 
         var item = (IPlacement)element;
-        TagSlot? what = IsMarker(placed)
-            ? World.Level.Scenario.Player.Slot
-            : GetPaletteSlot(Kinds.First(kind => kind.Block == placed.Block).Palette, item.Palette);
+        TagSlot? what = element is StartingLocation start
+            ? FindActor(((ScenarioTag)Document.Slot.Tag).Encounters[placed.Encounter].Squads[placed.Squad], start)
+            : IsMarker(placed)
+                ? World.Level.Scenario.Player.Slot
+                : GetPaletteSlot(Kinds.First(kind => kind.Block == placed.Block).Palette, item.Palette);
         return (item.Position, Angles.ToQuaternion(item.Rotation), FindAppearance(what)?.Size ?? Vector3.One);
     }
 
@@ -306,30 +370,29 @@ public sealed class LevelEditor
             return;
         }
 
-        TagField field = GetField(placed.Block);
+        (TagField field, ITagBlock block) = FindBlock(Document.Slot.Tag, placed);
         TagStructDefinition structure = field.Element!;
         if (element is JumpHint)
         {
             element = TagEdits.Set(structure, element, placed.Part == 0 ? "start" : "end", Round(position, 3));
-            Replace(element);
-            return;
         }
-
-        // Keep angles that already mean the same thing, so that moving an object never rewrites its rotation.
-        Vector3 angles = ((IPlacement)element).Rotation;
-        if (MathF.Abs(Quaternion.Dot(Angles.ToQuaternion(angles), Quaternion.Normalize(rotation))) < 0.9999999f)
+        else
         {
-            angles = Round(Angles.FromQuaternion(rotation), 2);
+            // Keep angles that already mean the same thing, so that moving an object never rewrites its rotation.
+            Vector3 angles = ((IPlacement)element).Rotation;
+            if (MathF.Abs(Quaternion.Dot(Angles.ToQuaternion(angles), Quaternion.Normalize(rotation))) < 0.9999999f)
+            {
+                angles = Round(Angles.FromQuaternion(rotation), 2);
+            }
+
+            // Things in a squad can only turn to face a different way.
+            element = TagEdits.Set(structure, element, "position", Round(position, 3));
+            element = placed.Encounter >= 0
+                ? TagEdits.Set(structure, element, "facing", angles.X)
+                : TagEdits.Set(structure, element, "rotation", angles);
         }
 
-        element = TagEdits.Set(structure, element, "position", Round(position, 3));
-        Replace(TagEdits.Set(structure, element, "rotation", angles));
-
-        void Replace(TagStruct changed)
-        {
-            ITagBlock block = TagEdits.Replace(GetBlock(placed.Block), placed.Index, changed);
-            Document.Edit((Tag)Definition.With(Document.Slot.Tag, field, block), continues);
-        }
+        Document.Edit(WithBlock(Document.Slot.Tag, placed, TagEdits.Replace(block, placed.Index, element)), continues);
     }
 
     /// <summary>Places a new object and selects it. Adds its tag to the level's palette if needed.</summary>
@@ -337,25 +400,9 @@ public sealed class LevelEditor
     public string? Place(TagSlot what, Vector3 position)
     {
         (_, string blockName, string paletteName) = Kinds.First(kind => kind.Type == what.Definition.Name);
-        Tag tag = Document.Slot.Tag;
-        TagField paletteField = GetField(paletteName);
-        var palette = (ITagBlock)paletteField.Get(tag);
-        int entry = 0;
-        while (entry < palette.Count && GetPaletteSlot(paletteName, entry) != what)
+        if (AddToPalette(Document.Slot.Tag, paletteName, what, out int entry) is not Tag tag)
         {
-            entry++;
-        }
-
-        if (entry == palette.Count)
-        {
-            if (palette.Count == paletteField.MaxCount)
-            {
-                return $"The level already uses {palette.Count} kinds of {what.Definition.Name}, which is the most allowed.";
-            }
-
-            TagField reference = paletteField.Element!.Fields.Single();
-            TagStruct added = paletteField.Element.With(paletteField.Element.Create(), reference, reference.MakeReference(what));
-            tag = (Tag)Definition.With(tag, paletteField, TagEdits.Insert(paletteField, palette, entry, added));
+            return $"The level already uses {entry} kinds of {what.Definition.Name}, which is the most allowed.";
         }
 
         TagField field = GetField(blockName);
@@ -387,6 +434,142 @@ public sealed class LevelEditor
         return problem;
     }
 
+    // ---- Encounters and squads ----
+
+    /// <summary>Adds an empty encounter with a name of its own.</summary>
+    /// <returns>Its number, or -1 if the level cannot hold another.</returns>
+    public int AddEncounter()
+    {
+        TagField field = GetField(EncounterBlock);
+        ITagBlock block = GetBlock(EncounterBlock);
+        if (block.Count == field.MaxCount)
+        {
+            return -1;
+        }
+
+        var scenario = (ScenarioTag)Document.Slot.Tag;
+        int number = block.Count + 1;
+        while (scenario.Encounters.Any(encounter => encounter.Name == $"encounter_{number}"))
+        {
+            number++;
+        }
+
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "name", $"encounter_{number}");
+        Document.Edit((Tag)Definition.With(Document.Slot.Tag, field, TagEdits.Insert(field, block, block.Count, element)));
+        return block.Count;
+    }
+
+    /// <summary>Adds an empty squad to an encounter.</summary>
+    /// <returns>Its number, or -1 if the encounter cannot hold another.</returns>
+    public int AddSquad(int encounter)
+    {
+        var where = new PlacedObject(SquadBlock, 0, 0, encounter);
+        (TagField field, ITagBlock block) = FindBlock(Document.Slot.Tag, where);
+        if (block.Count == field.MaxCount)
+        {
+            return -1;
+        }
+
+        // Only a squad with a name can be told what to do by a script.
+        var squads = ((ScenarioTag)Document.Slot.Tag).Encounters[encounter].Squads;
+        int number = block.Count + 1;
+        while (squads.Any(squad => squad.Name == $"squad_{number}"))
+        {
+            number++;
+        }
+
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "name", $"squad_{number}");
+        Document.Edit(WithBlock(Document.Slot.Tag, where, TagEdits.Insert(field, block, block.Count, element)));
+        return block.Count;
+    }
+
+    /// <summary>Removes an encounter, or one squad of it, with everything inside.</summary>
+    /// <param name="squad">-1 for the whole encounter.</param>
+    public void DeleteGroup(int encounter, int squad)
+    {
+        var where = squad < 0 ? new PlacedObject(EncounterBlock, encounter) : new PlacedObject(SquadBlock, squad, 0, encounter);
+        (_, ITagBlock block) = FindBlock(Document.Slot.Tag, where);
+        if (where.Index < block.Count)
+        {
+            Document.Edit(WithBlock(Document.Slot.Tag, where, TagEdits.Remove(block, where.Index)));
+            Selection = Selection is { Encounter: >= 0 } ? null : Selection;
+        }
+    }
+
+    /// <summary>
+    /// Adds an actor to a squad and selects it. The first one decides what the squad
+    /// is made of. After that, one of another kind is marked as the exception.
+    /// </summary>
+    /// <param name="what">An actor variant, or null for whatever the squad is made of.</param>
+    /// <returns>Why it could not be added, or null.</returns>
+    public string? PlaceActor(TagSlot? what, int encounter, int squad, Vector3 position, float yaw)
+    {
+        var where = new PlacedObject(StartingLocationBlock, 0, 0, encounter, squad);
+        Tag tag = Document.Slot.Tag;
+        int entry = -1;
+        if (what is not null)
+        {
+            if (AddToPalette(tag, ActorPalette, what, out entry) is not Tag added)
+            {
+                return $"The level already uses {entry} kinds of actor, which is the most allowed.";
+            }
+
+            tag = added;
+        }
+
+        (TagField field, ITagBlock block) = FindBlock(tag, where);
+        if (block.Count == field.MaxCount)
+        {
+            return $"A squad can have {field.MaxCount} starting locations at most.";
+        }
+
+        Squad source = ((ScenarioTag)tag).Encounters[encounter].Squads[squad];
+        var group = new PlacedObject(SquadBlock, squad, 0, encounter);
+        (TagField squadsField, ITagBlock squads) = FindBlock(tag, group);
+        TagStruct changed = source;
+        if (entry >= 0 && source.ActorType < 0)
+        {
+            changed = TagEdits.Set(squadsField.Element!, changed, "actor_type", entry);
+        }
+
+        // A squad that places everyone it has room for goes on doing so.
+        if (source.Count == block.Count)
+        {
+            changed = TagEdits.Set(squadsField.Element!, changed, "count", source.Count + 1);
+        }
+
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "position", Round(position, 3));
+        element = TagEdits.Set(field.Element!, element, "facing", MathF.Round(yaw, 1));
+        if (entry >= 0 && source.ActorType >= 0 && source.ActorType != entry)
+        {
+            element = TagEdits.Set(field.Element!, element, "actor_type", entry);
+        }
+
+        changed = squadsField.Element!.With(changed, field, TagEdits.Insert(field, block, block.Count, element));
+        Document.Edit(WithBlock(tag, group, TagEdits.Replace(squads, squad, changed)));
+        Selection = where with { Index = block.Count };
+        return null;
+    }
+
+    /// <summary>Adds a place for a squad to patrol, and selects it.</summary>
+    /// <param name="position">On the ground.</param>
+    /// <returns>Why it could not be added, or null.</returns>
+    public string? PlaceMovePosition(int encounter, int squad, Vector3 position, float yaw)
+    {
+        var where = new PlacedObject(MovePositionBlock, 0, 0, encounter, squad);
+        (TagField field, ITagBlock block) = FindBlock(Document.Slot.Tag, where);
+        if (block.Count == field.MaxCount)
+        {
+            return $"A squad can have {field.MaxCount} move positions at most.";
+        }
+
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "position", Round(position, 3));
+        element = TagEdits.Set(field.Element!, element, "facing", MathF.Round(yaw, 1));
+        Document.Edit(WithBlock(Document.Slot.Tag, where, TagEdits.Insert(field, block, block.Count, element)));
+        Selection = where with { Index = block.Count };
+        return null;
+    }
+
     /// <summary>Copies the selected object and selects the copy.</summary>
     /// <returns>Why it could not be copied, or null.</returns>
     public string? DuplicateSelected()
@@ -396,12 +579,24 @@ public sealed class LevelEditor
             return null;
         }
 
-        TagField field = GetField(placed.Block);
+        var aside = new Vector3(0.5f, 0, 0.5f);
         if (element is JumpHint jump)
         {
-            var aside = new Vector3(0.5f, 0, 0.5f);
             return PlaceJump(jump.Start + aside, jump.End + aside);
         }
+
+        if (element is StartingLocation start)
+        {
+            TagSlot? what = start.ActorType < 0 ? null : GetPaletteSlot(ActorPalette, start.ActorType);
+            return PlaceActor(what, placed.Encounter, placed.Squad, start.Position + aside, start.Facing);
+        }
+
+        if (element is MovePosition move)
+        {
+            return PlaceMovePosition(placed.Encounter, placed.Squad, move.Position + aside, move.Facing);
+        }
+
+        TagField field = GetField(placed.Block);
 
         // Names must be different, so the copy starts without one.
         Vector3 position = ((IPlacement)element).Position;
@@ -410,7 +605,7 @@ public sealed class LevelEditor
             element = TagEdits.Set(field.Element!, element, "name", "");
         }
 
-        element = TagEdits.Set(field.Element!, element, "position", position + new Vector3(0.5f, 0, 0.5f));
+        element = TagEdits.Set(field.Element!, element, "position", position + aside);
         return Add(Document.Slot.Tag, field, placed.Index + 1, element);
     }
 
@@ -418,9 +613,19 @@ public sealed class LevelEditor
     {
         if (Selection is PlacedObject placed && GetElement(placed) is not null)
         {
-            TagField field = GetField(placed.Block);
-            Document.Edit((Tag)Definition.With(
-                Document.Slot.Tag, field, TagEdits.Remove(GetBlock(placed.Block), placed.Index)));
+            (_, ITagBlock block) = FindBlock(Document.Slot.Tag, placed);
+            Tag tag = WithBlock(Document.Slot.Tag, placed, TagEdits.Remove(block, placed.Index));
+            if (placed.Block == StartingLocationBlock)
+            {
+                // A squad cannot place more actors than it has places left for.
+                var squad = placed with { Block = SquadBlock, Index = placed.Squad, Squad = -1 };
+                (TagField field, ITagBlock squads) = FindBlock(tag, squad);
+                int count = Math.Min(((Squad)squads[squad.Index]).Count, block.Count - 1);
+                tag = WithBlock(tag, squad, TagEdits.Replace(
+                    squads, squad.Index, TagEdits.Set(field.Element!, squads[squad.Index], "count", count)));
+            }
+
+            Document.Edit(tag);
             Selection = null;
         }
     }
@@ -428,9 +633,84 @@ public sealed class LevelEditor
     /// <summary>The scenario element for a placement, or null if it no longer exists, such as after an undo.</summary>
     public TagStruct? GetElement(PlacedObject placed)
     {
-        ITagBlock block = GetBlock(placed.Block);
+        var scenario = (ScenarioTag)Document.Slot.Tag;
+        if (placed.Encounter >= scenario.Encounters.Count
+            || (placed.Encounter >= 0 && placed.Squad >= scenario.Encounters[placed.Encounter].Squads.Count))
+        {
+            return null;
+        }
+
+        (_, ITagBlock block) = FindBlock(scenario, placed);
         return placed.Index < block.Count ? block[placed.Index] : null;
     }
+
+    /// <summary>The block a placement is in. Inside a squad, that takes going through its encounter first.</summary>
+    private (TagField Field, ITagBlock Block) FindBlock(Tag tag, PlacedObject placed)
+    {
+        TagStructDefinition structure = Definition;
+        TagStruct holder = tag;
+        IReadOnlyList<(string Block, int Index)> path = FindPath(placed);
+        for (int i = 0; i < path.Count - 1; i++)
+        {
+            TagField step = structure.Fields.First(field => field.Name == path[i].Block);
+            holder = ((ITagBlock)step.Get(holder))[path[i].Index];
+            structure = step.Element!;
+        }
+
+        TagField last = structure.Fields.First(field => field.Name == path[^1].Block);
+        return (last, (ITagBlock)last.Get(holder));
+    }
+
+    /// <summary>A copy of the level with the block a placement is in swapped for a changed one.</summary>
+    private Tag WithBlock(Tag tag, PlacedObject placed, ITagBlock changed)
+    {
+        IReadOnlyList<(string Block, int Index)> path = FindPath(placed);
+        return (Tag)Change(Definition, tag, 0);
+
+        TagStruct Change(TagStructDefinition structure, TagStruct holder, int depth)
+        {
+            TagField field = structure.Fields.First(field => field.Name == path[depth].Block);
+            if (depth == path.Count - 1)
+            {
+                return structure.With(holder, field, changed);
+            }
+
+            var block = (ITagBlock)field.Get(holder);
+            TagStruct inner = Change(field.Element!, block[path[depth].Index], depth + 1);
+            return structure.With(holder, field, TagEdits.Replace(block, path[depth].Index, inner));
+        }
+    }
+
+    /// <summary>A copy of the level with a tag in one of its palettes, or null if the palette is full.</summary>
+    /// <param name="entry">Which entry the tag is. If the palette is full, how many it holds.</param>
+    private Tag? AddToPalette(Tag tag, string paletteName, TagSlot what, out int entry)
+    {
+        TagField paletteField = GetField(paletteName);
+        var palette = (ITagBlock)paletteField.Get(tag);
+        TagField reference = paletteField.Element!.Fields.Single();
+        entry = 0;
+        while (entry < palette.Count && ((ITagReference)reference.Get(palette[entry])).Slot != what)
+        {
+            entry++;
+        }
+
+        if (entry < palette.Count)
+        {
+            return tag;
+        }
+
+        if (palette.Count == paletteField.MaxCount)
+        {
+            return null;
+        }
+
+        TagStruct added = paletteField.Element.With(paletteField.Element.Create(), reference, reference.MakeReference(what));
+        return (Tag)Definition.With(tag, paletteField, TagEdits.Insert(paletteField, palette, entry, added));
+    }
+
+    /// <summary>What a starting location places: its own actor variant, or its squad's.</summary>
+    private TagSlot? FindActor(Squad squad, StartingLocation start) =>
+        GetPaletteSlot(ActorPalette, start.ActorType >= 0 ? start.ActorType : squad.ActorType);
 
     private string? Add(Tag tag, TagField field, int index, TagStruct element)
     {
@@ -516,6 +796,22 @@ public sealed class LevelEditor
                     _placed[next] = new PlacedObject(blockName, i);
                     _placements.Add(_placed[next], next);
                     next++;
+                }
+            }
+        }
+
+        // The level says which squad each of the rest came from, and they are in the order of its starting locations.
+        var scenario = (ScenarioTag)Document.Slot.Tag;
+        for (; next < _placed.Length && level.Placements[next].Encounter >= 0; next++)
+        {
+            Placement placement = level.Placements[next];
+            TagBlock<StartingLocation> starts = scenario.Encounters[placement.Encounter].Squads[placement.Squad].StartingLocations;
+            for (int i = 0; i < starts.Count; i++)
+            {
+                if (placement.Source == starts[i])
+                {
+                    _placed[next] = new PlacedObject(StartingLocationBlock, i, 0, placement.Encounter, placement.Squad);
+                    _placements.Add(_placed[next], next);
                 }
             }
         }

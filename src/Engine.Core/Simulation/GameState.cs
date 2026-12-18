@@ -19,6 +19,12 @@ public sealed class GameState
     public const int MaxObjects = 2048;
 
     public const int MaxBipeds = 64;
+
+    /// <summary>The most encounters in a level, squads in an encounter, and actors placed by one squad.</summary>
+    public const int MaxEncounters = 64;
+    public const int MaxSquads = 32;
+    public const int MaxSquadSize = 32;
+
     public const int MaxWeapons = 256;
     internal const int MaxProjectiles = 256;
     internal const int MaxEffects = 256;
@@ -27,7 +33,7 @@ public sealed class GameState
     private const int MaxNoises = 64;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 5;
+    private const int CurrentVersion = 6;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -41,7 +47,7 @@ public sealed class GameState
         _sections =
         [
             _identity, _header, _player,
-            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Noises, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Squads, Noises, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Scripts.Sections,
             physics,
         ];
@@ -72,10 +78,16 @@ public sealed class GameState
     /// <summary>The mind of each biped that has one. The same slots as <see cref="Bipeds"/>.</summary>
     internal StateArray<ActorData> Actors { get; } = new(MaxBipeds);
 
+    /// <summary>How each squad is doing. Squads are numbered through the whole level: see <see cref="Level.FindSquadNumber"/>.</summary>
+    internal StateArray<SquadData> Squads { get; } = new(MaxEncounters * MaxSquads);
+
     /// <summary>What there is to hear this tick.</summary>
     internal StateArray<Noise> Noises { get; } = new(MaxNoises);
 
     internal ref int NoiseCount => ref _header.Items[0].NoiseCount;
+
+    /// <summary>1 while a script has told every actor not to throw grenades.</summary>
+    internal ref int AreGrenadesOff => ref _header.Items[0].AreGrenadesOff;
 
     internal DatumPool<WeaponData> Weapons { get; } = new(MaxWeapons);
 
@@ -93,7 +105,7 @@ public sealed class GameState
         }
 
         _identity.Items[0] = new Identity { Fingerprint = fingerprint, Version = CurrentVersion };
-        _header.Items[0] = new Header { Random = new SimulationRandom(seed) };
+        _header.Items[0] = new Header { Random = new SimulationRandom(seed), Spare = 0 };
     }
 
     /// <summary>Makes the state belong to an edited version of its level. Earlier saves no longer load.</summary>
@@ -177,5 +189,10 @@ public sealed class GameState
 
         /// <summary>How many of <see cref="Noises"/> are in use.</summary>
         public int NoiseCount;
+
+        public int AreGrenadesOff;
+
+        /// <summary>Fills the gap that would otherwise be left at the end.</summary>
+        public int Spare;
     }
 }

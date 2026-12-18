@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Numerics;
+using System.Text.Json;
 using Engine.Core.Simulation;
 
 namespace Engine.Core.Tags;
@@ -25,6 +26,13 @@ public abstract class Tag : TagStruct
 
     /// <summary>Like <see cref="FindProblems"/>, for things worth knowing that do not stop the tag from being used.</summary>
     public virtual IEnumerable<(string Field, string Message)> FindWarnings() => [];
+
+    /// <summary>
+    /// Called while loading a file from an older version, for each field that no
+    /// longer exists. Returns true if the tag made use of it in some other way.
+    /// Only ever called before anything else can see the tag.
+    /// </summary>
+    internal virtual bool TryReadOldField(string name, JsonElement value) => false;
 }
 
 /// <param name="name">The tag type's name, which is also its file extension.</param>
@@ -84,6 +92,8 @@ public sealed class TagBlock<T> : ITagBlock, IReadOnlyList<T> where T : TagStruc
     private TagBlock(T[] elements) => _elements = elements;
 
     public static TagBlock<T> Empty { get; } = new([]);
+
+    internal static TagBlock<T> Of(IEnumerable<T> elements) => new([.. elements]);
 
     public int Count => _elements.Length;
 

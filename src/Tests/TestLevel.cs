@@ -16,7 +16,6 @@ internal sealed class TestLevel : IDisposable
         ["scenery"] = "scenery_palette",
         ["crates"] = "crate_palette",
         ["bipeds"] = "biped_palette",
-        ["actors"] = "actor_palette",
         ["weapons"] = "weapon_palette",
     };
 
@@ -75,10 +74,124 @@ internal sealed class TestLevel : IDisposable
         Place("scenery", "wall.scenery", new Vector3(0, 10, -4.5f), "", new Vector3(90, 0, 0));
     }
 
-    /// <summary>Places an object, adding its tag to the palette. Returns its index in its block.</summary>
+    /// <summary>
+    /// Places an object, adding its tag to the palette. Returns its index in its block.
+    /// "actors" places an actor in a squad of its own, in an encounter called "test",
+    /// or "test2" and so on once that is full.
+    /// </summary>
     public int Place(string blockName, string path, Vector3 position, string name = "", Vector3 rotation = default)
     {
-        TagField paletteField = Field(Palettes[blockName]);
+        if (blockName == "actors")
+        {
+            TagBlock<Encounter> encounters = ((ScenarioTag)_document.Slot.Tag).Encounters;
+            int full = encounters.Count(encounter => encounter.Squads.Count == GameState.MaxSquads);
+            AddSquad(full == 0 ? "test" : $"test{full + 1}", name, path, [(position, rotation.X)]);
+            return ((ScenarioTag)_document.Slot.Tag).Encounters[full].Squads.Count - 1;
+        }
+
+        int entry = FindPaletteEntry(Palettes[blockName], path);
+        TagField field = Field(blockName);
+        TagStruct element = field.Element!.Create();
+        foreach ((string part, object value) in new (string, object)[]
+            { ("name", name), ("palette", entry), ("position", position), ("rotation", rotation) })
+        {
+            element = TagEdits.Set(field.Element, element, part, value);
+        }
+
+        return Add(blockName, element);
+    }
+
+    /// <summary>Adds a squad, and its encounter if this is the first squad in it.</summary>
+    /// <param name="path">The actor variant it is made of.</param>
+    /// <param name="starts">Where the middle of each actor starts, and which way it faces. One actor is placed for each.</param>
+    /// <param name="settings">Other fields of the squad, by the names they have in files.</param>
+    public void AddSquad(
+        string encounter, string name, string path, IEnumerable<(Vector3 Position, float Facing)> starts,
+        params (string Field, object Value)[] settings)
+    {
+        int entry = FindPaletteEntry("actor_palette", path);
+        TagField encounters = Field("encounters");
+        TagField squads = encounters.Element!.Fields.First(field => field.Name == "squads");
+        TagField locations = squads.Element!.Fields.First(field => field.Name == "starting_locations");
+        ITagBlock places = (ITagBlock)locations.Get(squads.Element.Create());
+        foreach ((Vector3 position, float facing) in starts)
+        {
+            TagStruct start = TagEdits.Set(locations.Element!, locations.Element!.Create(), "position", position);
+            places = TagEdits.Insert(locations, places, places.Count, TagEdits.Set(locations.Element, start, "facing", facing));
+        }
+
+        TagStruct squad = squads.Element.Create();
+        foreach ((string part, object value) in ((string, object)[])
+            [("name", name), ("actor_type", entry), ("count", places.Count), ("starting_locations", places), .. settings])
+        {
+            squad = TagEdits.Set(squads.Element, squad, part, value);
+        }
+
+        ChangeEncounter(encounter, element =>
+        {
+            var block = (ITagBlock)squads.Get(element);
+            return TagEdits.Set(encounters.Element, element, "squads", TagEdits.Insert(squads, block, block.Count, squad));
+        });
+    }
+
+    /// <summary>Adds a place for a squad to walk to.</summary>
+    public void AddMovePosition(string encounter, string squad, Vector3 position, float facing = 0, float seconds = 0)
+    {
+        TagField encounters = Field("encounters");
+        TagField squads = encounters.Element!.Fields.First(field => field.Name == "squads");
+        TagField moves = squads.Element!.Fields.First(field => field.Name == "move_positions");
+        TagStruct move = moves.Element!.Create();
+        foreach ((string part, object value) in new (string, object)[]
+            { ("position", position), ("facing", facing), ("time", new TagBounds(seconds, seconds)) })
+        {
+            move = TagEdits.Set(moves.Element, move, part, value);
+        }
+
+        ChangeEncounter(encounter, element =>
+        {
+            var block = (ITagBlock)squads.Get(element);
+            int index = Enumerable.Range(0, block.Count).First(i => ((Squad)block[i]).Name == squad);
+            var positions = (ITagBlock)moves.Get(block[index]);
+            TagStruct changed = TagEdits.Set(squads.Element, block[index], "move_positions",
+                TagEdits.Insert(moves, positions, positions.Count, move));
+            return TagEdits.Set(encounters.Element, element, "squads", TagEdits.Replace(block, index, changed));
+        });
+    }
+
+    /// <summary>Changes one field of a squad, by the name it has in files.</summary>
+    public void SetSquad(string encounter, string squad, string field, object value)
+    {
+        TagField encounters = Field("encounters");
+        TagField squads = encounters.Element!.Fields.First(field => field.Name == "squads");
+        ChangeEncounter(encounter, element =>
+        {
+            var block = (ITagBlock)squads.Get(element);
+            int index = Enumerable.Range(0, block.Count).First(i => ((Squad)block[i]).Name == squad);
+            TagStruct changed = TagEdits.Set(squads.Element!, block[index], field, value);
+            return TagEdits.Set(encounters.Element!, element, "squads", TagEdits.Replace(block, index, changed));
+        });
+    }
+
+    /// <summary>Changes one field of an encounter, by the name it has in files. Adds the encounter if need be.</summary>
+    public void SetEncounter(string encounter, string field, object value) =>
+        ChangeEncounter(encounter, element => TagEdits.Set(Field("encounters").Element!, element, field, value));
+
+    private void ChangeEncounter(string name, Func<TagStruct, TagStruct> change)
+    {
+        TagField field = Field("encounters");
+        var block = (ITagBlock)field.Get(_document.Slot.Tag);
+        int index = Enumerable.Range(0, block.Count).FirstOrDefault(i => ((Encounter)block[i]).Name == name, block.Count);
+        if (index == block.Count)
+        {
+            block = TagEdits.Insert(field, block, index, TagEdits.Set(field.Element!, field.Element!.Create(), "name", name));
+        }
+
+        Set("encounters", TagEdits.Replace(block, index, change(block[index])));
+    }
+
+    private int FindPaletteEntry(string paletteName, string path)
+    {
+        TagField paletteField = Field(paletteName);
         TagField reference = paletteField.Element!.Fields.Single();
         var palette = (ITagBlock)paletteField.Get(_document.Slot.Tag);
         object target = reference.MakeReference(_workspace.Library.Load(path));
@@ -89,15 +202,7 @@ internal sealed class TestLevel : IDisposable
                 paletteField, palette, entry, paletteField.Element.With(paletteField.Element.Create(), reference, target)));
         }
 
-        TagField field = Field(blockName);
-        TagStruct element = field.Element!.Create();
-        foreach ((string part, object value) in new (string, object)[]
-            { ("name", name), ("palette", entry), ("position", position), ("rotation", rotation) })
-        {
-            element = TagEdits.Set(field.Element, element, part, value);
-        }
-
-        return Add(blockName, element);
+        return entry;
     }
 
     /// <summary>Gives the level a player, who starts with their feet on the ground at a point.</summary>
@@ -156,12 +261,16 @@ internal sealed class TestLevel : IDisposable
         return world;
     }
 
-    /// <summary>The live object made from a named placement.</summary>
+    /// <summary>The live object made from a named placement, or the first actor of a named squad.</summary>
     public ObjectData Find(World world, string name) => world.Objects.Get(FindHandle(world, name));
 
     public DatumHandle FindHandle(World world, string name)
     {
-        int placement = Enumerable.Range(0, world.Level.Placements.Length).First(i => world.Level.Placements[i].Name == name);
+        SquadInfo? squad = world.Level.Encounters.SelectMany(encounter => encounter.Squads)
+            .FirstOrDefault(squad => squad.Source.Name == name);
+        int placement = squad is not null
+            ? squad.Members[0]
+            : Enumerable.Range(0, world.Level.Placements.Length).First(i => world.Level.Placements[i].Name == name);
         return world.Objects.FindPlaced(placement);
     }
 

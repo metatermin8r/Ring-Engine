@@ -501,7 +501,7 @@ public sealed class LevelEditorTests : IDisposable
     }
 
     [Fact]
-    public void Actors_ArePlacedLikeObjects_AndKeepTheirMindsThroughEdits()
+    public void Actors_ArePlacedInSquads_AndKeepTheirMindsThroughEdits()
     {
         File.WriteAllText(Path.Combine(_folder, "floor.scenery"), """{ "tag": "scenery", "version": 1, "size": [40, 1, 40] }""");
         File.WriteAllText(Path.Combine(_folder, "body.biped"), """{ "tag": "biped", "version": 1, "height": 1.5 }""");
@@ -515,14 +515,31 @@ public sealed class LevelEditorTests : IDisposable
         TagDocument document = _workspace.Create("guards.scenario", out _)!;
         var editor = new LevelEditor(document, new TextScriptOutput(_log));
         Place(editor, "floor.scenery", new Vector3(0, -0.5f, 0), "");
-        Place(editor, "minor.actor_variant", new Vector3(0, 0.76f, 0), "first");
-        Place(editor, "major.actor_variant", new Vector3(4, 0.76f, 0), "second");
+        int yard = editor.AddEncounter();
+        int gate = editor.AddSquad(yard);
+        Assert.Equal((0, 0), (yard, gate));
+        Assert.Null(editor.PlaceActor(_workspace.Library.Load("minor.actor_variant"), yard, gate, new Vector3(0, 0.76f, 0), 0));
+        Assert.Null(editor.PlaceActor(_workspace.Library.Load("major.actor_variant"), yard, gate, new Vector3(4, 0.76f, 0), 90));
         Assert.Equal(1.5f, editor.GetSelected()!.Value.Size.Y);
-        PlacedObject first = new("actors", 0);
-        PlacedObject second = new("actors", 1);
+
+        // The first actor decides what the squad is made of. The second is marked as the exception.
+        Squad squad = ((ScenarioTag)document.Slot.Tag).Encounters[0].Squads[0];
+        Assert.Equal(("encounter_1", "squad_1"), (((ScenarioTag)document.Slot.Tag).Encounters[0].Name, squad.Name));
+        Assert.Equal((0, 2), (squad.ActorType, squad.Count));
+        Assert.Equal([-1, 1], squad.StartingLocations.Select(start => start.ActorType));
+        Assert.Equal(90, squad.StartingLocations[1].Facing);
+        Assert.Empty(TagValidator.Validate(document.Slot));
+
+        PlacedObject first = new(LevelEditor.StartingLocationBlock, 0, 0, yard, gate);
+        PlacedObject second = first with { Index = 1 };
+        Assert.Equal(second, editor.Selection);
+        Assert.Equal(
+            ["encounter_1/squad_1 1 - minor", "encounter_1/squad_1 2 - major"],
+            editor.ListObjects().Where(item => item.Placed.Encounter == yard).Select(item => item.Name));
         RunTo(editor, 30);
         Assert.Equal("minor.actor_variant", Variant(first));
         Assert.Equal("major.actor_variant", Variant(second));
+        Assert.Equal(second, editor.FindPlaced(editor.FindLive(second)));
 
         // Wake the second one up, then remove the first. The second carries on, under a new number.
         World world = editor.World;
@@ -531,18 +548,30 @@ public sealed class LevelEditorTests : IDisposable
         editor.Selection = first;
         editor.DeleteSelected();
         editor.Update(0);
+        Assert.Equal(1, ((ScenarioTag)document.Slot.Tag).Encounters[0].Squads[0].Count);
         Assert.Equal(survivor, editor.FindLive(first));
         Assert.Equal("major.actor_variant", Variant(first));
         Assert.Equal(Alertness.Guard, world.Actors.Get(survivor).Alertness);
 
-        // Moving it moves where it belongs. Giving it another rank makes it someone new.
+        // Moving it moves where it belongs, and turning it only changes which way it faces.
         editor.Selection = first;
-        editor.MoveSelected(new Vector3(8, 0.76f, 3), Quaternion.Identity, continues: false);
+        editor.MoveSelected(new Vector3(8, 0.76f, 3), Angles.ToQuaternion(new Vector3(45, 0, 0)), continues: false);
         editor.Update(0);
         Assert.Equal(8, world.Actors.Get(survivor).Post.X);
-        TagField actors = document.Slot.Definition.Struct.Fields.First(field => field.Name == "actors");
-        SetField(editor, "actors", TagEdits.Replace(
-            (ITagBlock)actors.Get(document.Slot.Tag), 0, TagEdits.Set(actors.Element!, editor.GetElement(first)!, "palette", 0)));
+        Assert.Equal(45, ((StartingLocation)editor.GetElement(first)!).Facing, 0.01f);
+
+        // Giving it another rank makes it someone new.
+        TagStructDefinition definition = document.Slot.Definition.Struct;
+        TagField encounters = definition.Fields.First(field => field.Name == "encounters");
+        TagField squads = encounters.Element!.Fields.First(field => field.Name == "squads");
+        TagField starts = squads.Element!.Fields.First(field => field.Name == "starting_locations");
+        var encounterBlock = (ITagBlock)encounters.Get(document.Slot.Tag);
+        var squadBlock = (ITagBlock)squads.Get(encounterBlock[0]);
+        var startBlock = (ITagBlock)starts.Get(squadBlock[0]);
+        TagStruct changed = TagEdits.Set(starts.Element!, startBlock[0], "actor_type", 0);
+        changed = TagEdits.Set(squads.Element, squadBlock[0], "starting_locations", TagEdits.Replace(startBlock, 0, changed));
+        changed = TagEdits.Set(encounters.Element, encounterBlock[0], "squads", TagEdits.Replace(squadBlock, 0, changed));
+        SetField(editor, "encounters", TagEdits.Replace(encounterBlock, 0, changed));
         editor.Update(0);
         Assert.False(world.Objects.Exists(survivor));
         Assert.Equal("minor.actor_variant", Variant(first));
@@ -550,6 +579,55 @@ public sealed class LevelEditorTests : IDisposable
 
         string Variant(PlacedObject placed) =>
             editor.World.Level.Actors[editor.World.Actors.Get(editor.FindLive(placed)).Variant - 1].Path;
+    }
+
+    [Fact]
+    public void Squads_GetMovePositions_Copies_AndCanBeRemoved()
+    {
+        File.WriteAllText(Path.Combine(_folder, "body.biped"), """{ "tag": "biped", "version": 1 }""");
+        File.WriteAllText(Path.Combine(_folder, "guard.actor_variant"), """{ "tag": "actor_variant", "version": 1, "unit": "body.biped" }""");
+        LevelEditor editor = NewLevel();
+        TagSlot guard = _workspace.Library.Load("guard.actor_variant")!;
+        int yard = editor.AddEncounter();
+        int other = editor.AddEncounter();
+        int gate = editor.AddSquad(yard);
+        int back = editor.AddSquad(yard);
+        Assert.Equal((0, 1, 0, 1), (yard, other, gate, back));
+        Assert.Null(editor.PlaceActor(guard, yard, back, new Vector3(1, 1, 1), 0));
+        Assert.Null(editor.PlaceMovePosition(yard, back, new Vector3(5, 0, 5), 180));
+        PlacedObject move = new(LevelEditor.MovePositionBlock, 0, 0, yard, back);
+        Assert.Equal(move, editor.Selection);
+        Assert.True(LevelEditor.IsMarker(move));
+        Assert.Equal(new Vector3(5, 0, 5), editor.GetSelected()!.Value.Position);
+        Assert.Equal([("encounters", 0), ("squads", 1), ("move_positions", 0)], LevelEditor.FindPath(move));
+
+        // A copy lands beside the original, in the same squad.
+        Assert.Null(editor.DuplicateSelected());
+        Assert.Equal(move with { Index = 1 }, editor.Selection);
+        editor.Selection = new PlacedObject(LevelEditor.StartingLocationBlock, 0, 0, yard, back);
+        Assert.Null(editor.DuplicateSelected());
+        Squad squad = ((ScenarioTag)editor.Document.Slot.Tag).Encounters[yard].Squads[back];
+        Assert.Equal((2, 2, 2), (squad.Count, squad.StartingLocations.Count, squad.MovePositions.Count));
+        editor.Update(0);
+        Assert.Equal(2, editor.World.Objects.Count);
+
+        // One undo takes back the whole of the last edit, however deep in the level it was.
+        editor.Document.Undo();
+        squad = ((ScenarioTag)editor.Document.Slot.Tag).Encounters[yard].Squads[back];
+        Assert.Equal((1, 1), (squad.Count, squad.StartingLocations.Count));
+        Assert.Null(editor.GetElement(new PlacedObject(LevelEditor.StartingLocationBlock, 1, 0, yard, back)));
+
+        // Removing a squad or an encounter takes everything in it along.
+        editor.Selection = move;
+        editor.DeleteGroup(yard, gate);
+        Assert.Null(editor.Selection);
+        Assert.Single(((ScenarioTag)editor.Document.Slot.Tag).Encounters[yard].Squads);
+        editor.DeleteGroup(yard, -1);
+        editor.Update(0);
+        Assert.Equal(["encounter_2"], ((ScenarioTag)editor.Document.Slot.Tag).Encounters.Select(encounter => encounter.Name));
+        Assert.Equal(0, editor.World.Objects.Count);
+        Assert.Null(editor.GetElement(move));
+        Assert.Empty(TagValidator.Validate(editor.Document.Slot));
     }
 
     /// <summary>What a palette entry refers to can change too, and then its objects have to be made again.</summary>

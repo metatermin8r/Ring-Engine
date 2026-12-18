@@ -12,27 +12,19 @@
     (set lift_speed (- lift_speed)))
   (object_set_position lift 5.4 lift_height -2.2))
 
-; Brings the guards back a few seconds after they are knocked out.
-(script continuous watch_left
-  (sleep_until (= (object_health guard_left) 0) 10)
+; Places each squad again a few seconds after its guard is knocked out.
+; The patrol itself needs no script: the squad's move positions say where to walk.
+(script continuous watch_gate
+  (sleep_until (= (ai_living_count yard/gate) 0) 10)
   (set knocked_out (+ knocked_out 1))
   (sleep (seconds 4))
-  (object_create guard_left))
+  (ai_place yard/gate))
 
-(script continuous watch_right
-  (sleep_until (= (object_health guard_right) 0) 10)
+(script continuous watch_patrol
+  (sleep_until (= (ai_living_count yard/patrol) 0) 10)
   (set knocked_out (+ knocked_out 1))
   (sleep (seconds 4))
-  (object_create guard_right))
-
-; The right guard patrols: up the ramp to the platform, then down over its edge and back.
-(script continuous patrol
-  (biped_walk_to guard_right 13 2.5 8)
-  (sleep_until (not (biped_is_walking guard_right)) 10)
-  (sleep (seconds 2))
-  (biped_walk_to guard_right 3.5 0 -8)
-  (sleep_until (not (biped_is_walking guard_right)) 10)
-  (sleep (seconds 2)))
+  (ai_place yard/patrol))
 
 (script static void restack
   (object_create_anew stack_left)

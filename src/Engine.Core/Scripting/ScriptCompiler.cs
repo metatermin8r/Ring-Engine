@@ -12,6 +12,7 @@ public sealed class ScriptCompiler
 {
     private readonly ScriptVerbs _verbs;
     private readonly ImmutableDictionary<string, int> _objectNames;
+    private readonly ImmutableDictionary<string, int> _aiNames;
     private readonly List<ScriptNode> _nodes = [];
     private readonly List<string> _strings = [];
     private readonly List<ScriptGlobal> _globals = [];
@@ -20,20 +21,25 @@ public sealed class ScriptCompiler
     private readonly Dictionary<string, int> _globalIndex = [];
     private readonly Dictionary<string, int> _scriptIndex = [];
 
-    private ScriptCompiler(ScriptVerbs verbs, ImmutableDictionary<string, int> objectNames)
+    private ScriptCompiler(
+        ScriptVerbs verbs, ImmutableDictionary<string, int> objectNames, ImmutableDictionary<string, int> aiNames)
     {
         _verbs = verbs;
         _objectNames = objectNames;
+        _aiNames = aiNames;
     }
 
     /// <param name="objectNames">Names scripts can use for objects, and the number each stands for.</param>
+    /// <param name="aiNames">The same, for encounters and squads.</param>
     public static ScriptCompileResult Compile(
-        string source, ScriptVerbs verbs, IReadOnlyDictionary<string, int>? objectNames = null)
+        string source, ScriptVerbs verbs, IReadOnlyDictionary<string, int>? objectNames = null,
+        IReadOnlyDictionary<string, int>? aiNames = null)
     {
         ImmutableDictionary<string, int> names = objectNames?.ToImmutableDictionary() ?? ImmutableDictionary<string, int>.Empty;
+        ImmutableDictionary<string, int> ai = aiNames?.ToImmutableDictionary() ?? ImmutableDictionary<string, int>.Empty;
         var errors = new List<ScriptError>();
         ScriptProgram? program = null;
-        Collect(errors, () => program = new ScriptCompiler(verbs, names).CompileFile(source, errors));
+        Collect(errors, () => program = new ScriptCompiler(verbs, names, ai).CompileFile(source, errors));
         return new ScriptCompileResult(
             errors.Count == 0 ? program : null, [.. errors.OrderBy(error => error.Line)]);
     }
@@ -54,7 +60,7 @@ public sealed class ScriptCompiler
                 throw new ScriptErrorException(1, "Enter one expression at a time.");
             }
 
-            var compiler = new ScriptCompiler(program.Verbs, program.ObjectNames);
+            var compiler = new ScriptCompiler(program.Verbs, program.ObjectNames, program.AiNames);
             compiler.LoadFrom(program);
             root = compiler.Expression(items[0]);
             return new ScriptCompileResult(compiler.Build(program.Fingerprint), []);
@@ -66,7 +72,7 @@ public sealed class ScriptCompiler
     }
 
     private ScriptProgram Build(ulong fingerprint) =>
-        new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], _verbs, _objectNames, fingerprint);
+        new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], _verbs, _objectNames, _aiNames, fingerprint);
 
     private void LoadFrom(ScriptProgram program)
     {
@@ -136,6 +142,11 @@ public sealed class ScriptCompiler
         foreach ((string name, int number) in _objectNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             identity.Append('\0').Append(name).Append('=').Append(number);
+        }
+
+        foreach ((string name, int number) in _aiNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append(':').Append(number);
         }
 
         return Build(StateHash.Compute(Encoding.UTF8.GetBytes(identity.ToString())));
@@ -254,9 +265,19 @@ public sealed class ScriptCompiler
 
     // ---- Expressions ----
 
-    private int Expression(Syntax syntax, ScriptType type) => type == ScriptType.ObjectName
-        ? ObjectName(syntax)
-        : Convert(Expression(syntax), type, syntax.Line);
+    private int Expression(Syntax syntax, ScriptType type) => type switch
+    {
+        ScriptType.ObjectName => ObjectName(syntax),
+        ScriptType.Ai => AiName(syntax),
+        _ => Convert(Expression(syntax), type, syntax.Line),
+    };
+
+    private int AiName(Syntax syntax) =>
+        syntax.Kind == SyntaxKind.Symbol && _aiNames.TryGetValue(syntax.Text, out int number)
+            ? Literal(new ScriptValue(number, ScriptType.Ai), syntax.Line)
+            : throw new ScriptErrorException(syntax.Line, syntax.Kind == SyntaxKind.Symbol
+                ? $"There is no encounter or squad called '{syntax.Text}' in this level. A squad is written like yard/gate."
+                : "Expected the name of an encounter or squad, without quotes.");
 
     private int ObjectName(Syntax syntax) =>
         syntax.Kind == SyntaxKind.Symbol && _objectNames.TryGetValue(syntax.Text, out int number)

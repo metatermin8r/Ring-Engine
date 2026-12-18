@@ -197,7 +197,7 @@ public sealed class ActorTests : IDisposable
     {
         AddGuard(Vector3.Zero);
         World world = Start(new Vector3(0, 0, 12));
-        world.Evaluate("(object_damage guard 1)");
+        world.Bipeds.Hurt(_level.FindHandle(world, "guard"), 1, Vector3.Zero, DatumHandle.None);
         Assert.Equal(Alertness.Guard, Guard(world).Alertness);
         Teleport(world, new Vector3(0, 0, -12));
         Assert.InRange(RunUntil(world, () => Guard(world).Action == ActorAction.Fight, 100), 18, 32);
@@ -345,6 +345,10 @@ public sealed class ActorTests : IDisposable
     {
         _level.Place("scenery", "screen.scenery", new Vector3(0, 2, -15));
         AddGuard(Vector3.Zero);
+
+        // Where it goes afterwards is up to its squad. This one always returns to the same place.
+        _level.AddMovePosition("test", "guard", Vector3.Zero);
+        _level.SetSquad("test", "guard", "return_state", SquadState.MovingRepeatSamePosition);
         World world = Start(new Vector3(0, 0, -12));
         RunUntil(world, () => Guard(world).Action == ActorAction.Fight, 120);
         Vector3 seen = world.Objects.Get(world.Player.Biped).Position;
@@ -418,9 +422,9 @@ public sealed class ActorTests : IDisposable
     [Fact]
     public void Orders_MoveWhereItBelongs_ButAnEnemyComesFirst()
     {
-        _level.Set("script", "(script startup main (biped_walk_to guard 10 0 8))");
         AddGuard(Vector3.Zero);
         World world = Start(new Vector3(0, 0, 45));
+        Assert.True(world.Navigation.WalkTo(_level.FindHandle(world, "guard"), new Vector3(10, 0, 8)));
         RunUntil(world, () => Guard(world).Action == ActorAction.Wait && world.Tick > 60, 400);
         Assert.True(Vector3.Distance(Where(world), new Vector3(10, 0.95f, 8)) < 0.6f);
 
@@ -428,7 +432,7 @@ public sealed class ActorTests : IDisposable
         Vector3 forward = Vector3.Transform(-Vector3.UnitZ, _level.Find(world, "guard").Rotation);
         Teleport(world, Where(world) with { Y = 0 } + forward * 8);
         RunUntil(world, () => Guard(world).Action == ActorAction.Fight, 120);
-        world.Evaluate("(biped_walk_to guard -10 0 8)");
+        Assert.True(world.Navigation.WalkTo(_level.FindHandle(world, "guard"), new Vector3(-10, 0, 8)));
         Run(world, 30);
         Assert.Equal(ActorAction.Fight, Guard(world).Action);
         Teleport(world, new Vector3(45, 0, -45));

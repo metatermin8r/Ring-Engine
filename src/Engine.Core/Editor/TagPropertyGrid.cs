@@ -31,16 +31,25 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
     public string? Draw(TagDocument document) => Draw(document, (TagStruct tag, ref string? open) =>
         DrawFields(document.Slot.Definition.Struct, tag, "", ref open));
 
-    /// <summary>Draws the form for one element of a block that is directly on the tag.</summary>
+    /// <summary>Draws the form for one element of a block.</summary>
+    /// <param name="path">Each block to go into, starting from the tag, and which of its elements.</param>
     /// <returns>The path of a tag the user asked to open, or null.</returns>
-    public string? DrawElement(TagDocument document, string blockName, int index) => Draw(document, (TagStruct tag, ref string? open) =>
+    public string? DrawElement(TagDocument document, IReadOnlyList<(string Block, int Index)> path) =>
+        Draw(document, (TagStruct tag, ref string? open) => DrawElement(document.Slot.Definition.Struct, tag, path, 0, "", ref open));
+
+    private TagStruct DrawElement(
+        TagStructDefinition definition, TagStruct holder, IReadOnlyList<(string Block, int Index)> path, int depth,
+        string prefix, ref string? open)
     {
-        TagStructDefinition definition = document.Slot.Definition.Struct;
+        (string blockName, int index) = path[depth];
         TagField field = definition.Fields.First(field => field.Name == blockName);
-        var block = (ITagBlock)field.Get(tag);
-        TagStruct element = DrawFields(field.Element!, block[index], $"{blockName}[{index}].", ref open);
-        return element == block[index] ? tag : definition.With(tag, field, TagEdits.Replace(block, index, element));
-    });
+        var block = (ITagBlock)field.Get(holder);
+        string where = $"{prefix}{blockName}[{index}].";
+        TagStruct element = depth == path.Count - 1
+            ? DrawFields(field.Element!, block[index], where, ref open)
+            : DrawElement(field.Element!, block[index], path, depth + 1, where, ref open);
+        return element == block[index] ? holder : definition.With(holder, field, TagEdits.Replace(block, index, element));
+    }
 
     private delegate TagStruct DrawForm(TagStruct tag, ref string? open);
 
@@ -277,20 +286,33 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
     private static object? DrawFlags(TagField field, int value)
     {
         bool changed = false;
+        float right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+        bool isFirst = true;
         foreach ((string name, int flag) in field.Choices)
         {
-            changed |= ImGui.CheckboxFlags(NiceName(name), ref value, flag);
-            ImGui.SameLine();
+            // Carry on along the line while there is room, then start another.
+            string label = NiceName(name);
+            float width = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X + ImGui.CalcTextSize(label).X;
+            if (!isFirst)
+            {
+                ImGui.SameLine();
+                if (ImGui.GetCursorPosX() + width > right)
+                {
+                    ImGui.NewLine();
+                }
+            }
+
+            changed |= ImGui.CheckboxFlags(label, ref value, flag);
+            isFirst = false;
         }
 
-        ImGui.NewLine();
         return changed ? field.MakeChoice(value) : null;
     }
 
     private object? DrawReference(TagField field, TagSlot? slot, ref string? open)
     {
         object? changed = null;
-        float buttons = slot is null ? 0 : 70;
+        float buttons = slot is null ? 0 : Ui.Size(70);
         ImGui.SetNextItemWidth(-buttons - 1);
         if (ImGui.BeginCombo("##value", slot?.Path ?? "(none)", ImGuiComboFlags.HeightLarge))
         {

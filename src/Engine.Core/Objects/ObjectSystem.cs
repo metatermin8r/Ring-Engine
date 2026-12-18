@@ -33,6 +33,13 @@ public sealed class ObjectSystem
         return Create(source.Definition, placement, source.Position, source.Rotation);
     }
 
+    /// <summary>Creates what a placement describes once more, whether or not the last one is still there. Returns none if there is no room.</summary>
+    internal DatumHandle CreateAnother(int placement)
+    {
+        Placement source = _world.Level.Placements[placement];
+        return Create(source.Definition, placement, source.Position, source.Rotation);
+    }
+
     /// <summary>Removes an object, and anything it is carrying. Returns false if it was already gone.</summary>
     public bool Destroy(DatumHandle handle)
     {
@@ -140,9 +147,16 @@ public sealed class ObjectSystem
         for (int i = 0; i < _world.Level.Placements.Length; i++)
         {
             Placement source = _world.Level.Placements[i];
-            Create(source.Definition, i, source.Position, source.Rotation);
+            if (IsCreatedAtStart(source))
+            {
+                Create(source.Definition, i, source.Position, source.Rotation);
+            }
         }
     }
+
+    /// <summary>False for the actors of an encounter that waits for a script to place it.</summary>
+    private bool IsCreatedAtStart(Placement placement) => placement.Encounter < 0
+        || (_world.Level.Encounters[placement.Encounter].Source.Flags & EncounterFlags.NotInitiallyCreated) == 0;
 
     /// <summary>Brings live objects in line with an edited level. The world has already switched to it.</summary>
     /// <param name="old">The level as it was.</param>
@@ -197,7 +211,10 @@ public sealed class ObjectSystem
 
         foreach (int added in Enumerable.Range(0, next.Placements.Length).Except(placements))
         {
-            CreatePlaced(added);
+            if (IsCreatedAtStart(next.Placements[added]))
+            {
+                CreatePlaced(added);
+            }
         }
 
         bool IsOtherActor(Placement before, Placement after) =>
@@ -242,12 +259,12 @@ public sealed class ObjectSystem
         _world.Physics.Add(handle);
         if (type == ObjectType.Biped)
         {
-            int actor = placement < 0 ? -1 : _world.Level.Placements[placement].Actor;
-            var variant = actor < 0 ? null : (ActorVariantTag)_world.Level.Actors[actor].Tag;
+            Placement? source = placement < 0 ? null : _world.Level.Placements[placement];
+            var variant = source is { Actor: >= 0 } ? (ActorVariantTag)_world.Level.Actors[source.Value.Actor].Tag : null;
             _world.Bipeds.Equip(handle, variant?.Weapon.Slot);
             if (variant is not null)
             {
-                _world.Actors.Start(handle, actor);
+                _world.Actors.Start(handle, source!.Value);
             }
         }
 

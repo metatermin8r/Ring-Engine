@@ -9,8 +9,16 @@ namespace Engine.Core.Simulation;
 /// <param name="Source">The element of the scenario that describes it.</param>
 /// <param name="Definition">What to create: an index into <see cref="Level.Definitions"/>.</param>
 /// <param name="Actor">Who controls it: an index into <see cref="Level.Actors"/>, or -1 for nobody.</param>
+/// <param name="Encounter">The encounter it is placed by: an index into <see cref="Level.Encounters"/>, or -1.</param>
+/// <param name="Squad">Its squad: an index into the encounter's squads.</param>
 public readonly record struct Placement(
-    TagStruct Source, int Definition, string Name, Vector3 Position, Quaternion Rotation, int Actor = -1);
+    TagStruct Source, int Definition, string Name, Vector3 Position, Quaternion Rotation, int Actor = -1,
+    int Encounter = -1, int Squad = 0);
+
+/// <param name="Members">The placements of its actors, in the order of their starting locations.</param>
+public sealed record SquadInfo(Squad Source, ImmutableArray<int> Members);
+
+public sealed record EncounterInfo(Encounter Source, ImmutableArray<SquadInfo> Squads);
 
 /// <summary>
 /// A scenario tag made ready to run: names looked up, rotations worked out, the
@@ -31,8 +39,9 @@ public sealed class Level
         PlaceAll(scenario.Scenery, [.. scenario.SceneryPalette.Select(entry => entry.Scenery.Slot)]);
         PlaceAll(scenario.Crates, [.. scenario.CratePalette.Select(entry => entry.Crate.Slot)]);
         PlaceAll(scenario.Bipeds, [.. scenario.BipedPalette.Select(entry => entry.Biped.Slot)]);
-        PlaceAll(scenario.Actors, [.. scenario.ActorPalette.Select(entry => entry.Actor.Slot)]);
         PlaceAll(scenario.Weapons, [.. scenario.WeaponPalette.Select(entry => entry.Weapon.Slot)]);
+        Encounters = [.. scenario.Encounters.Select((encounter, number) => new EncounterInfo(
+            encounter, [.. encounter.Squads.Select((squad, squadNumber) => PlaceSquad(squad, number, squadNumber))]))];
         Placements = [.. placements];
         Actors = [.. actors];
         Bottom = scenario.Scenery.Select(item => item.Position.Y).DefaultIfEmpty(0).Min() - 60;
@@ -60,15 +69,30 @@ public sealed class Level
                     continue;
                 }
 
-                // What an actor puts in the level is its body.
-                var variant = slot.Tag as ActorVariantTag;
-                if ((variant is null ? slot : variant.Unit.Slot) is TagSlot body)
+                placements.Add(new Placement(
+                    (TagStruct)item, Define(slot), item.Name, item.Position, Angles.ToQuaternion(item.Rotation)));
+            }
+        }
+
+        SquadInfo PlaceSquad(Squad squad, int encounter, int number)
+        {
+            var members = new List<int>();
+            for (int i = 0; i < squad.FindSize(); i++)
+            {
+                // What an actor puts in the level is its body. With nothing chosen yet, there is nothing to create.
+                StartingLocation start = squad.StartingLocations[i];
+                int entry = start.ActorType >= 0 ? start.ActorType : squad.ActorType;
+                if (entry >= 0 && entry < scenario.ActorPalette.Count && scenario.ActorPalette[entry].Actor.Slot is TagSlot slot
+                    && ((ActorVariantTag)slot.Tag).Unit.Slot is TagSlot body)
                 {
+                    members.Add(placements.Count);
                     placements.Add(new Placement(
-                        (TagStruct)item, Define(body), item.Name, item.Position, Angles.ToQuaternion(item.Rotation),
-                        variant is null ? -1 : FindActor(slot)));
+                        start, Define(body), "", start.Position, Angles.ToQuaternion(new Vector3(start.Facing, 0, 0)),
+                        FindActor(slot), encounter, number));
                 }
             }
+
+            return new SquadInfo(squad, [.. members]);
         }
 
         int FindActor(TagSlot slot)
@@ -123,10 +147,43 @@ public sealed class Level
     /// <summary>The actor variants placed in this level.</summary>
     public ImmutableArray<TagSlot> Actors { get; }
 
+    public ImmutableArray<EncounterInfo> Encounters { get; }
+
     /// <summary>Everything placed in the level, in the order it is created.</summary>
     public ImmutableArray<Placement> Placements { get; }
 
     public ScriptProgram Program { get; private init; } = null!;
+
+    /// <summary>Where a squad's state is kept in <see cref="GameState.Squads"/>.</summary>
+    internal static int FindSquadNumber(int encounter, int squad) => encounter * GameState.MaxSquads + squad;
+
+    /// <summary>
+    /// What scripts can call each encounter and squad, and the number that stands
+    /// for it: the encounter's in the high half, and the squad's plus 1 in the low
+    /// half, where 0 means every squad.
+    /// </summary>
+    internal static Dictionary<string, int> FindAiNames(ScenarioTag scenario)
+    {
+        var names = new Dictionary<string, int>();
+        for (int i = 0; i < scenario.Encounters.Count; i++)
+        {
+            Encounter encounter = scenario.Encounters[i];
+            if (encounter.Name.Length == 0 || !names.TryAdd(encounter.Name, i << 16))
+            {
+                continue;
+            }
+
+            for (int j = 0; j < encounter.Squads.Count; j++)
+            {
+                if (encounter.Squads[j].Name.Length > 0)
+                {
+                    names.TryAdd($"{encounter.Name}/{encounter.Squads[j].Name}", i << 16 | (j + 1));
+                }
+            }
+        }
+
+        return names;
+    }
 
     /// <summary>The number of a tag in <see cref="Definitions"/>.</summary>
     internal int FindDefinition(TagSlot slot) => _numbers[slot];
@@ -217,7 +274,9 @@ public sealed class Level
     /// with the same text, an edit can break or mend it by removing or adding an object.
     /// </summary>
     internal bool HasSameScript(Level next) =>
-        ScriptText == next.ScriptText && ScriptErrors.IsEmpty == next.ScriptErrors.IsEmpty;
+        ScriptText == next.ScriptText && ScriptErrors.IsEmpty == next.ScriptErrors.IsEmpty
+        && Program.AiNames.Count == next.Program.AiNames.Count
+        && Program.AiNames.All(name => next.Program.AiNames.TryGetValue(name.Key, out int number) && number == name.Value);
 
     /// <summary>Compiles the script stored in a scenario.</summary>
     internal static ScriptCompileResult CompileScript(ScenarioTag scenario) => Compile(scenario.Script, scenario);
@@ -235,7 +294,7 @@ public sealed class Level
             }
         }
 
-        return ScriptCompiler.Compile(source, ScriptVerbs.Engine, names);
+        return ScriptCompiler.Compile(source, ScriptVerbs.Engine, names, FindAiNames(scenario));
     }
 
     /// <summary>Combines the contents of every tag the simulation can read. What things look like is left out.</summary>

@@ -1,7 +1,7 @@
 {
   "tag": "scenario",
-  "version": 1,
-  "description": "A yard to try everything in: stacks of crates, a lift, steps, a ramp, and two guards, one of them on patrol.",
+  "version": 2,
+  "description": "A yard to try everything in: stacks of crates, a lift, steps, a ramp, and two guards in one encounter, one of them on patrol.",
   "physics": "globals/default.physics_settings",
   "player": "objects/characters/trooper/trooper.biped",
   "player_starts": [
@@ -233,18 +233,66 @@
       "actor": "objects/characters/trooper/trooper.actor_variant"
     }
   ],
-  "actors": [
+  "encounters": [
     {
-      "name": "guard_left",
-      "palette": 0,
-      "position": [-3.5, 1, -8],
-      "rotation": [0, 0, 0]
-    },
-    {
-      "name": "guard_right",
-      "palette": 0,
-      "position": [3.5, 1, -8],
-      "rotation": [180, 0, 0]
+      "name": "yard",
+      "team_index": "none",
+      "flags": [],
+      "search_behavior": "normal",
+      "squads": [
+        {
+          "name": "gate",
+          "actor_type": 0,
+          "count": 1,
+          "initial_state": "none",
+          "return_state": "moving_repeat_same_position",
+          "flags": [],
+          "starting_locations": [
+            {
+              "position": [-3.5, 1, -8],
+              "facing": 0,
+              "actor_type": -1
+            }
+          ],
+          "move_positions": [
+            {
+              "position": [-3.5, 0, -8],
+              "facing": 0,
+              "weight": 1,
+              "time": [0, 0]
+            }
+          ]
+        },
+        {
+          "name": "patrol",
+          "actor_type": 0,
+          "count": 1,
+          "initial_state": "moving_loop_back_and_forth",
+          "return_state": "moving_loop_back_and_forth",
+          "flags": [],
+          "starting_locations": [
+            {
+              "position": [3.5, 1, -8],
+              "facing": 180,
+              "actor_type": -1
+            }
+          ],
+          "move_positions": [
+            {
+              "position": [3.5, 0, -8],
+              "facing": 180,
+              "weight": 1,
+              "time": [2, 2]
+            },
+            {
+              "position": [13, 2.5, 8],
+              "facing": 0,
+              "weight": 1,
+              "time": [2, 2]
+            }
+          ]
+        }
+      ]
     }
   ],
   "weapon_palette": [
@@ -278,5 +326,5 @@
     }
   ],
   "script_source": "levels/demo.rsc",
-  "script": "; Runs the demo level: a lift that never stops, and two guards who come back.\n; After changing this file, run: Tool import-script data/levels/demo.rsc\n\n(global real lift_height 0.5)\n(global real lift_speed 0.02)\n(global short knocked_out 0)\n\n; The lift goes up and down between 0.5 and 4 meters.\n(script continuous run_lift\n  (set lift_height (+ lift_height lift_speed))\n  (if (or (> lift_height 4) (< lift_height 0.5))\n    (set lift_speed (- lift_speed)))\n  (object_set_position lift 5.4 lift_height -2.2))\n\n; Brings the guards back a few seconds after they are knocked out.\n(script continuous watch_left\n  (sleep_until (= (object_health guard_left) 0) 10)\n  (set knocked_out (+ knocked_out 1))\n  (sleep (seconds 4))\n  (object_create guard_left))\n\n(script continuous watch_right\n  (sleep_until (= (object_health guard_right) 0) 10)\n  (set knocked_out (+ knocked_out 1))\n  (sleep (seconds 4))\n  (object_create guard_right))\n\n; The right guard patrols: up the ramp to the platform, then down over its edge and back.\n(script continuous patrol\n  (biped_walk_to guard_right 13 2.5 8)\n  (sleep_until (not (biped_is_walking guard_right)) 10)\n  (sleep (seconds 2))\n  (biped_walk_to guard_right 3.5 0 -8)\n  (sleep_until (not (biped_is_walking guard_right)) 10)\n  (sleep (seconds 2)))\n\n(script static void restack\n  (object_create_anew stack_left)\n  (object_create_anew stack_right)\n  (object_create_anew stack_top))\n\n(script startup demo\n  (print \"Two guards. They shoot back, so stay out of sight or shoot first.\")\n  (sleep_until (>= knocked_out 5))\n  (print \"Five down. The crates have been stacked again.\")\n  (restack))\n"
+  "script": "; Runs the demo level: a lift that never stops, and two guards who come back.\n; After changing this file, run: Tool import-script data/levels/demo.rsc\n\n(global real lift_height 0.5)\n(global real lift_speed 0.02)\n(global short knocked_out 0)\n\n; The lift goes up and down between 0.5 and 4 meters.\n(script continuous run_lift\n  (set lift_height (+ lift_height lift_speed))\n  (if (or (> lift_height 4) (< lift_height 0.5))\n    (set lift_speed (- lift_speed)))\n  (object_set_position lift 5.4 lift_height -2.2))\n\n; Places each squad again a few seconds after its guard is knocked out.\n; The patrol itself needs no script: the squad's move positions say where to walk.\n(script continuous watch_gate\n  (sleep_until (= (ai_living_count yard/gate) 0) 10)\n  (set knocked_out (+ knocked_out 1))\n  (sleep (seconds 4))\n  (ai_place yard/gate))\n\n(script continuous watch_patrol\n  (sleep_until (= (ai_living_count yard/patrol) 0) 10)\n  (set knocked_out (+ knocked_out 1))\n  (sleep (seconds 4))\n  (ai_place yard/patrol))\n\n(script static void restack\n  (object_create_anew stack_left)\n  (object_create_anew stack_right)\n  (object_create_anew stack_top))\n\n(script startup demo\n  (print \"Two guards. They shoot back, so stay out of sight or shoot first.\")\n  (sleep_until (>= knocked_out 5))\n  (print \"Five down. The crates have been stacked again.\")\n  (restack))\n"
 }

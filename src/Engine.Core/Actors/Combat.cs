@@ -236,7 +236,7 @@ internal sealed class Combat
         ref ActorData actor, ref BipedData biped, BipedTag body, ActorVariantTag variant, Vector3 eye, in Prop prop)
     {
         ref AttackData attack = ref actor.Attack;
-        if (variant.GrenadeStimulus == GrenadeStimulus.Never || biped.Grenades <= 0
+        if (variant.GrenadeStimulus == GrenadeStimulus.Never || biped.Grenades <= 0 || _world.State.AreGrenadesOff != 0
             || (variant.GrenadeType.Tag ?? body.Grenade.Tag) is not ProjectileTag grenade)
         {
             return false;
