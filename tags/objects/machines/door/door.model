@@ -1,0 +1,59 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "objects/machines/door/door.glb",
+  "materials": [
+    {
+      "name": "frame",
+      "color": [0.186, 0.197, 0.23],
+      "bitmap": null
+    },
+    {
+      "name": "leaf",
+      "color": [0.421, 0.473, 0.545],
+      "bitmap": null
+    },
+    {
+      "name": "stripe",
+      "color": [0.952, 0.606, 0.13],
+      "bitmap": null
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 36
+    },
+    {
+      "material": 1,
+      "first_triangle": 36,
+      "triangle_count": 24
+    },
+    {
+      "material": 2,
+      "first_triangle": 60,
+      "triangle_count": 24
+    }
+  ],
+  "size": [2.8, 2.8000002, 0.32],
+  "vertex_count": 168,
+  "triangle_count": 84,
+  "nodes": [
+    {
+      "name": "frame",
+      "parent": -1
+    },
+    {
+      "name": "left leaf",
+      "parent": 0
+    },
+    {
+      "name": "right leaf",
+      "parent": 0
+    }
+  ],
+  "turn_around": false,
+  "markers": [],
+  "geometry": { "bytes": 8040, "hash": "32672f58cc93c7fd" }
+}

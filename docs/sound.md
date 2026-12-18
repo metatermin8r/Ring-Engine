@@ -28,7 +28,7 @@ permutations of one sound, not three sounds. Its settings:
 | `maximum_distance` | Beyond this, it is not heard. Between the two it fades evenly. |
 | `random_pitch_bounds` | How much higher or lower it may be played each time |
 | `gain` | How loud it is. Each permutation has a `gain` of its own as well. |
-| `sound_class` | What kind it is, by Halo's names: `weapon_fire`, `weapon_ready`, `weapon_reload`, `weapon_empty`, `projectile_impact`, `projectile_detonation`, `unit_footsteps` or `unit_dialog` |
+| `sound_class` | What kind it is, by Halo's names: `weapon_fire`, `weapon_ready`, `weapon_reload`, `weapon_empty`, `projectile_impact`, `projectile_detonation`, `unit_footsteps`, `device_door` or `unit_dialog` |
 
 ## Weapons and effects
 
@@ -138,8 +138,8 @@ The words become the permutation's name, which is what the overlay shows.
 
 They are made from noise and tones by `scripts/make-sounds.ps1`, by a short recipe for
 each: a shot is a burst of noise over a falling thump, an explosion is a longer and duller
-one, and a footstep is a short dull thud. They are stand-ins, as the capsules were, and
-they are in the repository.
+one, a footstep is a short dull thud, and a door is a hum that rises or falls. They are
+stand-ins, as the capsules were, and they are in the repository.
 
 ```
 powershell -File scripts/make-sounds.ps1

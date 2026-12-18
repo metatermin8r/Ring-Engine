@@ -36,6 +36,7 @@ biped ── weapon ── projectile ──┬── damage_effect   what it do
 | `projectile` | How it flies, and whether it goes off on impact or on a timer |
 | `damage_effect` | How much it hurts, how hard it pushes, and how far an explosion reaches |
 | `effect` | Bursts of particles, a [sound](sound.md), or both |
+| `device_machine` | A door: how fast it opens, when it opens by itself, and what it sounds like |
 
 To make a new weapon, open a similar one in [Lifeworker](tags.md), or copy its file,
 and change the numbers. A shotgun is a rifle with `projectiles_per_shot` at 8, a wide
@@ -58,10 +59,53 @@ starts, bipeds and weapons.
 - A biped drops its weapons when it dies. The player comes back after three seconds.
 - Anything that falls 60 m below the lowest scenery is removed.
 
+## Doors
+
+A door is a `device_machine`, the first of Halo's devices. It has a **position**, from 0
+for shut to 1 for open, and a position it is heading for. It also has **power**: with
+none, it stays where it is.
+
+| Field | Meaning |
+|---|---|
+| `position_transition_time` | Seconds to go from shut to open, or back |
+| `position_acceleration_time` | How much of that is spent getting up to speed, and as much again slowing down |
+| `automatic_activation_radius` | How near a biped must come for it to open by itself. 0 uses its size. |
+| `door_open_time` | Seconds it stays fully open before it starts to close |
+| `open`, `close`, `opened`, `closed` | An effect for starting to open, starting to close, and having finished each |
+| `shape`, `size` | The simple shape that fills the doorway |
+| `model`, `animation_graph` | What it looks like, and the clip that opens it. See [animation](animation.md). |
+
+- **It opens by itself,** by Halo's rule: every fourth tick it looks for a biped inside
+  its radius and heads for open. Once it has been fully open for its open time, with
+  nobody near, it heads for shut. Any biped opens it, friend or enemy.
+- **It blocks while it is less than half open.** Then it stops walking, shots, sight and
+  explosions, as solid scenery does. Half open or more, it stops nothing. Halo's doors
+  block bone by bone, exactly where they are drawn. Nothing here does yet, so a door is
+  one shape that is in the way or not.
+- **It will not shut on someone.** It waits, half open, until they have gone.
+- **A level sets how it starts,** with Halo's flags: `initially_open`, `initially_off`
+  for no power, and `does_not_operate_automatically`. Builder places machines like
+  scenery, under **Objects > Machines**.
+- **Pathfinding takes no notice of doors,** so a doorway counts as open ground. That
+  suits doors that open by themselves. An actor will walk into one that never opens.
+
+A level can hold 32 machines.
+
 ## Scripts
 
 Scripts can use `object_health`, `object_damage` and `object_push` on named objects.
 See [RingScript](ringscript.md).
+
+For a door, by the name it has in the level, with Halo's names and meanings:
+
+| Function | What it does |
+|---|---|
+| `(device_set_position door 1)` | Sends it to a position at its own speed. True if that is a machine. |
+| `(device_set_position_immediate door 1)` | Puts it there at once |
+| `(device_get_position door)` | How open it is, from 0 to 1 |
+| `(device_set_power door 0)` | Sets its power at once |
+| `(device_get_power door)` | Its power, from 0 to 1 |
+| `(device_operates_automatically_set door false)` | Stops it opening by itself, or starts it again |
 
 ## How it works
 
@@ -70,6 +114,7 @@ See [RingScript](ringscript.md).
 | `PlayerSystem` | Passes the player's input to their biped, and brings them back |
 | `BipedSystem` | Walking, aiming, weapons, shields |
 | `ProjectileSystem` | Flying, bouncing, hitting, exploding |
+| `DeviceSystem` | Doors: moving, blocking, and opening by themselves |
 | `PhysicsSystem` | Loose objects, and what bipeds walk into. The only code that uses Jolt. |
 | `RayCaster` | What a line through the world hits first |
 | `PlayerView` | Mouse and keyboard, first-person view, crosshair. Shared by Game and Builder. |
@@ -89,5 +134,6 @@ depend on things that are not saved. `RayCaster` always picks the lower slot.
 ## Not here yet
 
 Characters [fight back](actors.md) and take cover, and [move their limbs](animation.md) to run, fire, reload
-and aim. Nobody leaves a body behind, and there are no footsteps yet.
-There is no melee, crouching or falling damage.
+and aim. Nobody leaves a body behind.
+There is no melee, crouching or falling damage. Of Halo's devices there are only doors:
+no platforms, switches or lights.

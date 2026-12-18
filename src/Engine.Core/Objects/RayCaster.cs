@@ -87,7 +87,9 @@ public static class RayCaster
 
     internal static bool IsTarget(World world, in ObjectData data, IAppearance look, RayTarget target)
     {
-        bool isSolidScenery = look is SceneryTag scenery && scenery.IsSolid;
+        // A machine that is shut is as solid as scenery, and one that is open is not there at all.
+        bool isSolidScenery = (look is SceneryTag scenery && scenery.IsSolid)
+            || (data.Type == ObjectType.DeviceMachine && world.State.Devices.Get(data.Details).IsSolid != 0);
         return target switch
         {
             RayTarget.Scenery => isSolidScenery,

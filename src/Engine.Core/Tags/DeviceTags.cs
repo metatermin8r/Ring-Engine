@@ -1,0 +1,64 @@
+using System.Numerics;
+
+namespace Engine.Core.Tags;
+
+/// <summary>What a machine is for. The names are Halo's. Platforms and gears come later.</summary>
+public enum MachineType
+{
+    /// <summary>It can open by itself when someone comes near, and close again.</summary>
+    Door,
+}
+
+/// <summary>
+/// Something in a level that opens and closes: a door, for now. Halo calls these
+/// devices. It has a position, from 0 for shut to 1 for open, and its clip is not
+/// played but looked up by that position.
+/// </summary>
+[Tag("device_machine", 1)]
+public sealed class DeviceMachineTag : Tag, IAppearance
+{
+    [TagField("What it looks like. With no model, it is drawn as its simple shape while it is shut.")]
+    public TagReference<ModelTag> Model { get; private set; }
+
+    [TagField("The simple shape that blocks the way while it is shut.")]
+    public ObjectShape Shape { get; private set; }
+
+    [TagField("Width, height and depth of that shape.", Unit = "m", Min = 0.01f, Max = 1_000)]
+    public Vector3 Size { get; private set; } = new(2.4f, 2.6f, 0.2f);
+
+    [TagField("The color it is drawn in. Not used with a model.")]
+    public TagColor Color { get; private set; } = new(0.45f, 0.5f, 0.56f);
+
+    [TagField("Its clips. The one named device position is looked up by how open it is: its first frame is shut and its last is open.")]
+    public TagReference<AnimationGraphTag> AnimationGraph { get; private set; }
+
+    [TagField("What kind of machine it is.")]
+    public MachineType MachineType { get; private set; }
+
+    [TagField("How long it takes to go from shut to open, or back.", Unit = "s", Min = 0, Max = 600)]
+    public float PositionTransitionTime { get; private set; } = 1;
+
+    [TagField("How much of that it spends getting up to speed, and as much again slowing down.", Unit = "s", Min = 0, Max = 300)]
+    public float PositionAccelerationTime { get; private set; } = 0.25f;
+
+    [TagField("How near a biped must come for a door to open by itself. 0 uses its size.", Unit = "m", Min = 0, Max = 1_000)]
+    public float AutomaticActivationRadius { get; private set; }
+
+    [TagField("How long a door stays fully open before it starts to close.", Unit = "s", Min = 0, Max = 600)]
+    public float DoorOpenTime { get; private set; } = 2;
+
+    [TagField("Appears as it starts to open.")]
+    public TagReference<EffectTag> Open { get; private set; }
+
+    [TagField("Appears as it starts to close.")]
+    public TagReference<EffectTag> Close { get; private set; }
+
+    [TagField("Appears when it has finished opening.")]
+    public TagReference<EffectTag> Opened { get; private set; }
+
+    [TagField("Appears when it has finished closing.")]
+    public TagReference<EffectTag> Closed { get; private set; }
+
+    /// <summary>How near a biped must come for a door to open by itself.</summary>
+    public float ActivationRadius => AutomaticActivationRadius > 0 ? AutomaticActivationRadius : Size.Length() / 2;
+}

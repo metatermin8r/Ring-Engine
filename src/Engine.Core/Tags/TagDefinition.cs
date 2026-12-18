@@ -303,6 +303,7 @@ public sealed class TagTypes
         typeof(NavmeshTag),
         typeof(SceneryTag),
         typeof(CrateTag),
+        typeof(DeviceMachineTag),
         typeof(BipedTag),
         typeof(ActorTag),
         typeof(ActorVariantTag),

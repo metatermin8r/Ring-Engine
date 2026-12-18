@@ -103,13 +103,17 @@ public sealed partial class Importer
         }
 
         TagField animations = definition.Fields.First(field => field.Name == "animations");
+        List<(string Name, int Clip)> names = ReadNames([.. clips.Select(clip => clip.Name)], folder);
+        int FindClip(string name) => names.FindIndex(known => known.Name == name) is >= 0 and int found ? names[found].Clip : -1;
         Save(document, (Tag)Set(definition, existing,
             ("source", sourceName),
             ("turn_around", turns),
             ("nodes", MakeNodes(definition.Fields.First(field => field.Name == "nodes"), shared)),
             ("animations", animations.EmptyBlock!.With(clips.Select(clip => KeepFeet(animations.Element!, existing, Set(animations.Element!, animations.Element!.Create(),
                 ("name", clip.Name), ("frame_count", clip.FrameCount), ("frames_per_second", clip.FramesPerSecond)), clip.Name)))),
-            ("units", MakeSlots(definition.Fields.First(field => field.Name == "units"), [.. clips.Select(clip => clip.Name)], folder, existing)),
+            ("units", MakeSlots(definition.Fields.First(field => field.Name == "units"), [.. clips.Select(clip => clip.Name)], names, existing)),
+            ("device_position", FindClip(AnimationGraphTag.DevicePositionName)),
+            ("device_power", FindClip(AnimationGraphTag.DevicePowerName)),
             ("frames", new TagData([.. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(frames)), .. masks]))));
     }
 
@@ -196,9 +200,8 @@ public sealed partial class Importer
         }
     }
 
-    /// <summary>Puts each clip whose name is a slot into that slot, along with any other names the rename file gives it.</summary>
-    /// <param name="existing">The graph as it was. The marker names on it are kept.</param>
-    private ITagBlock MakeSlots(TagField units, string[] clips, string folder, AnimationGraphTag existing)
+    /// <summary>Every name a clip goes by: its own, and any other the rename file gives it.</summary>
+    private List<(string Name, int Clip)> ReadNames(string[] clips, string folder)
     {
         var names = clips.Select((name, index) => (Name: name, Clip: index)).ToList();
         string renames = Path.Combine(folder, RenameFile);
@@ -224,12 +227,26 @@ public sealed partial class Importer
             }
         }
 
+        return names;
+    }
+
+    /// <summary>Puts each clip whose name is a slot into that slot, under any of the names it goes by.</summary>
+    /// <param name="names">From <see cref="ReadNames"/>.</param>
+    /// <param name="existing">The graph as it was. The marker names on it are kept.</param>
+    private ITagBlock MakeSlots(TagField units, string[] clips, List<(string Name, int Clip)> names, AnimationGraphTag existing)
+    {
         // Stance, then weapon, then action, each in the order it first turns up.
         var slots = new List<(string Unit, List<(string Weapon, List<(AnimationAction Action, int Clip)> Actions)> Weapons)>();
         for (int i = 0; i < names.Count; i++)
         {
             (string name, int clip) = names[i];
             string[] words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (name is AnimationGraphTag.DevicePositionName or AnimationGraphTag.DevicePowerName)
+            {
+                // A machine's clips have slots of their own.
+                continue;
+            }
+
             if (words.Length != 3 || !Actions.TryGetValue(CleanName(words[2]).Replace("_", "", StringComparison.Ordinal), out AnimationAction action))
             {
                 if (i >= clips.Length)

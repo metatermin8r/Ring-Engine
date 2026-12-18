@@ -43,6 +43,21 @@ constitution if it needs it, then delete the entry here.
   effect and not chosen by surface, that the effect goes a fixed way to each side of the
   body and not under the drawn foot, that what actors hear is left as it was, and the
   footstep sound, its volume and its dust. Nobody has listened to it.
+- **Review of doors.** Made without the developer beyond the six choices in the
+  proposal: that a door only shuts by itself when it operates automatically, that the
+  whole way takes exactly the transition time with the acceleration time inside it,
+  that a door put shut at once on top of someone is drawn shut but lets them out, the
+  numbers on the demo's door, and its sounds. The demo's door is in a new south wall,
+  out of the fight's way on purpose, so no actor needs it. Nobody has watched actors
+  use one.
+- **Doors and pathfinding.** Pathfinding does not know a door is there. An actor will
+  walk into a door that never opens, and one standing on a firing position in a doorway
+  holds the door open. Halo marks a machine as an obstacle, and as one only when shut.
+- **The no-allocation test was touchy.** `Update_DoesNotAllocate` allows one of its ten
+  measurements to be off, for a charge .NET makes once. Four times that charge landed
+  across the first two measurements and failed the test, never twice running. The test
+  now does its work three times before it measures, and is as strict as before on what
+  it measures. If it fails that way again, the cause is something else.
 - **A tag reload in Builder.** Builder cannot yet reload a changed tag while a level
   runs, which the constitution describes and Halo's later tools do by themselves. The
   game does it with F8, by starting the level again.

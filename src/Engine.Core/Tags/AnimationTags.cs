@@ -42,6 +42,10 @@ public sealed class AnimationGraphTag : Tag
     /// <summary>The stance of a character that is on its feet.</summary>
     public const string Standing = "stand";
 
+    /// <summary>What a machine's clips are called in their source files. The names are Halo's.</summary>
+    public const string DevicePositionName = "device position";
+    public const string DevicePowerName = "device power";
+
     [TagField("The file or folder it was imported from.", IsImported = true)]
     public string Source { get; private set; } = "";
 
@@ -56,6 +60,12 @@ public sealed class AnimationGraphTag : Tag
 
     [TagField("Which clip is played for what, by stance.", MaxCount = 16, IsImported = true)]
     public TagBlock<AnimationUnit> Units { get; private set; } = TagBlock<AnimationUnit>.Empty;
+
+    [TagField("For a machine: the clip that is looked up by how open it is, from its first frame for shut to its last for open. -1 for none. A clip named device position goes here.", IndexOf = nameof(Animations), IsImported = true)]
+    public int DevicePosition { get; private set; } = -1;
+
+    [TagField("For a machine: the clip that would be looked up by its power. Nothing uses it yet. A clip named device power goes here.", IndexOf = nameof(Animations), IsImported = true)]
+    public int DevicePower { get; private set; } = -1;
 
     [TagField("Every frame of every clip: where each bone is compared with its parent. Then, for each clip, which bones it moves.", IsImported = true)]
     public TagData Frames { get; private set; } = TagData.Empty;

@@ -407,6 +407,7 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         CrateTag => BodyKind.Moving,
         BipedTag => BodyKind.Biped,
         WeaponTag => _world.State.Weapons.Get(data.Details).Owner.IsNone ? BodyKind.Moving : BodyKind.None,
+        DeviceMachineTag => _world.State.Devices.Get(data.Details).IsSolid != 0 ? BodyKind.Fixed : BodyKind.None,
         _ => BodyKind.None,
     };
 

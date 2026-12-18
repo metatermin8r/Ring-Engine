@@ -25,6 +25,7 @@ the bone arithmetic can change how a level plays out.
 | `animation_graph` | Every clip a character has, and which clip goes in which slot. For each clip, the frames its feet come down on. For each kind of weapon, the two markers that meet when it is held. Halo calls this `model_animations`. |
 | `biped` | Names its `animation_graph`. With none, its model is drawn stiff. Also names its `footsteps`, the effect a step makes. |
 | `weapon` | Has a `label`, such as `rifle`, that picks which set of a character's clips goes with it, and a `stow_marker` for where it is carried when not in hand. |
+| `device_machine` | Names its `animation_graph`. Its clip is looked up by how open it is. |
 
 A model and its graph find each other's bones by name, so a graph can serve any model with
 the same skeleton. A bone the clips say nothing about stays at rest.
@@ -100,6 +101,32 @@ the file.
 
 This is only for looks. Shots still leave from in front of the eye, and the simulation
 never asks where a hand is.
+
+## Doors and other machines
+
+A machine's clip is not played. It is looked up by how open the machine is, as Halo's
+are: the first frame is shut, the last is open, and position picks the frame between.
+Aiming is looked up the same way, by pitch. So a door half open in a checkpoint is drawn
+half open, with nothing extra saved.
+
+- The clip is the one named `device position`, which is Halo's name for it. A file with
+  one clip is named by the file, so either call the file that or add a line to
+  `rename.txt`: `device position = door`.
+- The animation graph keeps which clip it is in `device_position`. There is a
+  `device_power` beside it, as in Halo, that nothing uses yet.
+- The clip only says where the parts are at each position. How fast a door moves, and
+  how it eases, is in its [`device_machine`](sandbox.md) tag.
+- In Lifeworker a machine has a **Position** slider in place of a list of clips. **Play**
+  opens and shuts it over and over.
+
+The demo's door is made by `scripts/make-door.cs`, as the trooper is by its script: a
+frame and two leaves on three bones, with one clip that slides the leaves apart.
+
+```
+dotnet run scripts/make-door.cs
+dotnet run --project src/Tool -- import-model data/objects/machines/door/door.glb
+dotnet run --project src/Tool -- import-animations data/objects/machines/door/door.glb
+```
 
 ## Footsteps
 

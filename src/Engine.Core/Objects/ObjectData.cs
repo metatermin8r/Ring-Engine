@@ -17,6 +17,7 @@ public enum ObjectType
     Weapon,
     Projectile,
     EffectInstance,
+    DeviceMachine,
 }
 
 internal static class ObjectTypes
@@ -30,6 +31,7 @@ internal static class ObjectTypes
         WeaponTag => ObjectType.Weapon,
         ProjectileTag => ObjectType.Projectile,
         EffectTag => ObjectType.EffectInstance,
+        DeviceMachineTag => ObjectType.DeviceMachine,
         _ => ObjectType.None,
     };
 }
@@ -154,6 +156,36 @@ public struct EffectData
     public int Start;
     public int End;
     public uint Seed;
+}
+
+/// <summary>The rest of a device: a door, for now. Position and power each run from 0 to 1, as in Halo.</summary>
+public struct DeviceData
+{
+    public DatumHandle Object;
+
+    /// <summary>How open it is: 0 is shut and 1 is open.</summary>
+    public float Position;
+
+    /// <summary>The position it is heading for.</summary>
+    public float DesiredPosition;
+
+    /// <summary>How fast its position is changing, each second. Negative while it closes.</summary>
+    public float Speed;
+
+    /// <summary>With no power it stays where it is and does not open by itself.</summary>
+    public float Power;
+
+    /// <summary>How many ticks a door has been fully open. It starts to close when this reaches its open time.</summary>
+    public int OpenTicks;
+
+    /// <summary>Which way it was last going: 1 opening, -1 closing, 0 at rest. Its effects are made when this changes.</summary>
+    public int Motion;
+
+    /// <summary>1 while it opens and closes by itself.</summary>
+    public int IsAutomatic;
+
+    /// <summary>1 while it blocks the way. It has a body in the physics world only then.</summary>
+    public int IsSolid;
 }
 
 /// <summary>The player, whether or not they are alive right now.</summary>

@@ -195,5 +195,7 @@
       ]
     }
   ],
+  "device_position": -1,
+  "device_power": -1,
   "frames": { "bytes": 164640, "hash": "e1cf9f183eaa3517" }
 }

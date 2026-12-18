@@ -25,6 +25,7 @@ public sealed class World : IDisposable
         Bipeds = new BipedSystem(this);
         Projectiles = new ProjectileSystem(this);
         Effects = new EffectSystem(this);
+        Devices = new DeviceSystem(this);
         Player = new PlayerSystem(this);
         Scripts = new ScriptSystem(this);
         Reset(seed);
@@ -46,6 +47,8 @@ public sealed class World : IDisposable
     public ProjectileSystem Projectiles { get; }
 
     public EffectSystem Effects { get; }
+
+    public DeviceSystem Devices { get; }
 
     public PlayerSystem Player { get; }
 
@@ -116,6 +119,7 @@ public sealed class World : IDisposable
         Player.Update(input);
         Actors.Update(isPlayed: input is not null);
         Navigation.Update();
+        Devices.Update();
         Bipeds.Update();
         Projectiles.Update();
         Physics.Update();

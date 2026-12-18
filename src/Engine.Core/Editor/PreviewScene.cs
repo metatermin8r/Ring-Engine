@@ -25,15 +25,16 @@ public sealed record PreviewClip(string Name, int Animation);
 /// <param name="Stowed">The model of the weapon the character carries and is not holding, or null.</param>
 /// <param name="StowAt">The marker on the character that the stowed weapon is drawn at.</param>
 /// <param name="Problem">Why there is nothing to show, or why something is left out. Null if all is well.</param>
+/// <param name="IsDevice">True for a machine, whose clip is looked up by how open it is and not played.</param>
 public sealed record PreviewScene(
     ModelTag? Model, AnimationGraphTag? Graph, ModelTag? Held, string Label, string Hand, string Grip,
-    ModelTag? Stowed, string StowAt, string? Problem)
+    ModelTag? Stowed, string StowAt, string? Problem, bool IsDevice = false)
 {
     /// <summary>What to give as the weapon to have nothing in hand.</summary>
     public const string NoWeapon = "";
 
     /// <summary>True for the kinds of tag that have a preview.</summary>
-    public static bool Supports(Tag tag) => tag is ModelTag or AnimationGraphTag or BipedTag;
+    public static bool Supports(Tag tag) => tag is ModelTag or AnimationGraphTag or BipedTag or DeviceMachineTag;
 
     /// <summary>
     /// Finds who to show with a tag when it is first opened: the first biped that uses a
@@ -43,7 +44,7 @@ public sealed record PreviewScene(
     /// <returns>The paths of a biped and a weapon. Either may be null.</returns>
     public static (string? Holder, string? Weapon) FindHolder(TagLibrary library, TagSlot open)
     {
-        if (open.Tag is BipedTag)
+        if (open.Tag is BipedTag or DeviceMachineTag)
         {
             return (open.Path, null);
         }
@@ -51,7 +52,8 @@ public sealed record PreviewScene(
         List<TagUse> uses = library.FindReferences(open.Path);
         if (open.Tag is AnimationGraphTag or ModelTag { HasSkeleton: true })
         {
-            return (uses.Find(use => IsA<BipedTag>(library, use.Path))?.Path, null);
+            // A character's, or failing that a machine's.
+            return ((uses.Find(use => IsA<BipedTag>(library, use.Path)) ?? uses.Find(use => IsA<DeviceMachineTag>(library, use.Path)))?.Path, null);
         }
 
         // Something rigid may be a weapon's model. Whoever carries that weapon can show it in hand.
@@ -75,6 +77,11 @@ public sealed record PreviewScene(
     public static PreviewScene Make(TagLibrary library, TagSlot open, string? holder, string? weapon, string? stowed = null)
     {
         Tag tag = open.Tag;
+        if ((tag as DeviceMachineTag ?? Get<DeviceMachineTag>(library, holder)) is DeviceMachineTag machine && tag is not BipedTag)
+        {
+            return MakeDevice(tag, machine);
+        }
+
         BipedTag? biped = tag as BipedTag ?? Get<BipedTag>(library, holder);
         WeaponTag? armed = weapon is null ? Get(biped?.Weapon) : Get<WeaponTag>(library, weapon);
         WeaponTag? spare = stowed is null ? Get(biped?.SecondWeapon) : Get<WeaponTag>(library, stowed);
@@ -130,6 +137,26 @@ public sealed record PreviewScene(
         return new PreviewScene(body, graph, held, label, handMarker, gripMarker, onBody, stowAt, warning);
     }
 
+    /// <summary>What to show for a machine, or for a model or clips that a machine uses.</summary>
+    private static PreviewScene MakeDevice(Tag open, DeviceMachineTag machine)
+    {
+        ModelTag? model = open as ModelTag ?? Get<ModelTag>(machine.Model);
+        AnimationGraphTag? graph = open as AnimationGraphTag ?? Get<AnimationGraphTag>(machine.AnimationGraph);
+        if (model is null)
+        {
+            return Nothing("This machine has no model. In a level it is drawn as its simple shape while it is shut.");
+        }
+
+        if (model.FindDataProblem() is string problem)
+        {
+            return Nothing(problem);
+        }
+
+        string? warning = graph?.FindDataProblem();
+        return new PreviewScene(
+            model, warning is null ? graph : null, null, "", ModelTag.HandMarker, ModelTag.GripMarker, null, "", warning, IsDevice: true);
+    }
+
     /// <summary>The clip that aiming is looked up in, or -1.</summary>
     public int AimClip => Graph?.FindExactly(AnimationGraphTag.Standing, Label, AnimationAction.AimStill) ?? -1;
 
@@ -142,6 +169,11 @@ public sealed record PreviewScene(
     public Playing GetPlaying(int clip, float seconds, int overlay, float overlaySeconds, float pitch) =>
         Graph is null || Model is not { HasSkeleton: true } ? default
         : new Playing(Graph, clip, seconds, -1, 0, overlay, overlaySeconds, AimClip, pitch);
+
+    /// <summary>What a machine's model is doing when it is this open, as the game would have it.</summary>
+    /// <param name="position">From 0 for shut to 1 for open.</param>
+    public Playing GetDevicePlaying(float position) =>
+        Model is { HasSkeleton: true } ? Poser.FindDevicePlaying(Graph, position) : default;
 
     /// <summary>Every clip, by the slot it fills. One clip may fill several. Clips that fill none come last, by their own names.</summary>
     public List<PreviewClip> ListClips()

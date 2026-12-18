@@ -523,6 +523,36 @@ public sealed class AnimationTests : IDisposable
         Assert.Equal(7, Body(world).Overlay);
     }
 
+    [Fact]
+    public void AMachinesClip_IsFoundByHalosName_OrByARename()
+    {
+        // A file with one clip names it, so this one is called "device position".
+        Importer.ImportModel(NewLibrary(), WriteRig("rig.gltf"), "rig", "rig.gltf");
+        ImportResult named = Importer.ImportAnimations(NewLibrary(), WriteRig("clips/Device Position.gltf"), "rig", "clips");
+        Assert.Empty(named.Warnings);
+        var graph = (AnimationGraphTag)NewLibrary().Load("rig.animation_graph")!.Tag;
+        Assert.Equal((0, -1), (graph.DevicePosition, graph.DevicePower));
+        Assert.Empty(graph.Units);
+
+        // The poser holds it on its last frame, where a clip that is played would have come round to its first.
+        var model = (ModelTag)NewLibrary().Load("rig.model")!.Tag;
+        Vector3 open = PlaceTop(model, Poser.FindDevicePlaying(graph, 1));
+        Vector3 shut = PlaceTop(model, Poser.FindDevicePlaying(graph, 0));
+        AssertNear(shut, open);
+        AssertNear(PlaceTop(model, new Playing(graph, 0, 0.5f)), PlaceTop(model, Poser.FindDevicePlaying(graph, 0.5f)));
+        Assert.True(Vector3.Distance(shut, PlaceTop(model, Poser.FindDevicePlaying(graph, 0.5f))) > 0.5f);
+
+        // Under any other name, a rename file can say which clip it is.
+        Directory.CreateDirectory(Path.Combine(_folder, "other"));
+        File.Move(Path.Combine(_folder, "clips", "Device Position.gltf"), Path.Combine(_folder, "other", "slide.gltf"));
+        File.WriteAllText(Path.Combine(_folder, "other", "rename.txt"), "device position = slide\ndevice power = slide\n");
+        ImportResult renamed = Importer.ImportAnimations(NewLibrary(), Path.Combine(_folder, "other"), "rig", "other");
+        Assert.Empty(renamed.Warnings);
+        graph = (AnimationGraphTag)NewLibrary().Load("rig.animation_graph")!.Tag;
+        Assert.Equal((0, 0, "slide"), (graph.DevicePosition, graph.DevicePower, graph.Animations[0].Name));
+        Assert.Empty(NewLibrary().ValidateAll());
+    }
+
     // ---- Footsteps ----
 
     /// <summary>Runs a level and lists each footstep effect as it appears: how long the clip had been playing, and which side of the biped it is on.</summary>

@@ -30,6 +30,9 @@ public sealed class GameState
     public const int MaxFiringPositions = 256;
 
     public const int MaxWeapons = 256;
+
+    /// <summary>The most doors and other machines in a level.</summary>
+    public const int MaxDevices = 32;
     internal const int MaxProjectiles = 256;
     internal const int MaxEffects = 256;
 
@@ -40,7 +43,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 11;
+    private const int CurrentVersion = 12;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -55,6 +58,7 @@ public sealed class GameState
         [
             _identity, _header, _player,
             .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            .. Devices.Sections,
             .. Scripts.Sections,
             physics,
         ];
@@ -115,6 +119,8 @@ public sealed class GameState
     internal DatumPool<ProjectileData> Projectiles { get; } = new(MaxProjectiles);
 
     internal DatumPool<EffectData> Effects { get; } = new(MaxEffects);
+
+    internal DatumPool<DeviceData> Devices { get; } = new(MaxDevices);
 
     internal ScriptState Scripts { get; } = new();
 

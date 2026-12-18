@@ -10,8 +10,9 @@ Open the editor with:
 dotnet run --project src/Lifeworker
 ```
 
-A `model`, an `animation_graph` or a `biped` has a 3D view beside its fields, which shows
-the character in any clip with a weapon in its hand. See [animation](animation.md).
+A `model`, an `animation_graph`, a `biped` or a `device_machine` has a 3D view beside its
+fields. It shows a character in any clip with a weapon in its hand, or a door at any
+position. See [animation](animation.md).
 
 ## Tag types so far
 
@@ -20,7 +21,7 @@ the character in any clip with a weapon in its hand. See [animation](animation.m
 | `scenario` | A level: its physics, what is placed where, and its script |
 | `scenery` | Something that is part of a level and never moves |
 | `crate` | A loose object that can be moved around |
-| `biped`, `weapon`, `projectile`, `damage_effect`, `effect` | See [the sandbox](sandbox.md) |
+| `biped`, `weapon`, `projectile`, `damage_effect`, `effect`, `device_machine` | See [the sandbox](sandbox.md) |
 | `actor`, `actor_variant` | How a character thinks, and its rank. See [actors](actors.md). |
 | `navmesh` | Where characters can walk in a level. [Generated](navigation.md), never edited by hand. |
 | `physics_settings` | Gravity, friction and similar values for a level |

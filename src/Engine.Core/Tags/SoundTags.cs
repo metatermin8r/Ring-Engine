@@ -12,6 +12,7 @@ public enum SoundClass
     ProjectileImpact,
     ProjectileDetonation,
     UnitFootsteps,
+    DeviceDoor,
 }
 
 /// <summary>

@@ -55,6 +55,12 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Weapons lying around in the level.", MaxCount = GameState.MaxWeapons)]
     public TagBlock<WeaponPlacement> Weapons { get; private set; } = TagBlock<WeaponPlacement>.Empty;
 
+    [TagField("The kinds of machine this level can use.", MaxCount = 64)]
+    public TagBlock<MachinePaletteEntry> MachinePalette { get; private set; } = TagBlock<MachinePaletteEntry>.Empty;
+
+    [TagField("Doors and other machines placed in the level.", MaxCount = GameState.MaxDevices)]
+    public TagBlock<MachinePlacement> Machines { get; private set; } = TagBlock<MachinePlacement>.Empty;
+
     [TagField("Where characters can walk. Made with Generate Pathfinding in Builder or Tool.")]
     public TagReference<NavmeshTag> Navmesh { get; private set; }
 
@@ -72,7 +78,7 @@ public sealed partial class ScenarioTag : Tag
         // Encounters that are placed later only need room when that happens.
         int actors = Encounters.Where(encounter => (encounter.Flags & EncounterFlags.NotInitiallyCreated) == 0)
             .Sum(encounter => encounter.Squads.Sum(squad => squad.FindSize()));
-        int total = Scenery.Count + Crates.Count + Bipeds.Count + actors + Weapons.Count;
+        int total = Scenery.Count + Crates.Count + Bipeds.Count + actors + Weapons.Count + Machines.Count;
         if (total > GameState.MaxObjects)
         {
             yield return ("", $"{total} objects are placed, and the most a level can hold is {GameState.MaxObjects}.");
@@ -246,7 +252,8 @@ public sealed partial class ScenarioTag : Tag
         Scenery.Select((item, i) => ($"scenery[{i}].name", item.Name))
             .Concat(Crates.Select((item, i) => ($"crates[{i}].name", item.Name)))
             .Concat(Bipeds.Select((item, i) => ($"bipeds[{i}].name", item.Name)))
-            .Concat(Weapons.Select((item, i) => ($"weapons[{i}].name", item.Name)));
+            .Concat(Weapons.Select((item, i) => ($"weapons[{i}].name", item.Name)))
+            .Concat(Machines.Select((item, i) => ($"machines[{i}].name", item.Name)));
 
     [GeneratedRegex(@"\A[a-z][a-z0-9_]*\z")]
     private static partial Regex NamePattern();
@@ -298,6 +305,42 @@ public sealed class SceneryPlacement : TagStruct, IPlacement
 
     [TagField("Yaw, pitch and roll.", Unit = "°", Min = -360, Max = 360)]
     public Vector3 Rotation { get; private set; }
+}
+
+public sealed class MachinePaletteEntry : TagStruct
+{
+    [TagField("The machine this entry stands for.")]
+    public TagReference<DeviceMachineTag> Machine { get; private set; }
+}
+
+/// <summary>How a machine starts out in a level. The names are Halo's.</summary>
+[Flags]
+public enum MachineFlags
+{
+    None = 0,
+    InitiallyOpen = 1 << 0,
+    /// <summary>It has no power until a script gives it some, so it does not move.</summary>
+    InitiallyOff = 1 << 1,
+    /// <summary>A door that only opens when a script tells it to.</summary>
+    DoesNotOperateAutomatically = 1 << 2,
+}
+
+public sealed class MachinePlacement : TagStruct, IPlacement
+{
+    [TagField("An optional name, for scripts to refer to.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("Which palette entry to place.", IndexOf = nameof(ScenarioTag.MachinePalette))]
+    public int Palette { get; private set; } = -1;
+
+    [TagField("Where its center is.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 Position { get; private set; }
+
+    [TagField("Yaw, pitch and roll.", Unit = "°", Min = -360, Max = 360)]
+    public Vector3 Rotation { get; private set; }
+
+    [TagField("How it starts out.")]
+    public MachineFlags Flags { get; private set; }
 }
 
 public sealed class CratePaletteEntry : TagStruct

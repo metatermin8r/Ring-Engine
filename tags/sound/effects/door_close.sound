@@ -1,0 +1,21 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/effects/door_close.wav",
+  "sound_class": "device_door",
+  "minimum_distance": 3,
+  "maximum_distance": 30,
+  "random_pitch_bounds": [0.97, 1.03],
+  "gain": 0.7,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "door_close",
+      "gain": 1,
+      "start": 0,
+      "length": 35280
+    }
+  ],
+  "samples": { "bytes": 35280, "hash": "4ee495d282d1cb63" }
+}

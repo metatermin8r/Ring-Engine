@@ -131,6 +131,12 @@ public sealed class LevelRenderer : IDisposable
                 continue;
             }
 
+            if (definition.Tag is DeviceMachineTag { Model.IsNone: true } && world.Devices.Get(handle).IsSolid == 0)
+            {
+                // A machine with no model is drawn as the shape that blocks the way, so only while it does.
+                continue;
+            }
+
             // The weapon in the player's hands moves with their view, not a tick behind it.
             (System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) = body is not null && handle == body.Value.Weapon
                 ? player!.FindWeaponTransform()
@@ -226,6 +232,13 @@ public sealed class LevelRenderer : IDisposable
 
             // A character is made standing on its origin, and a biped's place is its middle.
             world = Matrix.CreateTranslation(0, -biped.Height / 2, 0) * world;
+        }
+        else if (tag is DeviceMachineTag machine)
+        {
+            // What is on screen is part of the way from the tick before last to the last one.
+            DeviceData device = clock.World.Devices.Get(handle);
+            float position = device.Position - device.Speed * EngineInfo.SecondsPerTick * (1 - clock.Blend);
+            playing = Poser.FindDevicePlaying(machine.AnimationGraph.Tag, position);
         }
 
         _poser.FindBones(model, playing, _bones);

@@ -153,7 +153,7 @@ public sealed class ScriptVerbs
     ];
 
     /// <summary>Every verb in the engine. Systems add theirs here.</summary>
-    public static ScriptVerbs Engine { get; } = new([.. Core, .. ObjectVerbs.All, .. NavigationVerbs.All, .. ActorVerbs.All]);
+    public static ScriptVerbs Engine { get; } = new([.. Core, .. ObjectVerbs.All, .. DeviceVerbs.All, .. NavigationVerbs.All, .. ActorVerbs.All]);
 
     public bool TryFind(string name, out int index) => _byName.TryGetValue(name, out index);
 }

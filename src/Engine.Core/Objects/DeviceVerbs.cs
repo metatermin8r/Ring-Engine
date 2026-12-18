@@ -1,0 +1,62 @@
+using System.Collections.Immutable;
+using Engine.Core.Scripting;
+using Engine.Core.Simulation;
+
+namespace Engine.Core.Objects;
+
+/// <summary>
+/// What scripts can do with doors and other machines. The names and meanings are
+/// Halo's. Scripts refer to a machine by the name given to it in the level.
+/// </summary>
+internal static class DeviceVerbs
+{
+    public static ImmutableArray<ScriptVerb> All { get; } =
+    [
+        new("device_set_position", ScriptType.Boolean, [ScriptType.ObjectName, ScriptType.Real],
+            "Tells a named machine how open to be, from 0 for shut to 1 for open. It goes there at its own speed. False if that is not a machine.",
+            (context, arguments) => ScriptValue.FromBoolean(
+                Check(context, "device_set_position", arguments[0], context.World.Devices.SetPosition(Find(context, arguments[0]), arguments[1].AsReal, isImmediate: false)))),
+        new("device_set_position_immediate", ScriptType.Void, [ScriptType.ObjectName, ScriptType.Real],
+            "Puts a named machine at a position at once, from 0 for shut to 1 for open.",
+            (context, arguments) =>
+            {
+                Check(context, "device_set_position_immediate", arguments[0], context.World.Devices.SetPosition(Find(context, arguments[0]), arguments[1].AsReal, isImmediate: true));
+                return ScriptValue.Void;
+            }),
+        new("device_get_position", ScriptType.Real, [ScriptType.ObjectName],
+            "How open a named machine is, from 0 to 1. 0 if that is not a machine.",
+            (context, arguments) => ScriptValue.FromReal(
+                context.World.Devices.IsDevice(Find(context, arguments[0])) ? context.World.Devices.Get(Find(context, arguments[0])).Position : 0)),
+        new("device_set_power", ScriptType.Void, [ScriptType.ObjectName, ScriptType.Real],
+            "Sets the power of a named machine at once, from 0 to 1. With none, it stays where it is and does not open by itself.",
+            (context, arguments) =>
+            {
+                Check(context, "device_set_power", arguments[0], context.World.Devices.SetPower(Find(context, arguments[0]), arguments[1].AsReal));
+                return ScriptValue.Void;
+            }),
+        new("device_get_power", ScriptType.Real, [ScriptType.ObjectName],
+            "The power of a named machine, from 0 to 1. 0 if that is not a machine.",
+            (context, arguments) => ScriptValue.FromReal(
+                context.World.Devices.IsDevice(Find(context, arguments[0])) ? context.World.Devices.Get(Find(context, arguments[0])).Power : 0)),
+        new("device_operates_automatically_set", ScriptType.Void, [ScriptType.ObjectName, ScriptType.Boolean],
+            "True makes a named door open by itself when any biped is near, and close again. False leaves it to scripts.",
+            (context, arguments) =>
+            {
+                Check(context, "device_operates_automatically_set", arguments[0], context.World.Devices.SetAutomatic(Find(context, arguments[0]), arguments[1].AsBoolean));
+                return ScriptValue.Void;
+            }),
+    ];
+
+    private static DatumHandle Find(ScriptContext context, ScriptValue name) => context.Objects.FindPlaced(name.Bits);
+
+    /// <summary>Says so if a name stands for something that is there and is not a machine. Something that is gone is passed over quietly.</summary>
+    private static bool Check(ScriptContext context, string verb, ScriptValue name, bool worked)
+    {
+        if (!worked && !Find(context, name).IsNone)
+        {
+            context.Output.Print($"{verb} was ignored, because that is not a machine.");
+        }
+
+        return worked;
+    }
+}

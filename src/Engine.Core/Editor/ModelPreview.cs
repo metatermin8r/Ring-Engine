@@ -27,6 +27,9 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
     private const uint RightFootColor = 0xFF70C0FF;
     private const int GridCells = 8;
 
+    /// <summary>How long a machine takes to open in the view, which is not how long its tag says.</summary>
+    private const float SecondsToOpen = 1.5f;
+
     private static readonly Microsoft.Xna.Framework.Color Backdrop = new(44, 46, 52);
     private static readonly uint[] AxisColors = [0xFF5050F0, 0xFF50D050, 0xFFF09050];
 
@@ -89,8 +92,16 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         ImGui.PushID(document.Path);
         PreviewScene scene = PreviewScene.Make(workspace.Library, document.Slot, state.Holder, state.Weapon, state.Stowed);
         Advance(scene, state, ImGui.GetIO().DeltaTime);
-        DrawPickers(document.Slot.Tag, state);
-        DrawClips(document, scene, state);
+        if (scene.IsDevice)
+        {
+            DrawDevice(scene, state);
+        }
+        else
+        {
+            DrawPickers(document.Slot.Tag, state);
+            DrawClips(document, scene, state);
+        }
+
         DrawOptions(document.Slot.Tag, scene, state);
         DrawView(document, scene, state);
         ImGui.PopID();
@@ -152,6 +163,19 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
     /// <summary>Moves the clips on, and picks one to start with.</summary>
     private static void Advance(PreviewScene scene, ViewState state, float seconds)
     {
+        if (scene.IsDevice)
+        {
+            // A machine has nothing to play, so it is opened and shut again, over and over.
+            if (state.IsPlaying)
+            {
+                state.Position += seconds * state.Speed * (state.IsClosing ? -1 : 1) / SecondsToOpen;
+                state.IsClosing = state.Position >= 1 || (state.IsClosing && state.Position > 0);
+                state.Position = Math.Clamp(state.Position, 0, 1);
+            }
+
+            return;
+        }
+
         AnimationGraphTag? graph = scene.Graph;
         if (!ReferenceEquals(state.ClipsFor, graph))
         {
@@ -201,7 +225,9 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         // A model with no bones has nothing to work out, and no data about bones to read.
         if (model.HasSkeleton)
         {
-            Playing playing = scene.GetPlaying(state.Clip, state.Seconds, state.Overlay, state.OverlaySeconds, state.Aim * MathF.PI / 180);
+            Playing playing = scene.IsDevice
+                ? scene.GetDevicePlaying(state.Position)
+                : scene.GetPlaying(state.Clip, state.Seconds, state.Overlay, state.OverlaySeconds, state.Aim * MathF.PI / 180);
             _poser.FindBones(model, playing, _bones);
         }
 
@@ -300,6 +326,29 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
 
         ImGui.EndCombo();
         return changed;
+    }
+
+    /// <summary>A machine's one control: how open it is.</summary>
+    private static void DrawDevice(PreviewScene scene, ViewState state)
+    {
+        if (scene.GetDevicePlaying(0).Graph is null)
+        {
+            ImGui.TextDisabled("Its clips have none named device position, so it does not move.");
+            return;
+        }
+
+        if (ImGui.Button(state.IsPlaying ? "Pause" : "Play", Ui.Size(64, 0)))
+        {
+            state.IsPlaying = !state.IsPlaying;
+        }
+
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(-Ui.Size(110));
+        float position = state.Position;
+        if (ImGui.SliderFloat("Position", ref position, 0, 1, "%.2f"))
+        {
+            (state.Position, state.IsPlaying) = (position, false);
+        }
     }
 
     private static void DrawClips(TagDocument document, PreviewScene scene, ViewState state)
@@ -969,6 +1018,11 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
 
         /// <summary>How far up it aims, in degrees.</summary>
         public float Aim { get; set; }
+
+        /// <summary>How open a machine is, from 0 to 1, and which way it is going while it plays.</summary>
+        public float Position { get; set; }
+
+        public bool IsClosing { get; set; }
 
         /// <summary>The name of the marker with the handles on it, or "".</summary>
         public string Marker { get; set; } = "";

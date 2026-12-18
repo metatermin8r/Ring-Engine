@@ -17,6 +17,7 @@ internal sealed class TestLevel : IDisposable
         ["crates"] = "crate_palette",
         ["bipeds"] = "biped_palette",
         ["weapons"] = "weapon_palette",
+        ["machines"] = "machine_palette",
     };
 
     private readonly string _folder = Directory.CreateTempSubdirectory("ring-level-").FullName;

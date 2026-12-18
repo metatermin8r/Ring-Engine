@@ -322,6 +322,36 @@ public sealed class PreviewTests : IDisposable
     }
 
     [Fact]
+    public void AMachine_ItsModelAndItsClips_AreShownByHowOpenItIs()
+    {
+        const string Door = "objects/machines/door/door";
+        var model = Get<ModelTag>($"{Door}.model");
+        var graph = Get<AnimationGraphTag>($"{Door}.animation_graph");
+        foreach (string path in (string[])[$"{Door}.device_machine", $"{Door}.model", $"{Door}.animation_graph"])
+        {
+            Assert.Equal($"{Door}.device_machine", PreviewScene.FindHolder(Library, Load(path)).Holder);
+            PreviewScene scene = Show(path);
+            Assert.True(scene.IsDevice);
+            Assert.Equal((model, graph, null, null, null), (scene.Model, scene.Graph, scene.Held, scene.Stowed, scene.Problem));
+            Assert.Equal(Poser.FindDevicePlaying(graph, 0.25f), scene.GetDevicePlaying(0.25f));
+        }
+
+        // Shut, the leaves meet in the middle. Open, each has slid away from it.
+        var poser = new Poser();
+        var bones = new Matrix4x4[model.Nodes.Count];
+        int leaf = Enumerable.Range(0, model.Nodes.Count).First(node => model.Nodes[node].Name == "left leaf");
+        poser.FindBones(model, Poser.FindDevicePlaying(graph, 0), bones);
+        float shut = poser.FindNode(leaf).Translation.X;
+        poser.FindBones(model, Poser.FindDevicePlaying(graph, 1), bones);
+        Assert.InRange(shut - poser.FindNode(leaf).Translation.X, 1.1f, 1.2f);
+
+        // A machine with no model has nothing to show, and says so.
+        File.WriteAllText(Path.Combine(_folder, "slab.device_machine"), """{ "tag": "device_machine", "version": 1 }""");
+        Assert.Contains("has no model", Show("slab.device_machine").Problem, StringComparison.Ordinal);
+        Assert.False(Show($"{Trooper}.model").IsDevice);
+    }
+
+    [Fact]
     public void WhatIsHeld_GoesToTheMarkersItIsTold_OrNowhereIfTheHolderHasNone()
     {
         var body = Get<ModelTag>($"{Trooper}.model");

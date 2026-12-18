@@ -1,0 +1,33 @@
+{
+  "tag": "animation_graph",
+  "version": 1,
+  "source": "objects/machines/door/door.glb",
+  "turn_around": false,
+  "nodes": [
+    {
+      "name": "frame",
+      "parent": -1
+    },
+    {
+      "name": "left leaf",
+      "parent": 0
+    },
+    {
+      "name": "right leaf",
+      "parent": 0
+    }
+  ],
+  "animations": [
+    {
+      "name": "door",
+      "frame_count": 11,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1
+    }
+  ],
+  "units": [],
+  "device_position": 0,
+  "device_power": -1,
+  "frames": { "bytes": 1336, "hash": "052147d09fc05942" }
+}

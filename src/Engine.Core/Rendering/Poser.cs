@@ -12,9 +12,13 @@ namespace Engine.Core.Rendering;
 /// <param name="Overlay">A clip laid over those, or -1. It plays once, on the bones it moves.</param>
 /// <param name="Aim">A clip with a pose for each step from looking straight down to straight up, or -1.</param>
 /// <param name="Pitch">How far up it is looking, in radians.</param>
+/// <param name="Holds">
+/// True for a clip that is looked up and not played, as a machine's is by how open it is. It
+/// stops on its last frame and does not go round.
+/// </param>
 public readonly record struct Playing(
     AnimationGraphTag? Graph, int Animation = -1, float Seconds = 0, int LastAnimation = -1, float LastSeconds = 0,
-    int Overlay = -1, float OverlaySeconds = 0, int Aim = -1, float Pitch = 0);
+    int Overlay = -1, float OverlaySeconds = 0, int Aim = -1, float Pitch = 0, bool Holds = false);
 
 /// <summary>
 /// Works out where a model's bones are from what it is playing. Only front-ends
@@ -72,7 +76,7 @@ public sealed class Poser
         bool isPlaying = map is not null && (uint)playing.Animation < (uint)graph!.Animations.Count;
         if (isPlaying)
         {
-            Sample(graph!, playing.Animation, playing.Seconds, _pose);
+            Sample(graph!, playing.Animation, playing.Seconds, _pose, loops: !playing.Holds);
             float share = Math.Clamp(playing.Seconds / BlendSeconds, 0, 1);
             if (share < 1 && (uint)playing.LastAnimation < (uint)graph!.Animations.Count)
             {
@@ -99,6 +103,16 @@ public sealed class Poser
             bones[i] = nodes[i].InverseBind * _world[i];
         }
     }
+
+    /// <summary>
+    /// What a machine's model is doing when it is this open: its position clip, looked up
+    /// and not played, as Halo's devices are. Nothing if its graph has no such clip.
+    /// </summary>
+    /// <param name="position">From 0 for shut to 1 for open.</param>
+    public static Playing FindDevicePlaying(AnimationGraphTag? graph, float position) =>
+        graph is not null && (uint)graph.DevicePosition < (uint)graph.Animations.Count
+            ? new Playing(graph, graph.DevicePosition, Math.Clamp(position, 0, 1) * graph.GetDuration(graph.DevicePosition), Holds: true)
+            : default;
 
     /// <summary>The same, for a model that is only playing one clip.</summary>
     public void FindBones(
