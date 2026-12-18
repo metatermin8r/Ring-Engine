@@ -1,7 +1,7 @@
 {
   "tag": "scenario",
   "version": 2,
-  "description": "A yard to try everything in: stacks of crates, a lift, steps, a ramp, and two guards in one encounter, one of them on patrol.",
+  "description": "A yard to try everything in: stacks of crates, a lift, steps, a ramp, and two sides that fight over it.",
   "physics": "globals/default.physics_settings",
   "player": "objects/characters/trooper/trooper.biped",
   "player_starts": [
@@ -231,6 +231,9 @@
   "actor_palette": [
     {
       "actor": "objects/characters/trooper/trooper.actor_variant"
+    },
+    {
+      "actor": "objects/characters/trooper/sergeant.actor_variant"
     }
   ],
   "encounters": [
@@ -247,6 +250,12 @@
           "initial_state": "none",
           "return_state": "moving_repeat_same_position",
           "flags": [],
+          "platoon": 0,
+          "maneuver_to_squad": 3,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
           "attacking": ["a"],
           "attacking_search": ["c"],
           "attacking_guard": [],
@@ -276,6 +285,12 @@
           "initial_state": "moving_loop_back_and_forth",
           "return_state": "moving_loop_back_and_forth",
           "flags": [],
+          "platoon": 0,
+          "maneuver_to_squad": 3,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
           "attacking": ["a"],
           "attacking_search": ["c"],
           "attacking_guard": [],
@@ -303,6 +318,102 @@
               "time": [2, 2]
             }
           ]
+        },
+        {
+          "name": "line",
+          "actor_type": 0,
+          "count": 3,
+          "initial_state": "none",
+          "return_state": "none",
+          "flags": [],
+          "platoon": 0,
+          "maneuver_to_squad": 3,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
+          "attacking": ["a"],
+          "attacking_search": ["c"],
+          "attacking_guard": [],
+          "defending": ["b"],
+          "defending_search": ["b"],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [0, 1, -12],
+              "facing": 180,
+              "actor_type": 1
+            },
+            {
+              "position": [-2.5, 1, -11],
+              "facing": 180,
+              "actor_type": -1
+            },
+            {
+              "position": [2.5, 1, -11],
+              "facing": 180,
+              "actor_type": -1
+            }
+          ],
+          "move_positions": []
+        },
+        {
+          "name": "rear",
+          "actor_type": 0,
+          "count": 0,
+          "initial_state": "none",
+          "return_state": "none",
+          "flags": [],
+          "platoon": -1,
+          "maneuver_to_squad": -1,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
+          "attacking": ["d"],
+          "attacking_search": ["b", "d"],
+          "attacking_guard": [],
+          "defending": ["d"],
+          "defending_search": ["d"],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [-2, 1, -17.4],
+              "facing": 180,
+              "actor_type": -1
+            },
+            {
+              "position": [2, 1, -17.4],
+              "facing": 180,
+              "actor_type": -1
+            },
+            {
+              "position": [0, 1, -18.4],
+              "facing": 180,
+              "actor_type": -1
+            },
+            {
+              "position": [-4, 1, -18],
+              "facing": 180,
+              "actor_type": -1
+            },
+            {
+              "position": [4, 1, -18],
+              "facing": 180,
+              "actor_type": -1
+            }
+          ],
+          "move_positions": []
+        }
+      ],
+      "platoons": [
+        {
+          "name": "front",
+          "flags": ["flee_when_maneuvering"],
+          "change_attacking_defending_state_when": "dead25",
+          "happens_to": -1,
+          "maneuver_when": "dead50",
+          "maneuver_happens_to": -1
         }
       ],
       "firing_positions": [
@@ -421,6 +532,151 @@
         {
           "position": [10, 0, 2],
           "group_index": "c"
+        },
+        {
+          "position": [-5.3, 0, -16],
+          "group_index": "d"
+        },
+        {
+          "position": [5.3, 0, -16],
+          "group_index": "d"
+        },
+        {
+          "position": [-6.5, 0, -17.5],
+          "group_index": "d"
+        },
+        {
+          "position": [6.5, 0, -17.5],
+          "group_index": "d"
+        },
+        {
+          "position": [-3, 0, -17.5],
+          "group_index": "d"
+        },
+        {
+          "position": [0, 0, -17.5],
+          "group_index": "d"
+        },
+        {
+          "position": [3, 0, -17.5],
+          "group_index": "d"
+        }
+      ]
+    },
+    {
+      "name": "friends",
+      "team_index": "ally",
+      "flags": ["respawn_enabled"],
+      "search_behavior": "normal",
+      "squads": [
+        {
+          "name": "team",
+          "actor_type": 0,
+          "count": 3,
+          "initial_state": "none",
+          "return_state": "none",
+          "flags": [],
+          "platoon": -1,
+          "maneuver_to_squad": -1,
+          "respawn_min_actors": 2,
+          "respawn_max_actors": 3,
+          "respawn_total": 6,
+          "respawn_delay": [6, 10],
+          "attacking": ["a"],
+          "attacking_search": ["a", "b"],
+          "attacking_guard": [],
+          "defending": [],
+          "defending_search": [],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [-4, 1, 9],
+              "facing": 0,
+              "actor_type": -1
+            },
+            {
+              "position": [0, 1, 11],
+              "facing": 0,
+              "actor_type": -1
+            },
+            {
+              "position": [3, 1, 12],
+              "facing": 0,
+              "actor_type": -1
+            }
+          ],
+          "move_positions": []
+        }
+      ],
+      "platoons": [],
+      "firing_positions": [
+        {
+          "position": [0, 0, -1],
+          "group_index": "a"
+        },
+        {
+          "position": [-6, 0, 2],
+          "group_index": "a"
+        },
+        {
+          "position": [6, 0, 1],
+          "group_index": "a"
+        },
+        {
+          "position": [-3, 0, 5],
+          "group_index": "a"
+        },
+        {
+          "position": [3, 0, 5],
+          "group_index": "a"
+        },
+        {
+          "position": [0, 0, 8],
+          "group_index": "a"
+        },
+        {
+          "position": [-9, 0, 6],
+          "group_index": "a"
+        },
+        {
+          "position": [10, 0, 2],
+          "group_index": "a"
+        },
+        {
+          "position": [-7, 0, 13.3],
+          "group_index": "a"
+        },
+        {
+          "position": [-5, 0, 13.8],
+          "group_index": "a"
+        },
+        {
+          "position": [9, 0, 10.3],
+          "group_index": "a"
+        },
+        {
+          "position": [-9, 0, 10.3],
+          "group_index": "a"
+        },
+        {
+          "position": [0, 0, -4],
+          "group_index": "b"
+        },
+        {
+          "position": [-4, 0, -3],
+          "group_index": "b"
+        },
+        {
+          "position": [4, 0, -3],
+          "group_index": "b"
+        },
+        {
+          "position": [-8, 0, -5],
+          "group_index": "b"
+        },
+        {
+          "position": [8, 0, -5],
+          "group_index": "b"
         }
       ]
     }
@@ -456,5 +712,5 @@
     }
   ],
   "script_source": "levels/demo.rsc",
-  "script": "; Runs the demo level: a lift that never stops, and two guards who come back.\n; After changing this file, run: Tool import-script data/levels/demo.rsc\n\n(global real lift_height 0.5)\n(global real lift_speed 0.02)\n(global short knocked_out 0)\n\n; The lift goes up and down between 0.5 and 4 meters.\n(script continuous run_lift\n  (set lift_height (+ lift_height lift_speed))\n  (if (or (> lift_height 4) (< lift_height 0.5))\n    (set lift_speed (- lift_speed)))\n  (object_set_position lift 5.4 lift_height -2.2))\n\n; Places each squad again a few seconds after its guard is knocked out.\n; The patrol itself needs no script: the squad's move positions say where to walk.\n(script continuous watch_gate\n  (sleep_until (= (ai_living_count yard/gate) 0) 10)\n  (set knocked_out (+ knocked_out 1))\n  (sleep (seconds 4))\n  (ai_place yard/gate))\n\n(script continuous watch_patrol\n  (sleep_until (= (ai_living_count yard/patrol) 0) 10)\n  (set knocked_out (+ knocked_out 1))\n  (sleep (seconds 4))\n  (ai_place yard/patrol))\n\n(script static void restack\n  (object_create_anew stack_left)\n  (object_create_anew stack_right)\n  (object_create_anew stack_top))\n\n(script startup demo\n  (print \"Two guards. They shoot back, so stay out of sight or shoot first.\")\n  (sleep_until (>= knocked_out 5))\n  (print \"Five down. The crates have been stacked again.\")\n  (restack))\n"
+  "script": "; Runs the demo level: a lift that never stops. The fighting needs no script.\n; After changing this file, run: Tool import-script data/levels/demo.rsc\n\n(global real lift_height 0.5)\n(global real lift_speed 0.02)\n\n; The lift goes up and down between 0.5 and 4 meters.\n(script continuous run_lift\n  (set lift_height (+ lift_height lift_speed))\n  (if (or (> lift_height 4) (< lift_height 0.5))\n    (set lift_speed (- lift_speed)))\n  (object_set_position lift 5.4 lift_height -2.2))\n\n(script static void restack\n  (object_create_anew stack_left)\n  (object_create_anew stack_right)\n  (object_create_anew stack_top))\n\n(script startup demo\n  (print \"Two sides fight over the yard. Yours starts in the south, and nobody here is scripted.\"))\n"
 }

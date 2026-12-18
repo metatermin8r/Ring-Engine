@@ -141,6 +141,7 @@ public sealed class BipedSystem
         Drop(ref biped, biped.Weapon, Vector3.Zero);
         Drop(ref biped, biped.SpareWeapon, Vector3.Zero);
         _world.Effects.Create(tag.DeathEffect.Slot, position, Vector3.UnitY);
+        _world.Actors.NoticeDeath(handle);
         _world.Objects.Destroy(handle);
     }
 

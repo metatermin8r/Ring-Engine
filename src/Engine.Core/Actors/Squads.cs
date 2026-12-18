@@ -19,6 +19,16 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
 
     private const float RadiansPerDegree = MathF.PI / 180;
 
+    /// <summary>How often each encounter looks at how its platoons and squads are doing, in ticks.</summary>
+    private const int TicksPerReview = 10;
+
+    /// <summary>How long actors keep running to a new squad before they give up on getting there.</summary>
+    private const float SecondsToManeuver = 15;
+
+    // Working space, filled in again every time it is used. None of it is game state.
+    private readonly int[] _living = new int[GameState.MaxSquads];
+    private readonly float[] _health = new float[GameState.MaxSquads];
+
     private Span<ActorData> Actors => world.State.Actors.Items;
 
     // ---- Belonging ----
@@ -45,14 +55,21 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
             return PositionGroups.None;
         }
 
-        bool isDefending = world.State.Squads.Items[Level.FindSquadNumber(actor.Encounter - 1, actor.Squad)].IsDefending != 0;
+        bool isDefending = IsDefending(actor);
         return use switch
         {
+            // Anywhere will do to run to.
+            PositionUse.Flee => squad.Attacking | squad.AttackingSearch | squad.AttackingGuard
+                | squad.Defending | squad.DefendingSearch | squad.DefendingGuard,
             PositionUse.Fight => isDefending ? squad.Defending : squad.Attacking,
             PositionUse.Search => isDefending ? squad.DefendingSearch : squad.AttackingSearch,
             _ => isDefending ? squad.DefendingGuard : squad.AttackingGuard,
         };
     }
+
+    /// <summary>True if an actor's squad is defending, and not attacking.</summary>
+    internal bool IsDefending(in ActorData actor) => actor.Encounter != 0
+        && world.State.Squads.Items[Level.FindSquadNumber(actor.Encounter - 1, actor.Squad)].IsDefending != 0;
 
     internal bool MaySearch(in ActorData actor) => Find(actor) is not Squad squad
         || ((squad.Flags & SquadFlags.NeverSearch) == 0
@@ -76,14 +93,17 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
             {
                 if (FindNew(old, next, i, j) is var (encounter, squad))
                 {
-                    squads[Level.FindSquadNumber(encounter, squad)].Placed += before[Level.FindSquadNumber(i, j)].Placed;
-                    squads[Level.FindSquadNumber(encounter, squad)].IsDefending = before[Level.FindSquadNumber(i, j)].IsDefending;
+                    SquadData was = before[Level.FindSquadNumber(i, j)];
+                    ref SquadData now = ref squads[Level.FindSquadNumber(encounter, squad)];
+                    now = was with { Placed = now.Placed + was.Placed };
                 }
             }
         }
 
-        // When the last grenade was thrown is not worth carrying over.
+        // When the last grenade was thrown is not worth carrying over, and platoons may do what they did again.
         world.State.Encounters.Clear();
+        world.State.Platoons.Clear();
+        StartLevel();
         foreach (ref ActorData actor in Actors)
         {
             // Firing positions may have been renumbered too, so everyone picks again.
@@ -144,6 +164,25 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
         }
     }
 
+    /// <summary>Sets up what encounters and platoons start out doing. Call before anyone is placed.</summary>
+    internal void StartLevel()
+    {
+        for (int i = 0; i < world.Level.Encounters.Length; i++)
+        {
+            Encounter encounter = world.Level.Encounters[i].Source;
+            world.State.Encounters.Items[i].IsRespawning = (encounter.Flags & EncounterFlags.RespawnEnabled) != 0 ? 1 : 0;
+            for (int j = 0; j < encounter.Squads.Count; j++)
+            {
+                int platoon = encounter.Squads[j].Platoon;
+                if (platoon >= 0 && platoon < encounter.Platoons.Count
+                    && (encounter.Platoons[platoon].Flags & PlatoonFlags.StartInDefendingState) != 0)
+                {
+                    world.State.Squads.Items[Level.FindSquadNumber(i, j)].IsDefending = 1;
+                }
+            }
+        }
+    }
+
     private void Enlist(ref ActorData actor, ref BipedData biped, int encounter, int squad)
     {
         EncounterInfo info = world.Level.Encounters[encounter];
@@ -162,8 +201,9 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
         actor.State = state;
         (actor.MovePosition, actor.MoveStep, actor.MoveEnd) = (0, 1, 0);
         (actor.Position, actor.PositionEnd) = (0, 0);
-        if (state == SquadState.Alert)
+        if (state is SquadState.Alert or SquadState.Guarding)
         {
+            // Both mean being on guard, and so quicker to notice things.
             ActorSystem.Alarm(ref actor, Alertness.Guard);
         }
     }
@@ -178,7 +218,8 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
             return;
         }
 
-        SetState(ref actor, squad.ReturnState);
+        // With no state to return to, it carries on with whatever it was doing before.
+        SetState(ref actor, squad.ReturnState == SquadState.None ? actor.State : squad.ReturnState);
 
         // It stays wherever the fight left it, unless its state sends it somewhere, or it was sent somewhere meanwhile.
         if (actor.IsNewPost == 0)
@@ -318,24 +359,38 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
 
     // ---- What scripts ask for ----
 
-    private static bool IsIn(in ActorData actor, int ai) => actor.IsActive && actor.Encounter == (ai >> 16) + 1
-        && ((ai & 0xFFFF) == 0 || actor.Squad == (ai & 0xFFFF) - 1);
+    private bool IsIn(in ActorData actor, int ai) =>
+        actor.IsActive && actor.Encounter != 0 && Covers(ai, actor.Encounter - 1, actor.Squad);
 
-    /// <summary>The squads an encounter-or-squad number covers: the first, and one past the last.</summary>
-    private (int Encounter, int First, int End) FindSquads(int ai)
+    /// <summary>True if the number a script gave covers a squad: its encounter, its platoon, or the squad itself.</summary>
+    private bool Covers(int ai, int encounter, int squad)
     {
-        int encounter = ai >> 16;
-        int squad = (ai & 0xFFFF) - 1;
-        return squad < 0 ? (encounter, 0, world.Level.Encounters[encounter].Squads.Length) : (encounter, squad, squad + 1);
+        int part = ai & 0xFFFF;
+        if (ai >> 16 != encounter || part == 0)
+        {
+            return ai >> 16 == encounter;
+        }
+
+        return (part & Level.PlatoonBit) != 0
+            ? world.Level.Encounters[encounter].Squads[squad].Source.Platoon == (part & ~Level.PlatoonBit) - 1
+            : squad == part - 1;
     }
 
-    /// <summary>Places every actor of an encounter or squad again, whether or not the last lot are still there.</summary>
+    private static int ToAi(int encounter, int squad) => encounter << 16 | (squad + 1);
+
+    /// <summary>Places every actor of an encounter, platoon or squad again, whether or not the last lot are still there.</summary>
     internal void Place(int ai)
     {
-        (int encounter, int first, int end) = FindSquads(ai);
-        for (int i = first; i < end; i++)
+        int encounter = ai >> 16;
+        ImmutableArray<SquadInfo> squads = world.Level.Encounters[encounter].Squads;
+        for (int i = 0; i < squads.Length; i++)
         {
-            foreach (int placement in world.Level.Encounters[encounter].Squads[i].Members)
+            if (!Covers(ai, encounter, i))
+            {
+                continue;
+            }
+
+            foreach (int placement in squads[i].Members)
             {
                 world.Objects.CreateAnother(placement);
             }
@@ -381,11 +436,11 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     /// <summary>How many have been placed since the level started, counting those that have since died.</summary>
     internal int CountPlaced(int ai)
     {
-        (int encounter, int first, int end) = FindSquads(ai);
+        int encounter = ai >> 16;
         int placed = 0;
-        for (int i = first; i < end; i++)
+        for (int i = 0; i < world.Level.Encounters[encounter].Squads.Length; i++)
         {
-            placed += world.State.Squads.Items[Level.FindSquadNumber(encounter, i)].Placed;
+            placed += Covers(ai, encounter, i) ? world.State.Squads.Items[Level.FindSquadNumber(encounter, i)].Placed : 0;
         }
 
         return placed;
@@ -461,11 +516,19 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     }
 
     /// <summary>Moves actors into another squad. They take up its state, and its starting locations if it stands still.</summary>
+    /// <param name="to">A squad, or an encounter or platoon to join the first squad of.</param>
+    /// <param name="flees">True if they run there without stopping to fight.</param>
     /// <returns>False if there is no squad to move them into.</returns>
-    internal bool Migrate(int from, int to)
+    internal bool Migrate(int from, int to, bool flees = false)
     {
-        (int encounter, int squad, _) = FindSquads(to);
-        if (squad >= world.Level.Encounters[encounter].Squads.Length)
+        int encounter = to >> 16;
+        int squad = 0;
+        while (squad < world.Level.Encounters[encounter].Squads.Length && !Covers(to, encounter, squad))
+        {
+            squad++;
+        }
+
+        if (squad == world.Level.Encounters[encounter].Squads.Length)
         {
             return false;
         }
@@ -489,6 +552,11 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
                 var body = (BipedTag)world.Objects.GetDefinition(biped.Object);
                 actor.Post = start.Position - new Vector3(0, body.Size.Y / 2, 0);
                 (actor.PostYaw, actor.IsNewPost) = (start.Facing * RadiansPerDegree, 0);
+                if (flees && actor.IsBerserk == 0)
+                {
+                    (actor.FleeEnd, actor.CowerEnd, actor.IsFleeingToPost) =
+                        (world.Tick + EngineInfo.ToTicks(SecondsToManeuver), 0, 1);
+                }
             }
 
             moved++;
@@ -497,13 +565,229 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
         return true;
     }
 
+    /// <summary>Moves the actors of each squad into the squad it names to maneuver to.</summary>
+    /// <param name="flees">True if they run there whatever their platoon says.</param>
+    internal void Maneuver(int ai, bool flees)
+    {
+        int encounter = ai >> 16;
+        Encounter source = world.Level.Encounters[encounter].Source;
+        for (int i = 0; i < source.Squads.Count; i++)
+        {
+            Squad squad = source.Squads[i];
+            if (!Covers(ai, encounter, i) || squad.ManeuverToSquad < 0 || squad.ManeuverToSquad >= source.Squads.Count)
+            {
+                continue;
+            }
+
+            bool isTold = squad.Platoon >= 0 && squad.Platoon < source.Platoons.Count
+                && (source.Platoons[squad.Platoon].Flags & PlatoonFlags.FleeWhenManeuvering) != 0;
+            Migrate(ToAi(encounter, i), ToAi(encounter, squad.ManeuverToSquad), flees || isTold);
+        }
+    }
+
+    /// <summary>Lets platoons maneuver when their condition comes true, or stops them. Their conditions still come true once.</summary>
+    internal void SetManeuverEnabled(int ai, bool isEnabled)
+    {
+        int encounter = ai >> 16;
+        Encounter source = world.Level.Encounters[encounter].Source;
+        for (int i = 0; i < source.Platoons.Count; i++)
+        {
+            // A squad stands for the platoon it is in.
+            bool isMeant = false;
+            for (int j = 0; j < source.Squads.Count; j++)
+            {
+                isMeant |= source.Squads[j].Platoon == i && Covers(ai, encounter, j);
+            }
+
+            if (isMeant || (ai & 0xFFFF) == (Level.PlatoonBit | (i + 1)) || (ai & 0xFFFF) == 0)
+            {
+                world.State.Platoons.Items[encounter * GameState.MaxPlatoons + i].IsManeuverOff = isEnabled ? 0 : 1;
+            }
+        }
+    }
+
+    internal void SetRespawning(int ai, bool isRespawning) =>
+        world.State.Encounters.Items[ai >> 16].IsRespawning = isRespawning ? 1 : 0;
+
+    /// <summary>Makes actors berserk until a script says otherwise, or calms them down.</summary>
+    internal void SetBerserk(int ai, bool isBerserk)
+    {
+        foreach (ref ActorData actor in Actors)
+        {
+            if (IsIn(actor, ai))
+            {
+                system.Morale.SetBerserk(ref actor, isBerserk ? 2 : 0);
+            }
+        }
+    }
+
+    internal void SetChargeAllowed(int ai, bool isAllowed)
+    {
+        foreach (ref ActorData actor in Actors)
+        {
+            actor.IsChargeOff = IsIn(actor, ai) ? isAllowed ? 0 : 1 : actor.IsChargeOff;
+        }
+    }
+
+    // ---- Platoons and respawning ----
+
+    /// <summary>
+    /// Lets each encounter look, a few times a second, at how its platoons and
+    /// squads are doing: whether a platoon's condition has come true, and whether a
+    /// squad needs topping up.
+    /// </summary>
+    internal void Review()
+    {
+        for (int i = world.Tick % TicksPerReview; i < world.Level.Encounters.Length; i += TicksPerReview)
+        {
+            Encounter encounter = world.Level.Encounters[i].Source;
+            bool isRespawning = world.State.Encounters.Items[i].IsRespawning != 0;
+            if (encounter.Platoons.Count == 0 && !isRespawning)
+            {
+                continue;
+            }
+
+            Array.Clear(_living);
+            Array.Clear(_health);
+            foreach (DatumHandle details in world.State.Bipeds)
+            {
+                ref readonly ActorData actor = ref Actors[details.Index];
+                if (actor.IsActive && actor.Encounter == i + 1)
+                {
+                    ref readonly BipedData biped = ref world.State.Bipeds.Get(details);
+                    _living[actor.Squad]++;
+                    _health[actor.Squad] += Math.Clamp(biped.Health / world.Bipeds.FindVitality(biped.Object).Health, 0, 1);
+                }
+            }
+
+            for (int j = 0; j < encounter.Platoons.Count; j++)
+            {
+                ReviewPlatoon(i, encounter, j);
+            }
+
+            for (int j = 0; isRespawning && j < encounter.Squads.Count; j++)
+            {
+                Respawn(i, encounter.Squads[j], j);
+            }
+        }
+    }
+
+    private void ReviewPlatoon(int number, Encounter encounter, int index)
+    {
+        Platoon platoon = encounter.Platoons[index];
+        ref PlatoonData data = ref world.State.Platoons.Items[number * GameState.MaxPlatoons + index];
+        int placed = 0;
+        int living = 0;
+        float health = 0;
+        for (int i = 0; i < encounter.Squads.Count; i++)
+        {
+            if (encounter.Squads[i].Platoon == index)
+            {
+                placed += world.State.Squads.Items[Level.FindSquadNumber(number, i)].Placed;
+                living += _living[i];
+                health += _health[i];
+            }
+        }
+
+        if (data.HasChanged == 0 && IsTrue(platoon.ChangeAttackingDefendingStateWhen, placed, living, health))
+        {
+            // Whichever of the two the other platoon was doing, it now does the other.
+            data.HasChanged = 1;
+            int other = platoon.HappensTo >= 0 ? platoon.HappensTo : index;
+            for (int i = 0; i < encounter.Squads.Count; i++)
+            {
+                if (encounter.Squads[i].Platoon == other)
+                {
+                    bool isDefending = world.State.Squads.Items[Level.FindSquadNumber(number, i)].IsDefending != 0;
+                    SetDefending(ToAi(number, i), !isDefending);
+                }
+            }
+        }
+
+        if (data.HasManeuvered == 0 && IsTrue(platoon.ManeuverWhen, placed, living, health))
+        {
+            data.HasManeuvered = 1;
+            int other = platoon.ManeuverHappensTo >= 0 ? platoon.ManeuverHappensTo : index;
+            if (world.State.Platoons.Items[number * GameState.MaxPlatoons + other].IsManeuverOff == 0)
+            {
+                Maneuver(number << 16 | Level.PlatoonBit | (other + 1), flees: false);
+            }
+        }
+    }
+
+    /// <param name="placed">How many have been placed, counting the dead.</param>
+    /// <param name="health">What is left of the health of those alive, each counting from 0 to 1.</param>
+    private static bool IsTrue(PlatoonCondition condition, int placed, int living, float health)
+    {
+        if (placed <= 0)
+        {
+            return false;
+        }
+
+        float strength = health / placed;
+        float dead = (float)(placed - living) / placed;
+        return condition switch
+        {
+            PlatoonCondition.Strength75 => strength <= 0.75f,
+            PlatoonCondition.Strength50 => strength <= 0.5f,
+            PlatoonCondition.Strength25 => strength <= 0.25f,
+            PlatoonCondition.AnybodyDead => living < placed,
+            PlatoonCondition.Dead25 => dead >= 0.25f,
+            PlatoonCondition.Dead50 => dead >= 0.5f,
+            PlatoonCondition.Dead75 => dead >= 0.75f,
+            PlatoonCondition.AllButOneDead => living <= 1,
+            PlatoonCondition.AllDead => living == 0,
+            _ => false,
+        };
+    }
+
+    /// <summary>Tops a squad up once it has been short for long enough.</summary>
+    private void Respawn(int encounter, Squad squad, int index)
+    {
+        ref SquadData data = ref world.State.Squads.Items[Level.FindSquadNumber(encounter, index)];
+        ImmutableArray<int> members = world.Level.Encounters[encounter].Squads[index].Members;
+        int left = squad.RespawnTotal > 0 ? squad.RespawnTotal - data.Respawned : int.MaxValue;
+        if (_living[index] >= squad.RespawnMinActors || left <= 0 || members.IsEmpty)
+        {
+            data.NextRespawn = 0;
+            return;
+        }
+
+        if (data.NextRespawn == 0)
+        {
+            data.NextRespawn = world.Tick + system.Pick(squad.RespawnDelay);
+            return;
+        }
+
+        if (world.Tick < data.NextRespawn)
+        {
+            return;
+        }
+
+        data.NextRespawn = 0;
+        int wanted = Math.Min(Math.Max(squad.RespawnMaxActors, squad.RespawnMinActors) - _living[index], left);
+        for (int i = 0; i < wanted; i++)
+        {
+            // A full level places nobody, and then there is no point in going on.
+            if (world.Objects.CreateAnother(members[(data.Respawned + i) % members.Length]).IsNone)
+            {
+                wanted = i;
+            }
+        }
+
+        data.Respawned += wanted;
+    }
+
     /// <summary>Switches squads between the firing positions they attack from and the ones they defend from.</summary>
     internal void SetDefending(int ai, bool isDefending)
     {
-        (int encounter, int first, int end) = FindSquads(ai);
-        for (int i = first; i < end; i++)
+        int encounter = ai >> 16;
+        for (int i = 0; i < world.Level.Encounters[encounter].Squads.Length; i++)
         {
-            world.State.Squads.Items[Level.FindSquadNumber(encounter, i)].IsDefending = isDefending ? 1 : 0;
+            if (Covers(ai, encounter, i))
+            {
+                world.State.Squads.Items[Level.FindSquadNumber(encounter, i)].IsDefending = isDefending ? 1 : 0;
+            }
         }
 
         foreach (ref ActorData actor in Actors)

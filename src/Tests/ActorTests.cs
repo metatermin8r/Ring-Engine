@@ -492,8 +492,9 @@ public sealed class ActorTests : IDisposable
             whole.Update(MakeInput(tick));
         }
 
-        // Nobody throws grenades here, and there are no firing positions to hide at.
-        Assert.Equal(Enum.GetValues<ActorAction>().Where(action => action is not (ActorAction.Avoid or ActorAction.Cover)), seen.Order());
+        // Nobody throws grenades here, there are no firing positions to hide at, and nobody panics or charges.
+        Assert.Equal(
+            [ActorAction.Wait, ActorAction.Return, ActorAction.Alert, ActorAction.Search, ActorAction.Fight], seen.Order());
         foreach ((int start, byte[] save) in saves)
         {
             Assert.True(other.TryRestore(save));

@@ -66,6 +66,7 @@ public sealed class World : IDisposable
     {
         State.Clear(Level.Fingerprint, seed);
         Navigation.UseLevel();
+        Actors.StartLevel();
         Objects.CreateLevel();
         Player.Start();
         Physics.FinishLoading();

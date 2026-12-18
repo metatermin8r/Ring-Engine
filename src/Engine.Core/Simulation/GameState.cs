@@ -24,6 +24,7 @@ public sealed class GameState
     public const int MaxEncounters = 64;
     public const int MaxSquads = 32;
     public const int MaxSquadSize = 32;
+    public const int MaxPlatoons = 32;
 
     /// <summary>The most firing positions in one encounter.</summary>
     public const int MaxFiringPositions = 256;
@@ -36,7 +37,7 @@ public sealed class GameState
     private const int MaxNoises = 64;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 7;
+    private const int CurrentVersion = 8;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -50,7 +51,7 @@ public sealed class GameState
         _sections =
         [
             _identity, _header, _player,
-            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Noises, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Noises, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Scripts.Sections,
             physics,
         ];
@@ -86,6 +87,9 @@ public sealed class GameState
 
     /// <summary>How each squad is doing. Squads are numbered through the whole level: see <see cref="Level.FindSquadNumber"/>.</summary>
     internal StateArray<SquadData> Squads { get; } = new(MaxEncounters * MaxSquads);
+
+    /// <summary>How each platoon is doing. Numbered like squads.</summary>
+    internal StateArray<PlatoonData> Platoons { get; } = new(MaxEncounters * MaxPlatoons);
 
     /// <summary>What there is to hear this tick.</summary>
     internal StateArray<Noise> Noises { get; } = new(MaxNoises);

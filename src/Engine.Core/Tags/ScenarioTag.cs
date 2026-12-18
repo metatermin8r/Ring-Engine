@@ -121,17 +121,48 @@ public sealed partial class ScenarioTag : Tag
                 yield return ($"encounters[{i}].name", $"Another encounter is already called '{encounter.Name}'.");
             }
 
+            // Squads and platoons are written the same way, so they share their names.
             var squads = new HashSet<string>();
-            for (int j = 0; j < encounter.Squads.Count; j++)
+            for (int j = 0; j < encounter.Squads.Count + encounter.Platoons.Count; j++)
             {
-                string name = encounter.Squads[j].Name;
+                bool isSquad = j < encounter.Squads.Count;
+                string name = isSquad ? encounter.Squads[j].Name : encounter.Platoons[j - encounter.Squads.Count].Name;
+                string field = isSquad ? $"encounters[{i}].squads[{j}].name" : $"encounters[{i}].platoons[{j - encounter.Squads.Count}].name";
                 if (name.Length > 0 && !NamePattern().IsMatch(name))
                 {
-                    yield return ($"encounters[{i}].squads[{j}].name", "Use lower case letters, digits and underscores, starting with a letter.");
+                    yield return (field, "Use lower case letters, digits and underscores, starting with a letter.");
                 }
                 else if (name.Length > 0 && !squads.Add(name))
                 {
-                    yield return ($"encounters[{i}].squads[{j}].name", $"Another squad in this encounter is already called '{name}'.");
+                    yield return (field, $"Another squad or platoon in this encounter is already called '{name}'.");
+                }
+            }
+
+            for (int j = 0; j < encounter.Squads.Count; j++)
+            {
+                Squad squad = encounter.Squads[j];
+                if (squad.Platoon >= encounter.Platoons.Count)
+                {
+                    yield return ($"encounters[{i}].squads[{j}].platoon", $"This encounter only has {encounter.Platoons.Count} platoons.");
+                }
+
+                if (squad.ManeuverToSquad >= encounter.Squads.Count || squad.ManeuverToSquad == j)
+                {
+                    yield return ($"encounters[{i}].squads[{j}].maneuver_to_squad", "Pick another squad of this encounter, or -1.");
+                }
+            }
+
+            for (int j = 0; j < encounter.Platoons.Count; j++)
+            {
+                Platoon platoon = encounter.Platoons[j];
+                if (platoon.HappensTo >= encounter.Platoons.Count)
+                {
+                    yield return ($"encounters[{i}].platoons[{j}].happens_to", $"This encounter only has {encounter.Platoons.Count} platoons.");
+                }
+
+                if (platoon.ManeuverHappensTo >= encounter.Platoons.Count)
+                {
+                    yield return ($"encounters[{i}].platoons[{j}].maneuver_happens_to", $"This encounter only has {encounter.Platoons.Count} platoons.");
                 }
             }
         }
@@ -154,10 +185,9 @@ public sealed partial class ScenarioTag : Tag
             for (int j = 0; j < Encounters[i].Squads.Count; j++)
             {
                 Squad squad = Encounters[i].Squads[j];
-                if (squad.Count > squad.StartingLocations.Count)
+                if (squad.Count > 0 && squad.StartingLocations.Count == 0)
                 {
-                    yield return ($"encounters[{i}].squads[{j}].count",
-                        $"Only {squad.StartingLocations.Count} will be placed, because that is how many starting locations there are.");
+                    yield return ($"encounters[{i}].squads[{j}].count", "Nobody will be placed, because the squad has no starting locations.");
                 }
             }
         }
@@ -328,6 +358,34 @@ public enum EncounterFlags
     InitiallyDeaf = 1 << 2,
     /// <summary>They stand still and do nothing until a script wakes them.</summary>
     InitiallyBraindead = 1 << 3,
+    /// <summary>Squads that say how are topped up as their actors die.</summary>
+    RespawnEnabled = 1 << 4,
+}
+
+[Flags]
+public enum PlatoonFlags
+{
+    None = 0,
+    /// <summary>When its squads maneuver, their actors run to the new squad without stopping to fight.</summary>
+    FleeWhenManeuvering = 1 << 0,
+    StartInDefendingState = 1 << 1,
+}
+
+/// <summary>What has to have happened to a platoon for something to follow.</summary>
+public enum PlatoonCondition
+{
+    Never,
+    /// <summary>Three quarters or less of its health is left, counting the dead as having none.</summary>
+    Strength75,
+    Strength50,
+    Strength25,
+    AnybodyDead,
+    /// <summary>A quarter or more of those placed are dead.</summary>
+    Dead25,
+    Dead50,
+    Dead75,
+    AllButOneDead,
+    AllDead,
 }
 
 public enum SearchBehavior
@@ -426,6 +484,8 @@ public enum SquadState
     GuardingAtGuardPosition,
     /// <summary>Move from one search position to another, looking around at each.</summary>
     Searching,
+    /// <summary>Run from one firing position to another, of any group the squad names.</summary>
+    Fleeing,
 }
 
 [Flags]
@@ -464,6 +524,9 @@ public sealed class Encounter : TagStruct
     [TagField("The groups of actors that make it up.", MaxCount = GameState.MaxSquads)]
     public TagBlock<Squad> Squads { get; private set; } = TagBlock<Squad>.Empty;
 
+    [TagField("Groups of squads that fall back or change what they do as the fight goes.", MaxCount = GameState.MaxPlatoons)]
+    public TagBlock<Platoon> Platoons { get; private set; } = TagBlock<Platoon>.Empty;
+
     [TagField("Places to stand in a fight. Each squad says which groups of them it may use.", MaxCount = GameState.MaxFiringPositions)]
     public TagBlock<FiringPosition> FiringPositions { get; private set; } = TagBlock<FiringPosition>.Empty;
 }
@@ -485,6 +548,31 @@ public sealed class FiringPosition : TagStruct, IPlacement
     int IPlacement.Palette => -1;
 
     Vector3 IPlacement.Rotation => Vector3.Zero;
+}
+
+/// <summary>
+/// Squads that change together. When one of its two conditions comes true, which
+/// each can only do once, something happens to it or to another platoon.
+/// </summary>
+public sealed class Platoon : TagStruct
+{
+    [TagField("An optional name. Scripts then write the encounter's name, a slash, and this.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("How it starts out, and how it maneuvers.")]
+    public PlatoonFlags Flags { get; private set; }
+
+    [TagField("When this comes true, a platoon's squads switch between the firing positions they attack from and the ones they defend from.")]
+    public PlatoonCondition ChangeAttackingDefendingStateWhen { get; private set; }
+
+    [TagField("The platoon that then switches, counting this encounter's platoons from 0. -1 for this one.", Min = -1, Max = GameState.MaxPlatoons - 1)]
+    public int HappensTo { get; private set; } = -1;
+
+    [TagField("When this comes true, the actors of a platoon's squads move into the squads those name to maneuver to.")]
+    public PlatoonCondition ManeuverWhen { get; private set; }
+
+    [TagField("The platoon that then maneuvers, counting from 0. -1 for this one.", Min = -1, Max = GameState.MaxPlatoons - 1)]
+    public int ManeuverHappensTo { get; private set; } = -1;
 }
 
 /// <summary>Actors that are placed together and do the same thing.</summary>
@@ -509,7 +597,7 @@ public sealed class Squad : TagStruct
     [TagField("Which entry in the actor palette they are.", IndexOf = nameof(ScenarioTag.ActorPalette))]
     public int ActorType { get; private set; } = -1;
 
-    [TagField("How many to place. They take the starting locations in order.", Min = 0, Max = GameState.MaxSquadSize)]
+    [TagField("How many to place. They take the starting locations in order, and share them if there are too few.", Min = 0, Max = GameState.MaxSquadSize)]
     public int Count { get; private set; }
 
     [TagField("What they do when they are placed.")]
@@ -520,6 +608,24 @@ public sealed class Squad : TagStruct
 
     [TagField("Things they never do.")]
     public SquadFlags Flags { get; private set; }
+
+    [TagField("The platoon it is in, counting this encounter's platoons from 0. -1 for none.", Min = -1, Max = GameState.MaxPlatoons - 1)]
+    public int Platoon { get; private set; } = -1;
+
+    [TagField("The squad its actors move into when its platoon maneuvers, counting this encounter's squads from 0. -1 for none.", Min = -1, Max = GameState.MaxSquads - 1)]
+    public int ManeuverToSquad { get; private set; } = -1;
+
+    [TagField("While the encounter has respawning on, more are placed whenever fewer than this are alive. 0 for never.", Min = 0, Max = GameState.MaxSquadSize)]
+    public int RespawnMinActors { get; private set; }
+
+    [TagField("How many it is then brought back up to.", Min = 0, Max = GameState.MaxSquadSize)]
+    public int RespawnMaxActors { get; private set; }
+
+    [TagField("The most that are ever placed this way. 0 for no limit.", Min = 0, Max = 10_000)]
+    public int RespawnTotal { get; private set; }
+
+    [TagField("How long it waits before placing more.", Unit = "s", Min = 0, Max = 600)]
+    public TagBounds RespawnDelay { get; private set; }
 
     [TagField("The groups of firing positions to fight from. With none, they fight from wherever they are.")]
     public PositionGroups Attacking { get; private set; }
@@ -545,8 +651,8 @@ public sealed class Squad : TagStruct
     [TagField("Places to walk between while their state is one of the moving ones.", MaxCount = 32)]
     public TagBlock<MovePosition> MovePositions { get; private set; } = TagBlock<MovePosition>.Empty;
 
-    /// <summary>How many are placed, which is never more than there are places to put them.</summary>
-    public int FindSize() => Math.Clamp(Count, 0, StartingLocations.Count);
+    /// <summary>How many are placed. With nowhere to put them, that is nobody.</summary>
+    public int FindSize() => StartingLocations.Count == 0 ? 0 : Math.Clamp(Count, 0, GameState.MaxSquadSize);
 }
 
 public sealed class StartingLocation : TagStruct, IPlacement

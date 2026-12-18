@@ -40,12 +40,21 @@ public sealed class ActorSystem
         _combat = new Combat(world, this);
         Squads = new Squads(world, this, _senses);
         Positions = new Positions(world, this, _senses, Squads, _combat);
+        Morale = new Morale(world, this, _senses, Squads, Positions);
     }
 
     /// <summary>What scripts can ask of encounters and squads.</summary>
     internal Squads Squads { get; }
 
     internal Positions Positions { get; }
+
+    internal Morale Morale { get; }
+
+    /// <summary>Sets up what encounters start out doing. Call when a level starts, before anyone is placed.</summary>
+    internal void StartLevel() => Squads.StartLevel();
+
+    /// <summary>Tells whoever could see a biped that it has died. Call just before it is removed.</summary>
+    internal void NoticeDeath(DatumHandle biped) => Morale.NoticeDeath(biped);
 
     /// <summary>
     /// Picking a firing position means checking the view from every one of them, so
@@ -206,6 +215,7 @@ public sealed class ActorSystem
     internal void Update(bool isPlayed)
     {
         _turns = TurnsPerTick;
+        Squads.Review();
         foreach (DatumHandle details in _world.State.Bipeds)
         {
             ref ActorData actor = ref Actors[details.Index];
@@ -224,6 +234,7 @@ public sealed class ActorSystem
             }
         }
 
+        Morale.Spread();
         _senses.ForgetNoises();
     }
 
@@ -256,8 +267,11 @@ public sealed class ActorSystem
         Vector3 feet = FindFeet(body, bodyTag);
         Vector3 eye = body.Position + new Vector3(0, BipedSystem.EyeOffset(bodyTag), 0);
         int target = FindTarget(actor, body.Position);
-        Positions.Feel(ref actor, biped);
-        if (_world.Tick >= actor.SurpriseEnd && _combat.Avoid(ref actor, biped, tag, body.Position, slot))
+        Vector3? threat = target < 0 ? null : actor.Props[target].Position;
+        Morale.React(ref actor, tag, Positions.Feel(ref actor, biped), threat ?? body.Position);
+
+        // One that is berserk does not care about grenades.
+        if (actor.IsBerserk == 0 && _world.Tick >= actor.SurpriseEnd && _combat.Avoid(ref actor, biped, tag, body.Position, slot))
         {
             actor.Action = ActorAction.Avoid;
             bool canFight = target >= 0 && actor.Props[target].IsVisible != 0;
@@ -272,6 +286,11 @@ public sealed class ActorSystem
             return;
         }
 
+        if (Morale.Flee(ref actor, ref biped, bodyTag, variant, tag, feet, threat))
+        {
+            return;
+        }
+
         if (target < 0)
         {
             if (actor.Alertness == Alertness.Combat)
@@ -282,8 +301,10 @@ public sealed class ActorSystem
 
             if (actor.HadTarget != 0)
             {
+                // With nobody left to be angry at, it calms down, unless a script made it berserk.
                 actor.HadTarget = 0;
                 (actor.CoverEnd, actor.HasDecidedOnCover) = (0, 0);
+                actor.IsBerserk = actor.IsBerserk == 1 ? 0 : actor.IsBerserk;
                 Squads.Settle(ref actor, biped, feet);
             }
 
@@ -293,8 +314,24 @@ public sealed class ActorSystem
 
         actor.HadTarget = 1;
         ref Prop prop = ref actor.Props[target];
-        if (Positions.TakeCover(ref actor, ref biped, bodyTag, variant, tag, feet, eye, prop))
+        if (prop.IsVisible != 0)
         {
+            Morale.Provoke(ref actor, tag, body.Position, prop.Position);
+        }
+
+        if (actor.IsBerserk == 0 && Positions.TakeCover(ref actor, ref biped, bodyTag, variant, tag, feet, eye, prop))
+        {
+            return;
+        }
+
+        if (prop.IsVisible != 0 && Morale.IsCharging(actor, tag))
+        {
+            if (_world.Tick >= actor.SurpriseEnd)
+            {
+                bool isRunning = Morale.Charge(ref actor, biped, feet, prop.Position);
+                _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, prop, isRunning, isBlind: false);
+            }
+
             return;
         }
 
@@ -341,7 +378,7 @@ public sealed class ActorSystem
                 // It is not allowed to go and look, so that is that.
                 prop = default;
             }
-            else if (_world.Tick >= actor.WatchEnd && !Positions.CanPursue(biped, tag))
+            else if (_world.Tick >= actor.WatchEnd && actor.IsBerserk == 0 && !Positions.CanPursue(biped, tag))
             {
                 // It is in no state to go after anyone yet, so it keeps watching.
                 actor.WatchEnd = _world.Tick + EngineInfo.ToTicks(0.5f);

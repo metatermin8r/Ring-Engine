@@ -403,7 +403,9 @@ public sealed class PositionTests : IDisposable
         RunUntil(world, () => IsAt(world, near), 600);
         Run(world, 600);
         Assert.True(IsAt(world, near));
-        Assert.Equal(ActorAction.Wait, Guard(world).Action);
+
+        // As in Halo, one that guards stays on guard, and so notices things sooner.
+        Assert.Equal((ActorAction.Wait, Alertness.Guard), (Guard(world).Action, Guard(world).Alertness));
     }
 
     [Theory]

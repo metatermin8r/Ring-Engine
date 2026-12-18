@@ -27,6 +27,9 @@ public sealed record EncounterInfo(Encounter Source, ImmutableArray<SquadInfo> S
 /// </summary>
 public sealed class Level
 {
+    /// <summary>How far apart actors start when they share a starting location.</summary>
+    public const float StepAside = 0.9f;
+
     private readonly Dictionary<TagSlot, int> _numbers = [];
 
     private Level(ScenarioTag scenario)
@@ -80,15 +83,17 @@ public sealed class Level
             for (int i = 0; i < squad.FindSize(); i++)
             {
                 // What an actor puts in the level is its body. With nothing chosen yet, there is nothing to create.
-                StartingLocation start = squad.StartingLocations[i];
+                StartingLocation start = squad.StartingLocations[i % squad.StartingLocations.Count];
                 int entry = start.ActorType >= 0 ? start.ActorType : squad.ActorType;
                 if (entry >= 0 && entry < scenario.ActorPalette.Count && scenario.ActorPalette[entry].Actor.Slot is TagSlot slot
                     && ((ActorVariantTag)slot.Tag).Unit.Slot is TagSlot body)
                 {
+                    // Once every location has someone on it, they are used again, a step further to the side each time.
+                    Quaternion facing = Angles.ToQuaternion(new Vector3(start.Facing, 0, 0));
+                    Vector3 aside = Vector3.Transform(Vector3.UnitX, facing) * (StepAside * (i / squad.StartingLocations.Count));
                     members.Add(placements.Count);
                     placements.Add(new Placement(
-                        start, Define(body), "", start.Position, Angles.ToQuaternion(new Vector3(start.Facing, 0, 0)),
-                        FindActor(slot), encounter, number));
+                        start, Define(body), "", start.Position + aside, facing, FindActor(slot), encounter, number));
                 }
             }
 
@@ -154,13 +159,17 @@ public sealed class Level
 
     public ScriptProgram Program { get; private init; } = null!;
 
+    /// <summary>Marks a number that scripts use as standing for a platoon, not a squad.</summary>
+    internal const int PlatoonBit = 0x8000;
+
     /// <summary>Where a squad's state is kept in <see cref="GameState.Squads"/>.</summary>
     internal static int FindSquadNumber(int encounter, int squad) => encounter * GameState.MaxSquads + squad;
 
     /// <summary>
-    /// What scripts can call each encounter and squad, and the number that stands
-    /// for it: the encounter's in the high half, and the squad's plus 1 in the low
-    /// half, where 0 means every squad.
+    /// What scripts can call each encounter, squad and platoon, and the number that
+    /// stands for it: the encounter's in the high half, and in the low half the
+    /// squad's plus 1, or the platoon's plus 1 with <see cref="PlatoonBit"/> set. A
+    /// low half of 0 means every squad.
     /// </summary>
     internal static Dictionary<string, int> FindAiNames(ScenarioTag scenario)
     {
@@ -178,6 +187,14 @@ public sealed class Level
                 if (encounter.Squads[j].Name.Length > 0)
                 {
                     names.TryAdd($"{encounter.Name}/{encounter.Squads[j].Name}", i << 16 | (j + 1));
+                }
+            }
+
+            for (int j = 0; j < encounter.Platoons.Count; j++)
+            {
+                if (encounter.Platoons[j].Name.Length > 0)
+                {
+                    names.TryAdd($"{encounter.Name}/{encounter.Platoons[j].Name}", i << 16 | PlatoonBit | (j + 1));
                 }
             }
         }

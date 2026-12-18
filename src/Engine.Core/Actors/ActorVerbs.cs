@@ -73,6 +73,48 @@ internal static class ActorVerbs
                 context.World.Actors.Squads.SetDefending(arguments[0].Bits, true);
                 return ScriptValue.Void;
             }),
+        new("ai_maneuver", ScriptType.Void, [ScriptType.Ai],
+            "Moves the actors of each squad into the squad it names to maneuver to.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Squads.Maneuver(arguments[0].Bits, flees: false);
+                return ScriptValue.Void;
+            }),
+        new("ai_retreat", ScriptType.Void, [ScriptType.Ai],
+            "The same as ai_maneuver, but they run there without stopping to fight.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Squads.Maneuver(arguments[0].Bits, flees: true);
+                return ScriptValue.Void;
+            }),
+        new("ai_maneuver_enable", ScriptType.Void, [ScriptType.Ai, ScriptType.Boolean],
+            "Lets platoons maneuver by themselves when their condition comes true, or stops them.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Squads.SetManeuverEnabled(arguments[0].Bits, arguments[1].AsBoolean);
+                return ScriptValue.Void;
+            }),
+        new("ai_berserk", ScriptType.Void, [ScriptType.Ai, ScriptType.Boolean],
+            "Makes actors berserk until told otherwise, or calms them down.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Squads.SetBerserk(arguments[0].Bits, arguments[1].AsBoolean);
+                return ScriptValue.Void;
+            }),
+        new("ai_allow_charge", ScriptType.Void, [ScriptType.Ai, ScriptType.Boolean],
+            "Lets actors whose tag says so run straight at their enemies, or stops them. It does not stop a berserk one.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Squads.SetChargeAllowed(arguments[0].Bits, arguments[1].AsBoolean);
+                return ScriptValue.Void;
+            }),
+        new("ai_set_respawn", ScriptType.Void, [ScriptType.Ai, ScriptType.Boolean],
+            "Turns topping up the squads of an encounter on or off.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Squads.SetRespawning(arguments[0].Bits, arguments[1].AsBoolean);
+                return ScriptValue.Void;
+            }),
         new("ai_set_blind", ScriptType.Void, [ScriptType.Ai, ScriptType.Boolean],
             "Stops the actors of an encounter or squad seeing anything, or lets them see again.",
             (context, arguments) =>

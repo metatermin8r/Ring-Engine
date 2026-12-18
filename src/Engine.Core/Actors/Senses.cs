@@ -330,6 +330,10 @@ public sealed class Senses
         if (prop.Knowledge != Knowledge.Known && actor.Alertness != Alertness.Combat && distance < tag.SurpriseDistance)
         {
             actor.SurpriseEnd = _world.Tick + EngineInfo.ToTicks(variant.SurpriseDelayTime);
+            if ((tag.Flags & ActorFlags.PanicWhenSurprised) != 0)
+            {
+                _actors.Morale.Panic(ref actor, tag, place);
+            }
         }
 
         prop.Knowledge = Knowledge.Known;

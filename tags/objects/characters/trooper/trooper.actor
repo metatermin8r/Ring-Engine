@@ -1,7 +1,7 @@
 {
   "tag": "actor",
   "version": 1,
-  "flags": ["shoot_at_targets_last_location", "avoid_friends_line_of_fire"],
+  "flags": ["shoot_at_targets_last_location", "avoid_friends_line_of_fire", "panic_in_groups"],
   "max_vision_distance": 35,
   "central_vision_angle": 80,
   "max_vision_angle": 130,
@@ -31,5 +31,16 @@
   "hide_behind_cover_time": [3, 6],
   "max_seek_cover_distance": 12,
   "dive_into_cover_chance": 0.8,
-  "emerge_from_cover_chance": 0.6
+  "emerge_from_cover_chance": 0.6,
+  "leader_type": "objects/characters/trooper/sergeant.actor",
+  "leader_killed_panic_chance": 0.7,
+  "friends_killed_trigger": 2,
+  "friend_killed_panic_chance": 0.25,
+  "friends_retreating_trigger": 2,
+  "panic_damage_threshold": 0.6,
+  "retreat_time": [4, 7],
+  "cowering_time": [2, 4],
+  "berserk_damage_threshold": 0.25,
+  "berserk_damage_amount": 0.15,
+  "berserk_proximity": 0
 }

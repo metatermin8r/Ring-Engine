@@ -122,13 +122,43 @@ public sealed class EncounterTests : IDisposable
     }
 
     [Fact]
-    public void ACountBiggerThanTheSquadHasRoomFor_IsOnlyAWarning()
+    public void WithMoreActorsThanStartingLocations_TheyShareThem_AStepApart()
     {
-        AddSquad("gate", [Vector3.Zero], ("count", 5));
+        AddSquad("gate", [new Vector3(0, 0, 0), new Vector3(10, 0, 0)], ("count", 5));
+        Assert.Empty(TagValidator.Validate(_level.Document.Slot));
+        World world = Start();
+        Assert.Equal(5, Ask(world, "(ai_living_count yard)"));
+        Assert.Equal(
+            [0, 10, Level.StepAside, 10 + Level.StepAside, Level.StepAside * 2],
+            FindActors(world).Select(actor => world.Objects.Get(actor.Biped).Position.X));
+    }
+
+    [Fact]
+    public void ASquadWithNowhereToStart_PlacesNobody_AndSaysSo()
+    {
+        AddSquad("gate", [], ("count", 3));
         TagIssue issue = Assert.Single(TagValidator.Validate(_level.Document.Slot));
-        Assert.False(issue.IsError);
-        Assert.Equal("encounters[0].squads[0].count", issue.Field);
-        Assert.Single(Level.Load(_level.Document.Slot).Encounters[0].Squads[0].Members);
+        Assert.Equal((false, "encounters[0].squads[0].count"), (issue.IsError, issue.Field));
+        Assert.Empty(Level.Load(_level.Document.Slot).Encounters[0].Squads[0].Members);
+    }
+
+    [Fact]
+    public void WithNoStateToReturnTo_TheyCarryOnAsBefore()
+    {
+        // As in Halo: a return state of "none" keeps whatever the squad was doing, which here is a patrol.
+        AddSquad("gate", [Vector3.Zero], ("initial_state", SquadState.MovingLoop));
+        _level.AddMovePosition("yard", "gate", new Vector3(0, 0, 0), seconds: 0.2f);
+        _level.AddMovePosition("yard", "gate", new Vector3(8, 0, 0), seconds: 0.2f);
+        World world = Start();
+        DatumHandle guard = FindActors(world)[0].Biped;
+        PutPlayer(world, new Vector3(0, 0, -10));
+        RunUntil(world, () => Ask(world, "(ai_status yard)") == 6, 300);
+        PutPlayer(world, new Vector3(40, 0, 45));
+        RunUntil(world, () => FindActors(world)[0].Actor.Props[0].Unit.IsNone, 1500);
+        Run(world, 2);
+        Assert.Equal(SquadState.MovingLoop, FindActors(world)[0].Actor.State);
+        RunUntil(world, () => Vector3.Distance(world.Objects.Get(guard).Position, new Vector3(8, HalfHeight, 0)) < 1, 900);
+        RunUntil(world, () => Vector3.Distance(world.Objects.Get(guard).Position, new Vector3(0, HalfHeight, 0)) < 1, 900);
     }
 
     [Fact]

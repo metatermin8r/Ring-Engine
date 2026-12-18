@@ -32,6 +32,12 @@ public enum ActorAction
     Avoid,
     /// <summary>Going to, or waiting at, a place its enemy cannot see.</summary>
     Cover,
+    /// <summary>Running away, without a thought for shooting back.</summary>
+    Flee,
+    /// <summary>Doing nothing for a while after running away.</summary>
+    Cower,
+    /// <summary>Running straight at its enemy, shooting.</summary>
+    Charge,
 }
 
 public enum Knowledge
@@ -93,6 +99,28 @@ public struct ActorData
     /// <summary>When it may come out of cover, or 0 while it is on its way there.</summary>
     internal int CoverEnd;
 
+    /// <summary>How many friends it has seen die.</summary>
+    internal int FriendsKilled;
+
+    /// <summary>Until when it runs away, and then until when it cowers. 0 for not at all.</summary>
+    internal int FleeEnd;
+    internal int CowerEnd;
+
+    /// <summary>What it is running from.</summary>
+    internal Vector3 FleeFrom;
+
+    /// <summary>1 if it is running to where its new squad starts, and not just away.</summary>
+    internal int IsFleeingToPost;
+
+    /// <summary>1 once a big hit has made it panic, until it has got over the hit.</summary>
+    internal int IsShaken;
+
+    /// <summary>1 while it is berserk: no cover, no fear, straight at its enemy.</summary>
+    internal int IsBerserk;
+
+    /// <summary>1 while a script has told it not to charge.</summary>
+    internal int IsChargeOff;
+
     /// <summary>Each is 1 while a script has turned that off.</summary>
     internal int IsBlind;
     internal int IsDeaf;
@@ -135,6 +163,9 @@ public struct ActorData
     public Props Props;
 
     public readonly bool IsActive => Variant != 0;
+
+    /// <summary>True while it has lost its temper, and runs straight at its enemy.</summary>
+    public readonly bool IsEnraged => IsBerserk != 0;
 }
 
 /// <summary>How an actor's attack on one enemy is going. All times are ticks.</summary>
@@ -215,8 +246,23 @@ internal struct SquadData
     /// <summary>How many actors have been placed in it since the level started.</summary>
     public int Placed;
 
-    /// <summary>1 once a script has told it to defend, which changes the firing positions it uses.</summary>
+    /// <summary>1 while it is defending and not attacking, which changes the firing positions it uses.</summary>
     public int IsDefending;
+
+    /// <summary>How many actors have been placed to make up for ones that died, and when the next lot is due. 0 for not yet.</summary>
+    public int Respawned;
+    public int NextRespawn;
+}
+
+/// <summary>How one platoon is doing.</summary>
+internal struct PlatoonData
+{
+    /// <summary>Each is 1 once that condition has come true, which it only does once.</summary>
+    public int HasChanged;
+    public int HasManeuvered;
+
+    /// <summary>1 while a script has told it not to maneuver.</summary>
+    public int IsManeuverOff;
 }
 
 /// <summary>How one encounter is doing.</summary>
@@ -224,6 +270,9 @@ internal struct EncounterData
 {
     /// <summary>The tick after one of its actors last threw a grenade, or 0 if none has.</summary>
     public int GrenadeThrown;
+
+    /// <summary>1 while its squads are topped up as their actors die.</summary>
+    public int IsRespawning;
 }
 
 /// <summary>A sound that actors will hear on the next tick.</summary>

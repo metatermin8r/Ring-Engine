@@ -12,6 +12,8 @@ internal enum PositionUse
     Fight,
     Search,
     Guard,
+    /// <summary>Running away, which any group will do for.</summary>
+    Flee,
 }
 
 /// <summary>
@@ -78,13 +80,16 @@ internal sealed class Positions
     // ---- Being hurt ----
 
     /// <summary>Keeps track of how much an actor has been hurt lately. Call once per tick.</summary>
-    internal void Feel(ref ActorData actor, in BipedData biped)
+    /// <returns>How much of its health and shield it lost since the last tick, from 0 to 1.</returns>
+    internal float Feel(ref ActorData actor, in BipedData biped)
     {
         (float health, float shield) = _world.Bipeds.FindVitality(biped.Object);
         float now = Math.Clamp((biped.Health + biped.Shield) / (health + shield), 0, 1);
-        actor.RecentDamage += Math.Max(actor.Vitality - now, 0);
+        float lost = Math.Max(actor.Vitality - now, 0);
+        actor.RecentDamage += lost;
         actor.RecentDamage -= actor.RecentDamage * Recovery;
         actor.Vitality = now;
+        return lost;
     }
 
     /// <summary>How full an actor's shield is, from 0 to 1. Null if it has none.</summary>
@@ -197,6 +202,29 @@ internal sealed class Positions
     }
 
     /// <summary>
+    /// Sends an actor that is running away to a firing position further from what it
+    /// fears. Returns false if its squad has none, or none will do.
+    /// </summary>
+    internal bool TryFlee(
+        ref ActorData actor, in BipedData biped, BipedTag body, ActorVariantTag variant, ActorTag tag, Vector3 feet, Vector3 from)
+    {
+        if (!Has(actor, PositionUse.Flee) || !_system.TakeTurn())
+        {
+            return false;
+        }
+
+        int best = FindBest(actor, biped, body, variant, tag, feet, PositionUse.Flee, from, wantsCover: false, 1);
+        if (best < 0)
+        {
+            return false;
+        }
+
+        TagBlock<FiringPosition> positions = FindPositions(actor);
+        Claim(ref actor, positions, best);
+        return _world.Navigation.Walk(biped.Object, positions[best].Position);
+    }
+
+    /// <summary>
     /// Sends an actor that is in trouble to a firing position its enemy cannot see,
     /// keeps it there for a while, and lets it out again. Returns true while it is
     /// taking cover, which is then all it does.
@@ -292,7 +320,12 @@ internal sealed class Positions
     /// </summary>
     internal bool Guard(ref ActorData actor, in BipedData biped, ActorTag tag, Vector3 feet)
     {
-        PositionUse use = actor.State == SquadState.Searching ? PositionUse.Search : PositionUse.Guard;
+        PositionUse use = actor.State switch
+        {
+            SquadState.Searching => PositionUse.Search,
+            SquadState.Fleeing => PositionUse.Flee,
+            _ => PositionUse.Guard,
+        };
         if (!Has(actor, use) || _world.Tick < actor.MoveEnd)
         {
             return false;
@@ -332,8 +365,14 @@ internal sealed class Positions
     }
 
     /// <summary>How long an actor in a guarding or searching state stays at each position.</summary>
-    internal int PickStay(in ActorData actor, ActorTag tag) =>
-        _system.Pick(actor.State == SquadState.Searching ? tag.PursuitPositionTime : tag.GuardPositionTime);
+    internal int PickStay(in ActorData actor, ActorTag tag) => actor.State switch
+    {
+        SquadState.Searching => _system.Pick(tag.PursuitPositionTime),
+
+        // One that is fleeing never stops.
+        SquadState.Fleeing => 1,
+        _ => _system.Pick(tag.GuardPositionTime),
+    };
 
     // ---- Picking one ----
 
@@ -368,7 +407,8 @@ internal sealed class Positions
     /// <returns>How many positions there are, or 0 if the actor has no use for any.</returns>
     internal int Score(in ActorData actor, in BipedData biped, Vector3 feet, Vector3? enemy, Span<float> scores)
     {
-        PositionUse use = enemy is null ? actor.State == SquadState.Searching ? PositionUse.Search : PositionUse.Guard
+        PositionUse use = actor.Action == ActorAction.Flee || (enemy is null && actor.State == SquadState.Fleeing) ? PositionUse.Flee
+            : enemy is null ? actor.State == SquadState.Searching ? PositionUse.Search : PositionUse.Guard
             : actor.Action == ActorAction.Search ? PositionUse.Search : PositionUse.Fight;
         if (!Has(actor, use))
         {
@@ -525,6 +565,12 @@ internal sealed class Positions
         {
             // Near where they were, and able to see it.
             return (isHidden ? 0 : 1) - distance / 10;
+        }
+
+        if (use == PositionUse.Flee)
+        {
+            // Far from them, and better still out of their sight.
+            return (isHidden ? 1 : 0) + distance / 10;
         }
 
         TagBounds range = variant.DesiredCombatRange;

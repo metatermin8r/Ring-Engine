@@ -33,6 +33,16 @@ public enum ActorFlags
     ShootAtTargetsLastLocation = 1 << 0,
     /// <summary>Holds its fire while a friend is in the way.</summary>
     AvoidFriendsLineOfFire = 1 << 1,
+    /// <summary>An enemy that turns up inside its surprise distance makes it run, not just freeze.</summary>
+    PanicWhenSurprised = 1 << 2,
+    /// <summary>It runs when enough of the friends it can see are running.</summary>
+    PanicInGroups = 1 << 3,
+    /// <summary>It runs straight at its enemy, whatever distance it likes to fight from.</summary>
+    AlwaysChargeAtEnemies = 1 << 4,
+    /// <summary>The same, but only while its squad is attacking and not defending.</summary>
+    AlwaysChargeInAttackingMode = 1 << 5,
+    /// <summary>It goes berserk whenever it has an enemy and its squad is attacking.</summary>
+    AlwaysBerserkInAttackingMode = 1 << 6,
 }
 
 [Flags]
@@ -157,6 +167,39 @@ public sealed class ActorTag : Tag
 
     [TagField("The chance that it comes out when its time in cover is up. Otherwise it stays as long again.", Min = 0, Max = 1)]
     public float EmergeFromCoverChance { get; private set; } = 0.6f;
+
+    [TagField("Actors with this mind are its leaders. Seeing one die may make it panic.")]
+    public TagReference<ActorTag> LeaderType { get; private set; }
+
+    [TagField("The chance that it panics when it sees a leader die.", Min = 0, Max = 1)]
+    public float LeaderKilledPanicChance { get; private set; }
+
+    [TagField("Once it has seen this many friends die, each one more may make it panic. 0 for never.", Min = 0, Max = 64)]
+    public int FriendsKilledTrigger { get; private set; }
+
+    [TagField("The chance that it then panics.", Min = 0, Max = 1)]
+    public float FriendKilledPanicChance { get; private set; }
+
+    [TagField("With 'panic in groups', it runs when it can see this many friends running.", Min = 0, Max = 64)]
+    public int FriendsRetreatingTrigger { get; private set; }
+
+    [TagField("Losing about this much of its health and shield within two seconds makes it panic. 0 for never.", Min = 0, Max = 1)]
+    public float PanicDamageThreshold { get; private set; }
+
+    [TagField("How long it runs when it panics.", Unit = "s", Min = 0, Max = 600)]
+    public TagBounds RetreatTime { get; private set; } = new(4, 7);
+
+    [TagField("How long it cowers after running, before it is itself again.", Unit = "s", Min = 0, Max = 600)]
+    public TagBounds CoweringTime { get; private set; } = new(2, 4);
+
+    [TagField("With this much of its health and shield left or less, a big enough hit sends it berserk. 0 for never.", Min = 0, Max = 1)]
+    public float BerserkDamageThreshold { get; private set; }
+
+    [TagField("How much of its health and shield one hit has to take for that.", Min = 0, Max = 1)]
+    public float BerserkDamageAmount { get; private set; }
+
+    [TagField("An enemy it can see this close sends it berserk. 0 for never.", Unit = "m", Min = 0, Max = 1_000)]
+    public float BerserkProximity { get; private set; }
 
     public override IEnumerable<(string Field, string Message)> FindProblems()
     {

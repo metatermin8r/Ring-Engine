@@ -662,10 +662,11 @@ public sealed class LevelEditor
             Tag tag = WithBlock(Document.Slot.Tag, placed, TagEdits.Remove(block, placed.Index));
             if (placed.Block == StartingLocationBlock)
             {
-                // A squad cannot place more actors than it has places left for.
+                // A squad that placed one actor for each location goes on doing so. Otherwise the last one would share.
                 var squad = placed with { Block = SquadBlock, Index = placed.Squad, Squad = -1 };
                 (TagField field, ITagBlock squads) = FindBlock(tag, squad);
-                int count = Math.Min(((Squad)squads[squad.Index]).Count, block.Count - 1);
+                int count = ((Squad)squads[squad.Index]).Count;
+                count = count == block.Count ? count - 1 : count;
                 tag = WithBlock(tag, squad, TagEdits.Replace(
                     squads, squad.Index, TagEdits.Set(field.Element!, squads[squad.Index], "count", count)));
             }
@@ -855,8 +856,9 @@ public sealed class LevelEditor
             {
                 if (placement.Source == starts[i])
                 {
+                    // Several actors can share one starting location. The first of them stands for it.
                     _placed[next] = new PlacedObject(StartingLocationBlock, i, 0, placement.Encounter, placement.Squad);
-                    _placements.Add(_placed[next], next);
+                    _placements.TryAdd(_placed[next], next);
                 }
             }
         }

@@ -6,8 +6,8 @@ is not to clone Halo. It is to rebuild the structure that made that kind of
 sandbox possible.
 
 **Status:** early days, but there is something to play: a
-[small sandbox](docs/sandbox.md) with physics, two weapons, grenades, and guards who see,
-hear and search for you, and shoot back.
+[small sandbox](docs/sandbox.md) with physics, two weapons, grenades, and two squads that
+fight over a yard: they see, hear, take cover, fall back and sometimes run away.
 
 Everything is built from [tags](docs/tags.md) and scripted in
 [RingScript](docs/ringscript.md). Levels [run](docs/simulation.md) exactly the same way

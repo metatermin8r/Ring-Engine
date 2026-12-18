@@ -1171,7 +1171,7 @@ public sealed class BuilderInterface
             Vector3 feet = position - new Vector3(0, half - 0.1f, 0);
             DrawSight(lines, camera, feet, world.Bipeds.Get(handle).Yaw, tag, ActorSystem.FindVisionRange(variant, tag), color);
 
-            string label = DescribeAction(actor.Action);
+            string label = DescribeAction(actor.Action) + (actor.IsEnraged ? ", berserk" : "");
             foreach (Prop prop in actor.Props)
             {
                 if (prop.Unit.IsNone)
@@ -1226,6 +1226,9 @@ public sealed class BuilderInterface
         ActorAction.Search => "Searching",
         ActorAction.Avoid => "Running from a grenade",
         ActorAction.Cover => "Taking cover",
+        ActorAction.Flee => "Running away",
+        ActorAction.Cower => "Cowering",
+        ActorAction.Charge => "Charging",
         _ => "Fighting",
     };
 

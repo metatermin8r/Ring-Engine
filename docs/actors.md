@@ -50,6 +50,9 @@ knows the direction but guesses no further than 15 m.
 | Fight | Shoots and throws grenades at an enemy it can see, moving between [firing positions](encounters.md) |
 | Avoid | Runs from a grenade, still shooting if it can |
 | Cover | Goes to a firing position its enemy cannot see, and waits there |
+| Flee | Runs away without shooting back |
+| Cower | Does nothing for a while after running away |
+| Charge | Runs straight at its enemy, shooting |
 
 - **It can be fooled.** It only knows what it saw or heard. A grenade in a far corner
   sends it to that corner.
@@ -106,6 +109,31 @@ once each time.
 | actor | `emerge_from_cover_chance` | The chance that it comes out when its time is up | 0.6 |
 | actor | `pursue_shield_fraction` | It only goes looking for a lost enemy above this | 0.5 |
 
+**Nerves.** An actor that panics runs for its `retreat_time`, to firing positions away
+from its enemy if its squad has any. Then it cowers for its `cowering_time`, and then it
+is itself again, wherever it ended up. These are on the `actor`:
+
+| Setting | What sets it off | Trooper |
+|---|---|---|
+| `leader_type`, `leader_killed_panic_chance` | Seeing one of its leaders die. A leader is anyone in its encounter whose `actor` tag is the one named. | The sergeant, 0.7 |
+| `friends_killed_trigger`, `friend_killed_panic_chance` | Seeing this many friends die, and then each one more | 2, and 0.25 |
+| `panic_damage_threshold` | Losing about this much health and shield within two seconds | 0.6 |
+| flag `panic_in_groups`, `friends_retreating_trigger` | Seeing this many friends running | On, 2 |
+| flag `panic_when_surprised` | An enemy turning up inside its `surprise_distance` | Off |
+
+**Temper.** A berserk actor stops using firing positions and cover, ignores grenades,
+never panics, and runs straight at its enemy, shooting. It calms down once it has nobody
+left to fight.
+
+| Setting | What sets it off | Trooper |
+|---|---|---|
+| `berserk_damage_threshold`, `berserk_damage_amount` | With this much health and shield left or less, one hit that takes this much | 0.25 and 0.15 |
+| `berserk_proximity` | An enemy it can see this close | Off |
+| flag `always_berserk_in_attacking_mode` | Having an enemy while its squad is attacking | Off |
+
+The flags `always_charge_at_enemies` and `always_charge_in_attacking_mode` make it run at
+its enemy the same way, but leave it its fear.
+
 **Taking turns.** With `encounter_grenade_timeout`, nobody throws a grenade within 4
 seconds of someone else in the same encounter.
 
@@ -137,6 +165,7 @@ Tick *Senses* in Builder's Tool window, or just select an actor. The outline is 
 | `ActorSystem` | Decides what each actor does, and works its controls |
 | `Combat` | Bursts, aim and grenades |
 | `Positions` | Where to stand, and when to hide |
+| `Morale` | When to run away, and when to charge |
 | `ActorData` | One mind, in the same slot as its biped |
 | `Prop` | What one actor believes about one enemy. It keeps track of up to 8. |
 
@@ -154,8 +183,13 @@ Evolved, by name where possible. The values are our own.
 - **Not quite like a player:** actors have their own accuracy and damage, as in Halo. A
   player who takes control of one does not get them.
 
+- **Leaders.** Halo's `leader_type` picks from a fixed list of its own kinds of character,
+  each with its own decision code. Here it names an `actor` tag, and there is one set of
+  behaviors for everyone.
+- **Berserk without fists.** In Halo a berserk actor hits what it reaches. Here it can
+  only shoot until there is animation.
+
 | Not here yet | Waiting for |
 |---|---|
-| Going berserk, panic, retreating | The next step of Phase 7 |
 | Melee, crouching, diving | Animation, in Phase 8 |
 | Noticing and using vehicles | Phase 10 |
