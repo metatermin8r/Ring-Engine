@@ -8,12 +8,14 @@ internal enum ImportKind
     Model,
     Bitmap,
     Script,
+    Sound,
+    Dialogue,
 }
 
 /// <summary>Runs the import commands.</summary>
 internal static class ImportCommand
 {
-    /// <param name="arguments">The source file, then optionally a tag name and --fresh.</param>
+    /// <param name="arguments">The source file, or a folder for a dialogue, then optionally a tag name and --fresh.</param>
     public static int Run(ImportKind kind, IEnumerable<string> arguments)
     {
         List<string> rest = [.. arguments];
@@ -40,9 +42,10 @@ internal static class ImportCommand
             return 1;
         }
 
-        string tagName = rest.Count == 2
-            ? rest[1]
-            : string.Join('/', Path.ChangeExtension(inData, null).Split('/').Select(Importer.CleanName));
+        // The versions of a sound share one tag: flee_1.wav and flee_2.wav both make flee.
+        string[] parts = Path.ChangeExtension(inData, null).Split('/');
+        parts[^1] = kind == ImportKind.Sound ? Importer.FindSoundName(parts[^1]) : parts[^1];
+        string tagName = rest.Count == 2 ? rest[1] : string.Join('/', parts.Select(Importer.CleanName));
 
         // Never record a full path: it would differ on every computer and show the user's name.
         string sourceName = isInData ? inData : Path.GetFileName(file);
@@ -53,6 +56,8 @@ internal static class ImportCommand
             {
                 ImportKind.Model => Importer.ImportModel(library, file, tagName, sourceName, fresh),
                 ImportKind.Bitmap => Importer.ImportBitmap(library, file, tagName, sourceName, fresh),
+                ImportKind.Sound => Importer.ImportSound(library, file, tagName, sourceName, fresh),
+                ImportKind.Dialogue => Importer.ImportDialogue(library, file, tagName, sourceName, fresh),
                 _ => Importer.ImportScript(library, file, tagName, sourceName),
             };
             Report(result);

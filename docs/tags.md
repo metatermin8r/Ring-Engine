@@ -23,6 +23,7 @@ dotnet run --project src/Lifeworker
 | `physics_settings` | Gravity, friction and similar values for a level |
 | `model` | A 3D shape and how its surfaces look, made by importing |
 | `bitmap` | An image, made by importing |
+| `sound`, `dialogue` | A sound, and what a character says when. Not kept in the repository: see [sound](sound.md). |
 
 A placed object picks an entry from the level's palette by number. Lifeworker
 keeps those numbers right when you move or remove palette entries.

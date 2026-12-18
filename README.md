@@ -7,7 +7,8 @@ sandbox possible.
 
 **Status:** early days, but there is something to play: a
 [small sandbox](docs/sandbox.md) with physics, two weapons, grenades, and two squads that
-fight over a yard: they see, hear, take cover, fall back and sometimes run away.
+fight over a yard: they see, hear, take cover, fall back, sometimes run away, and
+[say so](docs/sound.md) as they do.
 
 Everything is built from [tags](docs/tags.md) and scripted in
 [RingScript](docs/ringscript.md). Levels [run](docs/simulation.md) exactly the same way

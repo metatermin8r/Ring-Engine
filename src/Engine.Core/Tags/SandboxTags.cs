@@ -81,6 +81,9 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("Appears where it dies.")]
     public TagReference<EffectTag> DeathEffect { get; private set; }
 
+    [TagField("What it says. With none, it is silent.", IsMadeLocally = true)]
+    public TagReference<DialogueTag> Dialogue { get; private set; }
+
     public ObjectShape Shape => ObjectShape.Capsule;
 
     public Vector3 Size => new(Radius * 2, Math.Max(Height, Radius * 2), Radius * 2);

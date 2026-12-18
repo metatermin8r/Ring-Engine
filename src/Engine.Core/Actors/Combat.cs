@@ -283,6 +283,7 @@ internal sealed class Combat
             _world.State.Encounters.Items[actor.Encounter - 1].GrenadeThrown = _world.Tick + 1;
         }
 
+        _actors.Speech.Say(biped.Object, DialogueSlot.GrenadeThrowing);
         attack.Throw = velocity;
         attack.BurstEnd = _world.Tick;
         attack.NextBurst = _world.Tick + _actors.Pick(variant.BurstSeparation);
@@ -369,6 +370,10 @@ internal sealed class Combat
             // It only decides once about each, so brave ones stay brave.
             attack.IsRunning = !attack.Danger.IsNone && _world.State.Random.NextUnit() < tag.DiveFromGrenadeChance
                 && TryRun(biped, place, attack.Danger) ? 1 : 0;
+            if (attack.IsRunning != 0)
+            {
+                _actors.Speech.Say(biped.Object, DialogueSlot.GrenadeSighted);
+            }
         }
 
         return attack.IsRunning != 0;

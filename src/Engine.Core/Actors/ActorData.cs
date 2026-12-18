@@ -121,6 +121,17 @@ public struct ActorData
     /// <summary>1 while a script has told it not to charge.</summary>
     internal int IsChargeOff;
 
+    /// <summary>Until when it counts as speaking, and how urgent what it is saying is. Only something more urgent cuts in.</summary>
+    internal int NextSpeech;
+    internal int SpeechPriority;
+
+    /// <summary>When it next says something for no particular reason, and the last time it spoke that this took into account.</summary>
+    internal int NextIdleSpeech;
+    internal int LastSpeechSeen;
+
+    /// <summary>Until when a small hit is not worth another grunt.</summary>
+    internal int NextGrunt;
+
     /// <summary>Each is 1 while a script has turned that off.</summary>
     internal int IsBlind;
     internal int IsDeaf;
@@ -273,6 +284,9 @@ internal struct EncounterData
 
     /// <summary>1 while its squads are topped up as their actors die.</summary>
     public int IsRespawning;
+
+    /// <summary>Until when the rest of it keeps quiet, because one of its actors has just spoken.</summary>
+    public int NextSpeech;
 }
 
 /// <summary>A sound that actors will hear on the next tick.</summary>

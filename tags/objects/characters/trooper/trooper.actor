@@ -20,6 +20,8 @@
   "non_combat_idle_facing": [4, 9],
   "guard_idle_facing": [1.5, 4],
   "idle_facing_range": 40,
+  "noncombat_idle_speech_time": [20, 45],
+  "combat_idle_speech_time": [7, 15],
   "combat_position_time": [4, 9],
   "guard_position_time": [6, 14],
   "old_position_avoid_dist": 3,

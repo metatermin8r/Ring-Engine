@@ -1,5 +1,6 @@
 using System.Numerics;
 using Engine.Core.Actors;
+using Engine.Core.Audio;
 using Engine.Core.Editor;
 using Engine.Core.Importing;
 using Engine.Core.Navigation;
@@ -53,6 +54,7 @@ public sealed class BuilderInterface
         ("Positions", DebugOverlays.FiringPositions, "ai_render_firing_positions", "Every firing position, with the letter of its group."),
         ("Ratings", DebugOverlays.Evaluations, "ai_render_evaluations",
             "How much the selected actor likes each firing position: green is best, and gray is not allowed."),
+        ("Speech", DebugOverlays.Speech, "ai_render_speech", "What each character says, written above its head as it says it."),
     ];
 
     /// <summary>This one has a folder inside for each encounter, and one inside that for each squad.</summary>
@@ -527,14 +529,16 @@ public sealed class BuilderInterface
 
     private void DrawTools()
     {
-        if (!ImGui.BeginTable("tools", 3))
+        if (!ImGui.BeginTable("tools", 4))
         {
             return;
         }
 
-        ImGui.TableSetupColumn("move", ImGuiTableColumnFlags.WidthStretch, 1.5f);
-        ImGui.TableSetupColumn("show", ImGuiTableColumnFlags.WidthStretch, 1);
-        ImGui.TableSetupColumn("more", ImGuiTableColumnFlags.WidthStretch, 1);
+        // Widths are shares of the window. They are written as fractions on purpose: a whole number would be taken for an ID.
+        ImGui.TableSetupColumn("move", ImGuiTableColumnFlags.WidthStretch, 2.2f);
+        ImGui.TableSetupColumn("show", ImGuiTableColumnFlags.WidthStretch, 1.0f);
+        ImGui.TableSetupColumn("more", ImGuiTableColumnFlags.WidthStretch, 1.0f);
+        ImGui.TableSetupColumn("yet more", ImGuiTableColumnFlags.WidthStretch, 1.0f);
         ImGui.TableNextColumn();
         ImGui.SeparatorText("Moving objects");
         if (ImGui.RadioButton("Move (W)", _tool == ImGuizmoOperation.Translate))
@@ -913,6 +917,7 @@ public sealed class BuilderInterface
         DrawJumps(lines, view * projection);
         DrawWalks(lines, view * projection);
         DrawSenses(lines, view * projection);
+        DrawSpeech(lines, view * projection);
         if (_editor.World.Objects.Count == 0)
         {
             ImGui.SetCursorPos(Ui.Size(16, 16));
@@ -1293,6 +1298,24 @@ public sealed class BuilderInterface
         ActorAction.Charge => "Charging",
         _ => "Fighting",
     };
+
+    /// <summary>Writes what was just said above whoever said it, or where they were if they are gone.</summary>
+    private void DrawSpeech(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        if (!_log.Shows(DebugOverlays.Speech))
+        {
+            return;
+        }
+
+        World world = _editor!.World;
+        foreach (SpokenLine line in _editor.Clock.Speech.Recent)
+        {
+            bool isHere = world.Objects.Exists(line.Speaker);
+            Vector3 position = isHere ? _editor.Clock.GetTransform(line.Speaker).Position : line.Position;
+            float half = isHere && world.Objects.GetDefinition(line.Speaker) is BipedTag tag ? tag.Size.Y / 2 : 0.9f;
+            DrawText(lines, camera, position + new Vector3(0, half + 0.55f, 0), 0xFFFFFFFF, line.Text);
+        }
+    }
 
     private void DrawText(ImDrawListPtr lines, Matrix4x4 camera, Vector3 point, uint color, string text)
     {

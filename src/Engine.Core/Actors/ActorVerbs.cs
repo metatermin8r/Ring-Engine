@@ -19,6 +19,14 @@ internal static class ActorVerbs
         Render("ai_render_firing_positions", DebugOverlays.FiringPositions, "Marks every firing position with the letter of its group."),
         Render("ai_render_evaluations", DebugOverlays.Evaluations,
             "Colors each firing position by how much the selected actor likes it: green is best, and gray is not allowed."),
+        Render("ai_render_speech", DebugOverlays.Speech, "Writes what each character says above its head as it says it."),
+        new("ai_dialogue_triggers", ScriptType.Void, [ScriptType.Boolean],
+            "Lets characters say their lines as things happen to them, or keeps them all quiet.",
+            (context, arguments) =>
+            {
+                context.World.State.IsSpeechOff = arguments[0].AsBoolean ? 0 : 1;
+                return ScriptValue.Void;
+            }),
         new("ai_place", ScriptType.Void, [ScriptType.Ai],
             "Places the actors of an encounter or squad at their starting locations. Doing it again places another lot.",
             (context, arguments) =>

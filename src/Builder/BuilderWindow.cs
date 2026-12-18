@@ -1,4 +1,5 @@
 using Engine.Core;
+using Engine.Core.Audio;
 using Engine.Core.Editor;
 using Engine.Core.Navigation;
 using Engine.Core.Rendering;
@@ -13,6 +14,7 @@ public class BuilderWindow : EditorWindow
 {
     private LevelRenderer? _renderer;
     private NavmeshRenderer? _navmeshRenderer;
+    private SoundPlayer? _sounds;
     private float _seconds;
 
     /// <param name="level">The level to open, or null for none.</param>
@@ -42,6 +44,7 @@ public class BuilderWindow : EditorWindow
         handles.CenterCircleSize *= Scale;
         _renderer = new LevelRenderer(GraphicsDevice);
         _navmeshRenderer = new NavmeshRenderer(GraphicsDevice);
+        _sounds = SoundPlayer.TryCreate();
     }
 
     protected override void Draw(GameTime gameTime)
@@ -81,6 +84,10 @@ public class BuilderWindow : EditorWindow
         PlayerView? player = Interface.Player;
         Matrix view = player?.FindViewMatrix() ?? Interface.Camera.View;
         Matrix projection = FlyCamera.GetProjection(size.X / size.Y);
+
+        // What is said is heard from wherever the level is being looked at from.
+        clock.Speech.Sounds = _sounds;
+        clock.Speech.Listen(view.ToNumerics());
         _renderer!.Draw(clock, view, projection, player);
         if (Interface.ShowsNavmesh && clock.World.Navigation.Mesh is Navmesh mesh)
         {
@@ -107,6 +114,7 @@ public class BuilderWindow : EditorWindow
         {
             _renderer?.Dispose();
             _navmeshRenderer?.Dispose();
+            _sounds?.Dispose();
         }
 
         base.Dispose(disposing);

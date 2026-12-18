@@ -158,6 +158,8 @@ outline is what it can see. The console can switch these too: see [Builder](buil
 - **A thick line** goes to an enemy it can see.
 - **A thin line ending in `?`** is where it only thinks one is.
 
+Actors also say what they are doing. See [sound](sound.md).
+
 ## How it works
 
 | Class | Job |

@@ -111,6 +111,7 @@ public sealed class World : IDisposable
     /// <param name="input">What the player is doing, or null if nobody is at the controls.</param>
     public void Update(PlayerInput? input = null)
     {
+        Actors.StartTick();
         Scripts.Update();
         Player.Update(input);
         Actors.Update(isPlayed: input is not null);

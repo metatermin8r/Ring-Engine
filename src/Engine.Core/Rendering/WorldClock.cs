@@ -1,4 +1,5 @@
 using System.Numerics;
+using Engine.Core.Audio;
 using Engine.Core.Objects;
 using Engine.Core.Simulation;
 
@@ -21,6 +22,9 @@ public sealed class WorldClock(World world)
 
     public World World { get; } = world;
 
+    /// <summary>Hears what is said in each tick, to play it and to show it as text.</summary>
+    public SpeechPlayer Speech { get; } = new();
+
     /// <summary>How far it is from the last tick to the next, from 0 to 1.</summary>
     public float Blend => _waiting / SecondsPerTick;
 
@@ -39,6 +43,7 @@ public sealed class WorldClock(World world)
 
             Remember();
             World.Update(readInput?.Invoke());
+            Speech.Collect(World);
             _waiting -= SecondsPerTick;
         }
     }

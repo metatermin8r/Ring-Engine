@@ -12,6 +12,11 @@ TestResults/
 *.suo
 .claude/settings.local.json
 
+# Speech made with Windows' voices by scripts/make-speech.ps1, and the tags imported
+# from it. Each computer makes its own: see docs/sound.md. The lines.txt files are kept.
+/data/sound/dialog/**/*.wav
+/tags/sound/dialog/
+
 # OS files
 .DS_Store
 Thumbs.db

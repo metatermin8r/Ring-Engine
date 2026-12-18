@@ -26,6 +26,9 @@ public enum DebugOverlays
     /// <summary>How much the selected actor likes each firing position.</summary>
     Evaluations = 1 << 5,
 
+    /// <summary>What each character is saying, written above its head.</summary>
+    Speech = 1 << 6,
+
     /// <summary>Whether any of the others are drawn at all. Turning this off leaves them as they are set.</summary>
     Everything = 1 << 30,
 }

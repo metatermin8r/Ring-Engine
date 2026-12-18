@@ -442,9 +442,23 @@ public sealed class TagTests : IDisposable
     [Fact]
     public void EveryTagInTheRepository_IsValid()
     {
+        // Speech is not kept in the repository, so a biped's dialogue may not have been made here yet.
         var library = new TagLibrary(Path.Combine(Repository.Root, "tags"), TagTypes.Engine);
-        Assert.Empty(library.ValidateAll());
+        Assert.DoesNotContain(library.ValidateAll(), issue => issue.IsError || issue.Field != "dialogue");
         Assert.NotEmpty(library.ListFiles());
+    }
+
+    [Fact]
+    public void ATagThatIsMadeLocally_IsOnlyWorthAWarningWhenItIsMissing()
+    {
+        WriteFile("a.biped", """{ "tag": "biped", "version": 1, "dialogue": "voice.dialogue", "weapon": "gun.weapon" }""");
+        List<TagIssue> issues = NewLibrary().ValidateAll();
+        Assert.Equal([("dialogue", false), ("weapon", true)], issues.Select(issue => (issue.Field, issue.IsError)).Order());
+        Assert.Contains("made on this computer", issues.Single(issue => !issue.IsError).Message);
+
+        // One that is there but broken is still an error.
+        WriteFile("voice.dialogue", "{");
+        Assert.Equal(3, NewLibrary().ValidateAll().Count(issue => issue.IsError));
     }
 
     /// <summary>Otherwise the first edit of a tag would show up in git as unrelated changes.</summary>

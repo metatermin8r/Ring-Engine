@@ -11,6 +11,10 @@ switch (args)
         return ImportCommand.Run(ImportKind.Bitmap, args.Skip(1));
     case ["import-script", ..]:
         return ImportCommand.Run(ImportKind.Script, args.Skip(1));
+    case ["import-sound", ..]:
+        return ImportCommand.Run(ImportKind.Sound, args.Skip(1));
+    case ["import-dialogue", ..]:
+        return ImportCommand.Run(ImportKind.Dialogue, args.Skip(1));
     case ["generate-pathfinding", ..]:
         return ImportCommand.GeneratePathfinding(args[1..]);
     case ["check-determinism", ..]:
@@ -26,6 +30,9 @@ Console.WriteLine($"""
       Tool import-model <file> [tag]      turn a glTF or GLB model into tags, along with its images
       Tool import-bitmap <file> [tag]     turn a PNG or TGA image into a tag
       Tool import-script <file> [level]   put a RingScript file into a level
+      Tool import-sound <file> [tag]      turn WAV files into a sound tag: flee_1.wav, flee_2.wav... are versions of flee
+      Tool import-dialogue <folder> [tag folder]
+                                          turn a folder of WAV files into sounds, and a dialogue that uses them
       Tool generate-pathfinding <level>   work out where characters can walk in a level
       Tool check-determinism <level> [runs] [ticks]
                                           check that a level always plays out the same way

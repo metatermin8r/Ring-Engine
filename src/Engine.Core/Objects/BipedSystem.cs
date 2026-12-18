@@ -133,8 +133,19 @@ public sealed class BipedSystem
         biped.LastHurt = _world.Tick;
         if (biped.Health > 0)
         {
+            // A hit that takes a quarter of its health at once is a bad one.
+            _world.Actors.Speech.Say(handle, absorbed >= damage ? DialogueSlot.PainShield
+                : damage - absorbed >= FindVitality(handle).Health / 4 ? DialogueSlot.PainBodyMajor : DialogueSlot.PainBodyMinor);
             _world.Actors.NoticePain(handle, attacker);
             return;
+        }
+
+        // One blow that would take half its health by itself makes for a louder end than the last of many small ones.
+        _world.Actors.Speech.Say(handle, damage >= FindVitality(handle).Health / 2 ? DialogueSlot.DeathViolent : DialogueSlot.DeathQuiet);
+        if (attacker != handle && _world.Objects.Exists(attacker) && _world.Objects.Get(attacker).Type == ObjectType.Biped
+            && Senses.AreEnemies(biped.Team, Get(attacker).Team))
+        {
+            _world.Actors.Speech.Say(attacker, DialogueSlot.KilledEnemy);
         }
 
         Vector3 position = _world.Objects.Get(handle).Position;

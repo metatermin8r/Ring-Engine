@@ -154,6 +154,7 @@ Scripts name a whole encounter, `yard`, or one squad or platoon of it, `yard/gat
 | `ai_maneuver_enable` | Lets platoons maneuver by themselves, or stops them |
 | `ai_berserk`, `ai_allow_charge` | Make actors [berserk](actors.md), or stop them charging |
 | `ai_set_respawn` | Turns topping up on or off for an encounter |
+| `ai_dialogue_triggers` | Lets characters [speak](sound.md), or keeps them all quiet |
 | `ai_set_blind`, `ai_set_deaf`, `ai_braindead` | Turn sight, hearing and thinking off and on |
 | `ai_grenades` | Lets every actor throw grenades, or stops them all |
 | `ai_magically_see_players`, `ai_magically_see_encounter` | Tell them where an enemy is |

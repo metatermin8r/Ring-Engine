@@ -1,0 +1,38 @@
+# What the sergeant says. See the trooper's file for how this works.
+# voice: Microsoft Zira Desktop
+# rate: 2
+
+idle_noncombat: Stay alert, people.
+idle_noncombat: Keep watching that line.
+idle_combat: Hold steady.
+idle_combat: Pick your shots.
+new_combat_alone: Enemy sighted!
+new_combat_alone: We have company!
+old_enemy_sighted: There, I have him again!
+surprise: Behind us!
+surprise: What?
+lost_contact: I've lost sight of him.
+lost_contact: Where did he go?
+search_start: Search the area.
+search_start: Spread out and find him.
+search_abandon: He's gone. Back to your posts.
+pain_body_minor: Ow!
+pain_body_major: I'm hit. Keep fighting!
+pain_shield: Shields are holding!
+death_quiet: Carry on.
+death_violent: No!
+grenade_throwing: Grenade going out!
+grenade_sighted: Grenade, scatter!
+cover: Get to cover!
+cover: Covering!
+hiding_finished: Back on the line.
+advance: Advance!
+advance: Forward, go, go, go!
+retreat: Fall back, fall back!
+retreat: Back to the rear!
+flee: We can't hold this!
+flee_leader_died: We've lost command!
+berserk: You'll pay for that!
+killed_enemy: Target down.
+killed_enemy: One less.
+friend_died: We've lost one. Keep it together!

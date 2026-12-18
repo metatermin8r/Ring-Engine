@@ -61,7 +61,12 @@ public static class TagValidator
                         break;
                     case TagFieldKind.Reference:
                         TagSlot? target = ((ITagReference)value).Slot;
-                        if (target?.State == TagState.Missing)
+                        if (target?.State == TagState.Missing && field.IsMadeLocally)
+                        {
+                            issues.Add(new TagIssue(
+                                slot.Path, where, $"There is no tag called {target.Path}. It has to be made on this computer.", IsError: false));
+                        }
+                        else if (target?.State == TagState.Missing)
                         {
                             Add(where, $"There is no tag called {target.Path}.");
                         }

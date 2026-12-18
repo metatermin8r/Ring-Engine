@@ -287,6 +287,169 @@ public sealed class ImportTests : IDisposable
     [InlineData("木", "")]
     public void Names_AreCleaned(string name, string expected) => Assert.Equal(expected, Importer.CleanName(name));
 
+    // ---- Sounds ----
+
+    /// <summary>A WAV file of plain samples, with an extra part before them as some programs write.</summary>
+    private static byte[] MakeWave(int rate, int channels, int bits, short[] samples, int format = 1, bool hasNote = false)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        byte[] data = new byte[samples.Length * (bits / 8)];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            if (bits == 16)
+            {
+                BitConverter.TryWriteBytes(data.AsSpan(i * 2), samples[i]);
+            }
+            else
+            {
+                data[i] = (byte)samples[i];
+            }
+        }
+
+        writer.Write("RIFF"u8);
+        writer.Write(0);
+        writer.Write("WAVE"u8);
+        if (hasNote)
+        {
+            // An odd length, so that it is followed by a byte of padding.
+            writer.Write("LIST"u8);
+            writer.Write(3);
+            writer.Write([1, 2, 3, 0]);
+        }
+
+        writer.Write("fmt "u8);
+        writer.Write(format == 1 ? 16 : 40);
+        writer.Write((short)format);
+        writer.Write((short)channels);
+        writer.Write(rate);
+        writer.Write(rate * channels * bits / 8);
+        writer.Write((short)(channels * bits / 8));
+        writer.Write((short)bits);
+        if (format != 1)
+        {
+            // The newer header: the real format comes after a few other things.
+            writer.Write((short)22);
+            writer.Write((short)bits);
+            writer.Write(0);
+            writer.Write((short)1);
+            writer.Write(new byte[14]);
+        }
+
+        writer.Write("data"u8);
+        writer.Write(data.Length);
+        writer.Write(data);
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    private static short[] ReadSamples(ReadOnlySpan<byte> bytes) =>
+        [.. System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(bytes)];
+
+    [Fact]
+    public void Sound_GathersItsVersionsInOrder_AndNamesThemByWhatIsSaid()
+    {
+        Write("flee_10.wav", MakeWave(16000, 1, 16, [7]));
+        Write("flee_2.wav", MakeWave(16000, 1, 16, [4, 5, 6], hasNote: true));
+        string first = Write("flee_1.wav", MakeWave(16000, 1, 16, [1, 2, 3], format: 0xFFFE));
+        Write("fleet_1.wav", MakeWave(16000, 1, 16, [99]));
+        Write("lines.txt", "# voice: someone\nflee: Run!\nfleet: Ships.\n flee : Go: now!\n"u8.ToArray());
+        ImportResult result = Importer.ImportSound(NewLibrary(), first, "voice/flee", "voice/flee_1.wav");
+        Assert.Equal(["voice/flee.sound"], result.Tags);
+
+        // Naming another of its versions comes to the same thing.
+        byte[] tag = File.ReadAllBytes(Path.Combine(_folder, "tags", "voice", "flee.sound"));
+        Importer.ImportSound(NewLibrary(), Path.Combine(_folder, "flee_10.wav"), "voice/flee", "voice/flee_10.wav");
+        Assert.Equal(tag, File.ReadAllBytes(Path.Combine(_folder, "tags", "voice", "flee.sound")));
+
+        var sound = (SoundTag)NewLibrary().Load("voice/flee.sound")!.Tag;
+        Assert.Equal((16000, 1, "voice/flee_1.wav"), (sound.SampleRate, sound.Channels, sound.Source));
+        Assert.Equal(["Run!", "Go: now!", "flee_10"], sound.Permutations.Select(version => version.Name));
+        Assert.Equal<short>([1, 2, 3], ReadSamples(sound.GetSamples(0)));
+        Assert.Equal<short>([4, 5, 6], ReadSamples(sound.GetSamples(1)));
+        Assert.Equal<short>([7], ReadSamples(sound.GetSamples(2)));
+        Assert.Empty(NewLibrary().ValidateAll());
+    }
+
+    [Fact]
+    public void ImportingASoundAgain_KeepsWhatWasSetByHand()
+    {
+        string file = Write("shout.wav", MakeWave(22050, 2, 16, [1, 2, 3, 4]));
+        Importer.ImportSound(NewLibrary(), file, "shout", "shout.wav");
+        var workspace = new TagWorkspace(NewLibrary());
+        TagDocument document = workspace.Open("shout.sound", out _)!;
+        TagStruct quiet = TagEdits.Set(document.Slot.Definition.Struct, document.Slot.Tag, "maximum_distance", 12f);
+        TagField versions = document.Slot.Definition.Struct.Fields.First(field => field.Name == "permutations");
+        var block = (ITagBlock)versions.Get(quiet);
+        document.Edit((Tag)TagEdits.Set(document.Slot.Definition.Struct, quiet, "permutations",
+            block.With([TagEdits.Set(versions.Element!, block[0], "gain", 0.5f)])));
+        document.Save();
+
+        Write("shout.wav", MakeWave(22050, 2, 16, [9, 8]));
+        Importer.ImportSound(NewLibrary(), file, "shout", "shout.wav");
+        var sound = (SoundTag)NewLibrary().Load("shout.sound")!.Tag;
+        Assert.Equal((12f, 0.5f, 2), (sound.MaximumDistance, sound.Permutations[0].Gain, sound.Channels));
+        Assert.Equal<short>([9, 8], ReadSamples(sound.GetSamples(0)));
+
+        Importer.ImportSound(NewLibrary(), file, "shout", "shout.wav", fresh: true);
+        Assert.Equal(45f, ((SoundTag)NewLibrary().Load("shout.sound")!.Tag).MaximumDistance);
+    }
+
+    [Fact]
+    public void BadSounds_AreRefused_AndLeaveNothingBehind()
+    {
+        Refuse("not a WAV file", Write("a.wav", [1, 2, 3]));
+        Refuse("not a WAV file", Write("b.wav", []));
+        Refuse("16-bit PCM", Write("c.wav", MakeWave(16000, 1, 8, [1, 2])));
+        Refuse("16-bit PCM", Write("d.wav", MakeWave(16000, 1, 16, [1, 2], format: 3)));
+        Refuse("Use mono or stereo", Write("e.wav", MakeWave(96000, 1, 16, [1, 2])));
+        Refuse("Use mono or stereo", Write("f.wav", MakeWave(16000, 6, 16, [1, 2, 3, 4, 5, 6])));
+        Refuse("has no sound in it", Write("g.wav", MakeWave(16000, 1, 16, [1])[..36]));
+        Refuse("could not be found", Path.Combine(_folder, "missing.wav"));
+        Refuse("not a WAV file", Write("notes.txt", [1]));
+        Write("h_1.wav", MakeWave(16000, 1, 16, [1]));
+        Refuse("has to be the same", Write("h_2.wav", MakeWave(22050, 1, 16, [1])));
+        Assert.Empty(NewLibrary().ListFiles());
+
+        void Refuse(string message, string file) => Assert.Contains(message,
+            Assert.Throws<ImportException>(() => Importer.ImportSound(NewLibrary(), file, "x", "x")).Message);
+    }
+
+    [Fact]
+    public void Dialogue_UsesEachSoundForTheLineItIsNamedAfter()
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_folder, "grunt")).FullName;
+        File.WriteAllBytes(Path.Combine(folder, "flee_1.wav"), MakeWave(16000, 1, 16, [1]));
+        File.WriteAllBytes(Path.Combine(folder, "flee_2.wav"), MakeWave(16000, 1, 16, [2]));
+        File.WriteAllBytes(Path.Combine(folder, "Pain Body Major.wav"), MakeWave(16000, 1, 16, [3]));
+        File.WriteAllBytes(Path.Combine(folder, "hello.wav"), MakeWave(16000, 1, 16, [4]));
+        ImportResult result = Importer.ImportDialogue(NewLibrary(), folder, "sound/grunt", "sound/grunt");
+        Assert.Contains("'hello' is not a line", Assert.Single(result.Warnings));
+        Assert.Equal(4, result.Tags.Count);
+
+        var dialogue = (DialogueTag)NewLibrary().Load("sound/grunt/grunt.dialogue")!.Tag;
+        Assert.Equal(2, dialogue.Find(DialogueSlot.Flee)!.Permutations.Count);
+        Assert.Equal("sound/grunt/Pain Body Major.wav", dialogue.Find(DialogueSlot.PainBodyMajor)!.Source);
+        Assert.Null(dialogue.Find(DialogueSlot.Cover));
+        Assert.Empty(NewLibrary().ValidateAll());
+
+        // Every situation has a field of its own to hold its sound.
+        Assert.All(Enum.GetValues<DialogueSlot>(), slot => Assert.Null(new DialogueTag().Find(slot)));
+        Assert.Equal(Enum.GetValues<DialogueSlot>().Length, NewLibrary().Load("sound/grunt/grunt.dialogue")!.Definition.Struct.Fields.Length);
+        Assert.Throws<ImportException>(() => Importer.ImportDialogue(NewLibrary(), _folder + "/nothing", "x", "x"));
+    }
+
+    [Fact]
+    public void ASoundWhoseVersionsDoNotFitItsSamples_IsReported()
+    {
+        Importer.ImportSound(NewLibrary(), Write("a.wav", MakeWave(16000, 1, 16, [1, 2, 3])), "a", "a.wav");
+        string file = Path.Combine(_folder, "tags", "a.sound");
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"length\": 6", "\"length\": 60", StringComparison.Ordinal));
+        TagIssue issue = Assert.Single(NewLibrary().ValidateAll());
+        Assert.True(issue.IsError);
+        Assert.Contains("does not fit", issue.Message);
+    }
+
     // ---- Data files ----
 
     [Fact]

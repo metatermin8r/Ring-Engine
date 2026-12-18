@@ -111,6 +111,7 @@ in Halo. The selected actor always shows its sight, props and state.
 | States | `ai_render_states` | What each actor is doing, above its head |
 | Positions | `ai_render_firing_positions` | Every firing position, with the letter of its group. On to begin with. |
 | Ratings | `ai_render_evaluations` | How much the selected actor likes each firing position |
+| Speech | `ai_render_speech` | What each character [says](sound.md), above its head as it says it |
 
 Type `(ai_render_props true)` in the Output window to turn one on, and `false` to turn it
 off. `(ai_render false)` hides them all without changing which are on, as does

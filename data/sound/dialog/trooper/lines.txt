@@ -1,0 +1,57 @@
+# What the trooper says. Each line is "situation: words", and a situation may have
+# several. scripts/make-speech.ps1 reads these aloud into WAV files, and Tool's
+# import-dialogue turns those into tags.
+# voice: Microsoft David Desktop
+# rate: 2
+
+idle_noncombat: All quiet.
+idle_noncombat: Nothing out here.
+idle_noncombat: Is it lunch yet?
+idle_combat: Stay sharp.
+idle_combat: They're still out there.
+idle_combat: Keep your eyes open.
+new_combat_alone: Contact!
+new_combat_alone: Enemy, right there!
+new_combat_alone: I see one!
+old_enemy_sighted: There he is again!
+old_enemy_sighted: Got eyes on him!
+surprise: Whoa!
+surprise: Where did he come from?
+lost_contact: I lost him.
+lost_contact: He's gone.
+search_start: Going to look.
+search_start: Checking it out.
+search_abandon: Nothing here.
+search_abandon: He got away.
+pain_body_minor: Ow!
+pain_body_minor: Ouch!
+pain_body_major: I'm hit!
+pain_body_major: That one hurt!
+pain_shield: Shield's taking it!
+pain_shield: Hey!
+death_quiet: No.
+death_quiet: Tell them I tried.
+death_violent: No, no!
+death_violent: Not like this!
+grenade_throwing: Grenade out!
+grenade_throwing: Catch!
+grenade_sighted: Grenade!
+grenade_sighted: Grenade, move!
+cover: Taking cover!
+cover: Getting down!
+hiding_finished: Back in it.
+hiding_finished: Coming out.
+advance: Moving up!
+advance: Push forward!
+retreat: Falling back!
+retreat: Pull back!
+flee: I'm out of here!
+flee: Run!
+flee_leader_died: The sergeant's down! Run!
+flee_leader_died: Sarge is gone!
+berserk: That's it! Come here!
+berserk: Enough!
+killed_enemy: Got one!
+killed_enemy: He's down.
+friend_died: Man down!
+friend_died: We lost one!

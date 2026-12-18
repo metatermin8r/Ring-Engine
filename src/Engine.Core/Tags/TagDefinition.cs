@@ -45,6 +45,7 @@ public sealed class TagField
         Max = attribute.Max;
         MaxCount = attribute.MaxCount;
         IsImported = attribute.IsImported;
+        IsMadeLocally = attribute.IsMadeLocally;
         OldNames = [.. attribute.OldNames];
         IndexOf = attribute.IndexOf is null ? null : SnakeCase(attribute.IndexOf);
 
@@ -116,6 +117,9 @@ public sealed class TagField
 
     /// <inheritdoc cref="TagFieldAttribute.IsImported"/>
     public bool IsImported { get; }
+
+    /// <inheritdoc cref="TagFieldAttribute.IsMadeLocally"/>
+    public bool IsMadeLocally { get; }
 
     public ImmutableArray<string> OldNames { get; }
 
@@ -308,6 +312,8 @@ public sealed class TagTypes
         typeof(EffectTag),
         typeof(ModelTag),
         typeof(BitmapTag),
+        typeof(SoundTag),
+        typeof(DialogueTag),
         typeof(PhysicsSettingsTag));
 
     public ImmutableArray<TagDefinition> All { get; }

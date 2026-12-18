@@ -55,13 +55,15 @@ internal sealed class Morale
 
     /// <summary>Makes an actor run away for a while. Does nothing if it is berserk, or is running or cowering already.</summary>
     /// <param name="from">What it runs from.</param>
-    internal void Panic(ref ActorData actor, ActorTag tag, Vector3 from)
+    /// <param name="says">What it says as it goes.</param>
+    internal void Panic(ref ActorData actor, DatumHandle biped, ActorTag tag, Vector3 from, DialogueSlot says)
     {
         if (actor.IsBerserk != 0 || actor.IsBraindead != 0 || actor.FleeEnd != 0 || actor.CowerEnd != 0)
         {
             return;
         }
 
+        _system.Speech.Say(biped, says);
         actor.FleeEnd = _world.Tick + _system.Pick(tag.RetreatTime);
         (actor.FleeFrom, actor.IsFleeingToPost) = (from, 0);
         _hasNewPanic = true;
@@ -69,8 +71,13 @@ internal sealed class Morale
 
     /// <summary>Makes an actor berserk, or calms it down.</summary>
     /// <param name="level">0 for calm, 1 for berserk until it has nobody left to fight, 2 for berserk until a script says otherwise.</param>
-    internal void SetBerserk(ref ActorData actor, int level)
+    internal void SetBerserk(ref ActorData actor, DatumHandle biped, int level)
     {
+        if (level != 0 && actor.IsBerserk == 0)
+        {
+            _system.Speech.Say(biped, DialogueSlot.Berserk);
+        }
+
         if (level != 0 && actor.IsBerserk < level)
         {
             // Whatever it was hiding or running from no longer matters to it.
@@ -86,11 +93,11 @@ internal sealed class Morale
     /// <summary>Lets being hurt change an actor's mood. Call once per tick.</summary>
     /// <param name="lost">How much of its health and shield it lost this tick, from 0 to 1.</param>
     /// <param name="threat">Where whatever is hurting it seems to be.</param>
-    internal void React(ref ActorData actor, ActorTag tag, float lost, Vector3 threat)
+    internal void React(ref ActorData actor, DatumHandle biped, ActorTag tag, float lost, Vector3 threat)
     {
         if (tag.BerserkDamageThreshold > 0 && lost > 0 && lost >= tag.BerserkDamageAmount && actor.Vitality <= tag.BerserkDamageThreshold)
         {
-            SetBerserk(ref actor, 1);
+            SetBerserk(ref actor, biped, 1);
         }
 
         if (tag.PanicDamageThreshold <= 0)
@@ -102,7 +109,7 @@ internal sealed class Morale
         if (actor.RecentDamage >= tag.PanicDamageThreshold && actor.IsShaken == 0)
         {
             actor.IsShaken = 1;
-            Panic(ref actor, tag, threat);
+            Panic(ref actor, biped, tag, threat, DialogueSlot.Flee);
         }
         else if (actor.RecentDamage < tag.PanicDamageThreshold / 2)
         {
@@ -111,12 +118,12 @@ internal sealed class Morale
     }
 
     /// <summary>Lets an enemy that it can see send an actor berserk, if it is that kind.</summary>
-    internal void Provoke(ref ActorData actor, ActorTag tag, Vector3 place, Vector3 enemy)
+    internal void Provoke(ref ActorData actor, DatumHandle biped, ActorTag tag, Vector3 place, Vector3 enemy)
     {
         bool isClose = tag.BerserkProximity > 0 && Vector3.Distance(place, enemy) <= tag.BerserkProximity;
         if (isClose || ((tag.Flags & ActorFlags.AlwaysBerserkInAttackingMode) != 0 && !_squads.IsDefending(actor)))
         {
-            SetBerserk(ref actor, 1);
+            SetBerserk(ref actor, biped, 1);
         }
     }
 
@@ -176,7 +183,12 @@ internal sealed class Morale
             if ((isLeader && _world.State.Random.NextUnit() < tag.LeaderKilledPanicChance)
                 || (!isLeader && isEnough && _world.State.Random.NextUnit() < tag.FriendKilledPanicChance))
             {
-                Panic(ref actor, tag, FindThreat(actor) ?? body.Position);
+                Panic(ref actor, biped.Object, tag, FindThreat(actor) ?? body.Position,
+                    isLeader ? DialogueSlot.FleeLeaderDied : DialogueSlot.Flee);
+            }
+            else
+            {
+                _system.Speech.Say(biped.Object, DialogueSlot.FriendDied);
             }
         }
     }
@@ -210,7 +222,7 @@ internal sealed class Morale
                 float range = ActorSystem.FindVisionRange(variant, tag);
                 if (CountRunning(actor, details.Index, eye, range, out Vector3 from) >= tag.FriendsRetreatingTrigger)
                 {
-                    Panic(ref actor, tag, FindThreat(actor) ?? from);
+                    Panic(ref actor, biped.Object, tag, FindThreat(actor) ?? from, DialogueSlot.Flee);
                 }
             }
         }

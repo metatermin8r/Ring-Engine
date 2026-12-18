@@ -278,6 +278,7 @@ internal sealed class Positions
 
             // Out it comes. It picks somewhere to fight from straight away.
             (actor.Action, actor.CoverEnd, actor.PositionEnd) = (ActorAction.Wait, 0, _world.Tick);
+            _system.Speech.Say(biped.Object, DialogueSlot.HidingFinished);
             return false;
         }
 
@@ -308,6 +309,7 @@ internal sealed class Positions
         TagBlock<FiringPosition> positions = FindPositions(actor);
         Claim(ref actor, positions, best);
         (actor.Action, actor.CoverEnd) = (ActorAction.Cover, 0);
+        _system.Speech.Say(biped.Object, DialogueSlot.Cover);
         Go(ref actor, biped, feet, positions[best].Position);
         return true;
     }

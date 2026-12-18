@@ -69,6 +69,12 @@ public sealed class TagFieldAttribute(string help) : Attribute
     /// <summary>True for values that come from importing a source file. Editors show them but do not change them.</summary>
     public bool IsImported { get; init; }
 
+    /// <summary>
+    /// True for a reference to a tag that each computer makes for itself and that is not
+    /// kept with the others, such as speech. If that tag is missing it is worth a warning, not an error.
+    /// </summary>
+    public bool IsMadeLocally { get; init; }
+
     /// <summary>What this field was called in earlier versions, so old files still load.</summary>
     public string[] OldNames { get; init; } = [];
 }

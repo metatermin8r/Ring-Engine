@@ -27,4 +27,12 @@ constitution if it needs it, then delete the entry here.
 - **Review of platoons, nerves and tempers.** What sets panic off and how it ends, what
   berserk does without melee, how topping up works, and the trooper's values are ours.
   Nobody has judged the demo's two-sided fight by hand.
+- **Review of speech.** Made without the developer: which 24 of Halo's lines we have,
+  when each is said, who may cut in on whom, and the words themselves. Nobody has
+  listened to a fight.
+- **The demo's voices.** They are Windows' built-in speech. The sound is kept out of the
+  repo and made on each computer, so a clone is silent until its owner makes it. Check
+  Microsoft's terms before the voices are heard in a video, or record over them.
+- **Sounds other than speech.** Weapons, explosions and footsteps are silent. The `sound`
+  tag and the player are ready for them.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

@@ -1,0 +1,214 @@
+
+namespace Engine.Core.Tags;
+
+/// <summary>
+/// One sound, in several versions. A different one is picked each time it plays,
+/// which is where the variety in what characters say comes from. Made by Tool from
+/// WAV files.
+/// </summary>
+[Tag("sound", 1, IsArt = true)]
+public sealed class SoundTag : Tag
+{
+    public const int LowestRate = 8_000;
+    public const int HighestRate = 48_000;
+
+    [TagField("The file, or the first of the files, it was imported from.", IsImported = true)]
+    public string Source { get; private set; } = "";
+
+    [TagField("Inside this distance it is heard at its full volume.", Unit = "m", Min = 0, Max = 1_000)]
+    public float MinimumDistance { get; private set; } = 5;
+
+    [TagField("Beyond this distance it is not heard at all.", Unit = "m", Min = 0, Max = 1_000)]
+    public float MaximumDistance { get; private set; } = 45;
+
+    [TagField("How much higher or lower it may sound from one time to the next. 1 is as recorded.", Min = 0.5f, Max = 2)]
+    public TagBounds RandomPitchBounds { get; private set; } = new(0.97f, 1.03f);
+
+    [TagField("How loud it is. 1 is as recorded.", Min = 0, Max = 1)]
+    public float Gain { get; private set; } = 1;
+
+    [TagField("How many samples there are in a second.", Unit = "Hz", Min = LowestRate, Max = HighestRate, IsImported = true)]
+    public int SampleRate { get; private set; } = 22_050;
+
+    [TagField("1 for mono, 2 for stereo.", Min = 1, Max = 2, IsImported = true)]
+    public int Channels { get; private set; } = 1;
+
+    [TagField("The versions of it. Importing again keeps their volumes.", MaxCount = 32, IsImported = true)]
+    public TagBlock<SoundPermutation> Permutations { get; private set; } = TagBlock<SoundPermutation>.Empty;
+
+    [TagField("Every version one after another, as 16-bit samples.", IsImported = true)]
+    public TagData Samples { get; private set; } = TagData.Empty;
+
+    /// <summary>The samples of one version. Only valid when <see cref="FindDataProblem"/> returns null.</summary>
+    public ReadOnlySpan<byte> GetSamples(int permutation) =>
+        Samples.Bytes.Slice(Permutations[permutation].Start, Permutations[permutation].Length);
+
+    public override string? FindDataProblem()
+    {
+        int frame = sizeof(short) * Math.Max(Channels, 1);
+        foreach (SoundPermutation permutation in Permutations)
+        {
+            if (permutation.Start < 0 || permutation.Length < 0 || (long)permutation.Start + permutation.Length > Samples.Bytes.Length
+                || permutation.Start % frame != 0 || permutation.Length % frame != 0)
+            {
+                return "A version of the sound does not fit the samples that are stored.";
+            }
+        }
+
+        return null;
+    }
+}
+
+public sealed class SoundPermutation : TagStruct
+{
+    [TagField("What is said, or the name of the file it came from. Shown when speech is drawn on screen.", IsImported = true)]
+    public string Name { get; private set; } = "";
+
+    [TagField("How loud this version is, compared with the others.", Min = 0, Max = 1)]
+    public float Gain { get; private set; } = 1;
+
+    [TagField("Where it starts in the samples.", Unit = "bytes", IsImported = true)]
+    public int Start { get; private set; }
+
+    [TagField("How long it is.", Unit = "bytes", IsImported = true)]
+    public int Length { get; private set; }
+}
+
+/// <summary>
+/// The situations a character can have a line for. The names are those of Halo's
+/// dialogue tag. There is room for more: adding one changes no existing tag.
+/// </summary>
+public enum DialogueSlot
+{
+    IdleNoncombat,
+    IdleCombat,
+    NewCombatAlone,
+    OldEnemySighted,
+    Surprise,
+    LostContact,
+    SearchStart,
+    SearchAbandon,
+    PainBodyMinor,
+    PainBodyMajor,
+    PainShield,
+    DeathQuiet,
+    DeathViolent,
+    GrenadeThrowing,
+    GrenadeSighted,
+    Cover,
+    HidingFinished,
+    Advance,
+    Retreat,
+    Flee,
+    FleeLeaderDied,
+    Berserk,
+    KilledEnemy,
+    FriendDied,
+}
+
+/// <summary>What a character says in each situation. A biped names the one it speaks with.</summary>
+[Tag("dialogue", 1, IsArt = true)]
+public sealed class DialogueTag : Tag
+{
+    [TagField("Said now and then while it suspects nothing.")]
+    public TagReference<SoundTag> IdleNoncombat { get; private set; }
+
+    [TagField("Said now and then during a fight.")]
+    public TagReference<SoundTag> IdleCombat { get; private set; }
+
+    [TagField("On seeing an enemy when there was no fight going on.")]
+    public TagReference<SoundTag> NewCombatAlone { get; private set; }
+
+    [TagField("On seeing an enemy again that it had lost.")]
+    public TagReference<SoundTag> OldEnemySighted { get; private set; }
+
+    [TagField("On being startled by an enemy close by.")]
+    public TagReference<SoundTag> Surprise { get; private set; }
+
+    [TagField("On losing sight of its enemy.")]
+    public TagReference<SoundTag> LostContact { get; private set; }
+
+    [TagField("On setting off to look for them.")]
+    public TagReference<SoundTag> SearchStart { get; private set; }
+
+    [TagField("On giving up looking.")]
+    public TagReference<SoundTag> SearchAbandon { get; private set; }
+
+    [TagField("On being hurt a little.")]
+    public TagReference<SoundTag> PainBodyMinor { get; private set; }
+
+    [TagField("On being hurt a lot.")]
+    public TagReference<SoundTag> PainBodyMajor { get; private set; }
+
+    [TagField("On a hit that only its shield took.")]
+    public TagReference<SoundTag> PainShield { get; private set; }
+
+    [TagField("On dying.")]
+    public TagReference<SoundTag> DeathQuiet { get; private set; }
+
+    [TagField("On dying from far more than it took to kill it.")]
+    public TagReference<SoundTag> DeathViolent { get; private set; }
+
+    [TagField("On throwing a grenade.")]
+    public TagReference<SoundTag> GrenadeThrowing { get; private set; }
+
+    [TagField("On running from a grenade.")]
+    public TagReference<SoundTag> GrenadeSighted { get; private set; }
+
+    [TagField("On going for cover.")]
+    public TagReference<SoundTag> Cover { get; private set; }
+
+    [TagField("On coming back out of cover.")]
+    public TagReference<SoundTag> HidingFinished { get; private set; }
+
+    [TagField("When its squad switches to attacking.")]
+    public TagReference<SoundTag> Advance { get; private set; }
+
+    [TagField("When its squad falls back.")]
+    public TagReference<SoundTag> Retreat { get; private set; }
+
+    [TagField("On panicking.")]
+    public TagReference<SoundTag> Flee { get; private set; }
+
+    [TagField("On panicking because its leader died.")]
+    public TagReference<SoundTag> FleeLeaderDied { get; private set; }
+
+    [TagField("On going berserk.")]
+    public TagReference<SoundTag> Berserk { get; private set; }
+
+    [TagField("On killing an enemy.")]
+    public TagReference<SoundTag> KilledEnemy { get; private set; }
+
+    [TagField("On seeing a friend die.")]
+    public TagReference<SoundTag> FriendDied { get; private set; }
+
+    /// <summary>The sound for a situation, or null if it has no line for it.</summary>
+    public SoundTag? Find(DialogueSlot slot) => slot switch
+    {
+        DialogueSlot.IdleNoncombat => IdleNoncombat.Tag,
+        DialogueSlot.IdleCombat => IdleCombat.Tag,
+        DialogueSlot.NewCombatAlone => NewCombatAlone.Tag,
+        DialogueSlot.OldEnemySighted => OldEnemySighted.Tag,
+        DialogueSlot.Surprise => Surprise.Tag,
+        DialogueSlot.LostContact => LostContact.Tag,
+        DialogueSlot.SearchStart => SearchStart.Tag,
+        DialogueSlot.SearchAbandon => SearchAbandon.Tag,
+        DialogueSlot.PainBodyMinor => PainBodyMinor.Tag,
+        DialogueSlot.PainBodyMajor => PainBodyMajor.Tag,
+        DialogueSlot.PainShield => PainShield.Tag,
+        DialogueSlot.DeathQuiet => DeathQuiet.Tag,
+        DialogueSlot.DeathViolent => DeathViolent.Tag,
+        DialogueSlot.GrenadeThrowing => GrenadeThrowing.Tag,
+        DialogueSlot.GrenadeSighted => GrenadeSighted.Tag,
+        DialogueSlot.Cover => Cover.Tag,
+        DialogueSlot.HidingFinished => HidingFinished.Tag,
+        DialogueSlot.Advance => Advance.Tag,
+        DialogueSlot.Retreat => Retreat.Tag,
+        DialogueSlot.Flee => Flee.Tag,
+        DialogueSlot.FleeLeaderDied => FleeLeaderDied.Tag,
+        DialogueSlot.Berserk => Berserk.Tag,
+        DialogueSlot.KilledEnemy => KilledEnemy.Tag,
+        DialogueSlot.FriendDied => FriendDied.Tag,
+        _ => null,
+    };
+}

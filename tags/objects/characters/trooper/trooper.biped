@@ -25,5 +25,6 @@
   "second_weapon": "objects/weapons/pistol/pistol.weapon",
   "grenade": "objects/weapons/grenade/frag.projectile",
   "grenade_count": 4,
-  "death_effect": "effects/death.effect"
+  "death_effect": "effects/death.effect",
+  "dialogue": "sound/dialog/trooper/trooper.dialogue"
 }

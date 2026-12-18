@@ -519,7 +519,8 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     /// <param name="to">A squad, or an encounter or platoon to join the first squad of.</param>
     /// <param name="flees">True if they run there without stopping to fight.</param>
     /// <returns>False if there is no squad to move them into.</returns>
-    internal bool Migrate(int from, int to, bool flees = false)
+    /// <param name="says">Something for the first of them to say, or null.</param>
+    internal bool Migrate(int from, int to, bool flees = false, DialogueSlot? says = null)
     {
         int encounter = to >> 16;
         int squad = 0;
@@ -546,6 +547,11 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
             ref BipedData biped = ref world.State.Bipeds.Get(details);
             world.State.Squads.Items[Level.FindSquadNumber(actor.Encounter - 1, actor.Squad)].Placed--;
             Enlist(ref actor, ref biped, encounter, squad);
+            if (moved == 0 && says is DialogueSlot line)
+            {
+                system.Speech.Say(biped.Object, line);
+            }
+
             if (target.StartingLocations.Count > 0)
             {
                 StartingLocation start = target.StartingLocations[moved % target.StartingLocations.Count];
@@ -581,7 +587,7 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
 
             bool isTold = squad.Platoon >= 0 && squad.Platoon < source.Platoons.Count
                 && (source.Platoons[squad.Platoon].Flags & PlatoonFlags.FleeWhenManeuvering) != 0;
-            Migrate(ToAi(encounter, i), ToAi(encounter, squad.ManeuverToSquad), flees || isTold);
+            Migrate(ToAi(encounter, i), ToAi(encounter, squad.ManeuverToSquad), flees || isTold, DialogueSlot.Retreat);
         }
     }
 
@@ -612,11 +618,12 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     /// <summary>Makes actors berserk until a script says otherwise, or calms them down.</summary>
     internal void SetBerserk(int ai, bool isBerserk)
     {
-        foreach (ref ActorData actor in Actors)
+        foreach (DatumHandle details in world.State.Bipeds)
         {
+            ref ActorData actor = ref Actors[details.Index];
             if (IsIn(actor, ai))
             {
-                system.Morale.SetBerserk(ref actor, isBerserk ? 2 : 0);
+                system.Morale.SetBerserk(ref actor, world.State.Bipeds.Get(details).Object, isBerserk ? 2 : 0);
             }
         }
     }
@@ -782,21 +789,32 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     internal void SetDefending(int ai, bool isDefending)
     {
         int encounter = ai >> 16;
+        bool hasChanged = false;
         for (int i = 0; i < world.Level.Encounters[encounter].Squads.Length; i++)
         {
             if (Covers(ai, encounter, i))
             {
-                world.State.Squads.Items[Level.FindSquadNumber(encounter, i)].IsDefending = isDefending ? 1 : 0;
+                ref int was = ref world.State.Squads.Items[Level.FindSquadNumber(encounter, i)].IsDefending;
+                hasChanged |= was != (isDefending ? 1 : 0);
+                was = isDefending ? 1 : 0;
             }
         }
 
-        foreach (ref ActorData actor in Actors)
+        foreach (DatumHandle details in world.State.Bipeds)
         {
-            if (IsIn(actor, ai))
+            ref ActorData actor = ref Actors[details.Index];
+            if (!IsIn(actor, ai))
             {
-                // Whoever is standing somewhere picks again at once. Whoever is on the way gets there first.
-                actor.PositionEnd = Math.Min(actor.PositionEnd, world.Tick);
-                actor.MoveEnd = Math.Min(actor.MoveEnd, world.Tick);
+                continue;
+            }
+
+            // Whoever is standing somewhere picks again at once. Whoever is on the way gets there first.
+            actor.PositionEnd = Math.Min(actor.PositionEnd, world.Tick);
+            actor.MoveEnd = Math.Min(actor.MoveEnd, world.Tick);
+            if (hasChanged && !isDefending)
+            {
+                // One of them calls the advance. The rest keep quiet, as with anything said for all.
+                system.Speech.Say(world.State.Bipeds.Get(details).Object, DialogueSlot.Advance);
             }
         }
     }

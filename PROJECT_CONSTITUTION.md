@@ -156,12 +156,12 @@ complying. "It would be easier to..." is never a justification.
 | Decision | Choice | Notes |
 |---|---|---|
 | Language | **C#** (.NET, latest LTS) | Single language for engine + all tools. Currently .NET 10. |
-| Framework | **MonoGame**, via `MonoGame.Framework.DesktopGL` (or FNA if issues) | Window/input/graphics device only. Engine code stays framework-agnostic where practical. |
+| Framework | **MonoGame**, via `MonoGame.Framework.DesktopGL` (or FNA if issues) | Window, input, graphics device and sound output only. Engine code stays framework-agnostic where practical. |
 | Physics | **Jolt**, via `Evergine.Bindings.JoltPhysics` pinned to `2026.12.13.42` | Passed the Phase 0.5 spike (`/spikes/physics-determinism`). Used only behind a thin wrapper in `Engine.Core`; nothing else calls the binding directly. Later versions need .NET 11. Changing the binding or its version means rerunning the spike. Vehicles: hand-rolled CE-style point-mass/spring model. |
 | Editor UI | **Dear ImGui**, via `Hexa.NET.ImGui`, with `Hexa.NET.ImGuizmo` for move and rotate handles | Reflection-driven property grids = Lifeworker. |
 | Pathfinding | **DotRecast**, via `DotRecast.Core`, `DotRecast.Recast` and `DotRecast.Detour` pinned to `2026.3.1` | Passed the Phase 7 spike (`/spikes/pathfinding-determinism`). Used only to bake the navmesh, on one thread, and for simple queries (nearest point, height, ray cast, distance to wall). Path search, corner finding and crowd avoidance are our own; `DotRecast.Detour.Crowd` is not sanctioned. Changing the version means rerunning the spike. Halo *semantics* (baked generation, hints as off-mesh links, obstacle thresholds) layered on top. Not sector-coalescing (see Part IV). |
 | Test framework | **xUnit** | `Tests` project only: `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk`. |
-| Asset interchange | glTF (models/clips), PNG/TGA (textures), read with `SharpGLTF.Core` and `StbImageSharp` | Importers only; the game never opens source files. Blender exporters in Python are the only sanctioned Python. |
+| Asset interchange | glTF (models/clips), PNG/TGA (textures), read with `SharpGLTF.Core` and `StbImageSharp`; WAV (sounds), read by our own code | Importers only; the game never opens source files. Blender exporters in Python are the only sanctioned Python. |
 | Tick rate | 60 Hz fixed | Law 3. |
 | Serialization | Custom reflection-driven tag serializer; state block is manual/binary | Tag files: versioned JSON text, read and written with .NET's built-in JSON support. Bulk data (vertices, pixels) goes in a compressed `.data` file beside the tag. State block: raw and fast. |
 | Repo | Single repo, single solution | `Engine.Core`, `Game`, `Builder`, `Lifeworker`, `Tool`, `Tests`. |
@@ -457,6 +457,10 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
   because it passed a determinism spike and baking is the hard part.
 - **2026-12-17 (v1.7):** Path search, corner finding and crowd avoidance kept in
   our own code: DotRecast's allocate, can route through walls, or hide state.
+- **2026-12-17 (v1.8):** MonoGame may also play sound, because barks need it and
+  it is already there. Sound never feeds back into the simulation (Law 3).
+- **2026-12-17 (v1.8):** WAV added as a source format, read by our own code, so
+  that sounds need no new package.
 
 ---
 
@@ -479,5 +483,5 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
 
 ---
 
-*v1.7 — amended 2026-12-17 (v1.0 ratified [DATE]). Read Part I again before
+*v1.8 — amended 2026-12-17 (v1.0 ratified [DATE]). Read Part I again before
 every phase kickoff.*

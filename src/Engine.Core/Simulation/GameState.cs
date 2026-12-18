@@ -36,8 +36,11 @@ public sealed class GameState
     /// <summary>The most noises that can be heard in one tick.</summary>
     private const int MaxNoises = 64;
 
+    /// <summary>The most lines that can be said in one tick.</summary>
+    private const int MaxSpeech = 16;
+
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 8;
+    private const int CurrentVersion = 9;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -51,7 +54,7 @@ public sealed class GameState
         _sections =
         [
             _identity, _header, _player,
-            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Noises, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Scripts.Sections,
             physics,
         ];
@@ -95,6 +98,14 @@ public sealed class GameState
     internal StateArray<Noise> Noises { get; } = new(MaxNoises);
 
     internal ref int NoiseCount => ref _header.Items[0].NoiseCount;
+
+    /// <summary>What was said during the last tick, for a front-end to play.</summary>
+    internal StateArray<SpeechData> Speech { get; } = new(MaxSpeech);
+
+    internal ref int SpeechCount => ref _header.Items[0].SpeechCount;
+
+    /// <summary>1 while a script has told everyone to keep quiet.</summary>
+    internal ref int IsSpeechOff => ref _header.Items[0].IsSpeechOff;
 
     /// <summary>1 while a script has told every actor not to throw grenades.</summary>
     internal ref int AreGrenadesOff => ref _header.Items[0].AreGrenadesOff;
@@ -201,6 +212,11 @@ public sealed class GameState
         public int NoiseCount;
 
         public int AreGrenadesOff;
+
+        /// <summary>How many of <see cref="Speech"/> are in use.</summary>
+        public int SpeechCount;
+
+        public int IsSpeechOff;
 
         /// <summary>Fills the gap that would otherwise be left at the end.</summary>
         public int Spare;

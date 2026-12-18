@@ -41,6 +41,7 @@ public sealed class ActorSystem
         Squads = new Squads(world, this, _senses);
         Positions = new Positions(world, this, _senses, Squads, _combat);
         Morale = new Morale(world, this, _senses, Squads, Positions);
+        Speech = new Speech(world);
     }
 
     /// <summary>What scripts can ask of encounters and squads.</summary>
@@ -49,6 +50,14 @@ public sealed class ActorSystem
     internal Positions Positions { get; }
 
     internal Morale Morale { get; }
+
+    internal Speech Speech { get; }
+
+    /// <summary>What was said during the last tick, for a front-end to play. Only valid until the next tick.</summary>
+    public ReadOnlySpan<SpeechData> Spoken => Speech.Spoken;
+
+    /// <summary>Gets ready for a tick. Call before anything else in it.</summary>
+    internal void StartTick() => Speech.StartTick();
 
     /// <summary>Sets up what encounters start out doing. Call when a level starts, before anyone is placed.</summary>
     internal void StartLevel() => Squads.StartLevel();
@@ -231,6 +240,7 @@ public sealed class ActorSystem
                 biped.Move = Vector2.Zero;
                 biped.Buttons = PlayerButtons.None;
                 Act(ref actor, ref biped, variant, tag, details.Index);
+                Speech.Idle(ref actor, biped, tag, details.Index);
             }
         }
 
@@ -268,7 +278,7 @@ public sealed class ActorSystem
         Vector3 eye = body.Position + new Vector3(0, BipedSystem.EyeOffset(bodyTag), 0);
         int target = FindTarget(actor, body.Position);
         Vector3? threat = target < 0 ? null : actor.Props[target].Position;
-        Morale.React(ref actor, tag, Positions.Feel(ref actor, biped), threat ?? body.Position);
+        Morale.React(ref actor, biped.Object, tag, Positions.Feel(ref actor, biped), threat ?? body.Position);
 
         // One that is berserk does not care about grenades.
         if (actor.IsBerserk == 0 && _world.Tick >= actor.SurpriseEnd && _combat.Avoid(ref actor, biped, tag, body.Position, slot))
@@ -316,7 +326,7 @@ public sealed class ActorSystem
         ref Prop prop = ref actor.Props[target];
         if (prop.IsVisible != 0)
         {
-            Morale.Provoke(ref actor, tag, body.Position, prop.Position);
+            Morale.Provoke(ref actor, biped.Object, tag, body.Position, prop.Position);
         }
 
         if (actor.IsBerserk == 0 && Positions.TakeCover(ref actor, ref biped, bodyTag, variant, tag, feet, eye, prop))
@@ -357,6 +367,11 @@ public sealed class ActorSystem
         // It has lost them, or has only heard them.
         if (actor.Action is not (ActorAction.Alert or ActorAction.Search))
         {
+            if (actor.Action is ActorAction.Fight or ActorAction.Charge)
+            {
+                Speech.Say(biped.Object, DialogueSlot.LostContact);
+            }
+
             Watch(ref actor, biped, tag);
             actor.Attack.BlindBursts =
                 prop.Knowledge == Knowledge.Known && (tag.Flags & ActorFlags.ShootAtTargetsLastLocation) != 0 ? 1 : 0;
@@ -387,6 +402,7 @@ public sealed class ActorSystem
             {
                 actor.SearchEnd = _world.Tick + PickSearchTime(actor, tag);
                 StartSearch(ref actor, biped, bodyTag, variant, tag, feet, prop);
+                Speech.Say(biped.Object, DialogueSlot.SearchStart);
             }
 
             return;
@@ -465,6 +481,7 @@ public sealed class ActorSystem
         if (_world.Tick >= actor.SearchEnd)
         {
             // They could be anywhere by now.
+            Speech.Say(biped.Object, DialogueSlot.SearchAbandon);
             prop = default;
             _world.Navigation.Halt(biped.Object);
             return;

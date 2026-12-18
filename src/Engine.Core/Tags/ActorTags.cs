@@ -132,6 +132,12 @@ public sealed class ActorTag : Tag
     [TagField("How far it turns either way while standing around.", Unit = "°", Min = 0, Max = 180)]
     public float IdleFacingRange { get; private set; } = 40;
 
+    [TagField("How often it says something while it suspects nothing.", Unit = "s", Min = 0, Max = 600)]
+    public TagBounds NoncombatIdleSpeechTime { get; private set; } = new(20, 45);
+
+    [TagField("How often it says something during a fight, when nothing new has happened.", Unit = "s", Min = 0, Max = 600)]
+    public TagBounds CombatIdleSpeechTime { get; private set; } = new(7, 15);
+
     [TagField("How long it stays at one firing position during a fight.", Unit = "s", Min = 0, Max = 600)]
     public TagBounds CombatPositionTime { get; private set; } = new(4, 9);
 

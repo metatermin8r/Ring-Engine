@@ -286,7 +286,7 @@ public sealed class Senses
 
             if (clarity > 0)
             {
-                Notice(ref actor, index, other.Object, place, Vector3.Distance(eye, place),
+                Notice(ref actor, biped.Object, index, other.Object, place, Vector3.Distance(eye, place),
                     time > 0 ? clarity * SecondsPerLook / time : 1, variant, tag);
             }
             else if (index >= 0)
@@ -304,7 +304,7 @@ public sealed class Senses
 
     /// <summary>Adds to how close an actor is to noticing someone that it has in view.</summary>
     private void Notice(
-        ref ActorData actor, int index, DatumHandle unit, Vector3 place, float distance, float amount,
+        ref ActorData actor, DatumHandle self, int index, DatumHandle unit, Vector3 place, float distance, float amount,
         ActorVariantTag variant, ActorTag tag)
     {
         index = index >= 0 ? index : TakeProp(ref actor, unit);
@@ -330,10 +330,19 @@ public sealed class Senses
         if (prop.Knowledge != Knowledge.Known && actor.Alertness != Alertness.Combat && distance < tag.SurpriseDistance)
         {
             actor.SurpriseEnd = _world.Tick + EngineInfo.ToTicks(variant.SurpriseDelayTime);
+            _actors.Speech.Say(self, DialogueSlot.Surprise);
             if ((tag.Flags & ActorFlags.PanicWhenSurprised) != 0)
             {
-                _actors.Morale.Panic(ref actor, tag, place);
+                _actors.Morale.Panic(ref actor, self, tag, place, DialogueSlot.Flee);
             }
+        }
+        else if (prop.Knowledge != Knowledge.Known && actor.Alertness != Alertness.Combat)
+        {
+            _actors.Speech.Say(self, DialogueSlot.NewCombatAlone);
+        }
+        else if (prop.Knowledge == Knowledge.Known && _world.Tick > prop.LastSensed + EngineInfo.ToTicks(Speech.SecondsToForget))
+        {
+            _actors.Speech.Say(self, DialogueSlot.OldEnemySighted);
         }
 
         prop.Knowledge = Knowledge.Known;
