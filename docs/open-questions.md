@@ -36,4 +36,10 @@ constitution if it needs it, then delete the entry here.
 - **Review of weapon sounds.** They are made from noise and tones by recipe, and nobody
   has listened to them. How far each carries, the limit of 32 at once, and one sound for
   each effect are ours. Footsteps wait for animation in Phase 8.
+- **Review of animation so far.** Made without the developer: the fields of the
+  `animation_graph` tag, the six things a biped can be doing, how an empty slot is filled,
+  the 72 bones, and the fifth of a second one clip takes to give way to the next.
+- **The Sentinel test character.** It is on the developer's computer and ignored by git
+  until where it comes from and its licence are settled. Until then the demo's trooper
+  stays a rigid model, and nothing committed moves its limbs.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

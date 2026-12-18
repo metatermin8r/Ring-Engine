@@ -38,13 +38,14 @@ public sealed partial class Importer
         return new ImportResult(importer._written, importer._warnings);
     }
 
-    /// <summary>Imports a glTF or GLB model, along with any images it uses.</summary>
+    /// <summary>Imports a glTF or GLB model, along with any images it uses and its skeleton if it has one.</summary>
+    /// <param name="turn">True to turn it to face the other way, false not to, or null to do as the tag from last time says.</param>
     /// <inheritdoc cref="ImportBitmap"/>
     public static ImportResult ImportModel(
-        TagLibrary library, string file, string tagName, string sourceName, bool fresh = false)
+        TagLibrary library, string file, string tagName, string sourceName, bool fresh = false, bool? turn = null)
     {
         var importer = new Importer(library, fresh);
-        importer.WriteModel(file, tagName, sourceName);
+        importer.WriteModel(file, tagName, sourceName, turn);
         return new ImportResult(importer._written, importer._warnings);
     }
 

@@ -311,6 +311,7 @@ public sealed class TagTypes
         typeof(DamageEffectTag),
         typeof(EffectTag),
         typeof(ModelTag),
+        typeof(AnimationGraphTag),
         typeof(BitmapTag),
         typeof(SoundTag),
         typeof(DialogueTag),

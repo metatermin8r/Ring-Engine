@@ -10,6 +10,42 @@ public readonly record struct ModelVertex(Vector3 Position, Vector3 Normal, Vect
     public const int SizeInBytes = 32;
 }
 
+/// <summary>Which bones move one corner, and how much each. The weights add up to 255.</summary>
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+public readonly record struct ModelSkin(
+    byte Bone0, byte Bone1, byte Bone2, byte Bone3, byte Weight0, byte Weight1, byte Weight2, byte Weight3)
+{
+    public const int SizeInBytes = 8;
+}
+
+/// <summary>Where a bone is compared with its parent: moved, turned and scaled.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct NodePose(Vector3 Translation, Quaternion Rotation, Vector3 Scale)
+{
+    public const int SizeInBytes = 40;
+
+    public static NodePose Identity => new(Vector3.Zero, Quaternion.Identity, Vector3.One);
+
+    public Matrix4x4 ToMatrix() =>
+        Matrix4x4.CreateScale(Scale) * Matrix4x4.CreateFromQuaternion(Rotation) * Matrix4x4.CreateTranslation(Translation);
+
+    /// <summary>A pose part of the way from one to another.</summary>
+    /// <param name="share">0 for all of the first, 1 for all of the second.</param>
+    public static NodePose Blend(in NodePose from, in NodePose to, float share) => new(
+        Vector3.Lerp(from.Translation, to.Translation, share),
+        Quaternion.Slerp(from.Rotation, to.Rotation, share),
+        Vector3.Lerp(from.Scale, to.Scale, share));
+}
+
+/// <summary>What is stored for each bone of a model besides its name.</summary>
+/// <param name="Rest">Where it is when nothing is moving it.</param>
+/// <param name="InverseBind">Takes a corner from where the model was made to where it is compared with this bone.</param>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct ModelNodeData(NodePose Rest, Matrix4x4 InverseBind)
+{
+    public const int SizeInBytes = NodePose.SizeInBytes + 64;
+}
+
 /// <summary>A 3D shape, made by Tool from a glTF file.</summary>
 [Tag("model", 1, IsArt = true)]
 public sealed class ModelTag : Tag
@@ -32,22 +68,64 @@ public sealed class ModelTag : Tag
     [TagField("Triangles in the model.", Min = 0, Max = 2_000_000, IsImported = true)]
     public int TriangleCount { get; private set; }
 
-    [TagField("The vertices, then three whole numbers per triangle.", IsImported = true)]
+    [TagField("The bones, each after its parent. A model with none is rigid.", MaxCount = MaxNodes, IsImported = true)]
+    public TagBlock<ModelNode> Nodes { get; private set; } = TagBlock<ModelNode>.Empty;
+
+    [TagField("Turns it to face the other way when it is imported. Most programs make characters facing +Z, and here forward is -Z.")]
+    public bool TurnAround { get; private set; }
+
+    [TagField("The vertices, then three whole numbers per triangle. With bones: then what moves each vertex, then each bone.", IsImported = true)]
     public TagData Geometry { get; private set; } = TagData.Empty;
 
-    /// <summary>Only valid when <see cref="FindDataProblem"/> returns null.</summary>
-    public ReadOnlySpan<ModelVertex> Vertices =>
-        MemoryMarshal.Cast<byte, ModelVertex>(Geometry.Bytes[..(VertexCount * ModelVertex.SizeInBytes)]);
+    /// <summary>The most bones a model can have, which is as many as the graphics card is given at once.</summary>
+    public const int MaxNodes = 72;
+
+    public bool HasSkeleton => Nodes.Count > 0;
+
+    private int IndexStart => VertexCount * ModelVertex.SizeInBytes;
+
+    private int SkinStart => IndexStart + TriangleCount * 3 * sizeof(int);
+
+    private int NodeStart => SkinStart + VertexCount * ModelSkin.SizeInBytes;
 
     /// <summary>Only valid when <see cref="FindDataProblem"/> returns null.</summary>
-    public ReadOnlySpan<int> Indices => MemoryMarshal.Cast<byte, int>(Geometry.Bytes[(VertexCount * ModelVertex.SizeInBytes)..]);
+    public ReadOnlySpan<ModelVertex> Vertices => MemoryMarshal.Cast<byte, ModelVertex>(Geometry.Bytes[..IndexStart]);
+
+    /// <summary>Only valid when <see cref="FindDataProblem"/> returns null.</summary>
+    public ReadOnlySpan<int> Indices => MemoryMarshal.Cast<byte, int>(Geometry.Bytes[IndexStart..SkinStart]);
+
+    /// <summary>What moves each vertex. Only for a model with bones, and only valid when <see cref="FindDataProblem"/> returns null.</summary>
+    public ReadOnlySpan<ModelSkin> Skin => MemoryMarshal.Cast<byte, ModelSkin>(Geometry.Bytes[SkinStart..NodeStart]);
+
+    /// <summary>The rest of each bone. Only for a model with bones, and only valid when <see cref="FindDataProblem"/> returns null.</summary>
+    public ReadOnlySpan<ModelNodeData> NodeData => MemoryMarshal.Cast<byte, ModelNodeData>(Geometry.Bytes[NodeStart..]);
 
     public override string? FindDataProblem()
     {
-        if (VertexCount < 0 || TriangleCount < 0
-            || Geometry.Bytes.Length != (long)VertexCount * ModelVertex.SizeInBytes + (long)TriangleCount * 3 * sizeof(int))
+        long plain = (long)VertexCount * ModelVertex.SizeInBytes + (long)TriangleCount * 3 * sizeof(int);
+        long bones = HasSkeleton ? (long)VertexCount * ModelSkin.SizeInBytes + (long)Nodes.Count * ModelNodeData.SizeInBytes : 0;
+        if (VertexCount < 0 || TriangleCount < 0 || Geometry.Bytes.Length != plain + bones)
         {
-            return "The geometry does not match the number of vertices and triangles.";
+            return "The geometry does not match the number of vertices, triangles and bones.";
+        }
+
+        for (int i = 0; i < Nodes.Count; i++)
+        {
+            if (Nodes[i].Parent >= i)
+            {
+                return "A bone comes before its parent.";
+            }
+        }
+
+        if (HasSkeleton)
+        {
+            foreach (ModelSkin skin in Skin)
+            {
+                if (Math.Max(Math.Max(skin.Bone0, skin.Bone1), Math.Max(skin.Bone2, skin.Bone3)) >= Nodes.Count)
+                {
+                    return "A vertex is moved by a bone that does not exist.";
+                }
+            }
         }
 
         foreach (int index in Indices)
@@ -63,6 +141,15 @@ public sealed class ModelTag : Tag
             ? "A part uses triangles that do not exist."
             : null;
     }
+}
+
+public sealed class ModelNode : TagStruct
+{
+    [TagField("The bone's name in the source file. Clips find their bones by name.", IsImported = true)]
+    public string Name { get; private set; } = "";
+
+    [TagField("The bone it hangs from, or -1 if it hangs from nothing.", IndexOf = nameof(ModelTag.Nodes), IsImported = true)]
+    public int Parent { get; private set; } = -1;
 }
 
 public sealed class ModelMaterial : TagStruct

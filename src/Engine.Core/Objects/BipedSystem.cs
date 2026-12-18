@@ -17,6 +17,12 @@ public sealed class BipedSystem
     /// <summary>Where a held weapon sits, seen from the eyes: right, up and back.</summary>
     internal static readonly Vector3 HandPosition = new(0.2f, -0.24f, -0.6f);
 
+    /// <summary>Slower than this, in meters a second, a biped counts as standing still when its clip is picked.</summary>
+    private const float SlowestMove = 0.5f;
+
+    /// <summary>The weapon label a biped with nothing in hand looks for among its clips.</summary>
+    private const string Unarmed = "unarmed";
+
     private readonly World _world;
 
     internal BipedSystem(World world) => _world = world;
@@ -101,7 +107,37 @@ public sealed class BipedSystem
             MakeFootsteps(biped, tag, details.Index);
             UseWeapons(ref biped, tag);
             CarryWeapons(biped, tag);
+            Animate(ref biped, tag);
             biped.LastButtons = biped.Buttons;
+        }
+    }
+
+    /// <summary>
+    /// Picks the clip for what a biped is doing. Which clip and since when is all that
+    /// is kept: where its bones are is worked out when it is drawn, and never here.
+    /// </summary>
+    private void Animate(ref BipedData biped, BipedTag tag)
+    {
+        if (tag.AnimationGraph.Tag is not AnimationGraphTag graph)
+        {
+            return;
+        }
+
+        // Which way it is going compared with the way it faces.
+        var forward = new Vector2(-MathF.Sin(biped.Yaw), -MathF.Cos(biped.Yaw));
+        var going = new Vector2(biped.Velocity.X, biped.Velocity.Z);
+        float along = Vector2.Dot(going, forward);
+        float across = Vector2.Dot(going, new Vector2(-forward.Y, forward.X));
+        AnimationAction action = biped.IsOnGround == 0 ? AnimationAction.Airborne
+            : going.Length() < SlowestMove ? AnimationAction.Idle
+            : MathF.Abs(along) >= MathF.Abs(across) ? along > 0 ? AnimationAction.MoveFront : AnimationAction.MoveBack
+            : across > 0 ? AnimationAction.MoveRight : AnimationAction.MoveLeft;
+        string label = biped.Weapon.IsNone ? Unarmed : ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).Label;
+        int clip = graph.Find(AnimationGraphTag.Standing, label, action) + 1;
+        if (clip != biped.Animation)
+        {
+            (biped.LastAnimation, biped.LastAnimationStart) = (biped.Animation, biped.AnimationStart);
+            (biped.Animation, biped.AnimationStart) = (clip, _world.Tick);
         }
     }
 

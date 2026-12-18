@@ -17,6 +17,12 @@ TestResults/
 /data/sound/dialog/**/*.wav
 /tags/sound/dialog/
 
+# The Sentinel test character. It stays on the developer's computer until where it
+# comes from and its licence are settled. Nothing that is committed refers to it.
+/data/objects/characters/sentinel/
+/tags/objects/characters/sentinel/
+/tags/levels/animation_test.*
+
 # OS files
 .DS_Store
 Thumbs.db

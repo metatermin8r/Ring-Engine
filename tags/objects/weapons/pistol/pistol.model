@@ -39,5 +39,7 @@
   "size": [0.048, 0.185, 0.25],
   "vertex_count": 96,
   "triangle_count": 48,
+  "nodes": [],
+  "turn_around": false,
   "geometry": { "bytes": 3648, "hash": "1d9bdda5402f7abb" }
 }

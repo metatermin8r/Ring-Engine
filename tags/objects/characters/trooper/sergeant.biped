@@ -26,5 +26,6 @@
   "grenade": "objects/weapons/grenade/frag.projectile",
   "grenade_count": 4,
   "death_effect": "effects/death.effect",
+  "animation_graph": null,
   "dialogue": "sound/dialog/sergeant/sergeant.dialogue"
 }

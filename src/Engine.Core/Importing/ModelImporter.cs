@@ -8,45 +8,52 @@ namespace Engine.Core.Importing;
 
 public sealed partial class Importer
 {
-    private void WriteModel(string file, string tagName, string sourceName)
-    {
-        ModelRoot root;
-        try
-        {
-            root = ModelRoot.Load(file);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            // The library reports bad files with many kinds of exception.
-            throw new ImportException($"The model could not be read. {exception.Message}");
-        }
+    /// <summary>Half a turn about the upright axis.</summary>
+    private static readonly Matrix4x4 Turn = Matrix4x4.CreateRotationY(MathF.PI);
 
+    /// <param name="turn">True or false to say which way it faces, or null to keep what the tag already says.</param>
+    private void WriteModel(string file, string tagName, string sourceName, bool? turn)
+    {
+        ModelRoot root = LoadGltf(file, "model");
         Scene scene = root.DefaultScene ?? root.LogicalScenes.FirstOrDefault()
             ?? throw new ImportException("The file has no scene in it.");
-        Geometry geometry = ReadGeometry(scene);
+        TagDocument document = OpenOrCreate(tagName + ".model");
+        TagStructDefinition definition = document.Slot.Definition.Struct;
+        var existing = (ModelTag)(_fresh ? document.Slot.Definition.CreateTag() : document.Slot.Tag);
+        bool turns = turn ?? existing.TurnAround;
+        Skeleton? skeleton = ReadSkeleton(root, turns);
+        Geometry geometry = ReadGeometry(scene, skeleton, turns);
         if (geometry.Indices.Count == 0)
         {
             throw new ImportException("The file has no triangles in it.");
         }
 
-        TagDocument document = OpenOrCreate(tagName + ".model");
-        TagStructDefinition definition = document.Slot.Definition.Struct;
-        var existing = (ModelTag)(_fresh ? document.Slot.Definition.CreateTag() : document.Slot.Tag);
-
-        Vector3 low = geometry.Vertices[0].Position;
-        Vector3 high = low;
-        foreach (ModelVertex vertex in geometry.Vertices)
+        // A model with bones is measured as it stands at rest, which is where its vertices end up.
+        Matrix4x4[] bones = skeleton?.FindRestBones() ?? [];
+        Vector3 low = new(float.MaxValue);
+        Vector3 high = new(float.MinValue);
+        for (int i = 0; i < geometry.Vertices.Count; i++)
         {
-            low = Vector3.Min(low, vertex.Position);
-            high = Vector3.Max(high, vertex.Position);
+            Vector3 position = geometry.Vertices[i].Position;
+            if (skeleton is not null)
+            {
+                ModelSkin skin = geometry.Skin[i];
+                position = (Vector3.Transform(position, bones[skin.Bone0]) * skin.Weight0 + Vector3.Transform(position, bones[skin.Bone1]) * skin.Weight1
+                    + Vector3.Transform(position, bones[skin.Bone2]) * skin.Weight2 + Vector3.Transform(position, bones[skin.Bone3]) * skin.Weight3) / 255;
+            }
+
+            (low, high) = (Vector3.Min(low, position), Vector3.Max(high, position));
         }
 
         byte[] data =
         [
             .. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(geometry.Vertices)),
             .. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(geometry.Indices)),
+            .. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(geometry.Skin)),
+            .. MemoryMarshal.AsBytes<ModelNodeData>(skeleton?.MakeNodeData() ?? []),
         ];
         string folder = tagName[..(tagName.LastIndexOf('/') + 1)];
+        TagField nodes = definition.Fields.First(field => field.Name == "nodes");
         Save(document, (Tag)Set(definition, existing,
             ("source", sourceName),
             ("materials", MakeMaterials(definition, geometry.Materials, existing, folder, sourceName)),
@@ -54,36 +61,66 @@ public sealed partial class Importer
             ("size", high - low),
             ("vertex_count", geometry.Vertices.Count),
             ("triangle_count", geometry.Indices.Count / 3),
+            ("nodes", MakeNodes(nodes, skeleton)),
+            ("turn_around", turns),
             ("geometry", new TagData(data))));
     }
 
-    /// <summary>Everything in the scene, joined into one mesh and grouped by material.</summary>
-    private sealed record Geometry(
-        List<ModelVertex> Vertices, List<int> Indices, List<Material?> Materials, List<(int FirstTriangle, int Count)> Parts);
-
-    private Geometry ReadGeometry(Scene scene)
+    private static ModelRoot LoadGltf(string file, string what)
     {
-        var pieces = new List<(Material? Material, MeshPrimitive Primitive, Matrix4x4 Transform)>();
+        try
+        {
+            return ModelRoot.Load(file);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // The library reports bad files with many kinds of exception.
+            throw new ImportException($"The {what} could not be read. {exception.Message}");
+        }
+    }
+
+    /// <summary>Makes the block of bone names and parents, which is the same for a model and for clips.</summary>
+    private static ITagBlock MakeNodes(TagField field, Skeleton? skeleton) => field.EmptyBlock!.With(
+        (skeleton?.Joints ?? []).Select((joint, index) => Set(field.Element!, field.Element!.Create(),
+            ("name", joint.Name ?? $"bone {index}"),
+            ("parent", skeleton!.Parents[index]))));
+
+    /// <summary>Everything in the scene, joined into one mesh and grouped by material.</summary>
+    /// <param name="Skin">What moves each vertex. Empty for a model with no bones.</param>
+    private sealed record Geometry(
+        List<ModelVertex> Vertices, List<int> Indices, List<ModelSkin> Skin, List<Material?> Materials, List<(int FirstTriangle, int Count)> Parts);
+
+    private Geometry ReadGeometry(Scene scene, Skeleton? skeleton, bool turns)
+    {
+        var pieces = new List<(Material? Material, MeshPrimitive Primitive, Matrix4x4 Transform, int Bone)>();
         foreach (Node node in Node.Flatten(scene))
         {
-            if (node.Skin is not null)
-            {
-                Warn("Skeletons are not supported yet, so the model was imported in its resting pose.");
-            }
-
             foreach (MeshPrimitive primitive in node.Mesh?.Primitives ?? [])
             {
-                pieces.Add((primitive.Material, primitive, node.Skin is null ? node.WorldMatrix : Matrix4x4.Identity));
+                if (skeleton is null)
+                {
+                    pieces.Add((primitive.Material, primitive, turns ? node.WorldMatrix * Turn : node.WorldMatrix, -1));
+                }
+                else if (node.Skin is not null)
+                {
+                    // A skinned mesh says where its vertices are through its bones, not through where it is placed.
+                    pieces.Add((primitive.Material, primitive, Matrix4x4.Identity, -1));
+                }
+                else
+                {
+                    // Something rigid in a model with bones follows the bone it hangs from.
+                    pieces.Add((primitive.Material, primitive, node.WorldMatrix, skeleton.FindBoneAbove(node)));
+                }
             }
         }
 
-        var geometry = new Geometry([], [], [], []);
+        var geometry = new Geometry([], [], [], [], []);
         foreach (var group in pieces.GroupBy(piece => piece.Material?.LogicalIndex ?? -1).OrderBy(group => group.Key))
         {
             int firstIndex = geometry.Indices.Count;
-            foreach ((_, MeshPrimitive primitive, Matrix4x4 transform) in group)
+            foreach ((_, MeshPrimitive primitive, Matrix4x4 transform, int bone) in group)
             {
-                ReadPrimitive(primitive, transform, geometry);
+                ReadPrimitive(primitive, transform, geometry, skeleton, bone);
             }
 
             if (geometry.Indices.Count > firstIndex)
@@ -96,7 +133,8 @@ public sealed partial class Importer
         return geometry;
     }
 
-    private void ReadPrimitive(MeshPrimitive primitive, Matrix4x4 transform, Geometry geometry)
+    /// <param name="bone">The one bone that moves all of it, or -1 to read that for each vertex.</param>
+    private void ReadPrimitive(MeshPrimitive primitive, Matrix4x4 transform, Geometry geometry, Skeleton? skeleton, int bone)
     {
         IList<Vector3>? positions = primitive.GetVertexAccessor("POSITION")?.AsVector3Array();
         List<(int A, int B, int C)> triangles = [.. primitive.GetTriangleIndices()];
@@ -109,6 +147,10 @@ public sealed partial class Importer
         IList<Vector3>? normals = primitive.GetVertexAccessor("NORMAL")?.AsVector3Array();
         int coordinateSet = primitive.Material?.FindChannel("BaseColor")?.TextureCoordinate ?? 0;
         IList<Vector2>? coordinates = primitive.GetVertexAccessor($"TEXCOORD_{coordinateSet}")?.AsVector2Array();
+        ModelSkin[]? skins = skeleton is null ? null
+            : bone >= 0 ? null
+            : ReadSkin(primitive, skeleton, positions.Count);
+        var whole = new ModelSkin((byte)Math.Max(bone, 0), 0, 0, 0, 255, 0, 0, 0);
 
         // Normals need a different transform, or stretched models are lit wrongly.
         Matrix4x4 normalTransform = Matrix4x4.Invert(transform, out Matrix4x4 inverse)
@@ -122,7 +164,7 @@ public sealed partial class Importer
         {
             for (int i = 0; i < positions.Count; i++)
             {
-                geometry.Vertices.Add(MakeVertex(i, Vector3.TransformNormal(normals[i], normalTransform)));
+                Add(i, Vector3.TransformNormal(normals[i], normalTransform));
             }
         }
 
@@ -141,16 +183,23 @@ public sealed partial class Importer
             foreach (int index in (ReadOnlySpan<int>)[a, second, third])
             {
                 geometry.Indices.Add(geometry.Vertices.Count);
-                geometry.Vertices.Add(MakeVertex(index, flat));
+                Add(index, flat);
             }
         }
 
         Vector3 Place(int index) => Vector3.Transform(positions[index], transform);
 
-        ModelVertex MakeVertex(int index, Vector3 normal) => new(
-            Place(index),
-            normal.LengthSquared() > 0 ? Vector3.Normalize(normal) : Vector3.UnitY,
-            coordinates?[index] ?? Vector2.Zero);
+        void Add(int index, Vector3 normal)
+        {
+            geometry.Vertices.Add(new ModelVertex(
+                Place(index),
+                normal.LengthSquared() > 0 ? Vector3.Normalize(normal) : Vector3.UnitY,
+                coordinates?[index] ?? Vector2.Zero));
+            if (skeleton is not null)
+            {
+                geometry.Skin.Add(skins?[index] ?? whole);
+            }
+        }
     }
 
     private ITagBlock MakeMaterials(

@@ -10,6 +10,7 @@ internal enum ImportKind
     Script,
     Sound,
     Dialogue,
+    Animations,
 }
 
 /// <summary>Runs the import commands.</summary>
@@ -20,6 +21,9 @@ internal static class ImportCommand
     {
         List<string> rest = [.. arguments];
         bool fresh = rest.Remove("--fresh");
+
+        // Which way a model or its clips face is remembered in the tag, so this is only needed the first time.
+        bool? turn = rest.Remove("--turn") ? true : rest.Remove("--no-turn") ? false : null;
         if (rest.Count is 0 or > 2)
         {
             Console.Error.WriteLine("Expected a source file, and optionally a tag name.");
@@ -45,6 +49,13 @@ internal static class ImportCommand
         // The versions of a sound share one tag: flee_1.wav and flee_2.wav both make flee.
         string[] parts = Path.ChangeExtension(inData, null).Split('/');
         parts[^1] = kind == ImportKind.Sound ? Importer.FindSoundName(parts[^1]) : parts[^1];
+        if (kind == ImportKind.Animations && Directory.Exists(file))
+        {
+            // As in Halo: the clips in characters/trooper/animations make characters/trooper/trooper.
+            parts = parts.Length > 1 && parts[^1].Equals("animations", StringComparison.OrdinalIgnoreCase) ? parts[..^1] : parts;
+            parts = [.. parts, parts[^1]];
+        }
+
         string tagName = rest.Count == 2 ? rest[1] : string.Join('/', parts.Select(Importer.CleanName));
 
         // Never record a full path: it would differ on every computer and show the user's name.
@@ -54,7 +65,8 @@ internal static class ImportCommand
             var library = new TagLibrary(tags, TagTypes.Engine);
             ImportResult result = kind switch
             {
-                ImportKind.Model => Importer.ImportModel(library, file, tagName, sourceName, fresh),
+                ImportKind.Model => Importer.ImportModel(library, file, tagName, sourceName, fresh, turn),
+                ImportKind.Animations => Importer.ImportAnimations(library, file, tagName, sourceName, fresh, turn),
                 ImportKind.Bitmap => Importer.ImportBitmap(library, file, tagName, sourceName, fresh),
                 ImportKind.Sound => Importer.ImportSound(library, file, tagName, sourceName, fresh),
                 ImportKind.Dialogue => Importer.ImportDialogue(library, file, tagName, sourceName, fresh),

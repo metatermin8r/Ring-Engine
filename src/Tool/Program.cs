@@ -11,6 +11,8 @@ switch (args)
         return ImportCommand.Run(ImportKind.Bitmap, args.Skip(1));
     case ["import-script", ..]:
         return ImportCommand.Run(ImportKind.Script, args.Skip(1));
+    case ["import-animations", ..]:
+        return ImportCommand.Run(ImportKind.Animations, args.Skip(1));
     case ["import-sound", ..]:
         return ImportCommand.Run(ImportKind.Sound, args.Skip(1));
     case ["import-dialogue", ..]:
@@ -27,7 +29,9 @@ Console.WriteLine($"""
     {EngineInfo.Name} - Tool
     Usage:
       Tool script [file or level]         open a RingScript console, optionally with a script or level loaded
-      Tool import-model <file> [tag]      turn a glTF or GLB model into tags, along with its images
+      Tool import-model <file> [tag]      turn a glTF or GLB model into tags, along with its images and its skeleton
+      Tool import-animations <file or folder> [tag]
+                                          turn the clips in glTF or GLB files into an animation graph, slotted by name
       Tool import-bitmap <file> [tag]     turn a PNG or TGA image into a tag
       Tool import-script <file> [level]   put a RingScript file into a level
       Tool import-sound <file> [tag]      turn WAV files into a sound tag: flee_1.wav, flee_2.wav... are versions of flee
@@ -39,5 +43,6 @@ Console.WriteLine($"""
 
     Files inside the data folder keep their place: data/objects/crate.glb becomes objects/crate.model.
     Importing again keeps settings you changed by hand. Add --fresh to replace them.
+    Add --turn to a model and its clips if they face +Z, as most programs make them. Forward here is -Z.
     """);
 return args.Length == 0 ? 0 : 1;

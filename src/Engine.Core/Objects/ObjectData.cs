@@ -86,6 +86,17 @@ public struct BipedData
 
     /// <summary>1 when standing on something.</summary>
     public int IsOnGround;
+
+    /// <summary>The clip its model is playing: one more than its place in the animation graph, or 0 for none.</summary>
+    public int Animation;
+
+    /// <summary>The tick that clip started.</summary>
+    public int AnimationStart;
+
+    /// <summary>What it was playing before, and when that started, so that one can ease into the other.</summary>
+    public int LastAnimation;
+
+    public int LastAnimationStart;
 }
 
 /// <summary>The rest of a weapon.</summary>

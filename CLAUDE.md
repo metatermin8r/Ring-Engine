@@ -15,6 +15,7 @@ stop and flag it.
 - How characters think, see and hear: `docs/actors.md`
 - Encounters, squads and the `ai_` script functions: `docs/encounters.md`
 - Sound, and what characters say: `docs/sound.md`
+- Skeletons, clips and bringing a character in: `docs/animation.md`
 - How characters find their way: `docs/navigation.md`
 - Builder, the level editor: `docs/builder.md`
 - Determinism check: `dotnet run --project src/Tool -- check-determinism levels/demo.scenario`

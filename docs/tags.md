@@ -21,7 +21,8 @@ dotnet run --project src/Lifeworker
 | `actor`, `actor_variant` | How a character thinks, and its rank. See [actors](actors.md). |
 | `navmesh` | Where characters can walk in a level. [Generated](navigation.md), never edited by hand. |
 | `physics_settings` | Gravity, friction and similar values for a level |
-| `model` | A 3D shape and how its surfaces look, made by importing |
+| `model` | A 3D shape and how its surfaces look, with its bones if it has any, made by importing |
+| `animation_graph` | A character's clips. See [animation](animation.md). |
 | `bitmap` | An image, made by importing |
 | `sound`, `dialogue` | A sound, and what a character says when. The voices are not kept in the repository: see [sound](sound.md). |
 
@@ -45,8 +46,9 @@ file outside `/data`, add a tag name at the end.
   and Y is up, which is what Blender's glTF exporter produces by default.
 - **Importing again** replaces the geometry and pixels, but keeps settings you
   changed by hand, such as a material's color. Add `--fresh` to replace those too.
-- **Not supported yet:** animation, skeletons and see-through materials. Tool warns
-  when it leaves something out.
+- **Characters** keep their skeleton, and their clips are imported separately: see
+  [animation](animation.md). Add `--turn` for one that faces +Z, as most programs make them.
+- **Not supported yet:** see-through materials. Tool warns when it leaves something out.
 
 To give a level its script, see [RingScript](ringscript.md).
 

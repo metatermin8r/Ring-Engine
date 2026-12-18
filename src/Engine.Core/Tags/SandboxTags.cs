@@ -81,6 +81,9 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("Appears where it dies.")]
     public TagReference<EffectTag> DeathEffect { get; private set; }
 
+    [TagField("The clips that move its model. With none, the model is drawn stiff.")]
+    public TagReference<AnimationGraphTag> AnimationGraph { get; private set; }
+
     [TagField("What it says. With none, it is silent.", IsMadeLocally = true)]
     public TagReference<DialogueTag> Dialogue { get; private set; }
 
@@ -104,6 +107,9 @@ public sealed class WeaponTag : Tag, IAppearance
 
     [TagField("How heavy it is when dropped.", Unit = "kg", Min = 0.01f, Max = 1_000)]
     public float Mass { get; private set; } = 4;
+
+    [TagField("Which of a character's clips go with it, such as rifle or pistol. With none, the character's first set is used.")]
+    public string Label { get; private set; } = "";
 
     [TagField("What it fires.")]
     public TagReference<ProjectileTag> Projectile { get; private set; }
