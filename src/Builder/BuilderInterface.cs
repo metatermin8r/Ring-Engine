@@ -33,6 +33,7 @@ public sealed class BuilderInterface
     private const string PlayerStart = "player start";
     private const string Jump = "jump";
     private const string MovePosition = "move position";
+    private const string FiringPosition = "firing position";
 
     private const float MoveSnap = 0.25f;
     private const float TurnSnap = 15;
@@ -44,7 +45,7 @@ public sealed class BuilderInterface
 
     /// <summary>This one has a folder inside for each encounter, and one inside that for each squad.</summary>
     private static readonly Folder Encounters = new(
-        "Encounters", LevelEditor.StartingLocationBlock, LevelEditor.MovePositionBlock);
+        "Encounters", LevelEditor.StartingLocationBlock, LevelEditor.MovePositionBlock, LevelEditor.FiringPositionBlock);
 
     private static readonly Folder Root = new(
         "Level",
@@ -80,6 +81,13 @@ public sealed class BuilderInterface
     private bool _snap = true;
     private bool _showNavmesh;
     private bool _showSenses;
+    private bool _showPositions;
+
+    /// <summary>The group that the next firing position goes in.</summary>
+    private PositionGroup _group;
+
+    /// <summary>Somewhere to put how much the selected actor likes each firing position.</summary>
+    private readonly float[] _scores = new float[GameState.MaxFiringPositions];
     private bool _isFlying;
     private bool _isDragging;
     private bool _dragHasMoved;
@@ -385,6 +393,7 @@ public sealed class BuilderInterface
         {
             ImGui.MenuItem("Walkable area", "", ref _showNavmesh);
             ImGui.MenuItem("Senses", "", ref _showSenses);
+            ImGui.MenuItem("Positions", "", ref _showPositions);
             ImGui.Separator();
             if (ImGui.MenuItem("Reset layout"))
             {
@@ -520,6 +529,8 @@ public sealed class BuilderInterface
         ImGui.SeparatorText("Show");
         ImGui.Checkbox("Walkable area", ref _showNavmesh);
         ImGui.Checkbox("Senses", ref _showSenses);
+        ImGui.Checkbox("Positions", ref _showPositions);
+        ImGui.SetItemTooltip("Colors each firing position by how much the selected actor likes it: green is best, and gray is not allowed.");
         ImGui.EndTable();
     }
 
@@ -685,10 +696,10 @@ public sealed class BuilderInterface
             }
         }
 
-        // A jump has two ends in the list, but is one thing. Move positions are not things at all.
+        // A jump has two ends in the list, but is one thing. Move and firing positions are not things at all.
         static int Count(List<(PlacedObject Placed, string Name, string Tag)> objects, Folder folder, int encounter, int squad) =>
             objects.Count(item => item.Placed.Part == 0 && folder.Blocks.Contains(item.Placed.Block)
-                && item.Placed.Block != LevelEditor.MovePositionBlock
+                && item.Placed.Block is not (LevelEditor.MovePositionBlock or LevelEditor.FiringPositionBlock)
                 && (encounter < 0 || item.Placed.Encounter == encounter) && (squad < 0 || item.Placed.Squad == squad));
     }
 
@@ -731,9 +742,34 @@ public sealed class BuilderInterface
                     _editor.Selection = _shownSelection = null;
                     ShowFolder(Encounters, _encounter < 0 ? added : _encounter, _encounter < 0 ? -1 : added);
                 }
+
+                return;
             }
 
-            return;
+            if (_encounter < 0)
+            {
+                return;
+            }
+        }
+
+        if (_placing == FiringPosition)
+        {
+            // Which group the next ones go in. A squad uses the groups it names.
+            ImGui.SetNextItemWidth(Ui.Size(60));
+            if (ImGui.BeginCombo("##group", _group.ToString()))
+            {
+                foreach (PositionGroup group in Enum.GetValues<PositionGroup>())
+                {
+                    if (ImGui.Selectable(group.ToString(), group == _group))
+                    {
+                        _group = group;
+                    }
+                }
+
+                ImGui.EndCombo();
+            }
+
+            ImGui.SameLine();
         }
 
         ImGui.SetNextItemWidth(-1);
@@ -765,7 +801,12 @@ public sealed class BuilderInterface
         List<string> choices = [];
         if (_folder == Encounters)
         {
-            // Only a squad can have anything put in it.
+            // Firing positions belong to an encounter. Everything else goes in one of its squads.
+            if (_encounter >= 0)
+            {
+                choices.Add(FiringPosition);
+            }
+
             if (_squad >= 0)
             {
                 choices.Add(MovePosition);
@@ -829,6 +870,7 @@ public sealed class BuilderInterface
 
         DrawStarts(lines, view * projection);
         DrawSquads(lines, view * projection);
+        DrawPositions(lines, view * projection);
         DrawJumps(lines, view * projection);
         DrawWalks(lines, view * projection);
         DrawSenses(lines, view * projection);
@@ -935,6 +977,62 @@ public sealed class BuilderInterface
                 lines.AddLine(ToScreen(from), ToScreen(to), Color, Ui.Size(3));
                 lines.AddCircleFilled(ToScreen(from), Ui.Size(7), Color);
                 lines.AddText(ToScreen(from) + Ui.Size(10, -9), Color, $"start {i + 1}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Marks every firing position with its letter. If asked to, colors those of the
+    /// selected actor's encounter by how much it likes each: green for the best,
+    /// through to red, and gray for ones it may not use. A ring is the one it picked.
+    /// </summary>
+    private void DrawPositions(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        const uint Plain = 0xFFE0D0B0;
+        const uint Unusable = 0xFF808080;
+        World world = _editor!.World;
+        TagBlock<Encounter> encounters = ((ScenarioTag)_editor.Document.Slot.Tag).Encounters;
+        (int scored, int count, int chosen) = (-1, 0, -1);
+        if (_showPositions && _editor.Selection is PlacedObject selected && _editor.FindLive(selected) is { IsNone: false } handle
+            && world.Objects.Get(handle).Type == ObjectType.Biped)
+        {
+            count = world.Actors.ScorePositions(handle, _scores, out chosen);
+            scored = count > 0 ? selected.Encounter : -1;
+        }
+
+        ReadOnlySpan<float> scores = _scores.AsSpan(0, count);
+        (float worst, float best) = (float.MaxValue, float.MinValue);
+        foreach (float score in scores)
+        {
+            (worst, best) = float.IsNaN(score) ? (worst, best) : (Math.Min(worst, score), Math.Max(best, score));
+        }
+
+        for (int i = 0; i < encounters.Count; i++)
+        {
+            for (int j = 0; j < encounters[i].FiringPositions.Count; j++)
+            {
+                FiringPosition position = encounters[i].FiringPositions[j];
+                string label = position.GroupIndex.ToString();
+                uint color = Plain;
+                if (i == scored && j < count)
+                {
+                    // From red for the worst to green for the best.
+                    float share = float.IsNaN(scores[j]) ? 0 : best > worst ? (scores[j] - worst) / (best - worst) : 1;
+                    color = float.IsNaN(scores[j]) ? Unusable
+                        : 0xFF400000 | (uint)(60 + 195 * share) << 8 | (uint)(60 + 195 * (1 - share));
+                    label = float.IsNaN(scores[j]) ? label : $"{label} {scores[j]:F1}";
+                    if (j == chosen)
+                    {
+                        Vector4 clip = Vector4.Transform(new Vector4(position.Position, 1), camera);
+                        if (clip.W > 0.05f)
+                        {
+                            lines.AddCircle(ToScreen(clip), Ui.Size(10), 0xFFFFFFFF, 0, Ui.Size(2));
+                        }
+                    }
+                }
+
+                DrawDot(lines, camera, position.Position, color);
+                DrawText(lines, camera, position.Position, color, label);
             }
         }
     }
@@ -1127,6 +1225,7 @@ public sealed class BuilderInterface
         ActorAction.Alert => "Watching",
         ActorAction.Search => "Searching",
         ActorAction.Avoid => "Running from a grenade",
+        ActorAction.Cover => "Taking cover",
         _ => "Fighting",
     };
 
@@ -1187,7 +1286,7 @@ public sealed class BuilderInterface
         Vector3 origin = Camera.Position.ToNumerics();
         Vector3 direction = Vector3.Normalize(new Vector3(far.X, far.Y, far.Z) / far.W - origin);
         RayHit? hit = RayCaster.Cast(_editor!.World, origin, direction);
-        if (sendsSelected || _placing is Jump or MovePosition)
+        if (sendsSelected || _placing is Jump or MovePosition or FiringPosition)
         {
             if (hit is not RayHit ground)
             {
@@ -1197,6 +1296,10 @@ public sealed class BuilderInterface
             if (sendsSelected)
             {
                 Report(_editor.WalkSelected(ground.Point));
+            }
+            else if (_placing == FiringPosition)
+            {
+                Report(_editor.PlaceFiringPosition(_encounter, Snap(ground.Point, ground.Normal), _group));
             }
             else if (_placing == MovePosition)
             {

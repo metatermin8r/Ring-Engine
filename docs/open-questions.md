@@ -20,4 +20,10 @@ constitution if it needs it, then delete the entry here.
   `ai_living_fraction`, `ai_status`, `ai_migrate` and `tenacious` searching work, are our
   reading of names that Halo's documentation does not explain. Actors in squads have no
   names of their own, so scripts cannot pick one out.
+- **Review of firing positions and cover.** How much each thing counts when a position is
+  scored, hiding at firing positions, deciding about cover once per spell of trouble, and
+  the two seconds over which damage is added up are ours. Nobody has judged a fight with
+  cover by hand. The trooper's values are in `docs/actors.md`.
+- **Overlays from the console.** The Phase 7 exit asks for overlays that can be switched
+  from the console. They are checkboxes in Builder so far.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

@@ -122,6 +122,42 @@ public sealed class ActorTag : Tag
     [TagField("How far it turns either way while standing around.", Unit = "°", Min = 0, Max = 180)]
     public float IdleFacingRange { get; private set; } = 40;
 
+    [TagField("How long it stays at one firing position during a fight.", Unit = "s", Min = 0, Max = 600)]
+    public TagBounds CombatPositionTime { get; private set; } = new(4, 9);
+
+    [TagField("How long it stays at one position while guarding.", Unit = "s", Min = 0, Max = 600)]
+    public TagBounds GuardPositionTime { get; private set; } = new(6, 14);
+
+    [TagField("Its next firing position is at least this far from the one it is leaving.", Unit = "m", Min = 0, Max = 100)]
+    public float OldPositionAvoidDist { get; private set; } = 3;
+
+    [TagField("It does not pick a firing position this close to a friend.", Unit = "m", Min = 0, Max = 100)]
+    public float FriendAvoidDist { get; private set; } = 2.5f;
+
+    [TagField("It thinks about taking cover when its shield falls below this much of a full one.", Min = 0, Max = 1)]
+    public float HideShieldFraction { get; private set; } = 0.3f;
+
+    [TagField("It comes out of cover once its shield is back above this.", Min = 0, Max = 1)]
+    public float AttackShieldFraction { get; private set; } = 0.8f;
+
+    [TagField("It only goes looking for a lost enemy while its shield is above this.", Min = 0, Max = 1)]
+    public float PursueShieldFraction { get; private set; } = 0.5f;
+
+    [TagField("Losing this much of its health and shield within two seconds also makes it think about cover. 0 for never.", Min = 0, Max = 1)]
+    public float CoverDamageThreshold { get; private set; } = 0.4f;
+
+    [TagField("How long it stays in cover.", Unit = "s", Min = 0, Max = 600)]
+    public TagBounds HideBehindCoverTime { get; private set; } = new(3, 6);
+
+    [TagField("The furthest it goes for cover.", Unit = "m", Min = 0, Max = 1_000)]
+    public float MaxSeekCoverDistance { get; private set; } = 12;
+
+    [TagField("The chance that it takes cover when it thinks about it.", Min = 0, Max = 1)]
+    public float DiveIntoCoverChance { get; private set; } = 0.8f;
+
+    [TagField("The chance that it comes out when its time in cover is up. Otherwise it stays as long again.", Min = 0, Max = 1)]
+    public float EmergeFromCoverChance { get; private set; } = 0.6f;
+
     public override IEnumerable<(string Field, string Message)> FindProblems()
     {
         if (CentralVisionAngle > MaxVisionAngle)
@@ -164,6 +200,9 @@ public sealed class ActorVariantTag : Tag
 
     [TagField("Does not shoot at anyone further away than this.", Unit = "m", Min = 0, Max = 1_000)]
     public float MaximumFiringDistance { get; private set; } = 35;
+
+    [TagField("How far from its enemy it likes to stand. It picks firing positions to suit.", Unit = "m", Min = 0, Max = 1_000)]
+    public TagBounds DesiredCombatRange { get; private set; } = new(8, 20);
 
     [TagField("Taps the trigger this often during a burst. 0 holds it down.", Unit = "per s", Min = 0, Max = 60)]
     public float RateOfFire { get; private set; }
@@ -242,6 +281,9 @@ public sealed class ActorVariantTag : Tag
 
     [TagField("How often it thinks about it.", Unit = "s", Min = 0, Max = 600)]
     public float GrenadeCheckTime { get; private set; } = 3;
+
+    [TagField("It does not throw if someone else in its encounter threw this recently.", Unit = "s", Min = 0, Max = 600)]
+    public float EncounterGrenadeTimeout { get; private set; } = 4;
 
     [TagField("The nearest and furthest it will throw.", Unit = "m", Min = 0, Max = 1_000)]
     public TagBounds GrenadeRanges { get; private set; } = new(7, 22);

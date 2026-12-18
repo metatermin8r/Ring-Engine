@@ -23,9 +23,15 @@ public sealed class ActorSystem
 
     private const float RadiansPerDegree = MathF.PI / 180;
 
+    /// <summary>The most actors that may pick a firing position in one tick. The rest wait their turn.</summary>
+    private const int TurnsPerTick = 3;
+
     private readonly World _world;
     private readonly Senses _senses;
     private readonly Combat _combat;
+
+    /// <summary>How many more may pick a firing position this tick. Not game state: it starts afresh every tick.</summary>
+    private int _turns;
 
     internal ActorSystem(World world)
     {
@@ -33,10 +39,50 @@ public sealed class ActorSystem
         _senses = new Senses(world, this);
         _combat = new Combat(world, this);
         Squads = new Squads(world, this, _senses);
+        Positions = new Positions(world, this, _senses, Squads, _combat);
     }
 
     /// <summary>What scripts can ask of encounters and squads.</summary>
     internal Squads Squads { get; }
+
+    internal Positions Positions { get; }
+
+    /// <summary>
+    /// Picking a firing position means checking the view from every one of them, so
+    /// only a few actors do it in any one tick. Returns false if this one has to wait.
+    /// </summary>
+    internal bool TakeTurn()
+    {
+        if (_turns == 0)
+        {
+            return false;
+        }
+
+        _turns--;
+        return true;
+    }
+
+    /// <summary>
+    /// For editors: how much an actor likes each firing position of its encounter
+    /// right now. Higher is better, and one it may not use is not a number at all.
+    /// </summary>
+    /// <param name="chosen">The one it has picked, or -1.</param>
+    /// <returns>How many positions were scored. 0 if the biped is no actor, or has no use for any.</returns>
+    public int ScorePositions(DatumHandle biped, Span<float> scores, out int chosen)
+    {
+        ObjectData body = _world.Objects.Get(biped);
+        ref readonly ActorData actor = ref Actors[body.Details.Index];
+        chosen = actor.Position - 1;
+        if (!actor.IsActive || actor.Encounter == 0)
+        {
+            return 0;
+        }
+
+        int target = FindTarget(actor, body.Position);
+        Vector3 feet = FindFeet(body, (BipedTag)_world.Objects.GetDefinition(biped));
+        return Positions.Score(
+            actor, _world.State.Bipeds.Get(body.Details), feet, target < 0 ? null : actor.Props[target].Position, scores);
+    }
 
     private Span<ActorData> Actors => _world.State.Actors.Items;
 
@@ -69,7 +115,7 @@ public sealed class ActorSystem
     {
         ObjectData body = _world.Objects.Get(biped);
         ref ActorData actor = ref Actors[body.Details.Index];
-        actor = new ActorData { Variant = placement.Actor + 1 };
+        actor = new ActorData { Variant = placement.Actor + 1, Vitality = 1 };
         MovePost(biped);
         ref BipedData data = ref _world.State.Bipeds.Get(body.Details);
         Renew(actor, ref data);
@@ -159,6 +205,7 @@ public sealed class ActorSystem
     /// <param name="isPlayed">True if someone is at the player's controls, and so thinking for that biped.</param>
     internal void Update(bool isPlayed)
     {
+        _turns = TurnsPerTick;
         foreach (DatumHandle details in _world.State.Bipeds)
         {
             ref ActorData actor = ref Actors[details.Index];
@@ -209,6 +256,7 @@ public sealed class ActorSystem
         Vector3 feet = FindFeet(body, bodyTag);
         Vector3 eye = body.Position + new Vector3(0, BipedSystem.EyeOffset(bodyTag), 0);
         int target = FindTarget(actor, body.Position);
+        Positions.Feel(ref actor, biped);
         if (_world.Tick >= actor.SurpriseEnd && _combat.Avoid(ref actor, biped, tag, body.Position, slot))
         {
             actor.Action = ActorAction.Avoid;
@@ -235,6 +283,7 @@ public sealed class ActorSystem
             if (actor.HadTarget != 0)
             {
                 actor.HadTarget = 0;
+                (actor.CoverEnd, actor.HasDecidedOnCover) = (0, 0);
                 Squads.Settle(ref actor, biped, feet);
             }
 
@@ -244,17 +293,25 @@ public sealed class ActorSystem
 
         actor.HadTarget = 1;
         ref Prop prop = ref actor.Props[target];
+        if (Positions.TakeCover(ref actor, ref biped, bodyTag, variant, tag, feet, eye, prop))
+        {
+            return;
+        }
+
         if (prop.IsVisible != 0)
         {
             if (actor.Action != ActorAction.Fight)
             {
+                // Whatever it was on its way to do can wait. It picks a place to fight from right away.
                 actor.Action = ActorAction.Fight;
                 _world.Navigation.Halt(biped.Object);
+                actor.PositionEnd = Math.Min(actor.PositionEnd, _world.Tick);
             }
 
             if (_world.Tick >= actor.SurpriseEnd)
             {
-                _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, prop, isMoving: false, isBlind: false);
+                bool isMoving = Positions.Reposition(ref actor, biped, bodyTag, variant, tag, feet, prop.Position);
+                _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, prop, isMoving, isBlind: false);
             }
 
             return;
@@ -284,16 +341,21 @@ public sealed class ActorSystem
                 // It is not allowed to go and look, so that is that.
                 prop = default;
             }
+            else if (_world.Tick >= actor.WatchEnd && !Positions.CanPursue(biped, tag))
+            {
+                // It is in no state to go after anyone yet, so it keeps watching.
+                actor.WatchEnd = _world.Tick + EngineInfo.ToTicks(0.5f);
+            }
             else if (_world.Tick >= actor.WatchEnd)
             {
                 actor.SearchEnd = _world.Tick + PickSearchTime(actor, tag);
-                StartSearch(ref actor, biped, prop);
+                StartSearch(ref actor, biped, bodyTag, variant, tag, feet, prop);
             }
 
             return;
         }
 
-        Search(ref actor, ref biped, ref prop, bodyTag, tag, eye);
+        Search(ref actor, ref biped, ref prop, bodyTag, variant, tag, feet);
     }
 
     /// <summary>The enemy it cares about most: the nearest it can see, or else the one it sensed last. -1 for none.</summary>
@@ -335,24 +397,31 @@ public sealed class ActorSystem
         _world.Navigation.Halt(biped.Object);
     }
 
-    /// <summary>Goes to where it thinks they are.</summary>
-    private void StartSearch(ref ActorData actor, in BipedData biped, in Prop prop)
+    /// <summary>Goes to where it thinks they are, or to one of its squad's places to look from.</summary>
+    private void StartSearch(
+        ref ActorData actor, in BipedData biped, BipedTag bodyTag, ActorVariantTag variant, ActorTag tag, Vector3 feet, in Prop prop)
     {
         actor.Action = ActorAction.Search;
         actor.SearchStart = _world.Tick;
         actor.SpotEnd = 0;
 
         // If it cannot get there, it looks around from where it is.
-        _world.Navigation.Walk(biped.Object, prop.Position);
+        if (!Positions.TrySearch(ref actor, biped, bodyTag, variant, tag, feet, prop.Position))
+        {
+            _world.Navigation.Walk(biped.Object, prop.Position);
+        }
     }
 
-    private void Search(ref ActorData actor, ref BipedData biped, ref Prop prop, BipedTag bodyTag, ActorTag tag, Vector3 eye)
+    private void Search(
+        ref ActorData actor, ref BipedData biped, ref Prop prop, BipedTag bodyTag, ActorVariantTag variant, ActorTag tag, Vector3 feet)
     {
-        if (prop.LastSensed > actor.SearchStart)
+        // Picking a place to look from takes some working out, so it changes its mind once a second at most.
+        bool isReady = !Positions.Has(actor, PositionUse.Search) || _world.Tick >= actor.SearchStart + EngineInfo.TicksPerSecond;
+        if (prop.LastSensed > actor.SearchStart && isReady)
         {
             // A new clue is worth more than an old plan.
             actor.SearchEnd = Math.Max(actor.SearchEnd, _world.Tick + PickSearchTime(actor, tag));
-            StartSearch(ref actor, biped, prop);
+            StartSearch(ref actor, biped, bodyTag, variant, tag, feet, prop);
             return;
         }
 
@@ -385,6 +454,14 @@ public sealed class ActorSystem
             }
 
             BipedSystem.Turn(ref biped, bodyTag, actor.LookYaw, 0);
+            return;
+        }
+
+        if (Positions.Has(actor, PositionUse.Search))
+        {
+            // Its squad says where to look from. If none of those is free, it waits a little longer.
+            bool isOff = Positions.TrySearch(ref actor, biped, bodyTag, variant, tag, feet, prop.Position);
+            actor.SpotEnd = isOff ? 0 : _world.Tick + EngineInfo.ToTicks(0.25f);
             return;
         }
 
@@ -429,7 +506,7 @@ public sealed class ActorSystem
             }
 
             (actor.LookYaw, actor.NextLook) = (actor.PostYaw, _world.Tick + PickLook(actor, tag));
-            Squads.Arrive(ref actor);
+            Squads.Arrive(ref actor, tag);
         }
         else if (Vector3.Distance(feet, actor.Post) > PostReach)
         {
@@ -443,7 +520,7 @@ public sealed class ActorSystem
             (actor.LookYaw, actor.NextLook) = (actor.PostYaw, _world.Tick + PickLook(actor, tag));
         }
 
-        if (Squads.Patrol(ref actor, biped, feet))
+        if (Squads.Patrol(ref actor, biped, tag, feet))
         {
             return;
         }

@@ -1,0 +1,625 @@
+using System.Numerics;
+using Engine.Core.Navigation;
+using Engine.Core.Objects;
+using Engine.Core.Simulation;
+using Engine.Core.Tags;
+
+namespace Engine.Core.Actors;
+
+/// <summary>What an actor wants a firing position for, which decides the groups it may pick from.</summary>
+internal enum PositionUse
+{
+    Fight,
+    Search,
+    Guard,
+}
+
+/// <summary>
+/// Firing positions: places a level says actors may stand. This picks between them,
+/// walks actors there during a fight, and sends them to one their enemy cannot see
+/// when they are in trouble. A squad that names no groups never comes here, and
+/// fights from wherever it is.
+/// </summary>
+internal sealed class Positions
+{
+    /// <summary>How near a firing position counts as being there.</summary>
+    private const float Reach = 1;
+
+    /// <summary>Nobody stops exactly on a firing position, so cover has to hide this much to either side as well.</summary>
+    private const float Slack = 0.5f;
+
+    /// <summary>A hidden firing position this close makes one a better place to fight from.</summary>
+    private const float CoverNearby = 4;
+
+    /// <summary>How long an actor that has reached cover may still be seen before it counts as having failed to hide.</summary>
+    private const float SecondsToSettle = 1;
+
+    /// <summary>How long to wait before trying again when there was nowhere to go.</summary>
+    private const float SecondsToRetry = 1;
+
+    /// <summary>The share of what it lost lately that an actor gets over each tick. It takes about two seconds.</summary>
+    private const float Recovery = EngineInfo.SecondsPerTick / 2;
+
+    private readonly World _world;
+    private readonly ActorSystem _system;
+    private readonly Senses _senses;
+    private readonly Squads _squads;
+    private readonly Combat _combat;
+
+    // Working space, filled in again every time it is used. None of it is game state.
+    private readonly float[] _scores = new float[GameState.MaxFiringPositions];
+    private readonly bool[] _isHidden = new bool[GameState.MaxFiringPositions];
+    private readonly bool[] _isTaken = new bool[GameState.MaxFiringPositions];
+    private readonly int[] _cover = new int[GameState.MaxFiringPositions];
+    private readonly Vector3[] _friends = new Vector3[GameState.MaxBipeds * 2];
+    private readonly (Vector3 Place, float Radius)[] _dangers = new (Vector3, float)[8];
+
+    /// <summary>Which firing positions someone can stand at. It follows from the level alone, so it is worked out once.</summary>
+    private readonly bool[] _isStandable = new bool[GameState.MaxEncounters * GameState.MaxFiringPositions];
+    private Level? _checkedLevel;
+    private Navmesh? _checkedMesh;
+
+    internal Positions(World world, ActorSystem system, Senses senses, Squads squads, Combat combat)
+    {
+        _world = world;
+        _system = system;
+        _senses = senses;
+        _squads = squads;
+        _combat = combat;
+    }
+
+    private TagBlock<FiringPosition> FindPositions(in ActorData actor) =>
+        _world.Level.Encounters[actor.Encounter - 1].Source.FiringPositions;
+
+    /// <summary>True if an actor's squad gives it firing positions for something.</summary>
+    internal bool Has(in ActorData actor, PositionUse use) =>
+        actor.Encounter != 0 && _squads.FindGroups(actor, use) != PositionGroups.None && FindPositions(actor).Count > 0;
+
+    // ---- Being hurt ----
+
+    /// <summary>Keeps track of how much an actor has been hurt lately. Call once per tick.</summary>
+    internal void Feel(ref ActorData actor, in BipedData biped)
+    {
+        (float health, float shield) = _world.Bipeds.FindVitality(biped.Object);
+        float now = Math.Clamp((biped.Health + biped.Shield) / (health + shield), 0, 1);
+        actor.RecentDamage += Math.Max(actor.Vitality - now, 0);
+        actor.RecentDamage -= actor.RecentDamage * Recovery;
+        actor.Vitality = now;
+    }
+
+    /// <summary>How full an actor's shield is, from 0 to 1. Null if it has none.</summary>
+    private float? FindShield(in BipedData biped)
+    {
+        float most = _world.Bipeds.FindVitality(biped.Object).Shield;
+        return most > 0 ? biped.Shield / most : null;
+    }
+
+    /// <summary>True if an actor is well enough to go looking for someone.</summary>
+    internal bool CanPursue(in BipedData biped, ActorTag tag) => FindShield(biped) is not float shield || shield >= tag.PursueShieldFraction;
+
+    // ---- During a fight ----
+
+    /// <summary>
+    /// Keeps an actor at a firing position that suits the fight, picking another when
+    /// its time there is up. Returns true while it is on its way to one.
+    /// </summary>
+    /// <param name="enemy">Where it thinks the middle of its enemy is.</param>
+    internal bool Reposition(
+        ref ActorData actor, in BipedData biped, BipedTag body, ActorVariantTag variant, ActorTag tag, Vector3 feet, Vector3 enemy)
+    {
+        if (!Has(actor, PositionUse.Fight))
+        {
+            return false;
+        }
+
+        TagBlock<FiringPosition> positions = FindPositions(actor);
+        bool isWalking = _world.Navigation.Get(biped.Object).State == WalkState.Walking;
+        if (actor.Position == 0 && _world.Tick < actor.PositionEnd)
+        {
+            // There was nowhere to go a moment ago.
+            return isWalking;
+        }
+
+        // One it went to for another reason, such as to look from, may be no place to fight from.
+        PositionGroups groups = _squads.FindGroups(actor, PositionUse.Fight);
+        if (actor.Position != 0 && actor.Position <= positions.Count
+            && ((int)groups & 1 << (int)positions[actor.Position - 1].GroupIndex) == 0)
+        {
+            (actor.Position, actor.PositionEnd) = (0, 0);
+            _world.Navigation.Halt(biped.Object);
+            isWalking = false;
+        }
+
+        if (actor.Position != 0 && actor.Position <= positions.Count)
+        {
+            if (isWalking)
+            {
+                return true;
+            }
+
+            if (actor.PositionEnd == 0)
+            {
+                // It has arrived, or got as near as it can.
+                actor.PositionEnd = _world.Tick + _system.Pick(tag.CombatPositionTime);
+            }
+
+            if (_world.Tick < actor.PositionEnd)
+            {
+                // Something may have moved it, such as running from a grenade.
+                Vector3 place = positions[actor.Position - 1].Position;
+                return Vector3.Distance(feet, place) > Reach * 2 && Go(ref actor, biped, feet, place);
+            }
+        }
+
+        if (!_system.TakeTurn())
+        {
+            return isWalking;
+        }
+
+        int best = FindBest(actor, biped, body, variant, tag, feet, PositionUse.Fight, enemy, wantsCover: false, 0.3f);
+        if (best < 0)
+        {
+            actor.PositionEnd = _world.Tick + EngineInfo.ToTicks(SecondsToRetry);
+            return isWalking;
+        }
+
+        Claim(ref actor, positions, best);
+        if (Go(ref actor, biped, feet, positions[best].Position))
+        {
+            return true;
+        }
+
+        actor.PositionEnd = _world.Tick + _system.Pick(tag.CombatPositionTime);
+        return false;
+    }
+
+    /// <summary>
+    /// Sends an actor to a firing position to look for its enemy from. Returns false
+    /// if its squad has none for that, or none is free.
+    /// </summary>
+    internal bool TrySearch(
+        ref ActorData actor, in BipedData biped, BipedTag body, ActorVariantTag variant, ActorTag tag, Vector3 feet, Vector3 enemy)
+    {
+        if (!Has(actor, PositionUse.Search) || !_system.TakeTurn())
+        {
+            return false;
+        }
+
+        int best = FindBest(actor, biped, body, variant, tag, feet, PositionUse.Search, enemy, wantsCover: false, 0.3f);
+        if (best < 0)
+        {
+            return false;
+        }
+
+        TagBlock<FiringPosition> positions = FindPositions(actor);
+        Claim(ref actor, positions, best);
+        return _world.Navigation.Walk(biped.Object, positions[best].Position);
+    }
+
+    /// <summary>
+    /// Sends an actor that is in trouble to a firing position its enemy cannot see,
+    /// keeps it there for a while, and lets it out again. Returns true while it is
+    /// taking cover, which is then all it does.
+    /// </summary>
+    internal bool TakeCover(
+        ref ActorData actor, ref BipedData biped, BipedTag body, ActorVariantTag variant, ActorTag tag,
+        Vector3 feet, Vector3 eye, in Prop prop)
+    {
+        float? shield = FindShield(biped);
+        bool isInTrouble = (shield is float left && left < tag.HideShieldFraction)
+            || (tag.CoverDamageThreshold > 0 && actor.RecentDamage >= tag.CoverDamageThreshold);
+        if (actor.Action == ActorAction.Cover)
+        {
+            if (_world.Navigation.Get(biped.Object).State == WalkState.Walking)
+            {
+                // It can shoot over its shoulder on the way.
+                if (prop.IsVisible != 0)
+                {
+                    _combat.Attack(ref actor, ref biped, body, variant, tag, eye, prop, isMoving: true, isBlind: false);
+                }
+
+                return true;
+            }
+
+            if (actor.CoverEnd == 0)
+            {
+                // It has just got there, and may still be seen for a moment while it settles in.
+                actor.CoverEnd = _world.Tick + _system.Pick(tag.HideBehindCoverTime);
+                actor.PositionEnd = _world.Tick + EngineInfo.ToTicks(SecondsToSettle);
+            }
+
+            if (prop.IsVisible != 0 && _world.Tick < actor.PositionEnd)
+            {
+                _combat.Attack(ref actor, ref biped, body, variant, tag, eye, prop, isMoving: false, isBlind: false);
+                return true;
+            }
+
+            // If they can still see it after that, hiding has failed. Otherwise it waits out its time, and for its shield.
+            bool isWaiting = _world.Tick < actor.CoverEnd || (shield is float now && now < tag.AttackShieldFraction);
+            if (prop.IsVisible == 0 && !isWaiting && _world.State.Random.NextUnit() >= tag.EmergeFromCoverChance)
+            {
+                actor.CoverEnd = _world.Tick + _system.Pick(tag.HideBehindCoverTime);
+                isWaiting = true;
+            }
+
+            if (prop.IsVisible == 0 && isWaiting)
+            {
+                ActorSystem.Face(ref biped, body, eye, prop.Position);
+                return true;
+            }
+
+            // Out it comes. It picks somewhere to fight from straight away.
+            (actor.Action, actor.CoverEnd, actor.PositionEnd) = (ActorAction.Wait, 0, _world.Tick);
+            return false;
+        }
+
+        if (!isInTrouble)
+        {
+            actor.HasDecidedOnCover = 0;
+            return false;
+        }
+
+        if (actor.HasDecidedOnCover != 0 || _world.Tick < actor.SurpriseEnd || !Has(actor, PositionUse.Fight) || !_system.TakeTurn())
+        {
+            return false;
+        }
+
+        // It makes up its mind once each time it gets into trouble, so brave ones stay brave.
+        actor.HasDecidedOnCover = 1;
+        if (_world.State.Random.NextUnit() >= tag.DiveIntoCoverChance)
+        {
+            return false;
+        }
+
+        int best = FindBest(actor, biped, body, variant, tag, feet, PositionUse.Fight, prop.Position, wantsCover: true, 0);
+        if (best < 0)
+        {
+            return false;
+        }
+
+        TagBlock<FiringPosition> positions = FindPositions(actor);
+        Claim(ref actor, positions, best);
+        (actor.Action, actor.CoverEnd) = (ActorAction.Cover, 0);
+        Go(ref actor, biped, feet, positions[best].Position);
+        return true;
+    }
+
+    // ---- Nobody to fight ----
+
+    /// <summary>
+    /// Sends an actor whose state is one of the guarding ones, or searching, to a
+    /// firing position. Returns true if it set off.
+    /// </summary>
+    internal bool Guard(ref ActorData actor, in BipedData biped, ActorTag tag, Vector3 feet)
+    {
+        PositionUse use = actor.State == SquadState.Searching ? PositionUse.Search : PositionUse.Guard;
+        if (!Has(actor, use) || _world.Tick < actor.MoveEnd)
+        {
+            return false;
+        }
+
+        // One that only guards stays at the first place it picks.
+        TagBlock<FiringPosition> positions = FindPositions(actor);
+        bool hasOne = actor.Position != 0 && actor.Position <= positions.Count;
+        if ((actor.State == SquadState.Guarding && hasOne) || !_system.TakeTurn())
+        {
+            return false;
+        }
+
+        var body = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+        (ActorVariantTag variant, _) = _system.GetTags(actor);
+        int best = FindBest(
+            actor, biped, body, variant, tag, feet, use, enemy: null, wantsCover: false, actor.State == SquadState.Guarding ? 0 : 2);
+        if (best < 0)
+        {
+            actor.MoveEnd = _world.Tick + EngineInfo.ToTicks(SecondsToRetry);
+            return false;
+        }
+
+        Claim(ref actor, positions, best);
+
+        // It faces whichever way it arrives.
+        (actor.Post, actor.IsNewPost) = (positions[best].Position, 1);
+        if (Vector3.Distance(feet, actor.Post) <= Reach)
+        {
+            actor.MoveEnd = _world.Tick + PickStay(actor, tag);
+            return false;
+        }
+
+        actor.Action = ActorAction.Return;
+        _world.Navigation.Walk(biped.Object, actor.Post);
+        return true;
+    }
+
+    /// <summary>How long an actor in a guarding or searching state stays at each position.</summary>
+    internal int PickStay(in ActorData actor, ActorTag tag) =>
+        _system.Pick(actor.State == SquadState.Searching ? tag.PursuitPositionTime : tag.GuardPositionTime);
+
+    // ---- Picking one ----
+
+    private void Claim(ref ActorData actor, TagBlock<FiringPosition> positions, int position)
+    {
+        if (actor.Position != 0 && actor.Position <= positions.Count)
+        {
+            actor.OldPosition = positions[actor.Position - 1].Position;
+        }
+
+        (actor.Position, actor.PositionEnd) = (position + 1, 0);
+    }
+
+    /// <summary>Walks an actor to its firing position, still facing its enemy. Returns false if it is there, or cannot go.</summary>
+    private bool Go(ref ActorData actor, in BipedData biped, Vector3 feet, Vector3 place)
+    {
+        if (Vector3.Distance(feet, place) <= Reach || !_world.Navigation.Walk(biped.Object, place))
+        {
+            return false;
+        }
+
+        _world.Navigation.SetKeepsFacing(biped.Object, true);
+        actor.PositionEnd = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// For editors: how much an actor likes each firing position of its encounter
+    /// right now. The best has the highest number, and one it may not use has none.
+    /// Changes nothing.
+    /// </summary>
+    /// <returns>How many positions there are, or 0 if the actor has no use for any.</returns>
+    internal int Score(in ActorData actor, in BipedData biped, Vector3 feet, Vector3? enemy, Span<float> scores)
+    {
+        PositionUse use = enemy is null ? actor.State == SquadState.Searching ? PositionUse.Search : PositionUse.Guard
+            : actor.Action == ActorAction.Search ? PositionUse.Search : PositionUse.Fight;
+        if (!Has(actor, use))
+        {
+            return 0;
+        }
+
+        var body = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+        (ActorVariantTag variant, ActorTag tag) = _system.GetTags(actor);
+        FindBest(actor, biped, body, variant, tag, feet, use, enemy, actor.Action == ActorAction.Cover, 0);
+        int count = Math.Min(FindPositions(actor).Count, scores.Length);
+        _scores.AsSpan(0, count).CopyTo(scores);
+        return count;
+    }
+
+    /// <summary>
+    /// Scores every firing position an actor may use, and returns the best, or -1 if
+    /// none will do. What counts, as documented for Halo: a clear line of sight to
+    /// where it thinks its enemy is, being at the distance it likes to fight from,
+    /// cover nearby, room between it and its friends, not standing where it just
+    /// was, and staying away from grenades.
+    /// </summary>
+    /// <param name="enemy">Where it thinks the middle of its enemy is, or null if it has none.</param>
+    /// <param name="wantsCover">True to look for the nearest position that the enemy cannot see.</param>
+    /// <param name="chance">How much luck there is in it. 0 always gives the same answer, and uses no random numbers.</param>
+    private int FindBest(
+        in ActorData actor, in BipedData biped, BipedTag body, ActorVariantTag variant, ActorTag tag, Vector3 feet,
+        PositionUse use, Vector3? enemy, bool wantsCover, float chance)
+    {
+        TagBlock<FiringPosition> positions = FindPositions(actor);
+        PositionGroups groups = _squads.FindGroups(actor, use);
+        int encounter = actor.Encounter - 1;
+        int count = positions.Count;
+        CheckLevel();
+        Span<float> scores = _scores.AsSpan(0, count);
+        Span<bool> isHidden = _isHidden.AsSpan(0, count);
+        Span<bool> isTaken = _isTaken.AsSpan(0, count);
+        isHidden.Clear();
+        isTaken.Clear();
+
+        // First, which may be used at all, and which of those the enemy could see.
+        float furthest = 0;
+        for (int i = 0; i < count; i++)
+        {
+            bool isUsable = ((int)groups & 1 << (int)positions[i].GroupIndex) != 0
+                && _isStandable[encounter * GameState.MaxFiringPositions + i];
+            scores[i] = isUsable ? 0 : float.NaN;
+            if (isUsable && enemy is Vector3 place)
+            {
+                furthest = Math.Max(furthest, Vector3.Distance(positions[i].Position, place));
+            }
+        }
+
+        var up = new Vector3(0, body.Size.Y / 2, 0);
+        var toEye = new Vector3(0, BipedSystem.EyeOffset(body), 0);
+        if (enemy is Vector3 middle)
+        {
+            _senses.WatchPlace(middle, furthest + body.Size.Y + Slack);
+            for (int i = 0; i < count; i++)
+            {
+                if (!float.IsNaN(scores[i]))
+                {
+                    // Standing there, could it see their middle or their head?
+                    Vector3 eye = positions[i].Position + up + toEye;
+                    isHidden[i] = !_senses.CanSeePlace(eye, middle) && !_senses.CanSeePlace(eye, middle + toEye);
+                }
+            }
+        }
+
+        // Then, who is in the way.
+        int friendCount = 0;
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
+            if (other.Object == biped.Object || Senses.AreEnemies(biped.Team, other.Team))
+            {
+                continue;
+            }
+
+            _friends[friendCount++] = _world.Objects.Get(other.Object).Position - up;
+            ref readonly ActorData friend = ref _world.State.Actors.Items[details.Index];
+            if (friend.IsActive && friend.Encounter == actor.Encounter && friend.Position != 0 && friend.Position <= count)
+            {
+                // Where a friend is headed is as good as taken, and counts as where it is.
+                isTaken[friend.Position - 1] = true;
+                _friends[friendCount++] = positions[friend.Position - 1].Position;
+            }
+        }
+
+        // Which of the ones it may use are hidden, to save looking through all of them for each one.
+        int coverCount = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (isHidden[i])
+            {
+                _cover[coverCount++] = i;
+            }
+        }
+
+        int dangerCount = FindDangers(biped);
+        bool isLeaving = actor.Position != 0 && actor.Position <= count;
+        Vector3 leaving = isLeaving ? positions[actor.Position - 1].Position : default;
+        int best = -1;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 place = positions[i].Position;
+            if (float.IsNaN(scores[i]) || isTaken[i] || IsNear(_friends.AsSpan(0, friendCount), place, tag.FriendAvoidDist)
+                || IsInDanger(dangerCount, place))
+            {
+                scores[i] = float.NaN;
+                continue;
+            }
+
+            float walk = Vector3.Distance(feet, place);
+            if (wantsCover)
+            {
+                // The nearest place they cannot see, however good or bad it is otherwise.
+                bool isCover = isHidden[i] && walk <= tag.MaxSeekCoverDistance && enemy is Vector3 seenFrom
+                    && IsHiddenAround(place + up + toEye, seenFrom, toEye);
+                scores[i] = isCover ? -walk : float.NaN;
+            }
+            else if (isLeaving && Vector3.Distance(place, leaving) < tag.OldPositionAvoidDist)
+            {
+                scores[i] = float.NaN;
+            }
+            else
+            {
+                scores[i] = Rate(variant, use, enemy, positions, i, isHidden[i], _cover.AsSpan(0, coverCount)) - walk / 30
+                    + (chance > 0 ? chance * _world.State.Random.NextUnit() : 0);
+            }
+
+            if (!float.IsNaN(scores[i]) && (best < 0 || scores[i] > scores[best]))
+            {
+                best = i;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>How good a firing position is in itself, before the walk there is counted.</summary>
+    /// <param name="cover">The positions it may use that its enemy cannot see.</param>
+    private static float Rate(
+        ActorVariantTag variant, PositionUse use, Vector3? enemy, TagBlock<FiringPosition> positions, int position,
+        bool isHidden, ReadOnlySpan<int> cover)
+    {
+        if (enemy is not Vector3 middle)
+        {
+            return 0;
+        }
+
+        Vector3 place = positions[position].Position;
+        float distance = Vector3.Distance(place, middle);
+        if (use == PositionUse.Search)
+        {
+            // Near where they were, and able to see it.
+            return (isHidden ? 0 : 1) - distance / 10;
+        }
+
+        TagBounds range = variant.DesiredCombatRange;
+        float outside = Math.Max(Math.Max(range.Min - distance, distance - range.Max), 0);
+        float score = (isHidden ? 0 : 2) + Math.Max(1 - outside / 5, -1);
+        foreach (int other in cover)
+        {
+            // Somewhere to duck back to makes a place better.
+            if (other != position && Vector3.DistanceSquared(positions[other].Position, place) <= CoverNearby * CoverNearby)
+            {
+                return score + 0.5f;
+            }
+        }
+
+        return score;
+    }
+
+    /// <summary>True if someone standing a little to any side of a place still could not see, or be seen from, another.</summary>
+    private bool IsHiddenAround(Vector3 eye, Vector3 middle, Vector3 toEye)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 aside = eye + new Vector3(i == 0 ? Slack : i == 1 ? -Slack : 0, 0, i == 2 ? Slack : i == 3 ? -Slack : 0);
+            if (_senses.CanSeePlace(aside, middle) || _senses.CanSeePlace(aside, middle + toEye))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsNear(Span<Vector3> places, Vector3 place, float distance)
+    {
+        foreach (Vector3 other in places)
+        {
+            if (Vector3.DistanceSquared(other, place) < distance * distance)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Lists the grenades that are lying about, other than one this actor has just thrown.</summary>
+    private int FindDangers(in BipedData biped)
+    {
+        int count = 0;
+        foreach (DatumHandle details in _world.State.Projectiles)
+        {
+            ref readonly ProjectileData projectile = ref _world.State.Projectiles.Get(details);
+            float radius = ((ProjectileTag)_world.Objects.GetDefinition(projectile.Object)).DangerRadius;
+            bool isOwn = projectile.Owner == biped.Object && projectile.HasBounced == 0;
+            if (radius > 0 && !isOwn && count < _dangers.Length)
+            {
+                _dangers[count++] = (_world.Objects.Get(projectile.Object).Position, radius);
+            }
+        }
+
+        return count;
+    }
+
+    private bool IsInDanger(int dangerCount, Vector3 place)
+    {
+        for (int i = 0; i < dangerCount; i++)
+        {
+            if (Vector3.Distance(_dangers[i].Place, place) < _dangers[i].Radius)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Finds out again which firing positions can be stood at, if the level or its navmesh has changed.</summary>
+    private void CheckLevel()
+    {
+        Level level = _world.Level;
+        if (level == _checkedLevel && _world.Navigation.Mesh == _checkedMesh)
+        {
+            return;
+        }
+
+        (_checkedLevel, _checkedMesh) = (level, _world.Navigation.Mesh);
+        for (int i = 0; i < level.Encounters.Length; i++)
+        {
+            TagBlock<FiringPosition> positions = level.Encounters[i].Source.FiringPositions;
+            for (int j = 0; j < positions.Count; j++)
+            {
+                _isStandable[i * GameState.MaxFiringPositions + j] =
+                    _world.Navigation.TryFindPlace(positions[j].Position, out Vector3 found)
+                    && Vector3.Distance(found, positions[j].Position) <= Reach;
+            }
+        }
+    }
+}

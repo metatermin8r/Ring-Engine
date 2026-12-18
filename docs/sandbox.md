@@ -88,5 +88,5 @@ depend on things that are not saved. `RayCaster` always picks the lower slot.
 
 ## Not here yet
 
-Characters [fight back](actors.md), but nobody takes cover yet, and nobody moves their arms or legs until Phase 8.
+Characters [fight back](actors.md) and take cover, but nobody moves their arms or legs until Phase 8.
 There is no sound, melee, crouching or falling damage.

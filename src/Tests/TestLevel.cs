@@ -158,6 +158,24 @@ internal sealed class TestLevel : IDisposable
         });
     }
 
+    /// <summary>Adds a place for the actors of an encounter to stand. Returns its number.</summary>
+    /// <param name="position">On the ground.</param>
+    public int AddFiringPosition(string encounter, Vector3 position, PositionGroup group = PositionGroup.A)
+    {
+        TagField encounters = Field("encounters");
+        TagField positions = encounters.Element!.Fields.First(field => field.Name == "firing_positions");
+        TagStruct added = TagEdits.Set(positions.Element!, positions.Element!.Create(), "position", position);
+        added = TagEdits.Set(positions.Element, added, "group_index", group);
+        int index = 0;
+        ChangeEncounter(encounter, element =>
+        {
+            var block = (ITagBlock)positions.Get(element);
+            index = block.Count;
+            return TagEdits.Set(encounters.Element, element, "firing_positions", TagEdits.Insert(positions, block, index, added));
+        });
+        return index;
+    }
+
     /// <summary>Changes one field of a squad, by the name it has in files.</summary>
     public void SetSquad(string encounter, string squad, string field, object value)
     {

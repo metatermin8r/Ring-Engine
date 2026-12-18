@@ -19,5 +19,17 @@
   "pursuit_position_time": [1.5, 3],
   "non_combat_idle_facing": [4, 9],
   "guard_idle_facing": [1.5, 4],
-  "idle_facing_range": 40
+  "idle_facing_range": 40,
+  "combat_position_time": [4, 9],
+  "guard_position_time": [6, 14],
+  "old_position_avoid_dist": 3,
+  "friend_avoid_dist": 2.5,
+  "hide_shield_fraction": 0.3,
+  "attack_shield_fraction": 0.8,
+  "pursue_shield_fraction": 0.5,
+  "cover_damage_threshold": 0.4,
+  "hide_behind_cover_time": [3, 6],
+  "max_seek_cover_distance": 12,
+  "dive_into_cover_chance": 0.8,
+  "emerge_from_cover_chance": 0.6
 }

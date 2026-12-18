@@ -59,6 +59,20 @@ internal static class ActorVerbs
 
                 return ScriptValue.Void;
             }),
+        new("ai_attack", ScriptType.Void, [ScriptType.Ai],
+            "Makes the squads of an encounter, or one squad, use the firing positions they attack from. They start out this way.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Squads.SetDefending(arguments[0].Bits, false);
+                return ScriptValue.Void;
+            }),
+        new("ai_defend", ScriptType.Void, [ScriptType.Ai],
+            "Makes the squads of an encounter, or one squad, use the firing positions they defend from.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Squads.SetDefending(arguments[0].Bits, true);
+                return ScriptValue.Void;
+            }),
         new("ai_set_blind", ScriptType.Void, [ScriptType.Ai, ScriptType.Boolean],
             "Stops the actors of an encounter or squad seeing anything, or lets them see again.",
             (context, arguments) =>

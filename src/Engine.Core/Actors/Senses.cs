@@ -112,6 +112,12 @@ public sealed class Senses
         }
     }
 
+    /// <summary>Gets ready to check lines of sight that all end at one place, from no further away than a distance.</summary>
+    internal void WatchPlace(Vector3 place, float range) => FindBlockers(place, range);
+
+    /// <summary>True if nothing solid is between two places. Only valid after <see cref="WatchPlace"/>, for lines that it covers.</summary>
+    internal bool CanSeePlace(Vector3 from, Vector3 to) => IsClear(from, to);
+
     /// <summary>Tells an actor where someone is, as if by magic. Does nothing if they are not its enemy.</summary>
     internal void Reveal(ref ActorData actor, in BipedData biped, DatumHandle unit)
     {

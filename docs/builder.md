@@ -88,15 +88,23 @@ Characters that think for themselves are placed in squads, and squads belong to
    The first one decides what the squad is made of.
 4. For a patrol, pick *move position* and click along the route. Then set the squad's
    *initial state* to one of the moving ones.
+5. For places to fight from, click the encounter, pick *firing position* and a group
+   letter, and click in the level. Then tick that letter under *attacking* in each squad
+   that should use it.
 
 With an encounter or squad's folder open and nothing selected, the Properties palette shows
 its settings. Starting locations with nobody on them, and move positions, are marked in
 light blue.
 
-## Senses
+## Senses and positions
 
 *Senses* in the Tool window draws what each actor can see, where it thinks its enemies are,
 and what it is doing. Press Tab to walk around in front of them. See [actors](actors.md).
+
+*Positions* colors the firing positions of the selected actor's encounter by how much it
+likes each one right now, with the score beside it. Green is best and red is worst. Gray
+ones it may not use: they are in the wrong group, taken, too near a friend or where it
+just stood. A white ring marks the one it has picked.
 
 ## Editing while it runs
 

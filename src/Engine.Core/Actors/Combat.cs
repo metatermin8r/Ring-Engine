@@ -252,6 +252,13 @@ internal sealed class Combat
             return false;
         }
 
+        // They take turns: nobody throws just after someone else in the same encounter has.
+        int thrown = actor.Encounter == 0 ? 0 : _world.State.Encounters.Items[actor.Encounter - 1].GrenadeThrown;
+        if (thrown != 0 && _world.Tick < thrown - 1 + EngineInfo.ToTicks(variant.EncounterGrenadeTimeout))
+        {
+            return false;
+        }
+
         attack.NextGrenadeCheck = _world.Tick + Math.Max(EngineInfo.ToTicks(variant.GrenadeCheckTime), 1);
         float distance = Vector3.Distance(eye, prop.Position);
         if (_world.State.Random.NextUnit() >= variant.GrenadeChance
@@ -269,6 +276,11 @@ internal sealed class Combat
             || time > grenade.Lifetime)
         {
             return false;
+        }
+
+        if (actor.Encounter != 0)
+        {
+            _world.State.Encounters.Items[actor.Encounter - 1].GrenadeThrown = _world.Tick + 1;
         }
 
         attack.Throw = velocity;

@@ -339,6 +339,70 @@ public enum SearchBehavior
     Tenacious,
 }
 
+/// <summary>The group a firing position is in. Squads say which groups they may use.</summary>
+public enum PositionGroup
+{
+    A,
+    B,
+    C,
+    D,
+    E,
+    F,
+    G,
+    H,
+    I,
+    J,
+    K,
+    L,
+    M,
+    N,
+    O,
+    P,
+    Q,
+    R,
+    S,
+    T,
+    U,
+    V,
+    W,
+    X,
+    Y,
+    Z,
+}
+
+/// <summary>Any number of groups of firing positions.</summary>
+[Flags]
+public enum PositionGroups
+{
+    None = 0,
+    A = 1 << 0,
+    B = 1 << 1,
+    C = 1 << 2,
+    D = 1 << 3,
+    E = 1 << 4,
+    F = 1 << 5,
+    G = 1 << 6,
+    H = 1 << 7,
+    I = 1 << 8,
+    J = 1 << 9,
+    K = 1 << 10,
+    L = 1 << 11,
+    M = 1 << 12,
+    N = 1 << 13,
+    O = 1 << 14,
+    P = 1 << 15,
+    Q = 1 << 16,
+    R = 1 << 17,
+    S = 1 << 18,
+    T = 1 << 19,
+    U = 1 << 20,
+    V = 1 << 21,
+    W = 1 << 22,
+    X = 1 << 23,
+    Y = 1 << 24,
+    Z = 1 << 25,
+}
+
 /// <summary>What the actors of a squad do when they have nobody to fight.</summary>
 public enum SquadState
 {
@@ -356,6 +420,12 @@ public enum SquadState
     MovingRandomly,
     /// <summary>Pick one move position, and go back to it whenever they have left.</summary>
     MovingRepeatSamePosition,
+    /// <summary>Pick one of the squad's guard positions, and stay there.</summary>
+    Guarding,
+    /// <summary>Move from one guard position to another.</summary>
+    GuardingAtGuardPosition,
+    /// <summary>Move from one search position to another, looking around at each.</summary>
+    Searching,
 }
 
 [Flags]
@@ -393,6 +463,28 @@ public sealed class Encounter : TagStruct
 
     [TagField("The groups of actors that make it up.", MaxCount = GameState.MaxSquads)]
     public TagBlock<Squad> Squads { get; private set; } = TagBlock<Squad>.Empty;
+
+    [TagField("Places to stand in a fight. Each squad says which groups of them it may use.", MaxCount = GameState.MaxFiringPositions)]
+    public TagBlock<FiringPosition> FiringPositions { get; private set; } = TagBlock<FiringPosition>.Empty;
+}
+
+/// <summary>
+/// Somewhere for an actor to stand: a place to go to, not a point on the way. One
+/// that an enemy cannot see also serves as cover.
+/// </summary>
+public sealed class FiringPosition : TagStruct, IPlacement
+{
+    [TagField("Where to stand, on the ground.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 Position { get; private set; }
+
+    [TagField("The group it is in.")]
+    public PositionGroup GroupIndex { get; private set; }
+
+    string IPlacement.Name => "";
+
+    int IPlacement.Palette => -1;
+
+    Vector3 IPlacement.Rotation => Vector3.Zero;
 }
 
 /// <summary>Actors that are placed together and do the same thing.</summary>
@@ -428,6 +520,24 @@ public sealed class Squad : TagStruct
 
     [TagField("Things they never do.")]
     public SquadFlags Flags { get; private set; }
+
+    [TagField("The groups of firing positions to fight from. With none, they fight from wherever they are.")]
+    public PositionGroups Attacking { get; private set; }
+
+    [TagField("The groups to look from for an enemy they have lost. With none, they go to where they last knew the enemy was.")]
+    public PositionGroups AttackingSearch { get; private set; }
+
+    [TagField("The groups to stand guard at, in the guarding states.")]
+    public PositionGroups AttackingGuard { get; private set; }
+
+    [TagField("The groups to fight from once a script has told them to defend.")]
+    public PositionGroups Defending { get; private set; }
+
+    [TagField("The groups to look from while defending.")]
+    public PositionGroups DefendingSearch { get; private set; }
+
+    [TagField("The groups to stand guard at while defending.")]
+    public PositionGroups DefendingGuard { get; private set; }
 
     [TagField("Where each one appears.", MaxCount = GameState.MaxSquadSize)]
     public TagBlock<StartingLocation> StartingLocations { get; private set; } = TagBlock<StartingLocation>.Empty;

@@ -30,6 +30,8 @@ public enum ActorAction
     Fight,
     /// <summary>Running from a grenade.</summary>
     Avoid,
+    /// <summary>Going to, or waiting at, a place its enemy cannot see.</summary>
+    Cover,
 }
 
 public enum Knowledge
@@ -71,6 +73,25 @@ public struct ActorData
 
     /// <summary>1 if it had someone to fight or look for on the last tick.</summary>
     internal int HadTarget;
+
+    /// <summary>The firing position it has picked: an index into its encounter's, plus 1. 0 for none. Nobody else in the encounter picks the same one.</summary>
+    internal int Position;
+
+    /// <summary>When to pick another, or 0 while it is still on its way there.</summary>
+    internal int PositionEnd;
+
+    /// <summary>Where it stood before, which it keeps away from when it picks again.</summary>
+    internal Vector3 OldPosition;
+
+    /// <summary>How much of its health and shield it has left, from 0 to 1, and how much it has lost lately.</summary>
+    internal float Vitality;
+    internal float RecentDamage;
+
+    /// <summary>1 once it has made up its mind about taking cover, until it is no longer in trouble.</summary>
+    internal int HasDecidedOnCover;
+
+    /// <summary>When it may come out of cover, or 0 while it is on its way there.</summary>
+    internal int CoverEnd;
 
     /// <summary>Each is 1 while a script has turned that off.</summary>
     internal int IsBlind;
@@ -193,6 +214,16 @@ internal struct SquadData
 {
     /// <summary>How many actors have been placed in it since the level started.</summary>
     public int Placed;
+
+    /// <summary>1 once a script has told it to defend, which changes the firing positions it uses.</summary>
+    public int IsDefending;
+}
+
+/// <summary>How one encounter is doing.</summary>
+internal struct EncounterData
+{
+    /// <summary>The tick after one of its actors last threw a grenade, or 0 if none has.</summary>
+    public int GrenadeThrown;
 }
 
 /// <summary>A sound that actors will hear on the next tick.</summary>

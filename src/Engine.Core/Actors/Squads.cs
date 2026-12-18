@@ -37,6 +37,23 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     internal Squad? Find(in ActorData actor) =>
         actor.Encounter == 0 ? null : world.Level.Encounters[actor.Encounter - 1].Squads[actor.Squad].Source;
 
+    /// <summary>The groups of firing positions an actor's squad lets it use for something right now.</summary>
+    internal PositionGroups FindGroups(in ActorData actor, PositionUse use)
+    {
+        if (Find(actor) is not Squad squad)
+        {
+            return PositionGroups.None;
+        }
+
+        bool isDefending = world.State.Squads.Items[Level.FindSquadNumber(actor.Encounter - 1, actor.Squad)].IsDefending != 0;
+        return use switch
+        {
+            PositionUse.Fight => isDefending ? squad.Defending : squad.Attacking,
+            PositionUse.Search => isDefending ? squad.DefendingSearch : squad.AttackingSearch,
+            _ => isDefending ? squad.DefendingGuard : squad.AttackingGuard,
+        };
+    }
+
     internal bool MaySearch(in ActorData actor) => Find(actor) is not Squad squad
         || ((squad.Flags & SquadFlags.NeverSearch) == 0
             && world.Level.Encounters[actor.Encounter - 1].Source.SearchBehavior != SearchBehavior.Never);
@@ -60,12 +77,17 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
                 if (FindNew(old, next, i, j) is var (encounter, squad))
                 {
                     squads[Level.FindSquadNumber(encounter, squad)].Placed += before[Level.FindSquadNumber(i, j)].Placed;
+                    squads[Level.FindSquadNumber(encounter, squad)].IsDefending = before[Level.FindSquadNumber(i, j)].IsDefending;
                 }
             }
         }
 
+        // When the last grenade was thrown is not worth carrying over.
+        world.State.Encounters.Clear();
         foreach (ref ActorData actor in Actors)
         {
+            // Firing positions may have been renumbered too, so everyone picks again.
+            (actor.Position, actor.PositionEnd) = (0, 0);
             if (!actor.IsActive || actor.Encounter == 0)
             {
                 continue;
@@ -139,6 +161,7 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     {
         actor.State = state;
         (actor.MovePosition, actor.MoveStep, actor.MoveEnd) = (0, 1, 0);
+        (actor.Position, actor.PositionEnd) = (0, 0);
         if (state == SquadState.Alert)
         {
             ActorSystem.Alarm(ref actor, Alertness.Guard);
@@ -165,9 +188,13 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     }
 
     /// <summary>Called when an actor gets to where it was going.</summary>
-    internal void Arrive(ref ActorData actor)
+    internal void Arrive(ref ActorData actor, ActorTag tag)
     {
-        if (actor.MovePosition != 0 && Find(actor) is Squad squad && actor.MovePosition <= squad.MovePositions.Count)
+        if (actor.State >= SquadState.Guarding)
+        {
+            actor.MoveEnd = world.Tick + system.Positions.PickStay(actor, tag);
+        }
+        else if (actor.MovePosition != 0 && Find(actor) is Squad squad && actor.MovePosition <= squad.MovePositions.Count)
         {
             actor.MoveEnd = world.Tick + system.Pick(squad.MovePositions[actor.MovePosition - 1].Time);
         }
@@ -178,8 +205,13 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     /// state is one of the moving ones and it has stayed long enough. Returns true
     /// if it set off.
     /// </summary>
-    internal bool Patrol(ref ActorData actor, in BipedData biped, Vector3 feet)
+    internal bool Patrol(ref ActorData actor, in BipedData biped, ActorTag tag, Vector3 feet)
     {
+        if (actor.State >= SquadState.Guarding)
+        {
+            return system.Positions.Guard(ref actor, biped, tag, feet);
+        }
+
         if (actor.State < SquadState.MovingLoop || world.Tick < actor.MoveEnd
             || Find(actor) is not Squad squad || squad.MovePositions.Count == 0)
         {
@@ -225,7 +257,7 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
         if (Vector3.Distance(feet, actor.Post) <= Reach)
         {
             // It is there already, so it only has to wait again.
-            Arrive(ref actor);
+            Arrive(ref actor, tag);
             return false;
         }
 
@@ -463,6 +495,26 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
         }
 
         return true;
+    }
+
+    /// <summary>Switches squads between the firing positions they attack from and the ones they defend from.</summary>
+    internal void SetDefending(int ai, bool isDefending)
+    {
+        (int encounter, int first, int end) = FindSquads(ai);
+        for (int i = first; i < end; i++)
+        {
+            world.State.Squads.Items[Level.FindSquadNumber(encounter, i)].IsDefending = isDefending ? 1 : 0;
+        }
+
+        foreach (ref ActorData actor in Actors)
+        {
+            if (IsIn(actor, ai))
+            {
+                // Whoever is standing somewhere picks again at once. Whoever is on the way gets there first.
+                actor.PositionEnd = Math.Min(actor.PositionEnd, world.Tick);
+                actor.MoveEnd = Math.Min(actor.MoveEnd, world.Tick);
+            }
+        }
     }
 
     internal void SetBlind(int ai, bool isBlind)

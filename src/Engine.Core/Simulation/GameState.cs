@@ -25,6 +25,9 @@ public sealed class GameState
     public const int MaxSquads = 32;
     public const int MaxSquadSize = 32;
 
+    /// <summary>The most firing positions in one encounter.</summary>
+    public const int MaxFiringPositions = 256;
+
     public const int MaxWeapons = 256;
     internal const int MaxProjectiles = 256;
     internal const int MaxEffects = 256;
@@ -33,7 +36,7 @@ public sealed class GameState
     private const int MaxNoises = 64;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 6;
+    private const int CurrentVersion = 7;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -47,7 +50,7 @@ public sealed class GameState
         _sections =
         [
             _identity, _header, _player,
-            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Squads, Noises, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Noises, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Scripts.Sections,
             physics,
         ];
@@ -77,6 +80,9 @@ public sealed class GameState
 
     /// <summary>The mind of each biped that has one. The same slots as <see cref="Bipeds"/>.</summary>
     internal StateArray<ActorData> Actors { get; } = new(MaxBipeds);
+
+    /// <summary>How each encounter is doing. The same order as <see cref="Level.Encounters"/>.</summary>
+    internal StateArray<EncounterData> Encounters { get; } = new(MaxEncounters);
 
     /// <summary>How each squad is doing. Squads are numbered through the whole level: see <see cref="Level.FindSquadNumber"/>.</summary>
     internal StateArray<SquadData> Squads { get; } = new(MaxEncounters * MaxSquads);

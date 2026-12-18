@@ -47,8 +47,9 @@ knows the direction but guesses no further than 15 m.
 | Return | Goes back to its post |
 | Alert | Watches the place where it thinks something is |
 | Search | Goes there, then looks around nearby |
-| Fight | Shoots and throws grenades at an enemy it can see, from where it stands |
+| Fight | Shoots and throws grenades at an enemy it can see, moving between [firing positions](encounters.md) |
 | Avoid | Runs from a grenade, still shooting if it can |
+| Cover | Goes to a firing position its enemy cannot see, and waits there |
 
 - **It can be fooled.** It only knows what it saw or heard. A grenade in a far corner
   sends it to that corner.
@@ -80,6 +81,34 @@ the target is out of range, a friend is too close, or too few enemies would be h
 fires a burst at the place where it lost sight of someone, and how often it runs from a
 grenade.
 
+**Where it stands.** These decide how an actor uses its squad's
+[firing positions](encounters.md):
+
+| Tag | Setting | What it changes | Trooper |
+|---|---|---|---|
+| variant | `desired_combat_range` | The distance it likes to fight from | 8–20 m |
+| actor | `combat_position_time` | How long it stays at one position | 4–9 s |
+| actor | `guard_position_time` | The same, while guarding | 6–14 s |
+| actor | `old_position_avoid_dist` | Its next position is at least this far from the last | 3 m |
+| actor | `friend_avoid_dist` | It does not pick a position this close to a friend | 2.5 m |
+
+**Cover.** An actor thinks about hiding when it gets into trouble, and makes up its mind
+once each time.
+
+| Tag | Setting | What it changes | Trooper |
+|---|---|---|---|
+| actor | `hide_shield_fraction` | It is in trouble when its shield is below this | 0.3 |
+| actor | `cover_damage_threshold` | So is losing about this much health and shield within two seconds | 0.4 |
+| actor | `dive_into_cover_chance` | The chance that it then hides | 0.8 |
+| actor | `max_seek_cover_distance` | The furthest it goes to hide | 12 m |
+| actor | `hide_behind_cover_time` | How long it stays hidden | 3–6 s |
+| actor | `attack_shield_fraction` | It also waits for its shield to be above this | 0.8 |
+| actor | `emerge_from_cover_chance` | The chance that it comes out when its time is up | 0.6 |
+| actor | `pursue_shield_fraction` | It only goes looking for a lost enemy above this | 0.5 |
+
+**Taking turns.** With `encounter_grenade_timeout`, nobody throws a grenade within 4
+seconds of someone else in the same encounter.
+
 **Rank.** A variant can have its own weapon, health, shield and damage. Actors reload, but
 never run out of ammunition.
 
@@ -107,6 +136,7 @@ Tick *Senses* in Builder's Tool window, or just select an actor. The outline is 
 | `Senses` | Seeing and hearing. The only thing that may tell an actor where someone is. |
 | `ActorSystem` | Decides what each actor does, and works its controls |
 | `Combat` | Bursts, aim and grenades |
+| `Positions` | Where to stand, and when to hide |
 | `ActorData` | One mind, in the same slot as its biped |
 | `Prop` | What one actor believes about one enemy. It keeps track of up to 8. |
 
@@ -126,8 +156,6 @@ Evolved, by name where possible. The values are our own.
 
 | Not here yet | Waiting for |
 |---|---|
-| Choosing where to stand, taking cover, keeping a distance | Firing positions, the next step of Phase 7 |
-| Taking turns to throw grenades | The same step |
-| Going berserk, panic, retreating | The step after that |
+| Going berserk, panic, retreating | The next step of Phase 7 |
 | Melee, crouching, diving | Animation, in Phase 8 |
 | Noticing and using vehicles | Phase 10 |

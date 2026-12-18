@@ -36,6 +36,9 @@ public sealed class LevelEditor
     /// <summary>Where a squad patrols. Like player starts, nothing is ever made from them.</summary>
     public const string MovePositionBlock = "move_positions";
 
+    /// <summary>Where the actors of an encounter may stand. These are inside an encounter, beside its squads.</summary>
+    public const string FiringPositionBlock = "firing_positions";
+
     private const string EncounterBlock = "encounters";
     private const string SquadBlock = "squads";
     private const string ActorPalette = "actor_palette";
@@ -264,6 +267,13 @@ public sealed class LevelEditor
         var scenario = (ScenarioTag)Document.Slot.Tag;
         for (int i = 0; i < scenario.Encounters.Count; i++)
         {
+            TagBlock<FiringPosition> positions = scenario.Encounters[i].FiringPositions;
+            for (int k = 0; k < positions.Count; k++)
+            {
+                string letter = positions[k].GroupIndex.ToString().ToLowerInvariant();
+                yield return (new PlacedObject(FiringPositionBlock, k, 0, i), $"{scenario.Encounters[i].Name} position {k + 1} ({letter})", "");
+            }
+
             for (int j = 0; j < scenario.Encounters[i].Squads.Count; j++)
             {
                 Squad squad = scenario.Encounters[i].Squads[j];
@@ -287,7 +297,8 @@ public sealed class LevelEditor
     public static string DescribeSquad(Squad squad, int index) => squad.Name.Length > 0 ? squad.Name : $"squad {index + 1}";
 
     /// <summary>True for things that only mark a place, and never exist in the running level.</summary>
-    public static bool IsMarker(PlacedObject placed) => placed.Block is StartBlock or JumpBlock or MovePositionBlock;
+    public static bool IsMarker(PlacedObject placed) =>
+        placed.Block is StartBlock or JumpBlock or MovePositionBlock or FiringPositionBlock;
 
     /// <summary>Where a placement, encounter or squad is in the scenario: each block to go into, and which of its elements.</summary>
     /// <param name="placed">For an encounter or squad, anything with its numbers and an empty block name.</param>
@@ -341,6 +352,11 @@ public sealed class LevelEditor
             return (move.Position, Angles.ToQuaternion(new Vector3(move.Facing, 0, 0)), MarkerSize);
         }
 
+        if (element is FiringPosition firing)
+        {
+            return (firing.Position, Quaternion.Identity, MarkerSize);
+        }
+
         DatumHandle handle = FindLive(placed);
         if (!handle.IsNone)
         {
@@ -375,6 +391,11 @@ public sealed class LevelEditor
         if (element is JumpHint)
         {
             element = TagEdits.Set(structure, element, placed.Part == 0 ? "start" : "end", Round(position, 3));
+        }
+        else if (element is FiringPosition)
+        {
+            // It faces no way in particular.
+            element = TagEdits.Set(structure, element, "position", Round(position, 3));
         }
         else
         {
@@ -570,6 +591,25 @@ public sealed class LevelEditor
         return null;
     }
 
+    /// <summary>Adds a place for the actors of an encounter to stand, and selects it.</summary>
+    /// <param name="position">On the ground.</param>
+    /// <returns>Why it could not be added, or null.</returns>
+    public string? PlaceFiringPosition(int encounter, Vector3 position, PositionGroup group)
+    {
+        var where = new PlacedObject(FiringPositionBlock, 0, 0, encounter);
+        (TagField field, ITagBlock block) = FindBlock(Document.Slot.Tag, where);
+        if (block.Count == field.MaxCount)
+        {
+            return $"An encounter can have {field.MaxCount} firing positions at most.";
+        }
+
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "position", Round(position, 3));
+        element = TagEdits.Set(field.Element!, element, "group_index", group);
+        Document.Edit(WithBlock(Document.Slot.Tag, where, TagEdits.Insert(field, block, block.Count, element)));
+        Selection = where with { Index = block.Count };
+        return null;
+    }
+
     /// <summary>Copies the selected object and selects the copy.</summary>
     /// <returns>Why it could not be copied, or null.</returns>
     public string? DuplicateSelected()
@@ -594,6 +634,11 @@ public sealed class LevelEditor
         if (element is MovePosition move)
         {
             return PlaceMovePosition(placed.Encounter, placed.Squad, move.Position + aside, move.Facing);
+        }
+
+        if (element is FiringPosition firing)
+        {
+            return PlaceFiringPosition(placed.Encounter, firing.Position + aside, firing.GroupIndex);
         }
 
         TagField field = GetField(placed.Block);
