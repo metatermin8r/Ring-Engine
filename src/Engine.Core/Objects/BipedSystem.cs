@@ -132,14 +132,36 @@ public sealed class BipedSystem
             : going.Length() < SlowestMove ? AnimationAction.Idle
             : MathF.Abs(along) >= MathF.Abs(across) ? along > 0 ? AnimationAction.MoveFront : AnimationAction.MoveBack
             : across > 0 ? AnimationAction.MoveRight : AnimationAction.MoveLeft;
-        string label = biped.Weapon.IsNone ? Unarmed : ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).Label;
-        int clip = graph.Find(AnimationGraphTag.Standing, label, action) + 1;
+        int clip = graph.Find(AnimationGraphTag.Standing, FindLabel(biped), action) + 1;
         if (clip != biped.Animation)
         {
             (biped.LastAnimation, biped.LastAnimationStart) = (biped.Animation, biped.AnimationStart);
             (biped.Animation, biped.AnimationStart) = (clip, _world.Tick);
         }
     }
+
+    /// <summary>Lays a clip over whatever a biped is playing, if its character has one for that. It plays once.</summary>
+    internal void PlayOver(DatumHandle biped, AnimationAction action)
+    {
+        if (_world.Objects.Exists(biped) && _world.Objects.Get(biped).Type == ObjectType.Biped)
+        {
+            PlayOver(ref Pool.Get(_world.Objects.Get(biped).Details), (BipedTag)_world.Objects.GetDefinition(biped), action);
+        }
+    }
+
+    private void PlayOver(ref BipedData biped, BipedTag tag, AnimationAction action)
+    {
+        if (tag.AnimationGraph.Tag is AnimationGraphTag graph)
+        {
+            // Unlike the clip underneath, nothing else will do in its place.
+            int clip = graph.FindExactly(AnimationGraphTag.Standing, FindLabel(biped), action);
+            (biped.Overlay, biped.OverlayStart) = clip < 0 ? (biped.Overlay, biped.OverlayStart) : (clip + 1, _world.Tick);
+        }
+    }
+
+    /// <summary>Which of a character's sets of clips goes with what a biped has in hand.</summary>
+    private string FindLabel(in BipedData biped) =>
+        biped.Weapon.IsNone ? Unarmed : ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).Label;
 
     /// <summary>Turns a biped to look some way, no faster than it is able to.</summary>
     /// <param name="yaw">In radians, like <paramref name="pitch"/>.</param>
@@ -299,6 +321,7 @@ public sealed class BipedSystem
         {
             biped.Grenades -= mind is not null && (mind.Flags & ActorVariantFlags.HasUnlimitedGrenades) != 0 ? 0 : 1;
             biped.NextGrenade = _world.Tick + EngineInfo.ToTicks(0.8f);
+            PlayOver(ref biped, tag, AnimationAction.ThrowGrenade);
             if (mind is not null)
             {
                 // Actors work out exactly how to throw it.
@@ -356,6 +379,7 @@ public sealed class BipedSystem
         {
             weapon.ReloadDone = _world.Tick + Math.Max(EngineInfo.ToTicks(weaponTag.ReloadTime), 1);
             MakeWeaponEffect(biped, tag, weaponTag.ReloadingEffect);
+            _world.Bipeds.PlayOver(biped.Object, AnimationAction.Reload1);
             return;
         }
 
@@ -386,6 +410,7 @@ public sealed class BipedSystem
         }
 
         _world.Actors.MakeNoise(weaponTag.FiringNoise, eye, biped.Object, isAtSource: true);
+        _world.Bipeds.PlayOver(biped.Object, AnimationAction.Fire1);
         _world.Effects.Create(
             weaponTag.FiringEffect.Slot,
             eye + Vector3.Transform(FindBarrel(weaponTag), aim),

@@ -31,5 +31,6 @@
   "triangle_count": 156,
   "nodes": [],
   "turn_around": false,
+  "markers": [],
   "geometry": { "bytes": 11856, "hash": "1084e39af62db331" }
 }

@@ -14,6 +14,17 @@ public enum AnimationAction
     MoveLeft,
     MoveRight,
     Airborne,
+
+    // These are laid over whatever else is playing, once, and take over only the bones they move.
+    ThrowGrenade,
+    SurpriseFront,
+    Berserk,
+    Panic,
+    Fire1,
+    Reload1,
+
+    /// <summary>Not played but looked up: one pose for each step from looking straight down to straight up.</summary>
+    AimStill,
 }
 
 /// <summary>
@@ -46,8 +57,36 @@ public sealed class AnimationGraphTag : Tag
     [TagField("Which clip is played for what, by stance.", MaxCount = 16, IsImported = true)]
     public TagBlock<AnimationUnit> Units { get; private set; } = TagBlock<AnimationUnit>.Empty;
 
-    [TagField("Every frame of every clip: where each bone is compared with its parent.", IsImported = true)]
+    [TagField("Every frame of every clip: where each bone is compared with its parent. Then, for each clip, which bones it moves.", IsImported = true)]
     public TagData Frames { get; private set; } = TagData.Empty;
+
+    /// <summary>How many bytes say which bones one clip moves: a bit for each of the most bones there can be.</summary>
+    public const int MaskSize = 16;
+
+    private int FrameCount
+    {
+        get
+        {
+            int frames = 0;
+            for (int i = 0; i < Animations.Count; i++)
+            {
+                frames += Animations[i].FrameCount;
+            }
+
+            return frames;
+        }
+    }
+
+    /// <summary>
+    /// True if a clip moves a bone. A clip laid over another takes over only the bones
+    /// it moves, and leaves the rest to what is underneath. Only valid when <see cref="FindDataProblem"/> returns null.
+    /// </summary>
+    /// <param name="node">One of this graph's bones.</param>
+    public bool Moves(int animation, int node) =>
+        (Frames.Bytes[FrameCount * Nodes.Count * NodePose.SizeInBytes + animation * MaskSize + node / 8] >> (node % 8) & 1) != 0;
+
+    /// <summary>How long a clip takes to play once, in seconds.</summary>
+    public float GetDuration(int animation) => (Animations[animation].FrameCount - 1) / Animations[animation].FramesPerSecond;
 
     /// <summary>The frames of one clip, one bone after another. Only valid when <see cref="FindDataProblem"/> returns null.</summary>
     public ReadOnlySpan<NodePose> GetFrames(int animation)
@@ -69,9 +108,30 @@ public sealed class AnimationGraphTag : Tag
     /// <param name="weapon">The weapon's label, or "" for none in hand.</param>
     public int Find(string unit, string weapon, AnimationAction action)
     {
-        if (Units.Count == 0)
+        if (FindSet(unit, weapon) is not AnimationWeapon held)
         {
             return -1;
+        }
+
+        int found = FindIn(held, action);
+        if (found < 0 && action is AnimationAction.MoveBack or AnimationAction.MoveLeft or AnimationAction.MoveRight)
+        {
+            found = FindIn(held, AnimationAction.MoveFront);
+        }
+
+        return found >= 0 ? found : FindIn(held, AnimationAction.Idle);
+    }
+
+    /// <summary>The clip in a slot, or -1 if it is empty. Nothing else is used in its place, as it is for <see cref="Find"/>.</summary>
+    public int FindExactly(string unit, string weapon, AnimationAction action) =>
+        FindSet(unit, weapon) is AnimationWeapon held ? FindIn(held, action) : -1;
+
+    /// <summary>The clips for a stance and a weapon, or the character's first of each if it has none for those.</summary>
+    private AnimationWeapon? FindSet(string unit, string weapon)
+    {
+        if (Units.Count == 0)
+        {
+            return null;
         }
 
         // Counted loops throughout, because this runs for every biped on every tick and must not allocate.
@@ -83,7 +143,7 @@ public sealed class AnimationGraphTag : Tag
 
         if (stance.Weapons.Count == 0)
         {
-            return -1;
+            return null;
         }
 
         AnimationWeapon held = stance.Weapons[0];
@@ -92,13 +152,7 @@ public sealed class AnimationGraphTag : Tag
             held = stance.Weapons[i].Label == weapon ? stance.Weapons[i] : held;
         }
 
-        int found = FindIn(held, action);
-        if (found < 0 && action is AnimationAction.MoveBack or AnimationAction.MoveLeft or AnimationAction.MoveRight)
-        {
-            found = FindIn(held, AnimationAction.MoveFront);
-        }
-
-        return found >= 0 ? found : FindIn(held, AnimationAction.Idle);
+        return held;
     }
 
     public override string? FindDataProblem()
@@ -114,7 +168,8 @@ public sealed class AnimationGraphTag : Tag
             frames += clip.FrameCount;
         }
 
-        if (Frames.Bytes.Length != frames * Nodes.Count * NodePose.SizeInBytes)
+        // A graph with no bones has nothing to say about which bones its clips move.
+        if (Frames.Bytes.Length != frames * Nodes.Count * NodePose.SizeInBytes + (Nodes.Count > 0 ? (long)Animations.Count * MaskSize : 0))
         {
             return "The frames do not match the number of clips, frames and bones.";
         }

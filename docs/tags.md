@@ -22,7 +22,7 @@ dotnet run --project src/Lifeworker
 | `navmesh` | Where characters can walk in a level. [Generated](navigation.md), never edited by hand. |
 | `physics_settings` | Gravity, friction and similar values for a level |
 | `model` | A 3D shape and how its surfaces look, with its bones if it has any, made by importing |
-| `animation_graph` | A character's clips. See [animation](animation.md). |
+| `animation_graph` | A character's clips, slotted by what it is doing. See [animation](animation.md). |
 | `bitmap` | An image, made by importing |
 | `sound`, `dialogue` | A sound, and what a character says when. The voices are not kept in the repository: see [sound](sound.md). |
 

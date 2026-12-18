@@ -1,26 +1,48 @@
 using System.Numerics;
+using Engine.Core.Simulation;
 using Engine.Core.Tags;
 
 namespace Engine.Core.Rendering;
 
+/// <summary>Everything about what a model is playing that decides where its bones are.</summary>
+/// <param name="Animation">The clip underneath, or -1 for none.</param>
+/// <param name="Seconds">How long that clip has been playing.</param>
+/// <param name="LastAnimation">The clip it was playing before, or -1. It eases from that one into this one.</param>
+/// <param name="LastSeconds">How long that one had been playing by now.</param>
+/// <param name="Overlay">A clip laid over those, or -1. It plays once, on the bones it moves.</param>
+/// <param name="Aim">A clip with a pose for each step from looking straight down to straight up, or -1.</param>
+/// <param name="Pitch">How far up it is looking, in radians.</param>
+public readonly record struct Playing(
+    AnimationGraphTag? Graph, int Animation = -1, float Seconds = 0, int LastAnimation = -1, float LastSeconds = 0,
+    int Overlay = -1, float OverlaySeconds = 0, int Aim = -1, float Pitch = 0);
+
 /// <summary>
-/// Works out where a model's bones are from the clip it is playing. Only front-ends
-/// use this. The simulation knows which clip and since when, and never a pose, so
+/// Works out where a model's bones are from what it is playing. Only front-ends
+/// use this. The simulation knows which clips and since when, and never a pose, so
 /// nothing here can change how a level plays out (Law 3).
 /// </summary>
+/// <remarks>
+/// The layers are fixed, as Law 9 asks: a clip underneath for the whole body, one
+/// clip laid over it on the bones that clip moves, and then the turn that aiming adds.
+/// </remarks>
 public sealed class Poser
 {
     /// <summary>How long one clip takes to give way to the next.</summary>
     public const float BlendSeconds = 0.18f;
 
+    /// <summary>How long a clip that is laid over takes to come in, and to go again, unless it is too short for that.</summary>
+    private const float OverlayIn = 0.06f;
+    private const float OverlayOut = 0.14f;
+
     private readonly NodePose[] _pose = new NodePose[ModelTag.MaxNodes];
-    private readonly NodePose[] _before = new NodePose[ModelTag.MaxNodes];
+    private readonly NodePose[] _other = new NodePose[ModelTag.MaxNodes];
     private readonly Matrix4x4[] _world = new Matrix4x4[ModelTag.MaxNodes];
     private readonly Dictionary<(ModelTag Model, AnimationGraphTag Graph), int[]?> _maps = [];
 
-    /// <summary>Where every bone of a clip is at some time, compared with its parent. A clip goes round for ever.</summary>
+    /// <summary>Where every bone of a clip is at some time, compared with its parent.</summary>
     /// <param name="pose">One for each of the graph's bones.</param>
-    public static void Sample(AnimationGraphTag graph, int animation, float seconds, Span<NodePose> pose)
+    /// <param name="loops">True for a clip that goes round for ever, false for one that stops on its last frame.</param>
+    public static void Sample(AnimationGraphTag graph, int animation, float seconds, Span<NodePose> pose, bool loops = true)
     {
         AnimationClip clip = graph.Animations[animation];
         ReadOnlySpan<NodePose> frames = graph.GetFrames(animation);
@@ -29,7 +51,7 @@ public sealed class Poser
         // The last frame is the first again, so one time round is one frame less than there are.
         int last = clip.FrameCount - 1;
         float at = last == 0 ? 0 : seconds * clip.FramesPerSecond;
-        at = last == 0 ? 0 : at - MathF.Floor(at / last) * last;
+        at = last == 0 ? 0 : loops ? at - MathF.Floor(at / last) * last : Math.Clamp(at, 0, last);
         int first = Math.Clamp((int)at, 0, last);
         int next = Math.Min(first + 1, last);
         for (int i = 0; i < bones; i++)
@@ -42,30 +64,29 @@ public sealed class Poser
     /// Works out, for each bone of a model, what takes a vertex from where the model
     /// was made to where that bone has carried it. With no clip, the model stands at rest.
     /// </summary>
-    /// <param name="animation">The clip, or -1 for none.</param>
-    /// <param name="seconds">How long that clip has been playing.</param>
-    /// <param name="lastAnimation">The clip it was playing before, or -1. It eases from that one into this one.</param>
-    /// <param name="lastSeconds">How long that one had been playing by now.</param>
     /// <param name="bones">One for each of the model's bones.</param>
-    public void FindBones(
-        ModelTag model, AnimationGraphTag? graph, int animation, float seconds, int lastAnimation, float lastSeconds, Span<Matrix4x4> bones)
+    public void FindBones(ModelTag model, in Playing playing, Span<Matrix4x4> bones)
     {
+        AnimationGraphTag? graph = playing.Graph;
         int[]? map = graph is null ? null : FindMap(model, graph);
-        bool isPlaying = map is not null && (uint)animation < (uint)graph!.Animations.Count;
+        bool isPlaying = map is not null && (uint)playing.Animation < (uint)graph!.Animations.Count;
         if (isPlaying)
         {
-            Sample(graph!, animation, seconds, _pose);
-            float share = Math.Clamp(seconds / BlendSeconds, 0, 1);
-            if (share < 1 && (uint)lastAnimation < (uint)graph!.Animations.Count)
+            Sample(graph!, playing.Animation, playing.Seconds, _pose);
+            float share = Math.Clamp(playing.Seconds / BlendSeconds, 0, 1);
+            if (share < 1 && (uint)playing.LastAnimation < (uint)graph!.Animations.Count)
             {
                 // Slow at both ends, which hides the join better than a straight slide.
                 share = share * share * (3 - 2 * share);
-                Sample(graph, lastAnimation, lastSeconds, _before);
+                Sample(graph, playing.LastAnimation, playing.LastSeconds, _other);
                 for (int i = 0; i < graph.Nodes.Count; i++)
                 {
-                    _pose[i] = NodePose.Blend(_before[i], _pose[i], share);
+                    _pose[i] = NodePose.Blend(_other[i], _pose[i], share);
                 }
             }
+
+            LayOver(graph!, playing);
+            Aim(graph!, playing);
         }
 
         ReadOnlySpan<ModelNodeData> nodes = model.NodeData;
@@ -76,6 +97,79 @@ public sealed class Poser
             int parent = model.Nodes[i].Parent;
             _world[i] = parent < 0 ? local : local * _world[parent];
             bones[i] = nodes[i].InverseBind * _world[i];
+        }
+    }
+
+    /// <summary>The same, for a model that is only playing one clip.</summary>
+    public void FindBones(
+        ModelTag model, AnimationGraphTag? graph, int animation, float seconds, int lastAnimation, float lastSeconds, Span<Matrix4x4> bones) =>
+        FindBones(model, new Playing(graph, animation, seconds, lastAnimation, lastSeconds), bones);
+
+    /// <summary>
+    /// Where a marker is and how it is turned, compared with its model, as the bones
+    /// were left by the last call to <see cref="FindBones(ModelTag, in Playing, Span{Matrix4x4})"/> for that model.
+    /// </summary>
+    public Matrix4x4 FindMarker(ModelTag model, int marker)
+    {
+        ModelMarker place = model.Markers[marker];
+        Matrix4x4 local = Matrix4x4.CreateFromQuaternion(Angles.ToQuaternion(place.Rotation)) * Matrix4x4.CreateTranslation(place.Position);
+        return (uint)place.Node < (uint)model.Nodes.Count ? local * _world[place.Node] : local;
+    }
+
+    /// <summary>Lets the clip that is laid over take the bones it moves, easing in and out again.</summary>
+    private void LayOver(AnimationGraphTag graph, in Playing playing)
+    {
+        if ((uint)playing.Overlay >= (uint)graph.Animations.Count)
+        {
+            return;
+        }
+
+        float length = graph.GetDuration(playing.Overlay);
+        if (playing.OverlaySeconds < 0 || playing.OverlaySeconds >= length)
+        {
+            return;
+        }
+
+        // A clip as short as one shot has no time to ease for long.
+        float share = Math.Min(
+            playing.OverlaySeconds / Math.Min(OverlayIn, length / 3), (length - playing.OverlaySeconds) / Math.Min(OverlayOut, length / 3));
+        share = Math.Clamp(share, 0, 1);
+        Sample(graph, playing.Overlay, playing.OverlaySeconds, _other, loops: false);
+        for (int i = 0; i < graph.Nodes.Count; i++)
+        {
+            if (graph.Moves(playing.Overlay, i))
+            {
+                _pose[i] = NodePose.Blend(_pose[i], _other[i], share);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds the turn that looking up or down takes. The aiming clip is not played: its
+    /// frames run evenly from straight down to straight up, and the one for the pitch
+    /// is looked up. What is added is how that frame differs from the level one in the middle.
+    /// </summary>
+    private void Aim(AnimationGraphTag graph, in Playing playing)
+    {
+        if ((uint)playing.Aim >= (uint)graph.Animations.Count || graph.Animations[playing.Aim].FrameCount < 3)
+        {
+            return;
+        }
+
+        ReadOnlySpan<NodePose> frames = graph.GetFrames(playing.Aim);
+        int bones = graph.Nodes.Count;
+        int last = graph.Animations[playing.Aim].FrameCount - 1;
+        float at = Math.Clamp((playing.Pitch / MathF.PI + 0.5f) * last, 0, last);
+        int first = Math.Min((int)at, last - 1);
+        int level = last / 2;
+        for (int i = 0; i < bones; i++)
+        {
+            if (graph.Moves(playing.Aim, i))
+            {
+                Quaternion looked = Quaternion.Slerp(frames[first * bones + i].Rotation, frames[(first + 1) * bones + i].Rotation, at - first);
+                Quaternion added = Quaternion.Concatenate(Quaternion.Inverse(frames[level * bones + i].Rotation), looked);
+                _pose[i] = _pose[i] with { Rotation = Quaternion.Normalize(Quaternion.Concatenate(_pose[i].Rotation, added)) };
+            }
         }
     }
 

@@ -4,23 +4,18 @@
   "source": "objects/characters/trooper/trooper.glb",
   "materials": [
     {
-      "name": "shell",
-      "color": [0.72, 0.36, 0.2],
+      "name": "armor",
+      "color": [0.295, 0.369, 0.263],
       "bitmap": null
     },
     {
-      "name": "bone",
-      "color": [0.78, 0.74, 0.64],
+      "name": "suit",
+      "color": [0.096, 0.108, 0.13],
       "bitmap": null
     },
     {
-      "name": "cloth",
-      "color": [0.22, 0.2, 0.24],
-      "bitmap": null
-    },
-    {
-      "name": "lamp",
-      "color": [0.55, 0.95, 0.9],
+      "name": "visor",
+      "color": [1, 0.706, 0.241],
       "bitmap": null
     }
   ],
@@ -28,28 +23,96 @@
     {
       "material": 0,
       "first_triangle": 0,
-      "triangle_count": 60
-    },
-    {
-      "material": 1,
-      "first_triangle": 60,
       "triangle_count": 72
     },
     {
-      "material": 2,
-      "first_triangle": 132,
+      "material": 1,
+      "first_triangle": 72,
       "triangle_count": 108
     },
     {
-      "material": 3,
-      "first_triangle": 240,
+      "material": 2,
+      "first_triangle": 180,
       "triangle_count": 12
     }
   ],
-  "size": [0.745, 1.89, 0.59000003],
-  "vertex_count": 504,
-  "triangle_count": 252,
-  "nodes": [],
+  "size": [0.65000004, 1.87, 0.32],
+  "vertex_count": 384,
+  "triangle_count": 192,
+  "nodes": [
+    {
+      "name": "root",
+      "parent": -1
+    },
+    {
+      "name": "pelvis",
+      "parent": 0
+    },
+    {
+      "name": "spine",
+      "parent": 1
+    },
+    {
+      "name": "r thigh",
+      "parent": 1
+    },
+    {
+      "name": "l thigh",
+      "parent": 1
+    },
+    {
+      "name": "head",
+      "parent": 2
+    },
+    {
+      "name": "r upperarm",
+      "parent": 2
+    },
+    {
+      "name": "l upperarm",
+      "parent": 2
+    },
+    {
+      "name": "r calf",
+      "parent": 3
+    },
+    {
+      "name": "l calf",
+      "parent": 4
+    },
+    {
+      "name": "r forearm",
+      "parent": 6
+    },
+    {
+      "name": "l forearm",
+      "parent": 7
+    },
+    {
+      "name": "r foot",
+      "parent": 8
+    },
+    {
+      "name": "l foot",
+      "parent": 9
+    },
+    {
+      "name": "r hand",
+      "parent": 10
+    },
+    {
+      "name": "l hand",
+      "parent": 11
+    }
+  ],
   "turn_around": false,
-  "geometry": { "bytes": 19152, "hash": "b3bf5dd52ef85d5a" }
+  "markers": [
+    {
+      "name": "right hand",
+      "node": 14,
+      "position": [0, -0.060000002, 0],
+      "rotation": [-72.33437, -47.511215, 117.89729]
+    }
+  ],
+  "geometry": { "bytes": 19328, "hash": "9147fb8d45870b3e" }
 }

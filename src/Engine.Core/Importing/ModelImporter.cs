@@ -63,6 +63,7 @@ public sealed partial class Importer
             ("triangle_count", geometry.Indices.Count / 3),
             ("nodes", MakeNodes(nodes, skeleton)),
             ("turn_around", turns),
+            ("markers", MakeMarkers(definition.Fields.First(field => field.Name == "markers"), existing, scene, skeleton, turns)),
             ("geometry", new TagData(data))));
     }
 

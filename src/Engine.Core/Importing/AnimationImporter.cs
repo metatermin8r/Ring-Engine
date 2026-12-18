@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -14,8 +13,9 @@ public sealed partial class Importer
     /// <summary>The text file that may sit beside clips, as in Halo: each line "new name = name of a clip" has that clip used under the new name as well.</summary>
     public const string RenameFile = "rename.txt";
 
+    // Names are compared without their dashes, so that Halo's fire-1 is the slot Fire1.
     private static readonly Dictionary<string, AnimationAction> Actions =
-        Enum.GetValues<AnimationAction>().ToDictionary(action => CleanName(SplitWords(action.ToString())));
+        Enum.GetValues<AnimationAction>().ToDictionary(action => action.ToString().ToLowerInvariant());
 
     /// <summary>
     /// Imports clips from a glTF file, or from every glTF file in a folder, into one
@@ -60,6 +60,7 @@ public sealed partial class Importer
         Skeleton? shared = null;
         var clips = new List<(string Name, int FrameCount, float FramesPerSecond)>();
         var frames = new List<NodePose>();
+        var masks = new List<byte>();
         foreach (string file in files)
         {
             string fileName = Path.GetFileName(file);
@@ -96,7 +97,7 @@ public sealed partial class Importer
                     throw new ImportException($"There are more than {clips.Count} clips.");
                 }
 
-                (int count, float rate) = ReadClip(animation, skeleton, frames);
+                (int count, float rate) = ReadClip(animation, skeleton, frames, masks);
                 clips.Add((name, count, rate));
             }
         }
@@ -109,12 +110,14 @@ public sealed partial class Importer
             ("animations", animations.EmptyBlock!.With(clips.Select(clip => Set(animations.Element!, animations.Element!.Create(),
                 ("name", clip.Name), ("frame_count", clip.FrameCount), ("frames_per_second", clip.FramesPerSecond))))),
             ("units", MakeSlots(definition.Fields.First(field => field.Name == "units"), [.. clips.Select(clip => clip.Name)], folder)),
-            ("frames", new TagData(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(frames))))));
+            ("frames", new TagData([.. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(frames)), .. masks]))));
     }
 
     /// <summary>Works out every frame of a clip and adds them to the list. Returns how many, and how many a second.</summary>
-    private static (int FrameCount, float FramesPerSecond) ReadClip(Animation animation, Skeleton skeleton, List<NodePose> frames)
+    /// <param name="masks">Gains a bit for each bone, set for the ones this clip moves.</param>
+    private static (int FrameCount, float FramesPerSecond) ReadClip(Animation animation, Skeleton skeleton, List<NodePose> frames, List<byte> masks)
     {
+        var mask = new byte[AnimationGraphTag.MaskSize];
         var moves = new ICurveSampler<Vector3>?[skeleton.Joints.Count];
         var turns = new ICurveSampler<Quaternion>?[skeleton.Joints.Count];
         var scales = new ICurveSampler<Vector3>?[skeleton.Joints.Count];
@@ -127,6 +130,7 @@ public sealed partial class Importer
                 continue;
             }
 
+            mask[bone / 8] |= (byte)(1 << bone % 8);
             if (channel.GetTranslationSampler() is { } move)
             {
                 moves[bone] = move.CreateCurveSampler();
@@ -164,6 +168,7 @@ public sealed partial class Importer
             }
         }
 
+        masks.AddRange(mask);
         return (count, rate);
 
         void Measure<T>(IAnimationSampler<T> sampler)
@@ -218,7 +223,7 @@ public sealed partial class Importer
         {
             (string name, int clip) = names[i];
             string[] words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length != 3 || !Actions.TryGetValue(CleanName(words[2]), out AnimationAction action))
+            if (words.Length != 3 || !Actions.TryGetValue(CleanName(words[2]).Replace("_", "", StringComparison.Ordinal), out AnimationAction action))
             {
                 if (i >= clips.Length)
                 {
@@ -271,8 +276,4 @@ public sealed partial class Importer
 
         return units.EmptyBlock!.With(stances);
     }
-
-    /// <summary>Puts a space before each capital, so that MoveFront reads "Move Front".</summary>
-    private static string SplitWords(string name) =>
-        string.Concat(name.Select((letter, index) => index > 0 && char.IsUpper(letter) ? " " + letter : letter.ToString(CultureInfo.InvariantCulture)));
 }

@@ -21,11 +21,11 @@ constitution if it needs it, then delete the entry here.
 - **Review of animation so far.** Made without the developer: the fields of the
   `animation_graph` tag, the six things a biped can be doing, how an empty slot is filled,
   the 72 bones, and the fifth of a second one clip takes to give way to the next.
-- **A basic character with clips.** The developer's own Sentinel character is used to try
-  animation, and stays out of the repository: it is not meant to ship with the engine for
-  now. The demo's trooper is still a rigid model, so nothing committed moves its limbs
-  until a crude test character with clips is made for the repository.
-- **Weapons in the hand.** A held weapon is drawn at a fixed place in front of the biped,
-  which only roughly meets the hands of a model with bones. It needs a marker on the hand
-  bone, and a way to line the weapon up with it, as Halo's grip and hand markers do.
+- **The basic trooper.** The demo's character is made by `scripts/make-trooper.cs` and is
+  deliberately crude. The developer's own Sentinel character is used to try animation and
+  stays out of the repository: it is not meant to ship with the engine for now.
+- **Review of clips laid over, aiming and markers.** Made without the developer: that a
+  laid-over clip always takes bones over, that aiming looks up pitch only, the marker
+  names `right hand` and `grip`, and where the grips are on the rifle and the pistol.
+  Nobody has watched a character fire, reload or aim.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

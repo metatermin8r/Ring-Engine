@@ -21,7 +21,21 @@ public sealed class SpeechTests : IDisposable
         _level.Write("slug.projectile", """{ "tag": "projectile", "version": 1, "speed": 120, "impact_damage": "slug.damage_effect" }""");
         _level.Write("rifle.weapon", """{ "tag": "weapon", "version": 1, "projectile": "slug.projectile", "spread": 0 }""");
         _level.Write("player.biped", """{ "tag": "biped", "version": 1, "weapon": "rifle.weapon", "health": 1000 }""");
-        _level.Write("guard.biped", """{ "tag": "biped", "version": 1, "default_team": "enemy", "weapon": "rifle.weapon", "health": 100, "shield": 0 }""");
+        _level.Write("nerves.animation_graph", """
+            {
+              "tag": "animation_graph", "version": 1,
+              "animations": [{ "name": "idle" }, { "name": "berserk" }, { "name": "panic" }, { "name": "surprise" }],
+              "units": [{ "label": "stand", "weapons": [{ "label": "rifle", "animations": [
+                { "action": "idle", "animation": 0 }, { "action": "berserk", "animation": 1 },
+                { "action": "panic", "animation": 2 }, { "action": "surprise_front", "animation": 3 }] }] }]
+            }
+            """);
+        _level.Write("guard.biped", """
+            {
+              "tag": "biped", "version": 1, "default_team": "enemy", "weapon": "rifle.weapon", "health": 100, "shield": 0,
+              "animation_graph": "nerves.animation_graph"
+            }
+            """);
         _level.Write("boss.actor", """{ "tag": "actor", "version": 1, "idle_facing_range": 0, "noncombat_idle_speech_time": [600, 600] }""");
         _level.Write("boss.actor_variant", """
             { "tag": "actor_variant", "version": 1, "actor_definition": "boss.actor", "unit": "guard.biped", "flags": ["cannot_use_ranged_weapons"] }
@@ -163,6 +177,9 @@ public sealed class SpeechTests : IDisposable
         Run(world, 30);
         PutPlayer(world, new Vector3(0, 0, -5));
         Assert.Equal([DialogueSlot.Surprise], Listen(world, 60).Select(line => line.Slot));
+
+        // It has a clip for being startled, and that is laid over whatever it was doing.
+        Assert.Equal(4, world.Bipeds.Get(FindGuards(world)[0]).Overlay);
     }
 
     [Fact]
@@ -259,6 +276,7 @@ public sealed class SpeechTests : IDisposable
 
         // Panic cuts in on the cry of pain.
         Assert.Equal([DialogueSlot.Flee], Listen(world, 30).Select(line => line.Slot));
+        Assert.Equal(3, world.Bipeds.Get(FindGuards(world)[0]).Overlay);
     }
 
     [Fact]
@@ -270,6 +288,7 @@ public sealed class SpeechTests : IDisposable
         Run(world, 5);
         Hurt(world, 60);
         Assert.Equal([DialogueSlot.Berserk], Listen(world, 30).Select(line => line.Slot));
+        Assert.Equal(2, world.Bipeds.Get(FindGuards(world)[0]).Overlay);
         Tell(world, "(ai_berserk yard true)");
         Assert.Empty(Heard(world));
     }
@@ -410,7 +429,10 @@ public sealed class SpeechTests : IDisposable
         ulong silent = Play();
         _level.Write("voice.dialogue", """{ "tag": "dialogue", "version": 1 }""");
         _level.Write("guard.biped", """
-            { "tag": "biped", "version": 1, "default_team": "enemy", "weapon": "rifle.weapon", "health": 100, "shield": 0, "dialogue": "voice.dialogue" }
+            {
+              "tag": "biped", "version": 1, "default_team": "enemy", "weapon": "rifle.weapon", "health": 100, "shield": 0,
+              "animation_graph": "nerves.animation_graph", "dialogue": "voice.dialogue"
+            }
             """);
         _level.ReloadTags();
         Assert.Equal(silent, Play());

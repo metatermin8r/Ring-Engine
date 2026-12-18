@@ -112,6 +112,11 @@ public sealed class LevelRenderer : IDisposable
             }
 
             _effect.World = Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
+            if (definition.Tag is WeaponTag && (body is null || handle != body.Value.Weapon) && FindHand(clock, handle, look) is Matrix inHand)
+            {
+                _effect.World = inHand;
+            }
+
             DrawObject(clock, handle, definition.Tag, look, isMissing: definition.State != TagState.Loaded);
         }
 
@@ -184,32 +189,77 @@ public sealed class LevelRenderer : IDisposable
         DrawTriangles(mesh, 0, mesh.TriangleCount, color, null);
     }
 
-    /// <summary>Gets a model's bones ready to be drawn: by the clip its biped is playing, or at rest for anything else.</summary>
+    /// <summary>Gets a model's bones ready to be drawn: by the clips its biped is playing, or at rest for anything else.</summary>
     private void Pose(WorldClock clock, DatumHandle handle, Tag tag, ModelTag model)
     {
         _skinned.World = _effect.World;
-        (AnimationGraphTag? graph, int animation, float seconds, int last, float lastSeconds) = (null, -1, 0, -1, 0);
+        var playing = default(Playing);
         if (tag is BipedTag biped)
         {
-            // What is on screen is part of the way from the tick before last to the last one.
-            World world = clock.World;
-            BipedData data = world.Bipeds.Get(handle);
-            float now = world.Tick - 1 + clock.Blend;
-            (graph, animation, last) = (biped.AnimationGraph.Tag, data.Animation - 1, data.LastAnimation - 1);
-            seconds = (now - data.AnimationStart) / EngineInfo.TicksPerSecond;
-            lastSeconds = (now - data.LastAnimationStart) / EngineInfo.TicksPerSecond;
+            playing = FindPlaying(clock, handle, biped);
 
             // A character is made standing on its origin, and a biped's place is its middle.
             _skinned.World = Matrix.CreateTranslation(0, -biped.Height / 2, 0) * _effect.World;
         }
 
-        _poser.FindBones(model, graph, animation, seconds, last, lastSeconds, _bones);
+        _poser.FindBones(model, playing, _bones);
         for (int i = 0; i < model.Nodes.Count; i++)
         {
             _boneMatrices[i] = _bones[i];
         }
 
         _skinned.SetBoneTransforms(_boneMatrices);
+    }
+
+    /// <summary>Reads what a biped is playing from the state block, as times in seconds.</summary>
+    private static Playing FindPlaying(WorldClock clock, DatumHandle handle, BipedTag biped)
+    {
+        if (biped.AnimationGraph.Tag is not AnimationGraphTag graph)
+        {
+            return default;
+        }
+
+        // What is on screen is part of the way from the tick before last to the last one.
+        World world = clock.World;
+        BipedData data = world.Bipeds.Get(handle);
+        float now = world.Tick - 1 + clock.Blend;
+        string label = world.Objects.Exists(data.Weapon) ? ((WeaponTag)world.Objects.GetDefinition(data.Weapon)).Label : "unarmed";
+        return new Playing(
+            graph, data.Animation - 1, (now - data.AnimationStart) / EngineInfo.TicksPerSecond,
+            data.LastAnimation - 1, (now - data.LastAnimationStart) / EngineInfo.TicksPerSecond,
+            data.Overlay - 1, (now - data.OverlayStart) / EngineInfo.TicksPerSecond,
+            graph.FindExactly(AnimationGraphTag.Standing, label, AnimationAction.AimStill), data.Pitch);
+    }
+
+    /// <summary>
+    /// Where to draw a weapon so that it sits in its owner's hand: its grip marker on the
+    /// owner's hand marker, as in Halo. Null if nobody holds it that way, and it is then
+    /// drawn where the simulation has it.
+    /// </summary>
+    private Matrix? FindHand(WorldClock clock, DatumHandle weapon, IAppearance look)
+    {
+        World world = clock.World;
+        DatumHandle owner = world.State.Weapons.Get(world.Objects.Get(weapon).Details).Owner;
+        if (!world.Objects.Exists(owner) || world.Objects.GetDefinition(owner) is not BipedTag biped
+            || world.Bipeds.Get(owner).Weapon != weapon || biped.Model.Tag is not ModelTag { HasSkeleton: true } body
+            || biped.Model.Slot!.State != TagState.Loaded || body.FindMarker(ModelTag.HandMarker) is not (>= 0 and int hand)
+            || GetMesh(body, () => MakeModel(body)).IsEmpty)
+        {
+            return null;
+        }
+
+        // The owner's bones have to be worked out here, because it may not have been drawn yet.
+        _poser.FindBones(body, FindPlaying(clock, owner, biped), _bones);
+        System.Numerics.Matrix4x4 place = _poser.FindMarker(body, hand);
+        if (look.Model.Tag is ModelTag held && held.FindMarker(ModelTag.GripMarker) is >= 0 and int grip
+            && System.Numerics.Matrix4x4.Invert(_poser.FindMarker(held, grip), out System.Numerics.Matrix4x4 toGrip))
+        {
+            place = toGrip * place;
+        }
+
+        (System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) = clock.GetTransform(owner);
+        return (Matrix)place * Matrix.CreateTranslation(0, -biped.Height / 2, 0)
+            * Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
     }
 
     private void DrawModel(ModelTag model, Mesh mesh)

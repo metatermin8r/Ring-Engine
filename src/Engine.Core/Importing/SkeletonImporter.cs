@@ -66,6 +66,41 @@ public sealed partial class Importer
         }
     }
 
+    /// <summary>
+    /// Reads the markers of a file: every node whose name starts with #. Ones the tag
+    /// already has are kept as they are, because lining one up by hand is the point of them.
+    /// </summary>
+    private static ITagBlock MakeMarkers(TagField field, ModelTag existing, Scene scene, Skeleton? skeleton, bool turns)
+    {
+        var markers = existing.Markers.Cast<TagStruct>().ToList();
+        foreach (Node node in Node.Flatten(scene).Where(node => node.Name?.StartsWith('#') == true))
+        {
+            string name = node.Name[1..].Trim().ToLowerInvariant();
+            if (name.Length == 0 || existing.FindMarker(name) >= 0 || markers.Count >= field.MaxCount)
+            {
+                continue;
+            }
+
+            // Measured from the bone it hangs from, or from the model if it hangs from none.
+            int bone = -1;
+            Matrix4x4 place = turns ? node.WorldMatrix * Turn : node.WorldMatrix;
+            for (Node? above = node.VisualParent; above is not null && skeleton is not null && bone < 0; above = above.VisualParent)
+            {
+                bone = skeleton.Joints.IndexOf(above);
+                if (bone >= 0 && Matrix4x4.Invert(above.WorldMatrix, out Matrix4x4 inverse))
+                {
+                    place = node.WorldMatrix * inverse;
+                }
+            }
+
+            Matrix4x4.Decompose(place, out _, out Quaternion rotation, out Vector3 position);
+            markers.Add(Set(field.Element!, field.Element!.Create(),
+                ("name", name), ("node", bone), ("position", position), ("rotation", Simulation.Angles.FromQuaternion(rotation))));
+        }
+
+        return field.EmptyBlock!.With(markers);
+    }
+
     /// <summary>Returns null if the file has no bones.</summary>
     /// <param name="turns">True to turn the whole skeleton to face the other way.</param>
     private Skeleton? ReadSkeleton(ModelRoot root, bool turns)

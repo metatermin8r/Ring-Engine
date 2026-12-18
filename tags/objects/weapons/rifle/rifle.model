@@ -51,5 +51,13 @@
   "triangle_count": 108,
   "nodes": [],
   "turn_around": false,
+  "markers": [
+    {
+      "name": "grip",
+      "node": -1,
+      "position": [0, -0.06, 0.2],
+      "rotation": [0, 0, 0]
+    }
+  ],
   "geometry": { "bytes": 8208, "hash": "fa936dc78a52b570" }
 }

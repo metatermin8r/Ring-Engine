@@ -88,6 +88,6 @@ depend on things that are not saved. `RayCaster` always picks the lower slot.
 
 ## Not here yet
 
-Characters [fight back](actors.md) and take cover. One with clips [stands and runs](animation.md), but none
-of them moves its arms to fire or reload yet, and the demo's trooper has no clips at all.
+Characters [fight back](actors.md) and take cover, and [move their limbs](animation.md) to run, fire, reload
+and aim. Nobody leaves a body behind, and there are no footsteps yet.
 There is no melee, crouching or falling damage.

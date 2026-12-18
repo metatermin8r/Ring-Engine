@@ -97,6 +97,15 @@ public struct BipedData
     public int LastAnimation;
 
     public int LastAnimationStart;
+
+    /// <summary>
+    /// The clip laid over the others, such as firing or reloading, numbered like
+    /// <see cref="Animation"/>, and the tick it started. It plays once. Whether it has
+    /// finished is for whoever draws it to work out, so it is left here afterwards.
+    /// </summary>
+    public int Overlay;
+
+    public int OverlayStart;
 }
 
 /// <summary>The rest of a weapon.</summary>

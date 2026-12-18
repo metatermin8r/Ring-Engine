@@ -1,0 +1,177 @@
+{
+  "tag": "animation_graph",
+  "version": 1,
+  "source": "objects/characters/trooper/trooper.glb",
+  "turn_around": false,
+  "nodes": [
+    {
+      "name": "root",
+      "parent": -1
+    },
+    {
+      "name": "pelvis",
+      "parent": 0
+    },
+    {
+      "name": "spine",
+      "parent": 1
+    },
+    {
+      "name": "r thigh",
+      "parent": 1
+    },
+    {
+      "name": "l thigh",
+      "parent": 1
+    },
+    {
+      "name": "head",
+      "parent": 2
+    },
+    {
+      "name": "r upperarm",
+      "parent": 2
+    },
+    {
+      "name": "l upperarm",
+      "parent": 2
+    },
+    {
+      "name": "r calf",
+      "parent": 3
+    },
+    {
+      "name": "l calf",
+      "parent": 4
+    },
+    {
+      "name": "r forearm",
+      "parent": 6
+    },
+    {
+      "name": "l forearm",
+      "parent": 7
+    },
+    {
+      "name": "r foot",
+      "parent": 8
+    },
+    {
+      "name": "l foot",
+      "parent": 9
+    },
+    {
+      "name": "r hand",
+      "parent": 10
+    },
+    {
+      "name": "l hand",
+      "parent": 11
+    }
+  ],
+  "animations": [
+    {
+      "name": "stand rifle idle",
+      "frame_count": 61,
+      "frames_per_second": 30
+    },
+    {
+      "name": "stand rifle move-front",
+      "frame_count": 19,
+      "frames_per_second": 30
+    },
+    {
+      "name": "stand rifle airborne",
+      "frame_count": 1,
+      "frames_per_second": 30
+    },
+    {
+      "name": "stand rifle aim-still",
+      "frame_count": 7,
+      "frames_per_second": 30
+    },
+    {
+      "name": "stand rifle fire-1",
+      "frame_count": 5,
+      "frames_per_second": 30
+    },
+    {
+      "name": "stand rifle reload-1",
+      "frame_count": 52,
+      "frames_per_second": 30
+    },
+    {
+      "name": "stand rifle throw-grenade",
+      "frame_count": 25,
+      "frames_per_second": 30
+    },
+    {
+      "name": "stand rifle surprise-front",
+      "frame_count": 19,
+      "frames_per_second": 30
+    },
+    {
+      "name": "stand rifle berserk",
+      "frame_count": 37,
+      "frames_per_second": 30
+    },
+    {
+      "name": "stand rifle panic",
+      "frame_count": 31,
+      "frames_per_second": 30
+    }
+  ],
+  "units": [
+    {
+      "label": "stand",
+      "weapons": [
+        {
+          "label": "rifle",
+          "animations": [
+            {
+              "action": "idle",
+              "animation": 0
+            },
+            {
+              "action": "move_front",
+              "animation": 1
+            },
+            {
+              "action": "airborne",
+              "animation": 2
+            },
+            {
+              "action": "aim_still",
+              "animation": 3
+            },
+            {
+              "action": "fire1",
+              "animation": 4
+            },
+            {
+              "action": "reload1",
+              "animation": 5
+            },
+            {
+              "action": "throw_grenade",
+              "animation": 6
+            },
+            {
+              "action": "surprise_front",
+              "animation": 7
+            },
+            {
+              "action": "berserk",
+              "animation": 8
+            },
+            {
+              "action": "panic",
+              "animation": 9
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "frames": { "bytes": 164640, "hash": "e1cf9f183eaa3517" }
+}

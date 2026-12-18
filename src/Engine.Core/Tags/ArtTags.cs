@@ -74,6 +74,29 @@ public sealed class ModelTag : Tag
     [TagField("Turns it to face the other way when it is imported. Most programs make characters facing +Z, and here forward is -Z.")]
     public bool TurnAround { get; private set; }
 
+    [TagField("Named places on it, such as the hand that holds a weapon. Importing again keeps the ones here, and adds any new ones.", MaxCount = 32)]
+    public TagBlock<ModelMarker> Markers { get; private set; } = TagBlock<ModelMarker>.Empty;
+
+    /// <summary>The marker on a character that a weapon is held at. The name is Halo's.</summary>
+    public const string HandMarker = "right hand";
+
+    /// <summary>The marker on a weapon that goes in the hand.</summary>
+    public const string GripMarker = "grip";
+
+    /// <summary>The marker with a name, or -1.</summary>
+    public int FindMarker(string name)
+    {
+        for (int i = 0; i < Markers.Count; i++)
+        {
+            if (Markers[i].Name == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     [TagField("The vertices, then three whole numbers per triangle. With bones: then what moves each vertex, then each bone.", IsImported = true)]
     public TagData Geometry { get; private set; } = TagData.Empty;
 
@@ -150,6 +173,26 @@ public sealed class ModelNode : TagStruct
 
     [TagField("The bone it hangs from, or -1 if it hangs from nothing.", IndexOf = nameof(ModelTag.Nodes), IsImported = true)]
     public int Parent { get; private set; } = -1;
+}
+
+/// <summary>
+/// A named place on a model. Something attached there is lined up with it: moved to
+/// where it is, and turned the way it is turned. In a source file it is a node whose
+/// name starts with #, as in Halo.
+/// </summary>
+public sealed class ModelMarker : TagStruct
+{
+    [TagField("Its name, such as right hand or grip.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("The bone it moves with, or -1 for the model itself.", IndexOf = nameof(ModelTag.Nodes))]
+    public int Node { get; private set; } = -1;
+
+    [TagField("Where it is, measured from that bone.", Unit = "m")]
+    public Vector3 Position { get; private set; }
+
+    [TagField("How it is turned compared with that bone: yaw, pitch and roll.", Unit = "°")]
+    public Vector3 Rotation { get; private set; }
 }
 
 public sealed class ModelMaterial : TagStruct

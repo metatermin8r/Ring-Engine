@@ -64,6 +64,7 @@ internal sealed class Morale
         }
 
         _system.Speech.Say(biped, says);
+        _world.Bipeds.PlayOver(biped, AnimationAction.Panic);
         actor.FleeEnd = _world.Tick + _system.Pick(tag.RetreatTime);
         (actor.FleeFrom, actor.IsFleeingToPost) = (from, 0);
         _hasNewPanic = true;
@@ -76,6 +77,7 @@ internal sealed class Morale
         if (level != 0 && actor.IsBerserk == 0)
         {
             _system.Speech.Say(biped, DialogueSlot.Berserk);
+            _world.Bipeds.PlayOver(biped, AnimationAction.Berserk);
         }
 
         if (level != 0 && actor.IsBerserk < level)

@@ -331,6 +331,7 @@ public sealed class Senses
         {
             actor.SurpriseEnd = _world.Tick + EngineInfo.ToTicks(variant.SurpriseDelayTime);
             _actors.Speech.Say(self, DialogueSlot.Surprise);
+            _world.Bipeds.PlayOver(self, AnimationAction.SurpriseFront);
             if ((tag.Flags & ActorFlags.PanicWhenSurprised) != 0)
             {
                 _actors.Morale.Panic(ref actor, self, tag, place, DialogueSlot.Flee);

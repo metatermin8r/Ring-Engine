@@ -29,7 +29,9 @@ public sealed class AnimationTests : IDisposable
     /// Its clip, if it has one, swings Arm a quarter turn about Z and back, over one second.
     /// </summary>
     /// <param name="armature">Anything to add to the node the skeleton hangs from, such as a scale.</param>
-    private string WriteRig(string name, bool hasClip = true, string armature = "", string arm = "Arm", bool hasSkin = true)
+    /// <param name="hasMarker">True to hang a marker called "#Right Hand" half a meter up the arm.</param>
+    private string WriteRig(
+        string name, bool hasClip = true, string armature = "", string arm = "Arm", bool hasSkin = true, bool hasMarker = false)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
@@ -73,8 +75,9 @@ public sealed class AnimationTests : IDisposable
               "nodes": [
                 { "name": "Armature", "children": [1] {{armature}} },
                 { "name": "Root", "children": [2] },
-                { "name": "{{arm}}", "translation": [0, 1, 0] },
+                { "name": "{{arm}}", "translation": [0, 1, 0] {{(hasMarker ? ", \"children\": [4]" : "")}} },
                 { "name": "Body", "mesh": 0 {{(hasSkin ? ", \"skin\": 0" : "")}} }
+                {{(hasMarker ? ", { \"name\": \"#Right Hand\", \"translation\": [0, 0.5, 0] }" : "")}}
               ],
               {{skin}} {{clip}}
               "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 {{(hasSkin ? ", \"JOINTS_0\": 1, \"WEIGHTS_0\": 2" : "")}} } }] }],
@@ -272,16 +275,117 @@ public sealed class AnimationTests : IDisposable
         AssertNear(new Vector3(0, 2, 0), PlaceCorners(model, graph, 0, 0.5f)[2]);
     }
 
+    // ---- Clips laid over others, aiming, and markers ----
+
+    /// <summary>A model and a graph whose one clip swings the arm a quarter turn at half a second, slotted as a clip to lay over.</summary>
+    private (ModelTag Model, AnimationGraphTag Graph) ImportRig()
+    {
+        Importer.ImportModel(NewLibrary(), WriteRig("rig.gltf", hasMarker: true), "rig", "rig.gltf");
+        Importer.ImportAnimations(NewLibrary(), WriteRig("clips/Stand Rifle Fire-1.gltf"), "rig", "clips");
+        return ((ModelTag)NewLibrary().Load("rig.model")!.Tag, (AnimationGraphTag)NewLibrary().Load("rig.animation_graph")!.Tag);
+    }
+
+    private static Vector3 PlaceTop(ModelTag model, in Playing playing)
+    {
+        var bones = new Matrix4x4[model.Nodes.Count];
+        new Poser().FindBones(model, playing, bones);
+        (Vector3 at, ModelSkin skin) = (model.Vertices[2].Position, model.Skin[2]);
+        return (Vector3.Transform(at, bones[skin.Bone0]) * skin.Weight0 + Vector3.Transform(at, bones[skin.Bone1]) * skin.Weight1) / 255;
+    }
+
+    [Fact]
+    public void HalosNamesWithDashes_FindTheirSlots_AndAClipKnowsWhichBonesItMoves()
+    {
+        (_, AnimationGraphTag graph) = ImportRig();
+        Assert.Equal(0, graph.FindExactly("stand", "rifle", AnimationAction.Fire1));
+        Assert.Equal(-1, graph.FindExactly("stand", "rifle", AnimationAction.Reload1));
+        Assert.Equal(-1, graph.FindExactly("stand", "rifle", AnimationAction.Idle));
+
+        // The clip only turns the arm, so that is all it would take over.
+        Assert.Equal([false, true], Enumerable.Range(0, 2).Select(bone => graph.Moves(0, bone)));
+        Assert.Equal(1, graph.GetDuration(0));
+    }
+
+    [Fact]
+    public void AClipLaidOver_EasesIn_PlaysOnce_AndGoesAgain()
+    {
+        (ModelTag model, AnimationGraphTag graph) = ImportRig();
+
+        // Underneath, the same clip held at its start, where nothing is turned.
+        var still = new Playing(graph, Animation: 0);
+        AssertNear(new Vector3(0, 2, 0), PlaceTop(model, still));
+        AssertNear(new Vector3(-0.749f, 1.251f, 0), PlaceTop(model, still with { Overlay = 0, OverlaySeconds = 0.5f }));
+
+        // Coming in and going out, it has only part of its say.
+        float early = PlaceTop(model, still with { Overlay = 0, OverlaySeconds = 0.03f }).X;
+        Assert.InRange(early, -0.05f, -0.001f);
+        float late = PlaceTop(model, still with { Overlay = 0, OverlaySeconds = 0.93f }).X;
+        Assert.InRange(late, -0.1f, -0.001f);
+
+        // Before it starts and once it is over, it has none.
+        AssertNear(new Vector3(0, 2, 0), PlaceTop(model, still with { Overlay = 0, OverlaySeconds = 1 }));
+        AssertNear(new Vector3(0, 2, 0), PlaceTop(model, still with { Overlay = 0, OverlaySeconds = 40 }));
+        AssertNear(new Vector3(0, 2, 0), PlaceTop(model, still with { Overlay = 0, OverlaySeconds = -0.1f }));
+        AssertNear(new Vector3(0, 2, 0), PlaceTop(model, still with { Overlay = 7, OverlaySeconds = 0.5f }));
+    }
+
+    [Fact]
+    public void Aiming_IsLookedUpByPitch_AndAddedToWhateverIsPlaying()
+    {
+        // As an aiming clip, its three frames are looking down, level and up. Level is the quarter turn,
+        // so looking up or down differs from level by a quarter turn the other way.
+        (ModelTag model, AnimationGraphTag graph) = ImportRig();
+        var still = new Playing(graph, Animation: 0, Aim: 0);
+        AssertNear(new Vector3(0, 2, 0), PlaceTop(model, still));
+        AssertNear(new Vector3(0.749f, 1.251f, 0), PlaceTop(model, still with { Pitch = MathF.PI / 2 }));
+        AssertNear(new Vector3(0.749f, 1.251f, 0), PlaceTop(model, still with { Pitch = -MathF.PI / 2 }));
+        AssertNear(PlaceTop(model, still with { Pitch = MathF.PI / 4 }), PlaceTop(model, still with { Pitch = -MathF.PI / 4 }));
+        Assert.InRange(PlaceTop(model, still with { Pitch = MathF.PI / 4 }).X, 0.4f, 0.6f);
+
+        // It is added after a clip laid over the arm, not lost to it.
+        AssertNear(new Vector3(0, 2, 0), PlaceTop(model, still with { Pitch = MathF.PI / 2, Overlay = 0, OverlaySeconds = 0.5f }));
+    }
+
+    [Fact]
+    public void AMarker_ComesFromANodeNamedWithAHash_MovesWithItsBone_AndKeepsWhatIsSetByHand()
+    {
+        (ModelTag model, AnimationGraphTag graph) = ImportRig();
+        ModelMarker marker = Assert.Single(model.Markers);
+        Assert.Equal(("right hand", 1, new Vector3(0, 0.5f, 0), Vector3.Zero), (marker.Name, marker.Node, marker.Position, marker.Rotation));
+        Assert.Equal((0, -1), (model.FindMarker(ModelTag.HandMarker), model.FindMarker(ModelTag.GripMarker)));
+
+        var poser = new Poser();
+        var bones = new Matrix4x4[2];
+        poser.FindBones(model, new Playing(graph, Animation: 0), bones);
+        AssertNear(new Vector3(0, 1.5f, 0), poser.FindMarker(model, 0).Translation);
+        poser.FindBones(model, new Playing(graph, Animation: 0, Seconds: 0.5f), bones);
+        AssertNear(new Vector3(-0.5f, 1, 0), poser.FindMarker(model, 0).Translation);
+
+        // Lining one up by hand is the point of it, so importing again leaves it alone.
+        string file = Path.Combine(_folder, "tags", "rig.model");
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"position\": [0, 0.5, 0]", "\"position\": [0.1, 0.4, 0]", StringComparison.Ordinal));
+        Importer.ImportModel(NewLibrary(), Path.Combine(_folder, "rig.gltf"), "rig", "rig.gltf");
+        Assert.Equal(new Vector3(0.1f, 0.4f, 0), Assert.Single(((ModelTag)NewLibrary().Load("rig.model")!.Tag).Markers).Position);
+
+        // On a model with no bones it is measured from the model itself.
+        Importer.ImportModel(NewLibrary(), WriteRig("stiff.gltf", hasClip: false, hasSkin: false, hasMarker: true), "stiff", "stiff.gltf");
+        ModelMarker loose = Assert.Single(((ModelTag)NewLibrary().Load("stiff.model")!.Tag).Markers);
+        Assert.Equal((-1, new Vector3(0, 1.5f, 0)), (loose.Node, loose.Position));
+        Assert.Empty(NewLibrary().ValidateAll());
+    }
+
     // ---- Which clip a biped plays ----
 
     /// <summary>A graph with slots and no bones, which is all the simulation looks at.</summary>
     private const string Moves = """
         {
           "tag": "animation_graph", "version": 1,
-          "animations": [{ "name": "idle" }, { "name": "run" }, { "name": "jump" }, { "name": "pistol idle" }],
+          "animations": [{ "name": "idle" }, { "name": "run" }, { "name": "jump" }, { "name": "pistol idle" },
+            { "name": "fire" }, { "name": "reload" }, { "name": "throw" }],
           "units": [{ "label": "stand", "weapons": [
             { "label": "rifle", "animations": [
-              { "action": "idle", "animation": 0 }, { "action": "move_front", "animation": 1 }, { "action": "airborne", "animation": 2 }] },
+              { "action": "idle", "animation": 0 }, { "action": "move_front", "animation": 1 }, { "action": "airborne", "animation": 2 },
+              { "action": "fire1", "animation": 4 }, { "action": "reload1", "animation": 5 }, { "action": "throw_grenade", "animation": 6 }] },
             { "label": "pistol", "animations": [{ "action": "idle", "animation": 3 }] }] }]
         }
         """;
@@ -289,10 +393,20 @@ public sealed class AnimationTests : IDisposable
     private World StartBiped(string graph = "\"moves.animation_graph\"")
     {
         _level.Write("moves.animation_graph", Moves);
-        _level.Write("rifle.weapon", """{ "tag": "weapon", "version": 3, "label": "rifle" }""");
-        _level.Write("pistol.weapon", """{ "tag": "weapon", "version": 3, "label": "pistol" }""");
+        _level.Write("bullet.projectile", """{ "tag": "projectile", "version": 1, "speed": 120 }""");
+        _level.Write("frag.projectile", """{ "tag": "projectile", "version": 1, "speed": 8, "gravity": 1, "fuse": "timer", "lifetime": 1 }""");
+        _level.Write("rifle.weapon", """
+            {
+              "tag": "weapon", "version": 3, "label": "rifle", "projectile": "bullet.projectile",
+              "magazine": 2, "spare_ammo": 2, "shots_per_second": 10, "reload_time": 0.5
+            }
+            """);
+        _level.Write("pistol.weapon", """{ "tag": "weapon", "version": 3, "label": "pistol", "projectile": "bullet.projectile" }""");
         _level.Write("trooper.biped", string.Create(CultureInfo.InvariantCulture, $$"""
-            { "tag": "biped", "version": 1, "weapon": "rifle.weapon", "second_weapon": "pistol.weapon", "animation_graph": {{graph}} }
+            {
+              "tag": "biped", "version": 1, "weapon": "rifle.weapon", "second_weapon": "pistol.weapon", "grenade": "frag.projectile",
+              "animation_graph": {{graph}}
+            }
             """));
         _level.AddFloor();
         _level.SetPlayer("trooper.biped", Vector3.Zero);
@@ -349,11 +463,38 @@ public sealed class AnimationTests : IDisposable
     }
 
     [Fact]
+    public void Firing_Reloading_AndThrowing_EachLayAClipOver()
+    {
+        World world = StartBiped();
+        Assert.Equal(0, Body(world).Overlay);
+        Run(world, 1, buttons: PlayerButtons.Fire);
+        Assert.Equal((5, world.Tick - 1), (Body(world).Overlay, Body(world).OverlayStart));
+
+        // Every shot starts it again. The second empties the rifle, and the reload takes its place.
+        Run(world, 6, buttons: PlayerButtons.Fire);
+        Assert.Equal(5, Body(world).Overlay);
+        Assert.True(Body(world).OverlayStart > 31);
+        Run(world, 3, buttons: PlayerButtons.Fire);
+        Assert.Equal(6, Body(world).Overlay);
+        Run(world, 40);
+        Run(world, 1, buttons: PlayerButtons.Grenade);
+        Assert.Equal((7, world.Tick - 1), (Body(world).Overlay, Body(world).OverlayStart));
+
+        // The pistol's set has no clip for firing, so nothing is laid over and what was there is left.
+        Run(world, 1, buttons: PlayerButtons.SwapWeapon);
+        Run(world, 2);
+        Run(world, 1, buttons: PlayerButtons.Fire);
+        Assert.Equal(7, Body(world).Overlay);
+    }
+
+    [Fact]
     public void WithNoClips_NothingIsKept()
     {
         World world = StartBiped("null");
         Run(world, 60, forward: 1);
+        Run(world, 1, buttons: PlayerButtons.Fire);
         Assert.Equal((0, 0, 0, 0), (Body(world).Animation, Body(world).AnimationStart, Body(world).LastAnimation, Body(world).LastAnimationStart));
+        Assert.Equal((0, 0), (Body(world).Overlay, Body(world).OverlayStart));
     }
 
     [Fact]
