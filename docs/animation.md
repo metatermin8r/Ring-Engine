@@ -239,6 +239,40 @@ clips in `characters/trooper/animations` make `characters/trooper/trooper.animat
 blender -b --factory-startup --python scripts/to-gltf.py -- character.fbx character.glb
 ```
 
+- **A weapon in the same file.** A character often comes holding its weapon as a separate
+  object. Here a weapon is a model of its own, held at a marker, so take them apart with
+  the same script. `--without` leaves an object out, and `--only` keeps one object and
+  stands it at the origin with no clips:
+
+```
+blender -b --factory-startup --python scripts/to-gltf.py -- character.glb character-only.glb --without "Rifle" --fps 60
+blender -b --factory-startup --python scripts/to-gltf.py -- character.glb rifle.glb --only "Rifle"
+```
+
+- **`--fps`.** Blender works in whole frames, 24 a second unless told otherwise. When the
+  source is a glTF file, give the rate its clips were made at, or they come out a
+  little short and coarser.
+
+### A whole character, step by step
+
+Nothing below is code. A second character is a second set of tags.
+
+1. Convert it if it is not glTF, and take any weapon out of the file, as above.
+2. Import the model and the clips, with `--turn` if it faces +Z.
+3. Add a `rename.txt` beside the clips for any clip whose name is not a slot.
+4. Open the model in Lifeworker and add a `right hand` marker on its hand bone. Drag it
+   until the weapon sits right. Add `back` and `hip` if it should show a spare weapon.
+5. Open the animation graph, pick the run, and mark the frame each foot lands on.
+6. Make a `biped` that names the model, the graph, a weapon and the footstep effect, with
+   the character's own height, radius, eye height and run speed. Its run looks right at
+   the speed the clip was made for.
+7. Make an `actor_variant` whose `unit` is that biped, and place it in a level.
+8. If it is taller or wider than the level's other characters, generate the level's
+   pathfinding again.
+
+The test `ACharacterIsOnlyTags_SoAnotherNeedsNoCode` does this for two characters with
+different skeletons and runs each through the same level.
+
 ## How it works
 
 | Class | Job |

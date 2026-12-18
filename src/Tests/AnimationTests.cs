@@ -649,6 +649,74 @@ public sealed class AnimationTests : IDisposable
         Assert.Empty(NewLibrary().ValidateAll());
     }
 
+    // ---- A second character ----
+
+    /// <summary>
+    /// Brings a character in from source files and starts a level with it as the player.
+    /// Everything about it is a tag: its model, its clips, the frames its feet land on, and its biped.
+    /// </summary>
+    /// <param name="arm">What its second bone is called, so that no two characters need share a skeleton.</param>
+    /// <param name="feet">The frames of its run on which its left and right feet land.</param>
+    private (World World, ModelTag Model, AnimationGraphTag Graph) StartCharacter(TestLevel level, string name, string arm, (int Left, int Right) feet)
+    {
+        Importer.ImportModel(NewLibrary(), WriteRig($"{name}/{name}.gltf", arm: arm, hasMarker: true), name, $"{name}.gltf");
+        WriteRig($"{name}/clips/Stand Rifle Idle.gltf", arm: arm);
+        WriteRig($"{name}/clips/Stand Rifle Move-Front.gltf", arm: arm);
+        Assert.Empty(Importer.ImportAnimations(NewLibrary(), Path.Combine(_folder, name, "clips"), name, "clips").Warnings);
+
+        TagSlot slot = NewLibrary().Load($"{name}.animation_graph")!;
+        var graph = (AnimationGraphTag)slot.Tag;
+        int run = graph.Find("stand", "rifle", AnimationAction.MoveFront);
+        level.WriteTag($"{name}.model", NewLibrary().Load($"{name}.model")!.Tag);
+        level.WriteTag($"{name}.animation_graph", Engine.Core.Editor.PreviewScene.SetFootFrames(slot.Definition, graph, run, feet.Left, feet.Right));
+        level.Write("step.effect", """{ "tag": "effect", "version": 1 }""");
+        level.Write("bullet.projectile", """{ "tag": "projectile", "version": 1 }""");
+        level.Write("rifle.weapon", """{ "tag": "weapon", "version": 3, "label": "rifle", "projectile": "bullet.projectile" }""");
+        level.Write($"{name}.biped", $$"""
+            {
+              "tag": "biped", "version": 1, "model": "{{name}}.model", "animation_graph": "{{name}}.animation_graph",
+              "weapon": "rifle.weapon", "footsteps": "step.effect"
+            }
+            """);
+        level.AddFloor();
+        level.SetPlayer($"{name}.biped", Vector3.Zero);
+        World world = level.Start();
+        Run(world, 30);
+        return (world, (ModelTag)level.FindTag($"{name}.model").Tag, (AnimationGraphTag)level.FindTag($"{name}.animation_graph").Tag);
+    }
+
+    /// <summary>
+    /// The exit for the animation phase: swapping characters requires zero code. Two
+    /// characters with different skeletons are brought in from files and each is run
+    /// through the same level by the same engine. Nothing here but tags tells them apart.
+    /// </summary>
+    [Theory]
+    [InlineData("one", "Arm", -1, 1)]
+    [InlineData("two", "Limb", 1, -1)]
+    public void ACharacterIsOnlyTags_SoAnotherNeedsNoCode(string name, string arm, int leftFoot, int rightFoot)
+    {
+        using var level = new TestLevel();
+        (World world, ModelTag model, AnimationGraphTag graph) = StartCharacter(level, name, arm, (leftFoot, rightFoot));
+        Assert.Equal(["Root", arm], model.Nodes.Select(node => node.Name));
+        Assert.Equal(["Root", arm], graph.Nodes.Select(node => node.Name));
+
+        // It stands in its own idle and runs in its own run.
+        Assert.Equal("stand rifle idle", graph.Animations[Body(world).Animation - 1].Name);
+        List<(int Ticks, int Side)> steps = ListSteps(world, 120, forward: 1);
+        Assert.Equal("stand rifle move-front", graph.Animations[Body(world).Animation - 1].Name);
+
+        // Its feet are heard when its own clip says they land: this clip is three frames at two a second.
+        Assert.Equal([(30, leftFoot >= 0 ? -1 : 1), (90, leftFoot >= 0 ? -1 : 1)], steps);
+
+        // Its bones move by its clip, and it holds its weapon at its own hand marker.
+        BipedData body = Body(world);
+        var playing = new Playing(graph, body.Animation - 1, 0.5f);
+        Assert.True(Vector3.Distance(PlaceTop(model, default), PlaceTop(model, playing)) > 0.5f);
+        var poser = new Poser();
+        poser.FindBones(model, playing, new Matrix4x4[model.Nodes.Count]);
+        AssertNear(new Vector3(-0.5f, 1, 0), poser.FindHeld(model, ModelTag.HandMarker, null, ModelTag.GripMarker)!.Value.Translation);
+    }
+
     [Fact]
     public void WithNoClips_NothingIsKept()
     {

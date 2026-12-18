@@ -23,6 +23,14 @@ TestResults/
 /tags/objects/characters/sentinel/
 /tags/levels/animation_test.*
 
+# The Raider test character and its carbine, kept out for the same reason.
+/data/objects/characters/raider/
+/tags/objects/characters/raider/
+/data/objects/weapons/carbine/
+/tags/objects/weapons/carbine/
+/tags/levels/raider_test.*
+/tags/levels/raider_vs_sentinel.*
+
 # OS files
 .DS_Store
 Thumbs.db

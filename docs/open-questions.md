@@ -24,6 +24,12 @@ constitution if it needs it, then delete the entry here.
 - **The basic trooper.** The demo's character is made by `scripts/make-trooper.cs` and is
   deliberately crude. The developer's own Sentinel character is used to try animation and
   stays out of the repository: it is not meant to ship with the engine for now.
+- **The second character.** The developer's Raider is the second character, with its own
+  skeleton, clips and carbine, and it is on the developer's computer only, like the
+  Sentinel. So the repository proves "swapping characters requires zero code" with a
+  test that brings two small characters in from files, not with a second character to
+  look at. The developer decided on 2026-12-18 that the Raider stays out of the
+  repository.
 - **Review of clips laid over, aiming and markers.** Made without the developer: that a
   laid-over clip always takes bones over, that aiming looks up pitch only, the marker
   names `right hand` and `grip`, and where the grips are on the rifle and the pistol.
