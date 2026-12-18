@@ -16,13 +16,19 @@ public abstract class EditorWindow : Game
     private int _lastWheel;
     private bool _hadMouse;
 
+    /// <summary>Runs before the first window exists, which is the only time Windows can be told about scaling.</summary>
+    static EditorWindow() => Display.HandleScaling();
+
     protected EditorWindow(string title)
     {
+        // The window is 1280 by 800 on a display at 100%, and looks the same size on any other.
+        Scale = Display.FindScale();
+        DisplayMode display = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
         _graphics = new GraphicsDeviceManager(this)
         {
             GraphicsProfile = GraphicsProfile.HiDef,
-            PreferredBackBufferWidth = 1280,
-            PreferredBackBufferHeight = 800,
+            PreferredBackBufferWidth = Math.Min((int)(1280 * Scale), display.Width * 9 / 10),
+            PreferredBackBufferHeight = Math.Min((int)(800 * Scale), display.Height * 9 / 10),
             PreferMultiSampling = true,
         };
         Window.Title = title;
@@ -37,8 +43,11 @@ public abstract class EditorWindow : Game
     /// </summary>
     protected bool CapturesMouse { get; set; }
 
-    /// <summary>How far the mouse moved this frame while captured, in pixels.</summary>
+    /// <summary>How far the mouse moved this frame while captured, in pixels of a display at 100%.</summary>
     protected Vector2 MouseLook { get; set; }
+
+    /// <summary>How much bigger than usual everything is drawn: 1.5 on a display set to 150%.</summary>
+    protected float Scale { get; }
 
     /// <summary>Called once per frame to describe the interface.</summary>
     protected abstract void DrawInterface();
@@ -53,6 +62,9 @@ public abstract class EditorWindow : Game
         _context = ImGui.CreateContext();
         ImGuiIOPtr io = ImGui.GetIO();
         io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
+
+        // Dragging inside a window is for whatever is in it, such as the level.
+        io.ConfigWindowsMoveFromTitleBarOnly = true;
         unsafe
         {
             // Do not leave an imgui.ini file wherever the program is started from.
@@ -73,6 +85,8 @@ public abstract class EditorWindow : Game
         style.ChildRounding = 3;
         style.PopupRounding = 3;
         style.TabRounding = 3;
+        style.ScaleAllSizes(Scale);
+        style.FontScaleDpi = Scale;
 
         _renderer = new ImGuiRenderer(GraphicsDevice);
         Window.TextInput += (_, input) =>
@@ -118,7 +132,7 @@ public abstract class EditorWindow : Game
         {
             // Measure from the middle of the window and put the mouse back there, so it never runs out of room.
             Point middle = new(GraphicsDevice.Viewport.Width / 2, GraphicsDevice.Viewport.Height / 2);
-            MouseLook = _hadMouse ? new Vector2(mouse.X - middle.X, mouse.Y - middle.Y) : Vector2.Zero;
+            MouseLook = _hadMouse ? new Vector2(mouse.X - middle.X, mouse.Y - middle.Y) / Scale : Vector2.Zero;
             Mouse.SetPosition(middle.X, middle.Y);
             io.AddMousePosEvent(-float.MaxValue, -float.MaxValue);
         }

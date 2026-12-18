@@ -88,7 +88,7 @@ public class LevelWindow : EditorWindow
         if (_isPaused || (Player.IsActive && !_wantsMouse))
         {
             string text = _isPaused ? "Paused" : "Click to play";
-            lines.AddText((size - ImGui.CalcTextSize(text)) / 2 + new System.Numerics.Vector2(0, 40), 0xFFFFFFFF, text);
+            lines.AddText((size - ImGui.CalcTextSize(text)) / 2 + Ui.Size(0, 40), 0xFFFFFFFF, text);
         }
     }
 
@@ -131,7 +131,7 @@ public class LevelWindow : EditorWindow
         // Skip the frame the button goes down on, so that pressing it never makes the view jump.
         bool isLooking = ImGui.IsMouseDown(ImGuiMouseButton.Right) && !ImGui.IsMouseClicked(ImGuiMouseButton.Right);
         var move = new Vector3(Axis(ImGuiKey.D, ImGuiKey.A), Axis(ImGuiKey.E, ImGuiKey.Q), Axis(ImGuiKey.W, ImGuiKey.S));
-        Camera.Update(isLooking ? ImGui.GetIO().MouseDelta : Vector2.Zero, move, ImGui.GetIO().KeyShift, _seconds);
+        Camera.Update(isLooking ? ImGui.GetIO().MouseDelta / Scale : Vector2.Zero, move, ImGui.GetIO().KeyShift, _seconds);
 
         static float Axis(ImGuiKey positive, ImGuiKey negative) =>
             (ImGui.IsKeyDown(positive) ? 1 : 0) - (ImGui.IsKeyDown(negative) ? 1 : 0);

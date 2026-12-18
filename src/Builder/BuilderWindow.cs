@@ -16,9 +16,10 @@ public class BuilderWindow : EditorWindow
     private float _seconds;
 
     /// <param name="level">The level to open, or null for none.</param>
-    public BuilderWindow(TagLibrary library, string? level) : base($"{EngineInfo.Name} - Builder")
+    /// <param name="layoutFile">Where to remember how the windows are arranged, or null not to.</param>
+    public BuilderWindow(TagLibrary library, string? level, string? layoutFile = null) : base($"{EngineInfo.Name} - Builder")
     {
-        Interface = new BuilderInterface(library);
+        Interface = new BuilderInterface(library, layoutFile);
         if (level is not null)
         {
             Interface.Open(level);
@@ -31,6 +32,14 @@ public class BuilderWindow : EditorWindow
     {
         base.Initialize();
         ImGuizmo.SetImGuiContext(Hexa.NET.ImGui.ImGui.GetCurrentContext());
+
+        // The handles are sized in pixels too.
+        StylePtr handles = ImGuizmo.GetStyle();
+        handles.TranslationLineThickness *= Scale;
+        handles.TranslationLineArrowSize *= Scale;
+        handles.RotationLineThickness *= Scale;
+        handles.RotationOuterLineThickness *= Scale;
+        handles.CenterCircleSize *= Scale;
         _renderer = new LevelRenderer(GraphicsDevice);
         _navmeshRenderer = new NavmeshRenderer(GraphicsDevice);
     }

@@ -120,6 +120,23 @@ public sealed class LevelEditorTests : IDisposable
     // ---- Editing a paused level ----
 
     [Fact]
+    public void ListedObjects_HaveShortNames_AndSayWhichFolderTheyBelongIn()
+    {
+        LevelEditor editor = NewLevel();
+        Place(editor, "rock.scenery", Vector3.Zero, "");
+        Place(editor, "box.crate", Vector3.Zero, "first");
+        Assert.Null(editor.PlaceStart(Vector3.Zero, 0));
+        Assert.Equal(
+            [("scenery", "rock", "rock.scenery"), ("crates", "first - box", "box.crate"), (LevelEditor.StartBlock, "player start 1", "")],
+            editor.ListObjects().Select(item => (item.Placed.Block, item.Name, item.Tag)));
+
+        // Builder sorts tags into folders by asking where each type is placed.
+        Assert.Equal("crates", LevelEditor.FindBlock("crate"));
+        Assert.Null(LevelEditor.FindBlock("scenario"));
+        Assert.All(LevelEditor.PlaceableTypes, type => Assert.NotNull(LevelEditor.FindBlock(type)));
+    }
+
+    [Fact]
     public void Place_AddsEachTagToThePaletteOnce()
     {
         LevelEditor editor = NewLevel();

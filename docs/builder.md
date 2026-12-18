@@ -1,26 +1,49 @@
 # Builder
 
-The level editor. It is the engine with editing panels around it: the level you are
+The level editor. It is the engine with editing windows around it: the level you are
 editing is also running.
 
 ```
 dotnet run --project src/Builder -- levels/demo.scenario
 ```
 
+## The windows
+
+The arrangement follows Sapien, the level editor of the first Halo.
+
+| Window | Holds |
+|---|---|
+| Game window | The level |
+| Output window | The console |
+| Tool window | How objects move when dragged, and what extra is drawn over the level |
+| Hierarchy view | Folders of everything in the level, and what can be placed |
+| Properties palette | The details of the selected object |
+
+Drag a window by its title to move it, and by an edge to resize it. The arrangement
+keeps its shape when the main window changes size, and is remembered for next time.
+**View > Reset layout** puts everything back.
+
+The toolbar runs and plays the level. The bar along the bottom shows the level's name,
+the tick, where the camera is, and whether pathfinding is out of date.
+
 ## Getting around
 
-Hold the right mouse button in the view to look. While holding it, W A S D move, E
+Hold the right mouse button in the Game window to look. While holding it, W A S D move, E
 and Q go up and down, and Shift goes faster.
 
 ## Editing
 
-- **Place:** pick something under *Place*, then click in the level. It lands on
+- **Find:** click a folder in the Hierarchy view to list what is in it. *Level* lists
+  everything.
+- **Place:** pick something from *Place something* in the Hierarchy view, then click
+  in the level. The list offers what belongs in the chosen folder. It lands on
   whatever you click, or on the ground. Esc stops placing.
 - **Select:** click an object, or its name in the list. Double-click a name to go to
-  it.
+  it. Selecting something in the level opens its folder.
 - **Move and rotate:** drag the handles. *Snap* moves in steps of 0.25 m and turns
   in steps of 15°.
-- **Exact values:** type them on the right. Hold Ctrl and click a number to type it.
+- **Exact values:** type them in the Properties palette. Hold Ctrl and click a number
+  to type it.
 
 | Key | Does |
 |---|---|
@@ -43,19 +66,20 @@ or the level's player if none is selected. If the player has no biped yet, one i
 where the camera is. Tab or Esc goes back to editing, with the level still running.
 The controls are in [the sandbox guide](sandbox.md).
 
-*Player start*, at the top of the list of things to place, marks where the player can
-begin. Who the player is comes from the scenario's `player` field, which is set in
+*Player start*, which is placed from the *Player starts* folder, marks where the player
+can begin. Who the player is comes from the scenario's `player` field, which is set in
 Lifeworker.
 
 ## Pathfinding
 
-**Generate Pathfinding** works out where characters can walk. The button turns orange when the
-level has changed since. Then select a trooper and **Ctrl+click** to send it somewhere.
+**Scenario > Generate Pathfinding** works out where characters can walk. The bar along the
+bottom says so in orange when the level has changed since. Then select a trooper and
+**Ctrl+click** to send it somewhere.
 See [navigation](navigation.md).
 
 ## Senses
 
-Place an *actor variant* for a character that thinks for itself. **Show senses** draws what
+Place an *actor variant* for a character that thinks for itself. *Senses* in the Tool window draws what
 each one can see, where it thinks its enemies are, and what it is doing. Press Tab to walk
 around in front of them. See [actors](actors.md).
 
@@ -71,7 +95,7 @@ else carries on.
 - If an edit removes something the script needs, the scripts stop and the console
   says why. Undo, or fix the script, and they start again.
 
-The console at the bottom runs [RingScript](ringscript.md) commands on the running
+The Output window runs [RingScript](ringscript.md) commands on the running
 level. They change what is happening now, and are never saved.
 
 ## How it fits together
@@ -82,7 +106,22 @@ level. They change what is happening now, and are never saved.
 | `RayCaster` | Finds what is under the mouse, using each object's simple shape |
 | `PlayerView` | Playing as a biped |
 | `World.Edit` | Switches a running world to an edited level |
-| `BuilderInterface` | The panels, handles and mouse |
+| `BuilderInterface` | The windows, handles and mouse |
+| `PanelLayout` | Where the windows are, and remembering it |
+| `Display` | Keeps text sharp on a display that Windows scales up |
+
+## Sharp text
+
+On a display set to 150%, say, Windows draws a program small and stretches the picture
+unless the program says it handles scaling itself. Builder, Lifeworker and the game all
+say so, then draw everything 1.5 times bigger. Sizes in the code are written for 100%
+and go through `Ui.Size`.
+
+This follows the main display. On a second display with a different setting, Windows
+goes back to stretching.
+
+The arrangement of windows is kept in `%LOCALAPPDATA%\Ring Engine\builder-layout.txt`.
+Delete it, or use **View > Reset layout**, to start again.
 
 `World.Edit` is only for editors. After it, a run no longer follows from the level
 and the seed, so it cannot be replayed, and earlier checkpoints are refused.

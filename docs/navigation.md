@@ -4,14 +4,14 @@ How characters find their way around a level and walk there.
 
 ## Using it
 
-1. Open the level in [Builder](builder.md) and press **Generate Pathfinding**.
+1. Open the level in [Builder](builder.md) and choose **Scenario > Generate Pathfinding**.
 2. Select a trooper, then **Ctrl+click** where it should go.
 3. Save. The result goes in a `navmesh` tag beside the level.
 
-*Show walkable area* draws where characters can walk in blue, and where each is going in
-yellow. After the scenery, jumps or bipeds change, the button and the area turn orange,
-which means it is time to press the button again. A busy level 400 m across takes about
-two seconds.
+*Walkable area* in the Tool window draws where characters can walk in blue, and where
+each is going in yellow. After the scenery, jumps or bipeds change, the area turns orange
+and the bar along the bottom says so, which means it is time to generate it again. A busy
+level 400 m across takes about two seconds.
 
 Tool does the same thing:
 

@@ -69,13 +69,13 @@ public sealed class LifeworkerInterface
         ImGui.Begin("Lifeworker", Flags);
         DrawMenu();
 
-        ImGui.BeginChild("browser", new Vector2(320, 0), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX);
+        ImGui.BeginChild("browser", Ui.Size(320, 0), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX);
         DrawBrowser();
         ImGui.EndChild();
         ImGui.SameLine();
 
         ImGui.BeginGroup();
-        ImGui.BeginChild("editor", new Vector2(0, -210));
+        ImGui.BeginChild("editor", Ui.Size(0, -210));
         DrawTabs();
         ImGui.EndChild();
         ImGui.BeginChild("results", Vector2.Zero, ImGuiChildFlags.Borders);

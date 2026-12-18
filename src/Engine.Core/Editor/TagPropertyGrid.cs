@@ -144,7 +144,7 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
             return false;
         }
 
-        ImGui.TableSetupColumn("name", ImGuiTableColumnFlags.WidthFixed, MathF.Min(150, width * 0.35f));
+        ImGui.TableSetupColumn("name", ImGuiTableColumnFlags.WidthFixed, MathF.Min(Ui.Size(150), width * 0.35f));
         ImGui.TableSetupColumn("value", ImGuiTableColumnFlags.WidthStretch);
         return true;
     }
@@ -224,7 +224,7 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
                 string text = (string)value;
                 if (field.IsImported && text.Contains('\n'))
                 {
-                    ImGui.InputTextMultiline("##value", ref text, (nuint)(text.Length * 4 + 1), new Vector2(-1, 200), ImGuiInputTextFlags.ReadOnly);
+                    ImGui.InputTextMultiline("##value", ref text, (nuint)(text.Length * 4 + 1), new Vector2(-1, Ui.Size(200)), ImGuiInputTextFlags.ReadOnly);
                     return null;
                 }
 

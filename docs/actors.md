@@ -93,7 +93,7 @@ player's side, whatever its tag says.
 
 ## Seeing what they think
 
-Tick *Show senses* in Builder, or just select an actor. The outline is what it can see.
+Tick *Senses* in Builder's Tool window, or just select an actor. The outline is what it can see.
 
 - **Green:** suspects nothing. **Amber:** on guard. **Red:** in combat.
 - **A thick line** goes to an enemy it can see.

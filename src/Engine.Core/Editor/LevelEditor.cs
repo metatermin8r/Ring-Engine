@@ -23,10 +23,10 @@ public readonly record struct PlacedObject(string Block, int Index, int Part = 0
 public sealed class LevelEditor
 {
     /// <summary>Player starts are placed like objects, but nothing is ever made from them.</summary>
-    private const string StartBlock = "player_starts";
+    public const string StartBlock = "player_starts";
 
     /// <summary>So are jumps, except that each has two ends to place.</summary>
-    private const string JumpBlock = "jump_hints";
+    public const string JumpBlock = "jump_hints";
 
     private static readonly Vector3 JumpMarkerSize = new(0.3f);
 
@@ -99,6 +99,20 @@ public sealed class LevelEditor
     public static IEnumerable<string> PlaceableTypes => Kinds.Select(kind => kind.Type);
 
     private TagStructDefinition Definition => Document.Slot.Definition.Struct;
+
+    /// <summary>The block of the scenario that a type of tag is placed in, such as <c>crates</c> for <c>crate</c>, or null.</summary>
+    public static string? FindBlock(string type)
+    {
+        foreach ((string kind, string block, _) in Kinds)
+        {
+            if (kind == type)
+            {
+                return block;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Applies any edits to the running world, then lets time pass if it is running.</summary>
     /// <param name="readInput">Called once per tick for what the player is doing. Null if nobody is playing.</param>
@@ -209,8 +223,9 @@ public sealed class LevelEditor
         Clock.Jump();
     }
 
-    /// <summary>Everything placed in the level, with a description of each.</summary>
-    public IEnumerable<(PlacedObject Placed, string Name)> ListObjects()
+    /// <summary>Everything placed in the level, with a short description of each.</summary>
+    /// <returns>For each, <c>Tag</c> is the path of what it is, or empty if it only marks a place.</returns>
+    public IEnumerable<(PlacedObject Placed, string Name, string Tag)> ListObjects()
     {
         foreach ((_, string blockName, string paletteName) in Kinds)
         {
@@ -218,20 +233,21 @@ public sealed class LevelEditor
             for (int i = 0; i < block.Count; i++)
             {
                 var item = (IPlacement)block[i];
-                string type = GetPaletteSlot(paletteName, item.Palette)?.Path ?? "(nothing chosen)";
-                yield return (new PlacedObject(blockName, i), item.Name.Length > 0 ? $"{item.Name} - {type}" : type);
+                string tag = GetPaletteSlot(paletteName, item.Palette)?.Path ?? "";
+                string type = tag.Length > 0 ? Path.GetFileNameWithoutExtension(tag) : "(nothing chosen)";
+                yield return (new PlacedObject(blockName, i), item.Name.Length > 0 ? $"{item.Name} - {type}" : type, tag);
             }
         }
 
         for (int i = 0; i < GetBlock(StartBlock).Count; i++)
         {
-            yield return (new PlacedObject(StartBlock, i), $"player start {i + 1}");
+            yield return (new PlacedObject(StartBlock, i), $"player start {i + 1}", "");
         }
 
         for (int i = 0; i < GetBlock(JumpBlock).Count; i++)
         {
-            yield return (new PlacedObject(JumpBlock, i, 0), $"jump {i + 1} start");
-            yield return (new PlacedObject(JumpBlock, i, 1), $"jump {i + 1} end");
+            yield return (new PlacedObject(JumpBlock, i, 0), $"jump {i + 1} start", "");
+            yield return (new PlacedObject(JumpBlock, i, 1), $"jump {i + 1} end", "");
         }
     }
 

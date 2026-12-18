@@ -14,9 +14,18 @@ using Hexa.NET.ImGuizmo;
 
 namespace Builder;
 
-/// <summary>Builder's layout: what to place and what is placed on the left, the running level in the middle, details on the right.</summary>
+/// <summary>
+/// Builder's windows, arranged like Sapien's: the running level top left with the
+/// output under it, and tools, the hierarchy and properties down the right.
+/// </summary>
 public sealed class BuilderInterface
 {
+    private const string GamePanel = "Game window";
+    private const string ToolPanel = "Tool window";
+    private const string HierarchyPanel = "Hierarchy view";
+    private const string PropertiesPanel = "Properties palette";
+    private const string OutputPanel = "Output window";
+
     private const string NewLevelPopup = "New level";
     private const string UnsavedPopup = "Unsaved changes";
 
@@ -30,17 +39,33 @@ public sealed class BuilderInterface
     private static readonly Vector4 PanelColor = new(0.094f, 0.094f, 0.106f, 1);
     private static readonly Vector4 ErrorColor = new(1, 0.45f, 0.4f, 1);
     private static readonly Vector4 GoneColor = new(0.5f, 0.5f, 0.5f, 1);
-    private static readonly Vector4 OutdatedColor = new(0.65f, 0.36f, 0.05f, 1);
+    private static readonly Vector4 OutdatedColor = new(1, 0.62f, 0.2f, 1);
+
+    private static readonly Folder Root = new(
+        "Level",
+        new Folder(
+            "Objects",
+            new Folder("Scenery", FindBlock("scenery")),
+            new Folder("Crates", FindBlock("crate")),
+            new Folder("Bipeds", FindBlock("biped")),
+            new Folder("Weapons", FindBlock("weapon"))),
+        new Folder(
+            "AI",
+            new Folder("Actors", FindBlock("actor_variant")),
+            new Folder("Jumps", LevelEditor.JumpBlock)),
+        new Folder("Player starts", LevelEditor.StartBlock));
 
     private readonly TagWorkspace _workspace;
     private readonly TagPropertyGrid _grid;
     private readonly ConsoleLog _log = new();
+    private readonly PanelLayout _layout;
 
     private LevelEditor? _editor;
     private PlayerView? _player;
     private List<string> _paths = [];
     private double _pathsReadAt = double.MinValue;
-    private string _placeFilter = "";
+    private Folder _folder = Root;
+    private PlacedObject? _shownSelection;
     private string? _placing;
     private Vector3? _jumpStart;
 
@@ -63,10 +88,18 @@ public sealed class BuilderInterface
     /// <summary>What to do once unsaved changes are dealt with.</summary>
     private Action? _afterUnsaved;
 
-    public BuilderInterface(TagLibrary library)
+    /// <param name="layoutFile">Where to remember how the windows are arranged, or null not to.</param>
+    public BuilderInterface(TagLibrary library, string? layoutFile = null)
     {
         _workspace = new TagWorkspace(library);
         _grid = new TagPropertyGrid(_workspace);
+        _layout = new PanelLayout(
+            layoutFile,
+            (GamePanel, new PanelPlace(0, 0, 0.645f, 0.7f)),
+            (OutputPanel, new PanelPlace(0, 0.7f, 0.645f, 0.3f)),
+            (ToolPanel, new PanelPlace(0.645f, 0, 0.355f, 0.24f)),
+            (HierarchyPanel, new PanelPlace(0.645f, 0.24f, 0.355f, 0.34f)),
+            (PropertiesPanel, new PanelPlace(0.645f, 0.58f, 0.355f, 0.42f)));
     }
 
     /// <summary>The running level, for drawing, or null if none is open.</summary>
@@ -121,52 +154,82 @@ public sealed class BuilderInterface
         Player?.ReadControls(look);
         _editor?.Update(seconds, Player is null ? null : Player.TakeInput);
         ImGuizmo.BeginFrame();
-        ImGuiViewportPtr viewport = ImGui.GetMainViewport();
-        ImGui.SetNextWindowPos(viewport.Pos);
-        ImGui.SetNextWindowSize(viewport.Size);
-        const ImGuiWindowFlags Flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBackground
-            | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.MenuBar;
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 6));
-        ImGui.Begin("Builder", Flags);
-        HandleShortcuts();
+        if (ImGui.GetTime() - _pathsReadAt > 1)
+        {
+            // Tags can also be added outside the editor, so look again every second.
+            _paths = _workspace.ListPaths();
+            _pathsReadAt = ImGui.GetTime();
+        }
+
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Ui.Size(8, 6));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, PanelColor);
         DrawMenu();
 
-        ImGui.PushStyleColor(ImGuiCol.ChildBg, PanelColor);
-        ImGui.BeginChild("toolbar", new Vector2(0, 40), ImGuiChildFlags.Borders);
+        // The toolbar sits under the menu and the status bar along the bottom. The panels share what is between.
+        ImGuiViewportPtr viewport = ImGui.GetMainViewport();
+        float menuHeight = ImGui.GetFrameHeight();
+        float toolbarHeight = ImGui.GetFrameHeight() + ImGui.GetStyle().WindowPadding.Y * 2;
+        float statusHeight = ImGui.GetTextLineHeight() + ImGui.GetStyle().WindowPadding.Y;
+        Vector2 top = viewport.Pos + new Vector2(0, menuHeight);
+        Vector2 bottom = viewport.Pos + new Vector2(0, viewport.Size.Y - statusHeight);
+        BeginBar("toolbar", top, new Vector2(viewport.Size.X, toolbarHeight));
+        HandleShortcuts();
         DrawToolbar();
-        ImGui.EndChild();
-
-        ImGui.BeginChild("left", new Vector2(290, 0), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX);
-        DrawLeft();
-        ImGui.EndChild();
-        ImGui.SameLine();
-
-        // The right panel keeps its width, and the view takes whatever is left.
-        const float RightWidth = 340;
-        float middle = Math.Max(ImGui.GetContentRegionAvail().X - RightWidth - ImGui.GetStyle().ItemSpacing.X, 100);
-        ImGui.BeginGroup();
-        const float ConsoleHeight = 170;
-        float viewHeight = Math.Max(ImGui.GetContentRegionAvail().Y - ConsoleHeight - ImGui.GetStyle().ItemSpacing.Y, 100);
-        ImGui.PopStyleColor();
-        ImGui.BeginChild("view", new Vector2(middle, viewHeight), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
-        DrawView(seconds);
-        ImGui.EndChild();
-        ImGui.PushStyleColor(ImGuiCol.ChildBg, PanelColor);
-        ImGui.BeginChild("console", new Vector2(middle, 0), ImGuiChildFlags.Borders);
-        DrawConsole();
-        ImGui.EndChild();
-        ImGui.EndGroup();
-        ImGui.SameLine();
-
-        ImGui.BeginChild("right", Vector2.Zero, ImGuiChildFlags.Borders);
-        DrawInspector();
-        ImGui.EndChild();
-        ImGui.PopStyleColor();
-
-        DrawFrame(viewport.Size);
         DrawPopups();
         ImGui.End();
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, ImGui.GetStyle().WindowPadding * new Vector2(1, 0.5f));
+        BeginBar("status", bottom, new Vector2(viewport.Size.X, statusHeight));
         ImGui.PopStyleVar();
+        DrawStatus();
+        ImGui.End();
+        _layout.SetRoom(top + new Vector2(0, toolbarHeight), new Vector2(viewport.Size.X, bottom.Y - top.Y - toolbarHeight));
+
+        // The level is drawn behind everything, so its window has nothing of its own to
+        // hide it with, and must stay at the back for the others to cover it properly.
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Vector4.Zero);
+        const ImGuiWindowFlags ViewFlags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+        if (_layout.Begin(GamePanel, ViewFlags | ImGuiWindowFlags.NoBringToFrontOnFocus))
+        {
+            ImGui.BeginChild("view", Vector2.Zero, ImGuiChildFlags.None, ViewFlags);
+            DrawView(seconds);
+            ImGui.EndChild();
+        }
+        else
+        {
+            View = default;
+        }
+
+        ImGui.End();
+        ImGui.PopStyleColor();
+        ImGui.PopStyleVar();
+
+        DrawPanel(OutputPanel, DrawConsole);
+        DrawPanel(ToolPanel, DrawTools);
+        DrawPanel(HierarchyPanel, DrawHierarchy);
+        DrawPanel(PropertiesPanel, DrawInspector);
+        DrawFrame(viewport.Size);
+        ImGui.PopStyleColor();
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary>Starts a strip across the main window that cannot be moved.</summary>
+    private static void BeginBar(string name, Vector2 position, Vector2 size)
+    {
+        ImGui.SetNextWindowPos(position);
+        ImGui.SetNextWindowSize(size);
+        ImGui.Begin(name, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoBringToFrontOnFocus);
+    }
+
+    private void DrawPanel(string name, Action draw)
+    {
+        if (_layout.Begin(name))
+        {
+            draw();
+        }
+
+        ImGui.End();
     }
 
     /// <summary>Covers everything except the view, so the level does not show between the panels.</summary>
@@ -229,7 +292,7 @@ public sealed class BuilderInterface
 
     private void DrawMenu()
     {
-        if (!ImGui.BeginMenuBar())
+        if (!ImGui.BeginMainMenuBar())
         {
             return;
         }
@@ -312,18 +375,58 @@ public sealed class BuilderInterface
             ImGui.EndMenu();
         }
 
-        if (_editor is not null)
+        if (ImGui.BeginMenu("View"))
         {
-            ImGui.TextDisabled($"   {_editor.Document.Path}{(_editor.IsDirty ? " (not saved)" : "")}   Tick {_editor.World.Tick}");
+            ImGui.MenuItem("Walkable area", "", ref _showNavmesh);
+            ImGui.MenuItem("Senses", "", ref _showSenses);
+            ImGui.Separator();
+            if (ImGui.MenuItem("Reset layout"))
+            {
+                _layout.Reset();
+            }
+
+            ImGui.EndMenu();
         }
 
-        ImGui.EndMenuBar();
+        if (ImGui.BeginMenu("Scenario", _editor is not null))
+        {
+            if (ImGui.MenuItem(_editor!.IsRunning ? "Pause" : "Run", "F5"))
+            {
+                _editor.IsRunning = !_editor.IsRunning;
+            }
+
+            if (ImGui.MenuItem("Step", "F6"))
+            {
+                Step();
+            }
+
+            if (ImGui.MenuItem("Reset", "F7"))
+            {
+                _editor.Reset();
+            }
+
+            if (ImGui.MenuItem("Play", "Tab"))
+            {
+                SwitchPlaying();
+            }
+
+            ImGui.Separator();
+            if (ImGui.MenuItem("Generate Pathfinding", _editor.NeedsPathfinding ? "out of date" : ""))
+            {
+                GeneratePathfinding();
+            }
+
+            ImGui.EndMenu();
+        }
+
+        ImGui.EndMainMenuBar();
     }
 
     private void DrawToolbar()
     {
         if (_editor is null)
         {
+            ImGui.AlignTextToFramePadding();
             ImGui.TextDisabled("Open a level from the File menu.");
             return;
         }
@@ -345,7 +448,13 @@ public sealed class BuilderInterface
             _editor.Reset();
         }
 
-        ImGui.SameLine();
+        ImGui.SameLine(0, Ui.Size(24));
+        if (ImGui.Button("Play (Tab)"))
+        {
+            SwitchPlaying();
+        }
+
+        ImGui.SameLine(0, Ui.Size(24));
         ImGui.BeginDisabled(!_editor.IsDirty);
         if (ImGui.Button("Save"))
         {
@@ -353,7 +462,40 @@ public sealed class BuilderInterface
         }
 
         ImGui.EndDisabled();
-        ImGui.SameLine(0, 24);
+    }
+
+    private void DrawStatus()
+    {
+        if (_editor is null)
+        {
+            return;
+        }
+
+        ImGui.TextUnformatted($"{_editor.Document.Path}{(_editor.IsDirty ? " (not saved)" : "")}");
+        ImGui.SameLine(0, Ui.Size(24));
+        ImGui.TextDisabled($"Tick {_editor.World.Tick}, {(_editor.IsRunning ? "running" : "paused")}");
+        ImGui.SameLine(0, Ui.Size(24));
+        ImGui.TextDisabled($"Camera {Camera.Position.X:F1}, {Camera.Position.Y:F1}, {Camera.Position.Z:F1}");
+        if (_editor.NeedsPathfinding)
+        {
+            ImGui.SameLine(0, Ui.Size(24));
+            ImGui.TextColored(OutdatedColor, _editor.World.Navigation.Mesh is null
+                ? "Nobody can walk on their own until pathfinding is generated (Scenario menu)."
+                : "The level has changed since pathfinding was generated (Scenario menu).");
+        }
+    }
+
+    // ---- Tool window ----
+
+    private void DrawTools()
+    {
+        if (!ImGui.BeginTable("tools", 2))
+        {
+            return;
+        }
+
+        ImGui.TableNextColumn();
+        ImGui.SeparatorText("Moving objects");
         if (ImGui.RadioButton("Move (W)", _tool == ImGuizmoOperation.Translate))
         {
             _tool = ImGuizmoOperation.Translate;
@@ -365,82 +507,45 @@ public sealed class BuilderInterface
             _tool = ImGuizmoOperation.Rotate;
         }
 
-        ImGui.SameLine(0, 24);
         ImGui.Checkbox("Snap", ref _snap);
-        ImGui.SameLine();
         ImGui.Checkbox("Object's own axes", ref _useLocalAxes);
-        ImGui.SameLine(0, 24);
-        if (ImGui.Button("Play (Tab)"))
-        {
-            SwitchPlaying();
-        }
 
-        ImGui.SameLine(0, 24);
-        bool isOutdated = _editor.NeedsPathfinding;
-        if (isOutdated)
-        {
-            ImGui.PushStyleColor(ImGuiCol.Button, OutdatedColor);
-        }
-
-        if (ImGui.Button("Generate Pathfinding"))
-        {
-            GeneratePathfinding();
-        }
-
-        if (isOutdated)
-        {
-            ImGui.PopStyleColor();
-            ImGui.SetItemTooltip(_editor.World.Navigation.Mesh is null
-                ? "Nobody can walk anywhere on their own until this is done."
-                : "The level has changed since this was last done.");
-        }
-
-        ImGui.SameLine();
-        ImGui.Checkbox("Show walkable area", ref _showNavmesh);
-        ImGui.SameLine();
-        ImGui.Checkbox("Show senses", ref _showSenses);
+        ImGui.TableNextColumn();
+        ImGui.SeparatorText("Show");
+        ImGui.Checkbox("Walkable area", ref _showNavmesh);
+        ImGui.Checkbox("Senses", ref _showSenses);
+        ImGui.EndTable();
     }
 
-    // ---- Left: what to place, and what is placed ----
+    // ---- Hierarchy view: folders on the left, what is in the chosen one on the right ----
 
-    private void DrawLeft()
+    private void DrawHierarchy()
     {
-        if (ImGui.GetTime() - _pathsReadAt > 1)
-        {
-            // Tags can also be added outside the editor, so look again every second.
-            _paths = _workspace.ListPaths();
-            _pathsReadAt = ImGui.GetTime();
-        }
-
         if (_editor is null)
         {
             return;
         }
 
-        ImGui.SeparatorText("Place");
-        ImGui.SetNextItemWidth(-1);
-        ImGui.InputTextWithHint("##filter", "Filter", ref _placeFilter, 256);
-        ImGui.BeginChild("choices", new Vector2(0, 190));
-        IEnumerable<string> tags = _paths.Where(path =>
-            LevelEditor.PlaceableTypes.Any(type => path.EndsWith("." + type, StringComparison.Ordinal)));
-        foreach (string choice in tags.Prepend(Jump).Prepend(PlayerStart)
-            .Where(choice => choice.Contains(_placeFilter, StringComparison.OrdinalIgnoreCase)))
+        List<(PlacedObject Placed, string Name, string Tag)> objects = [.. _editor.ListObjects()];
+        bool isNewSelection = _editor.Selection != _shownSelection;
+        if (isNewSelection)
         {
-            if (ImGui.Selectable(choice, choice == _placing))
+            // Clicking something in the level opens the folder it is in.
+            _shownSelection = _editor.Selection;
+            if (_shownSelection is PlacedObject selected && !_folder.Blocks.Contains(selected.Block))
             {
-                StartPlacing(choice == _placing ? null : choice);
+                ShowFolder(Root.Find(selected.Block) ?? Root);
             }
         }
 
+        ImGui.BeginChild("folders", Ui.Size(170, 0), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX);
+        ImGui.PushStyleVar(ImGuiStyleVar.IndentSpacing, Ui.Size(12));
+        DrawFolder(Root, objects);
+        ImGui.PopStyleVar();
         ImGui.EndChild();
-        ImGui.TextDisabled(_placing switch
-        {
-            null => "Pick something, then click in the level.",
-            Jump => _jumpStart is null ? "Click where they jump from." : "Click where they land.",
-            _ => "Click to place. Esc to stop.",
-        });
-
-        ImGui.SeparatorText("In the level");
+        ImGui.SameLine();
+        ImGui.BeginGroup();
+        DrawChoices();
         ImGui.BeginChild("objects");
         HashSet<PlacedObject> live = [];
         foreach (DatumHandle handle in _editor.World.Objects)
@@ -451,8 +556,13 @@ public sealed class BuilderInterface
             }
         }
 
-        foreach ((PlacedObject placed, string name) in _editor.ListObjects())
+        foreach ((PlacedObject placed, string name, string tag) in objects)
         {
+            if (!_folder.Blocks.Contains(placed.Block))
+            {
+                continue;
+            }
+
             // Objects that a script has removed are still part of the level, so show them dimmed.
             bool isGone = !live.Contains(placed) && !LevelEditor.IsMarker(placed);
             ImGui.PushID(placed.GetHashCode());
@@ -463,11 +573,21 @@ public sealed class BuilderInterface
 
             if (ImGui.Selectable(name, placed == _editor.Selection, ImGuiSelectableFlags.AllowDoubleClick))
             {
-                _editor.Selection = placed;
+                _editor.Selection = _shownSelection = placed;
                 if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                 {
                     LookAtSelected();
                 }
+            }
+
+            if (tag.Length > 0)
+            {
+                ImGui.SetItemTooltip(tag);
+            }
+
+            if (isNewSelection && placed == _editor.Selection)
+            {
+                ImGui.SetScrollHereY();
             }
 
             if (isGone)
@@ -479,9 +599,104 @@ public sealed class BuilderInterface
         }
 
         ImGui.EndChild();
+        ImGui.EndGroup();
     }
 
-    // ---- Middle: the level ----
+    private void DrawFolder(Folder folder, List<(PlacedObject Placed, string Name, string Tag)> objects)
+    {
+        // A jump has two ends in the list, but is one thing.
+        int count = objects.Count(item => item.Placed.Part == 0 && folder.Blocks.Contains(item.Placed.Block));
+        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.OpenOnArrow
+            | ImGuiTreeNodeFlags.OpenOnDoubleClick | ImGuiTreeNodeFlags.DefaultOpen;
+        if (folder.Inside.Length == 0)
+        {
+            flags |= ImGuiTreeNodeFlags.Leaf;
+        }
+
+        if (folder == _folder)
+        {
+            flags |= ImGuiTreeNodeFlags.Selected;
+        }
+
+        bool isOpen = ImGui.TreeNodeEx($"{folder.Name} ({count})###{folder.Name}", flags);
+        if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen())
+        {
+            ShowFolder(folder);
+        }
+
+        if (!isOpen)
+        {
+            return;
+        }
+
+        foreach (Folder inside in folder.Inside)
+        {
+            DrawFolder(inside, objects);
+        }
+
+        ImGui.TreePop();
+    }
+
+    private void ShowFolder(Folder folder)
+    {
+        _folder = folder;
+        if (_placing is not null && !FindChoices().Contains(_placing))
+        {
+            StartPlacing(null);
+        }
+    }
+
+    /// <summary>Draws the list of things that can be placed from this folder.</summary>
+    private void DrawChoices()
+    {
+        ImGui.SetNextItemWidth(-1);
+        // The list gives whole paths. Once one is picked, its name is enough.
+        if (ImGui.BeginCombo("##place", _placing is null ? "Place something..." : $"Placing {Path.GetFileName(_placing)}"))
+        {
+            foreach (string choice in FindChoices())
+            {
+                if (ImGui.Selectable(choice, choice == _placing))
+                {
+                    StartPlacing(choice == _placing ? null : choice);
+                }
+            }
+
+            ImGui.EndCombo();
+        }
+
+        if (_placing is not null)
+        {
+            ImGui.TextDisabled(_placing != Jump ? "Click in the level. Esc stops."
+                : _jumpStart is null ? "Click where they jump from." : "Click where they land.");
+        }
+    }
+
+    /// <summary>The tags that go in the chosen folder, and anything else that is placed like one.</summary>
+    private List<string> FindChoices()
+    {
+        List<string> choices = [];
+        if (_folder.Blocks.Contains(LevelEditor.StartBlock))
+        {
+            choices.Add(PlayerStart);
+        }
+
+        if (_folder.Blocks.Contains(LevelEditor.JumpBlock))
+        {
+            choices.Add(Jump);
+        }
+
+        foreach (string path in _paths)
+        {
+            if (LevelEditor.FindBlock(Path.GetExtension(path).TrimStart('.')) is string block && _folder.Blocks.Contains(block))
+            {
+                choices.Add(path);
+            }
+        }
+
+        return choices;
+    }
+
+    // ---- Game window: the level ----
 
     private void DrawView(float seconds)
     {
@@ -494,7 +709,7 @@ public sealed class BuilderInterface
         if (Player is not null)
         {
             Player.DrawDisplay(ImGui.GetWindowDrawList(), View.Position, View.Size);
-            ImGui.SetCursorPos(new Vector2(12, View.Size.Y - 30));
+            ImGui.SetCursorPos(new Vector2(Ui.Size(12), View.Size.Y - Ui.Size(30)));
             ImGui.TextUnformatted("Tab or Esc: back to editing");
             return;
         }
@@ -518,8 +733,8 @@ public sealed class BuilderInterface
         DrawSenses(lines, view * projection);
         if (_editor.World.Objects.Count == 0)
         {
-            ImGui.SetCursorPos(new Vector2(16, 16));
-            ImGui.TextUnformatted("This level is empty. Pick something under Place, then click here to put it on the ground.");
+            ImGui.SetCursorPos(Ui.Size(16, 16));
+            ImGui.TextUnformatted("This level is empty. Pick something to place in the Hierarchy view, then click here.");
         }
 
         bool isHovered = ImGui.IsWindowHovered();
@@ -546,7 +761,7 @@ public sealed class BuilderInterface
         {
             var move = new Vector3(
                 Axis(ImGuiKey.D, ImGuiKey.A), Axis(ImGuiKey.E, ImGuiKey.Q), Axis(ImGuiKey.W, ImGuiKey.S));
-            Camera.Update(ImGui.GetIO().MouseDelta, move, ImGui.GetIO().KeyShift, seconds);
+            Camera.Update(ImGui.GetIO().MouseDelta / Ui.Scale, move, ImGui.GetIO().KeyShift, seconds);
         }
 
         static float Axis(ImGuiKey positive, ImGuiKey negative) =>
@@ -597,7 +812,7 @@ public sealed class BuilderInterface
                 // Each edge joins two corners that differ in one direction. Skip any that pass behind the camera.
                 if ((i & axis) == 0 && corners[i].W > 0.05f && corners[i | axis].W > 0.05f)
                 {
-                    lines.AddLine(ToScreen(corners[i]), ToScreen(corners[i | axis]), 0xFF30C0FF, 2);
+                    lines.AddLine(ToScreen(corners[i]), ToScreen(corners[i | axis]), 0xFF30C0FF, Ui.Size(2));
                 }
             }
         }
@@ -616,9 +831,9 @@ public sealed class BuilderInterface
             if (from.W > 0.05f && to.W > 0.05f)
             {
                 const uint Color = 0xFF60E060;
-                lines.AddLine(ToScreen(from), ToScreen(to), Color, 3);
-                lines.AddCircleFilled(ToScreen(from), 7, Color);
-                lines.AddText(ToScreen(from) + new Vector2(10, -9), Color, $"start {i + 1}");
+                lines.AddLine(ToScreen(from), ToScreen(to), Color, Ui.Size(3));
+                lines.AddCircleFilled(ToScreen(from), Ui.Size(7), Color);
+                lines.AddText(ToScreen(from) + Ui.Size(10, -9), Color, $"start {i + 1}");
             }
         }
     }
@@ -778,7 +993,7 @@ public sealed class BuilderInterface
         Vector4 clip = Vector4.Transform(new Vector4(point, 1), camera);
         if (clip.W > 0.05f)
         {
-            lines.AddText(ToScreen(clip) + new Vector2(8, -8), color, text);
+            lines.AddText(ToScreen(clip) + Ui.Size(8, -8), color, text);
         }
     }
 
@@ -802,7 +1017,7 @@ public sealed class BuilderInterface
             b = Vector4.Lerp(b, a, (Nearest - b.W) / (a.W - b.W));
         }
 
-        lines.AddLine(ToScreen(a), ToScreen(b), color, width);
+        lines.AddLine(ToScreen(a), ToScreen(b), color, Ui.Size(width));
     }
 
     private void DrawDot(ImDrawListPtr lines, Matrix4x4 camera, Vector3 point, uint color)
@@ -810,7 +1025,7 @@ public sealed class BuilderInterface
         Vector4 clip = Vector4.Transform(new Vector4(point, 1), camera);
         if (clip.W > 0.05f)
         {
-            lines.AddCircleFilled(ToScreen(clip), 5, color);
+            lines.AddCircleFilled(ToScreen(clip), Ui.Size(5), color);
         }
     }
 
@@ -908,7 +1123,7 @@ public sealed class BuilderInterface
         return point;
     }
 
-    // ---- Bottom: the console ----
+    // ---- Output window: the console ----
 
     private void DrawConsole()
     {
@@ -958,13 +1173,13 @@ public sealed class BuilderInterface
         ImGui.EndDisabled();
     }
 
-    // ---- Right: details ----
+    // ---- Properties palette: details ----
 
     private void DrawInspector()
     {
         if (_editor?.Selection is not PlacedObject placed || _editor.GetElement(placed) is null)
         {
-            ImGui.TextDisabled("Click an object to see its details.");
+            ImGui.TextDisabled(_editor is null ? "" : "Click an object to see its details.");
             return;
         }
 
@@ -1128,6 +1343,9 @@ public sealed class BuilderInterface
 
     // ---- Actions ----
 
+    private static string FindBlock(string type) =>
+        LevelEditor.FindBlock(type) ?? throw new InvalidOperationException($"Nothing of type {type} can be placed.");
+
     /// <param name="what">A tag, one of the stand-ins for one, or null to stop placing things.</param>
     private void StartPlacing(string? what)
     {
@@ -1255,6 +1473,51 @@ public sealed class BuilderInterface
         if (problem is not null)
         {
             _log.Add(problem, isError: true);
+        }
+    }
+
+    /// <summary>A folder in the Hierarchy view. It holds whatever is in the scenario blocks it names.</summary>
+    private sealed class Folder
+    {
+        /// <param name="block">The scenario block this folder shows, such as <c>crates</c>.</param>
+        public Folder(string name, string block)
+        {
+            Name = name;
+            Blocks = [block];
+            Inside = [];
+        }
+
+        public Folder(string name, params Folder[] inside)
+        {
+            Name = name;
+            Blocks = [.. inside.SelectMany(folder => folder.Blocks)];
+            Inside = inside;
+        }
+
+        public string Name { get; }
+
+        /// <summary>Its own block, or those of every folder inside it.</summary>
+        public string[] Blocks { get; }
+
+        public Folder[] Inside { get; }
+
+        /// <summary>The innermost folder for a block, or null.</summary>
+        public Folder? Find(string block)
+        {
+            if (Inside.Length == 0)
+            {
+                return Blocks[0] == block ? this : null;
+            }
+
+            foreach (Folder inside in Inside)
+            {
+                if (inside.Find(block) is Folder found)
+                {
+                    return found;
+                }
+            }
+
+            return null;
         }
     }
 }

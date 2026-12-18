@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Engine.Core.Editor;
 using Engine.Core.Objects;
 using Engine.Core.Simulation;
 using Engine.Core.Tags;
@@ -163,7 +164,7 @@ public sealed class PlayerView(WorldClock clock)
         World world = clock.World;
         if (Biped.IsNone)
         {
-            Write("You died", middle - new Vector2(0, 20), centered: true);
+            Write("You died", middle - Ui.Size(0, 20), centered: true);
             return;
         }
 
@@ -182,22 +183,22 @@ public sealed class PlayerView(WorldClock clock)
             lines.AddRectFilledMultiColor(new Vector2(position.X, end.Y - edge), end, Clear, Clear, red, red);
         }
 
-        lines.AddCircle(middle, 14, Shadow, 32, 3);
-        lines.AddCircle(middle, 14, White, 32, 1.5f);
-        lines.AddCircleFilled(middle, 2, White);
+        lines.AddCircle(middle, Ui.Size(14), Shadow, 32, Ui.Size(3));
+        lines.AddCircle(middle, Ui.Size(14), White, 32, Ui.Size(1.5f));
+        lines.AddCircleFilled(middle, Ui.Size(2), White);
 
-        var bar = new Vector2(Math.Min(260, size.X * 0.5f), 12);
-        Vector2 top = new(middle.X - bar.X / 2, position.Y + 18);
+        var bar = new Vector2(Math.Min(Ui.Size(260), size.X * 0.5f), Ui.Size(12));
+        Vector2 top = new(middle.X - bar.X / 2, position.Y + Ui.Size(18));
         (float mostHealth, float mostShield) = clock.World.Bipeds.FindVitality(Biped);
         if (mostShield > 0)
         {
             DrawBar(top, bar, biped.Shield / mostShield, 0xFFFFC860);
-            top.Y += bar.Y + 5;
+            top.Y += bar.Y + Ui.Size(5);
         }
 
-        DrawBar(top, bar with { Y = 7 }, biped.Health / mostHealth, biped.Health < mostHealth * 0.35f ? 0xFF4040FF : 0xFF80E080);
+        DrawBar(top, bar with { Y = Ui.Size(7) }, biped.Health / mostHealth, biped.Health < mostHealth * 0.35f ? 0xFF4040FF : 0xFF80E080);
 
-        Vector2 corner = position + size - new Vector2(24, 30);
+        Vector2 corner = position + size - Ui.Size(24, 30);
         if (world.Bipeds.GetWeapon(Biped) is var (weapon, _))
         {
             Write(weapon.ReloadDone != 0
@@ -205,12 +206,12 @@ public sealed class PlayerView(WorldClock clock)
                 : string.Create(CultureInfo.InvariantCulture, $"{weapon.Rounds} / {weapon.SpareRounds}"), corner, alignRight: true);
         }
 
-        Write(string.Create(CultureInfo.InvariantCulture, $"Grenades {biped.Grenades}"), corner - new Vector2(0, 26), alignRight: true);
+        Write(string.Create(CultureInfo.InvariantCulture, $"Grenades {biped.Grenades}"), corner - Ui.Size(0, 26), alignRight: true);
 
         void DrawBar(Vector2 start, Vector2 barSize, float full, uint color)
         {
-            lines.AddRectFilled(start - Vector2.One, start + barSize + Vector2.One, Shadow, 3);
-            lines.AddRectFilled(start, start + barSize with { X = barSize.X * Math.Clamp(full, 0, 1) }, color, 3);
+            lines.AddRectFilled(start - Ui.Size(1, 1), start + barSize + Ui.Size(1, 1), Shadow, Ui.Size(3));
+            lines.AddRectFilled(start, start + barSize with { X = barSize.X * Math.Clamp(full, 0, 1) }, color, Ui.Size(3));
         }
 
         void Write(string text, Vector2 at, bool centered = false, bool alignRight = false)

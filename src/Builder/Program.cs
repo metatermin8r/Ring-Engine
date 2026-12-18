@@ -1,4 +1,5 @@
 using Builder;
+using Engine.Core.Editor;
 using Engine.Core.Tags;
 
 if (TagLibrary.FindDefaultFolder() is not string folder)
@@ -8,6 +9,6 @@ if (TagLibrary.FindDefaultFolder() is not string folder)
 }
 
 string level = args.Length > 0 ? args[0] : "levels/demo.scenario";
-using var window = new BuilderWindow(new TagLibrary(folder, TagTypes.Engine), level);
+using var window = new BuilderWindow(new TagLibrary(folder, TagTypes.Engine), level, PanelLayout.FindFile("builder"));
 window.Run();
 return 0;
