@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Engine.Core.Actors;
+using Engine.Core.Audio;
 using Engine.Core.Navigation;
 using Engine.Core.Objects;
 using Engine.Core.Simulation;
@@ -61,6 +62,9 @@ public interface IScriptOutput
 
     /// <summary>A script asked for something to be drawn over the level, or not to be.</summary>
     void Show(DebugOverlays overlays, bool isOn);
+
+    /// <summary>What a script has asked of the sound. Null where nothing plays sound.</summary>
+    SoundSettings? Sound { get; }
 }
 
 /// <summary>
@@ -96,6 +100,20 @@ public sealed class ScriptVerbs
     /// <summary>Verbs that need no engine system beyond the scripts themselves.</summary>
     public static ImmutableArray<ScriptVerb> Core { get; } =
     [
+        new("sound_enable", ScriptType.Void, [ScriptType.Boolean],
+            "Turns all sound on or off. It only tells the front-end, so it changes nothing in the level.",
+            (context, arguments) =>
+            {
+                context.Output.Sound?.IsOn = arguments[0].AsBoolean;
+                return ScriptValue.Void;
+            }),
+        new("sound_set_master_gain", ScriptType.Void, [ScriptType.Real],
+            "Sets how loud everything is, from 0 to 1. It only tells the front-end, so it changes nothing in the level.",
+            (context, arguments) =>
+            {
+                context.Output.Sound?.Gain = Math.Clamp(arguments[0].AsReal, 0, 1);
+                return ScriptValue.Void;
+            }),
         new("print", ScriptType.Void, [ScriptType.String], "Writes a message to the console.",
             (context, arguments) =>
             {

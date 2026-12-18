@@ -1,16 +1,19 @@
 # Sound and what characters say
 
-Characters call out as they fight: on seeing someone, losing them, being hurt, throwing a
-grenade, running away. Halo calls these lines dialogue, and so do we. The two tags and
-their fields follow Halo: Combat Evolved. The words themselves are our own.
+There are two kinds of sound so far. Weapons, shots landing and explosions are heard
+through the [effects](sandbox.md) they already make. And characters call out as they
+fight: on seeing someone, losing them, being hurt, throwing a grenade, running away. Halo
+calls those lines dialogue, and so do we. The tags and their fields follow Halo: Combat
+Evolved. The words and the sounds are our own.
 
-So far this is the only sound in the engine. Weapons, footsteps and explosions are silent.
+Footsteps, music and anything that loops are not here yet.
 
-## Two tags
+## The tags
 
 | Tag | What it is |
 |---|---|
 | `sound` | One sound in several versions, called permutations. A different one is heard each time. |
+| `effect` | Names a `sound` that is heard where the effect appears |
 | `dialogue` | Which sound a character uses in each situation |
 
 A `biped` names its `dialogue`. With none, it says nothing.
@@ -24,6 +27,29 @@ permutations of one sound, not three sounds. Its settings:
 | `maximum_distance` | Beyond this, it is not heard. Between the two it fades evenly. |
 | `random_pitch_bounds` | How much higher or lower it may be played each time |
 | `gain` | How loud it is. Each permutation has a `gain` of its own as well. |
+| `sound_class` | What kind it is, by Halo's names: `weapon_fire`, `weapon_ready`, `weapon_reload`, `weapon_empty`, `projectile_impact`, `projectile_detonation` or `unit_dialog` |
+
+## Weapons and effects
+
+In Halo a weapon names effects, not sounds, and a sound is one part of an effect. So here:
+an `effect` has a `sound`, and anything that makes an effect is heard. An effect may have
+a sound and no particles.
+
+| Heard when | Through |
+|---|---|
+| A weapon fires | The weapon's `firing_effect` |
+| The trigger is pulled with nothing left | Its `empty_effect`. Once for each pull. |
+| Reloading starts | Its `reloading_effect` |
+| It is swapped to or picked up | Its `ready_effect` |
+| A shot lands, or a grenade bounces | The projectile's `impact_effect` |
+| Something goes off | The projectile's `detonation_effect` |
+
+A firefight makes far more sounds than anyone could tell apart, so at most 32 play at
+once. When there is no room, a new sound takes the place of the quietest one playing if it
+is louder. Speech is never cut off for another sound.
+
+These sounds are not what actors hear. That is still set by `firing_noise` and the like,
+where the noise is made: see [actors](actors.md).
 
 ## The situations
 
@@ -59,17 +85,21 @@ Four rules decide who gets to speak:
 
 ## It never changes what happens
 
-The simulation decides who says what and when, and keeps that in the state block, so a
+Effects are objects in the level, so a replay or a checkpoint makes the same sounds at the
+same moments. Nothing extra is kept for them.
+
+The simulation also decides who says what and when, and keeps that in the state block, so a
 replay or a checkpoint says the same lines at the same moments. But it never looks at the
 sounds themselves, and talk never draws on the level's random numbers. A level plays out
 the same with sound on, off or missing, and with dialogue turned off by a script. The
 price is that an actor does not know how long its line lasts: it counts as speaking for
 a second and a quarter whatever it said.
 
-Which permutation is heard follows from the tick and the speaker, so that is the same in
-a replay too.
+Which permutation is heard follows from the tick and from what made the sound, so that
+is the same in a replay too.
 
-Both tags count as art, like models: changing them does not make a checkpoint unusable.
+`sound` and `dialogue` count as art, like models: changing them does not make a
+checkpoint unusable.
 
 ## Scripts
 
@@ -77,6 +107,11 @@ Both tags count as art, like models: changing them does not make a checkpoint un
 |---|---|
 | `(ai_dialogue_triggers <boolean>)` | Lets characters speak as things happen, or keeps them all quiet |
 | `(ai_render_speech <boolean>)` | In Builder, writes each line above whoever says it. Also the *Speech* checkbox. |
+| `(sound_enable <boolean>)` | Turns all sound on or off |
+| `(sound_set_master_gain <real>)` | Sets how loud everything is, from 0 to 1 |
+
+The last three only tell the front-end what to do. They change nothing in a level, and a
+checkpoint does not bring them back.
 
 A line with no sound is shown by its name in brackets, such as `(cover)`, so the overlay
 works before anything has been recorded.
@@ -97,6 +132,20 @@ by hand. Add `--fresh` to replace them.
 
 A `lines.txt` in the folder says what is said in each file, one `name: words` per line.
 The words become the permutation's name, which is what the overlay shows.
+
+### The weapon sounds so far
+
+They are made from noise and tones by `scripts/make-sounds.ps1`, by a short recipe for
+each: a shot is a burst of noise over a falling thump, an explosion is a longer and duller
+one. They are stand-ins, as the capsules were, and they are in the repository.
+
+```
+powershell -File scripts/make-sounds.ps1
+dotnet run --project src/Tool -- import-sound data/sound/weapons/rifle/fire_1.wav
+```
+
+The script always writes the same files, so git shows a change only when a recipe
+changes. Import each sound whose files changed.
 
 ### The voices so far
 
@@ -122,11 +171,14 @@ Set `RING_SILENT=1` in the environment to keep Builder and the game quiet.
 
 ## How it works
 
-`Speech` in `Engine.Core/Actors` holds the rules above. Other systems call `Say` when
-something happens. The lines of one tick sit in the state block until the next tick
-starts. `WorldClock` hands them to a `SpeechPlayer` after each tick, which works out
-volume and side from where the camera is, and passes them to `SoundPlayer`: the only
-code that touches MonoGame's sound.
+`Speech` in `Engine.Core/Actors` holds the rules for who speaks. Other systems call `Say`
+when something happens. The lines of one tick sit in the state block until the next tick
+starts.
+
+After each tick, `WorldClock` has its `SoundListener` start the sound of every effect that
+appeared in that tick, and hands the tick's lines to a `SpeechPlayer`. The listener works
+out volume and side from where the camera is, and passes each sound to `SoundPlayer`: the
+only code that touches MonoGame's sound.
 
 ## How this compares with Halo
 
@@ -134,5 +186,8 @@ code that touches MonoGame's sound.
   kind of enemy. Ours speak alone.
 - Halo knows how long each sound lasts and waits for it. Ours does not, as above.
 - Halo's units can have several dialogues, picked by a number. Ours have one.
+- Halo's effects are lists of events with several parts each, and a weapon may name a
+  bare sound. Ours have one sound each, and a weapon always names an effect.
+- Halo has a sound for a shot passing close by, and for each kind of surface it hits.
 - Actors do not hear each other speak. Sounds that actors hear are a separate thing,
   described in [actors](actors.md).

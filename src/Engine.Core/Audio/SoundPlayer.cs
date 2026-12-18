@@ -12,15 +12,21 @@ public sealed class SoundPlayer : IDisposable
     /// <summary>Set this to 1 in the environment to keep every front-end quiet.</summary>
     public const string SilentVariable = "RING_SILENT";
 
+    /// <summary>The most sounds that play at once. A firefight makes far more than anyone could tell apart.</summary>
+    public const int MostAtOnce = 32;
+
     /// <summary>How many sound tags to keep ready. Reloading tags makes new ones, and the old are then dropped.</summary>
     private const int MostKept = 512;
 
     private readonly Dictionary<SoundTag, SoundEffect?[]> _ready = [];
-    private readonly List<(uint Voice, SoundEffectInstance Sound)> _playing = [];
+    private readonly List<Playing> _playing = new(MostAtOnce);
 
     private SoundPlayer()
     {
     }
+
+    /// <summary>What scripts have asked for. A front-end points this at the settings its console keeps.</summary>
+    public SoundSettings Settings { get; set; } = new();
 
     /// <summary>Returns null if there is nothing to play sound with, or the environment asks for quiet.</summary>
     public static SoundPlayer? TryCreate()
@@ -42,6 +48,27 @@ public sealed class SoundPlayer : IDisposable
         }
     }
 
+    /// <summary>
+    /// Says which of the sounds that are playing a new one should take the place of,
+    /// when there is no room for one more: the quietest that is not speech, if the new
+    /// one is louder. Returns -1 if the new one should not be played.
+    /// </summary>
+    /// <param name="volumes">How loud each playing sound was when it started.</param>
+    /// <param name="isSpeech">Which of them are speech, which is never cut off for another sound.</param>
+    public static int FindOneToReplace(ReadOnlySpan<float> volumes, ReadOnlySpan<bool> isSpeech, float volume)
+    {
+        int quietest = -1;
+        for (int i = 0; i < volumes.Length; i++)
+        {
+            if (!isSpeech[i] && (quietest < 0 || volumes[i] < volumes[quietest]))
+            {
+                quietest = i;
+            }
+        }
+
+        return quietest >= 0 && volumes[quietest] < volume ? quietest : -1;
+    }
+
     /// <summary>Plays one version of a sound.</summary>
     /// <param name="volume">From 0 to 1.</param>
     /// <param name="pan">From -1 for the left to 1 for the right.</param>
@@ -53,14 +80,35 @@ public sealed class SoundPlayer : IDisposable
         {
             if (_playing[i].Sound.State == SoundState.Stopped || (voice != 0 && _playing[i].Voice == voice))
             {
-                _playing[i].Sound.Dispose();
-                _playing.RemoveAt(i);
+                Stop(i);
             }
         }
 
-        if (volume <= 0 || sound.FindDataProblem() is not null || (uint)version >= (uint)sound.Permutations.Count)
+        volume = Math.Clamp(volume * Settings.Gain, 0, 1);
+        if (!Settings.IsOn || volume <= 0 || sound.FindDataProblem() is not null || (uint)version >= (uint)sound.Permutations.Count
+            || sound.GetSamples(version).Length == 0)
         {
             return;
+        }
+
+        bool isSpeech = sound.SoundClass == SoundClass.UnitDialog;
+        if (_playing.Count >= MostAtOnce)
+        {
+            Span<float> volumes = stackalloc float[_playing.Count];
+            Span<bool> speech = stackalloc bool[_playing.Count];
+            for (int i = 0; i < _playing.Count; i++)
+            {
+                (volumes[i], speech[i]) = (_playing[i].Volume, _playing[i].IsSpeech);
+            }
+
+            // Speech is always worth hearing, so it gets in whatever its volume.
+            int replaced = FindOneToReplace(volumes, speech, isSpeech ? 2 : volume);
+            if (replaced < 0)
+            {
+                return;
+            }
+
+            Stop(replaced);
         }
 
         if (!_ready.TryGetValue(sound, out SoundEffect?[]? effects))
@@ -74,36 +122,37 @@ public sealed class SoundPlayer : IDisposable
             _ready.Add(sound, effects);
         }
 
-        if (sound.GetSamples(version).Length == 0)
-        {
-            return;
-        }
-
         effects[version] ??= new SoundEffect(
             sound.GetSamples(version).ToArray(), sound.SampleRate, sound.Channels == 2 ? AudioChannels.Stereo : AudioChannels.Mono);
         SoundEffectInstance playing = effects[version]!.CreateInstance();
-        playing.Volume = Math.Clamp(volume, 0, 1);
+        playing.Volume = volume;
         playing.Pitch = Math.Clamp(MathF.Log2(Math.Max(pitch, 0.01f)), -1, 1);
         playing.Pan = Math.Clamp(pan, -1, 1);
         try
         {
             playing.Play();
-            _playing.Add((voice, playing));
+            _playing.Add(new Playing(voice, playing, volume, isSpeech));
         }
         catch (InstancePlayLimitException)
         {
-            // Too much is playing at once to fit this in as well.
+            // The sound card has less room than we allow ourselves.
             playing.Dispose();
         }
     }
 
     public void Dispose() => Clear();
 
+    private void Stop(int index)
+    {
+        _playing[index].Sound.Dispose();
+        _playing.RemoveAt(index);
+    }
+
     private void Clear()
     {
-        foreach ((_, SoundEffectInstance sound) in _playing)
+        foreach (Playing playing in _playing)
         {
-            sound.Dispose();
+            playing.Sound.Dispose();
         }
 
         _playing.Clear();
@@ -114,4 +163,6 @@ public sealed class SoundPlayer : IDisposable
 
         _ready.Clear();
     }
+
+    private readonly record struct Playing(uint Voice, SoundEffectInstance Sound, float Volume, bool IsSpeech);
 }

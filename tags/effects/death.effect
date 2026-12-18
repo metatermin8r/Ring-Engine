@@ -24,5 +24,6 @@
       "gravity": -0.05,
       "lifetime": 1.2
     }
-  ]
+  ],
+  "sound": null
 }

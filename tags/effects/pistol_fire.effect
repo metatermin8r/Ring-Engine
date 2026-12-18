@@ -13,5 +13,6 @@
       "gravity": 0,
       "lifetime": 0.06
     }
-  ]
+  ],
+  "sound": "sound/weapons/pistol/fire.sound"
 }

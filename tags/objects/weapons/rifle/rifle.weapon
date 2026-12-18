@@ -1,6 +1,6 @@
 {
   "tag": "weapon",
-  "version": 2,
+  "version": 3,
   "model": "objects/weapons/rifle/rifle.model",
   "size": [0.075, 0.24, 0.8],
   "color": [0.25, 0.27, 0.3],
@@ -17,5 +17,8 @@
   "spare_ammo": 144,
   "reload_time": 1.7,
   "firing_noise": "loud",
-  "fire_effect": "effects/muzzle_flash.effect"
+  "firing_effect": "effects/rifle_fire.effect",
+  "empty_effect": "effects/weapon_empty.effect",
+  "reloading_effect": "effects/rifle_reload.effect",
+  "ready_effect": "effects/weapon_ready.effect"
 }

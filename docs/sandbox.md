@@ -25,7 +25,7 @@ dotnet run --project src/Game
 ```
 biped ── weapon ── projectile ──┬── damage_effect   what it does
   │         │                   └── effect          what it looks like
-  │         └── effect (muzzle flash)
+  │         └── effect (firing, empty, reloading, ready)
   └── projectile (its grenade)
 ```
 
@@ -35,7 +35,7 @@ biped ── weapon ── projectile ──┬── damage_effect   what it do
 | `weapon` | What it fires, how fast, how accurately, and how much it holds |
 | `projectile` | How it flies, and whether it goes off on impact or on a timer |
 | `damage_effect` | How much it hurts, how hard it pushes, and how far an explosion reaches |
-| `effect` | Bursts of particles |
+| `effect` | Bursts of particles, a [sound](sound.md), or both |
 
 To make a new weapon, open a similar one in [Lifeworker](tags.md), or copy its file,
 and change the numbers. A shotgun is a rifle with `projectiles_per_shot` at 8, a wide
@@ -89,4 +89,4 @@ depend on things that are not saved. `RayCaster` always picks the lower slot.
 ## Not here yet
 
 Characters [fight back](actors.md) and take cover, but nobody moves their arms or legs until Phase 8.
-There is no sound, melee, crouching or falling damage.
+There is no melee, crouching or falling damage.

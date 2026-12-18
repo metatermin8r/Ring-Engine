@@ -1,0 +1,33 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/weapons/rifle/fire_1.wav",
+  "sound_class": "weapon_fire",
+  "minimum_distance": 6,
+  "maximum_distance": 90,
+  "random_pitch_bounds": [0.96, 1.04],
+  "gain": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "fire_1",
+      "gain": 1,
+      "start": 0,
+      "length": 10584
+    },
+    {
+      "name": "fire_2",
+      "gain": 1,
+      "start": 10584,
+      "length": 10584
+    },
+    {
+      "name": "fire_3",
+      "gain": 1,
+      "start": 21168,
+      "length": 10584
+    }
+  ],
+  "samples": { "bytes": 31752, "hash": "3bf1f9f0124951ad" }
+}

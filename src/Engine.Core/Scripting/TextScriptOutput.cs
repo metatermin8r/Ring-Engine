@@ -1,4 +1,5 @@
 using System.Globalization;
+using Engine.Core.Audio;
 using Engine.Core.Simulation;
 
 namespace Engine.Core.Scripting;
@@ -24,6 +25,8 @@ public sealed class TextScriptOutput(TextWriter writer) : IScriptOutput
     public void Error(string script, int line, string message) => Write($"ERROR in {script}, line {line}: {message}");
 
     public void Show(DebugOverlays overlays, bool isOn) => Write("Nothing is drawn here. Overlays are for Builder.");
+
+    public SoundSettings Sound { get; } = new();
 
     private void Write(string text)
     {

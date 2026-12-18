@@ -1,0 +1,33 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/effects/bullet_impact_1.wav",
+  "sound_class": "projectile_impact",
+  "minimum_distance": 2,
+  "maximum_distance": 35,
+  "random_pitch_bounds": [0.9, 1.1],
+  "gain": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "bullet_impact_1",
+      "gain": 1,
+      "start": 0,
+      "length": 5292
+    },
+    {
+      "name": "bullet_impact_2",
+      "gain": 1,
+      "start": 5292,
+      "length": 5292
+    },
+    {
+      "name": "bullet_impact_3",
+      "gain": 1,
+      "start": 10584,
+      "length": 5292
+    }
+  ],
+  "samples": { "bytes": 15876, "hash": "fa9e086b677e4e8c" }
+}

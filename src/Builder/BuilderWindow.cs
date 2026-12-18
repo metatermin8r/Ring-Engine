@@ -45,6 +45,7 @@ public class BuilderWindow : EditorWindow
         _renderer = new LevelRenderer(GraphicsDevice);
         _navmeshRenderer = new NavmeshRenderer(GraphicsDevice);
         _sounds = SoundPlayer.TryCreate();
+        _sounds?.Settings = Interface.Sound;
     }
 
     protected override void Draw(GameTime gameTime)
@@ -86,8 +87,8 @@ public class BuilderWindow : EditorWindow
         Matrix projection = FlyCamera.GetProjection(size.X / size.Y);
 
         // What is said is heard from wherever the level is being looked at from.
-        clock.Speech.Sounds = _sounds;
-        clock.Speech.Listen(view.ToNumerics());
+        clock.Listener.Sounds = _sounds;
+        clock.Listener.Listen(view.ToNumerics());
         _renderer!.Draw(clock, view, projection, player);
         if (Interface.ShowsNavmesh && clock.World.Navigation.Mesh is Navmesh mesh)
         {

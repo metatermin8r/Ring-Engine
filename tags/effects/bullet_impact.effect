@@ -24,5 +24,6 @@
       "gravity": -0.05,
       "lifetime": 0.6
     }
-  ]
+  ],
+  "sound": "sound/effects/bullet_impact.sound"
 }

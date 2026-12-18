@@ -312,7 +312,9 @@ public sealed class ObjectSystem
                 {
                     Object = handle,
                     Start = state.Tick,
-                    End = state.Tick + EngineInfo.ToTicks(effect.Duration),
+
+                    // One with only a sound still lasts a tick, so that a front-end gets to hear of it.
+                    End = state.Tick + Math.Max(EngineInfo.ToTicks(effect.Duration), 1),
                     Seed = (uint)state.Tick * 2654435761 ^ handle.Index,
                 });
                 return !data.Details.IsNone;

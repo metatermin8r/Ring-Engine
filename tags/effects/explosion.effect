@@ -35,5 +35,6 @@
       "gravity": 1,
       "lifetime": 1
     }
-  ]
+  ],
+  "sound": "sound/effects/explosion.sound"
 }

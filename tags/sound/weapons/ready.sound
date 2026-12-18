@@ -1,0 +1,21 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/weapons/ready.wav",
+  "sound_class": "weapon_ready",
+  "minimum_distance": 1,
+  "maximum_distance": 10,
+  "random_pitch_bounds": [0.98, 1.02],
+  "gain": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "ready",
+      "gain": 1,
+      "start": 0,
+      "length": 8820
+    }
+  ],
+  "samples": { "bytes": 8820, "hash": "d3e009128a465f7c" }
+}

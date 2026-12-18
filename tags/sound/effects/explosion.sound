@@ -1,0 +1,27 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/effects/explosion_1.wav",
+  "sound_class": "projectile_detonation",
+  "minimum_distance": 10,
+  "maximum_distance": 150,
+  "random_pitch_bounds": [0.92, 1.08],
+  "gain": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "explosion_1",
+      "gain": 1,
+      "start": 0,
+      "length": 57330
+    },
+    {
+      "name": "explosion_2",
+      "gain": 1,
+      "start": 57330,
+      "length": 57330
+    }
+  ],
+  "samples": { "bytes": 114660, "hash": "545c8b4676c74c24" }
+}

@@ -467,7 +467,7 @@ public sealed class SpeechTests : IDisposable
         DatumHandle guard = FindGuards(world)[0];
 
         // Something said between ticks is still heard, because it stays until the next tick starts.
-        clock.Speech.Collect(world);
+        clock.Speech.Collect(world, clock.Listener);
         SpokenLine line = Assert.Single(clock.Speech.Recent);
         Assert.Equal((guard, "(pain_body_minor)"), (line.Speaker, line.Text));
         for (int i = 0; i < 100; i++)
@@ -518,19 +518,19 @@ public sealed class SpeechTests : IDisposable
     [Fact]
     public void WhichVersionIsHeard_FollowsFromTheTickAndTheSpeaker()
     {
-        var speaker = new DatumHandle(7, 3);
+        const uint Speaker = 7 << 16 | 3;
         var picked = new HashSet<int>();
         for (int tick = 0; tick < 200; tick++)
         {
-            int version = SpeechPlayer.FindVersion(3, tick, speaker);
+            int version = SoundListener.FindVersion(3, tick, Speaker);
             Assert.InRange(version, 0, 2);
-            Assert.Equal(version, SpeechPlayer.FindVersion(3, tick, speaker));
+            Assert.Equal(version, SoundListener.FindVersion(3, tick, Speaker));
             picked.Add(version);
         }
 
         Assert.Equal(3, picked.Count);
         Assert.Contains(Enumerable.Range(0, 50), tick =>
-            SpeechPlayer.FindVersion(3, tick, speaker) != SpeechPlayer.FindVersion(3, tick, new DatumHandle(8, 3)));
+            SoundListener.FindVersion(3, tick, Speaker) != SoundListener.FindVersion(3, tick, Speaker + 1));
     }
 
     [Theory]
@@ -542,16 +542,16 @@ public sealed class SpeechTests : IDisposable
     public void ASound_FadesWithDistance(float distance, float expected)
     {
         var sound = new SoundTag();
-        Assert.Equal(expected, SpeechPlayer.FindVolume(sound, distance), 3);
-        Assert.InRange(SpeechPlayer.FindPitch(sound, 12, new DatumHandle(1, 1)), 0.97f, 1.03f);
+        Assert.Equal(expected, SoundListener.FindVolume(sound, distance), 3);
+        Assert.InRange(SoundListener.FindPitch(sound, 12, 99), 0.97f, 1.03f);
     }
 
     [Fact]
     public void TheListener_IsWhereTheCameraIs()
     {
-        var player = new SpeechPlayer();
-        player.Listen(Matrix4x4.CreateLookAt(new Vector3(3, 2, 1), new Vector3(3, 2, -9), Vector3.UnitY));
-        Assert.True(Vector3.Distance(player.Listener, new Vector3(3, 2, 1)) < 0.001f);
-        Assert.True(Vector3.Distance(player.ListenerRight, Vector3.UnitX) < 0.001f);
+        var listener = new SoundListener();
+        listener.Listen(Matrix4x4.CreateLookAt(new Vector3(3, 2, 1), new Vector3(3, 2, -9), Vector3.UnitY));
+        Assert.True(Vector3.Distance(listener.Position, new Vector3(3, 2, 1)) < 0.001f);
+        Assert.True(Vector3.Distance(listener.Right, Vector3.UnitX) < 0.001f);
     }
 }

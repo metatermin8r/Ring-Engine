@@ -90,7 +90,7 @@ public sealed class BipedTag : Tag, IAppearance
 }
 
 /// <summary>Something that can be held and fired.</summary>
-[Tag("weapon", 2)]
+[Tag("weapon", 3)]
 public sealed class WeaponTag : Tag, IAppearance
 {
     [TagField("What it looks like, pointing along negative Z. With no model, it is drawn as a box.")]
@@ -142,8 +142,17 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("How loud each shot is.")]
     public NoiseVolume FiringNoise { get; private set; } = NoiseVolume.Loud;
 
-    [TagField("Appears at the end of the barrel with each shot.")]
-    public TagReference<EffectTag> FireEffect { get; private set; }
+    [TagField("Appears at the end of the barrel with each shot.", OldNames = ["fire_effect"])]
+    public TagReference<EffectTag> FiringEffect { get; private set; }
+
+    [TagField("Appears when the trigger is pulled with nothing left to fire.")]
+    public TagReference<EffectTag> EmptyEffect { get; private set; }
+
+    [TagField("Appears when reloading starts.")]
+    public TagReference<EffectTag> ReloadingEffect { get; private set; }
+
+    [TagField("Appears when it is taken in hand: swapped to, or picked up.")]
+    public TagReference<EffectTag> ReadyEffect { get; private set; }
 
     public ObjectShape Shape => ObjectShape.Box;
 }
@@ -235,12 +244,15 @@ public sealed class DamageEffectTag : Tag
     public float Radius { get; private set; }
 }
 
-/// <summary>A short burst of particles, such as sparks or an explosion.</summary>
+/// <summary>Something brief that is seen and heard, such as sparks or an explosion: bursts of particles, a sound, or both.</summary>
 [Tag("effect", 1)]
 public sealed class EffectTag : Tag
 {
     [TagField("The bursts that make it up. All start together.", MaxCount = 16)]
     public TagBlock<EffectBurst> Bursts { get; private set; } = TagBlock<EffectBurst>.Empty;
+
+    [TagField("Heard where it appears. Actors do not hear this: what they hear is set where the noise is made.")]
+    public TagReference<SoundTag> Sound { get; private set; }
 
     /// <summary>How long until every particle is gone, in seconds.</summary>
     public float Duration

@@ -22,6 +22,9 @@ public sealed class WorldClock(World world)
 
     public World World { get; } = world;
 
+    /// <summary>Where the level is heard from. A front-end gives it something to play sound with.</summary>
+    public SoundListener Listener { get; } = new();
+
     /// <summary>Hears what is said in each tick, to play it and to show it as text.</summary>
     public SpeechPlayer Speech { get; } = new();
 
@@ -43,7 +46,8 @@ public sealed class WorldClock(World world)
 
             Remember();
             World.Update(readInput?.Invoke());
-            Speech.Collect(World);
+            Listener.HearEffects(World);
+            Speech.Collect(World, Listener);
             _waiting -= SecondsPerTick;
         }
     }

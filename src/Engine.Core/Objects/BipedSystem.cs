@@ -249,6 +249,7 @@ public sealed class BipedSystem
         {
             StopReloading(biped.Weapon);
             (biped.Weapon, biped.SpareWeapon) = (biped.SpareWeapon, biped.Weapon);
+            MakeWeaponEffect(biped, tag, ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).ReadyEffect);
         }
 
         if (IsPressed(biped, PlayerButtons.PickUp))
@@ -318,7 +319,14 @@ public sealed class BipedSystem
         if (wantsReload && weapon.Rounds < weaponTag.Magazine && (weapon.SpareRounds > 0 || mind is not null))
         {
             weapon.ReloadDone = _world.Tick + Math.Max(EngineInfo.ToTicks(weaponTag.ReloadTime), 1);
+            MakeWeaponEffect(biped, tag, weaponTag.ReloadingEffect);
             return;
+        }
+
+        // A click for each pull of the trigger, however long it is held.
+        if (weapon.Rounds == 0 && IsPressed(biped, PlayerButtons.Fire))
+        {
+            MakeWeaponEffect(biped, tag, weaponTag.EmptyEffect);
         }
 
         if (!pullsTrigger || weapon.Rounds == 0 || _world.Tick < weapon.NextShot
@@ -343,9 +351,19 @@ public sealed class BipedSystem
 
         _world.Actors.MakeNoise(weaponTag.FiringNoise, eye, biped.Object, isAtSource: true);
         _world.Effects.Create(
-            weaponTag.FireEffect.Slot,
+            weaponTag.FiringEffect.Slot,
             eye + Vector3.Transform(FindBarrel(weaponTag), aim),
             Vector3.Transform(-Vector3.UnitZ, aim));
+    }
+
+    /// <summary>Makes one of a weapon's effects where the biped holds it.</summary>
+    private void MakeWeaponEffect(in BipedData biped, BipedTag tag, TagReference<EffectTag> effect)
+    {
+        if (effect.Slot is TagSlot slot)
+        {
+            Quaternion aim = AimRotation(biped);
+            _world.Effects.Create(slot, FindEye(biped, tag) + Vector3.Transform(HandPosition, aim), Vector3.Transform(-Vector3.UnitZ, aim));
+        }
     }
 
     /// <summary>A direction near straight ahead, evenly spread over a circle.</summary>
@@ -397,6 +415,7 @@ public sealed class BipedSystem
 
         Hold(nearest, biped.Object);
         biped.Weapon = nearest;
+        MakeWeaponEffect(biped, tag, ((WeaponTag)_world.Objects.GetDefinition(nearest)).ReadyEffect);
     }
 
     /// <summary>Makes a weapon belong to a biped. It stops being a loose object until it is dropped.</summary>

@@ -33,6 +33,7 @@ constitution if it needs it, then delete the entry here.
 - **The demo's voices.** They are Windows' built-in speech. The sound is kept out of the
   repo and made on each computer, so a clone is silent until its owner makes it. Check
   Microsoft's terms before the voices are heard in a video, or record over them.
-- **Sounds other than speech.** Weapons, explosions and footsteps are silent. The `sound`
-  tag and the player are ready for them.
+- **Review of weapon sounds.** They are made from noise and tones by recipe, and nobody
+  has listened to them. How far each carries, the limit of 32 at once, and one sound for
+  each effect are ours. Footsteps wait for animation in Phase 8.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

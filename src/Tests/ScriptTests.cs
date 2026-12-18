@@ -1,4 +1,5 @@
 using Engine.Core;
+using Engine.Core.Audio;
 using Engine.Core.Scripting;
 using Engine.Core.Simulation;
 
@@ -18,6 +19,8 @@ internal sealed class ScriptLog : IScriptOutput
     public void Error(string script, int line, string message) => Add($"ERROR {script} {line} {message}");
 
     public void Show(DebugOverlays overlays, bool isOn) => Add($"SHOW {overlays} {isOn}");
+
+    public SoundSettings Sound { get; } = new();
 
     public static string Format(ScriptValue value) => FormattableString.Invariant(value.Type switch
     {
@@ -476,6 +479,8 @@ public class ScriptTests
         public void Show(DebugOverlays overlays, bool isOn)
         {
         }
+
+        public SoundSettings? Sound => null;
     }
 
     // ---- Shipped scripts ----

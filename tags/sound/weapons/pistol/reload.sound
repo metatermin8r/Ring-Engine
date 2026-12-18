@@ -1,0 +1,21 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/weapons/pistol/reload.wav",
+  "sound_class": "weapon_reload",
+  "minimum_distance": 1.5,
+  "maximum_distance": 15,
+  "random_pitch_bounds": [0.98, 1.02],
+  "gain": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "reload",
+      "gain": 1,
+      "start": 0,
+      "length": 18522
+    }
+  ],
+  "samples": { "bytes": 18522, "hash": "4480ca5f6af9ae64" }
+}

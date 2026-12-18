@@ -1,6 +1,18 @@
 
 namespace Engine.Core.Tags;
 
+/// <summary>What kind of sound something is. The names are Halo's. There is room for more.</summary>
+public enum SoundClass
+{
+    UnitDialog,
+    WeaponFire,
+    WeaponReady,
+    WeaponReload,
+    WeaponEmpty,
+    ProjectileImpact,
+    ProjectileDetonation,
+}
+
 /// <summary>
 /// One sound, in several versions. A different one is picked each time it plays,
 /// which is where the variety in what characters say comes from. Made by Tool from
@@ -14,6 +26,9 @@ public sealed class SoundTag : Tag
 
     [TagField("The file, or the first of the files, it was imported from.", IsImported = true)]
     public string Source { get; private set; } = "";
+
+    [TagField("What kind of sound it is. Speech is never dropped to make room for another sound.")]
+    public SoundClass SoundClass { get; private set; }
 
     [TagField("Inside this distance it is heard at its full volume.", Unit = "m", Min = 0, Max = 1_000)]
     public float MinimumDistance { get; private set; } = 5;

@@ -26,6 +26,7 @@ public class LevelWindow : EditorWindow
     private readonly WorldClock _clock;
     private readonly byte[] _checkpoint;
     private LevelRenderer? _renderer;
+    private readonly SoundSettings _sound;
     private SoundPlayer? _sounds;
     private bool _hasCheckpoint;
     private bool _isPaused;
@@ -37,6 +38,7 @@ public class LevelWindow : EditorWindow
         _library = library;
         _scenario = scenario;
         var output = new TextScriptOutput(Console.Out);
+        _sound = output.Sound;
         _world = new World(Level.Load(scenario), output);
         output.World = _world;
         _clock = new WorldClock(_world);
@@ -59,7 +61,8 @@ public class LevelWindow : EditorWindow
         base.Initialize();
         _renderer = new LevelRenderer(GraphicsDevice);
         _sounds = SoundPlayer.TryCreate();
-        _clock.Speech.Sounds = _sounds;
+        _sounds?.Settings = _sound;
+        _clock.Listener.Sounds = _sounds;
     }
 
     protected override void Draw(GameTime gameTime)
@@ -100,7 +103,7 @@ public class LevelWindow : EditorWindow
     {
         GraphicsDevice.Clear(LevelRenderer.SkyColor);
         Matrix projection = FlyCamera.GetProjection(GraphicsDevice.Viewport.AspectRatio);
-        _clock.Speech.Listen(Player.IsActive ? Player.FindViewMatrix() : Camera.View.ToNumerics());
+        _clock.Listener.Listen(Player.IsActive ? Player.FindViewMatrix() : Camera.View.ToNumerics());
         if (Player.IsActive)
         {
             _renderer!.Draw(_clock, Player.FindViewMatrix(), projection, Player);

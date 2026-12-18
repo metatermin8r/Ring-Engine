@@ -1,0 +1,27 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/effects/grenade_bounce_1.wav",
+  "sound_class": "projectile_impact",
+  "minimum_distance": 2,
+  "maximum_distance": 30,
+  "random_pitch_bounds": [0.93, 1.07],
+  "gain": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "grenade_bounce_1",
+      "gain": 1,
+      "start": 0,
+      "length": 6616
+    },
+    {
+      "name": "grenade_bounce_2",
+      "gain": 1,
+      "start": 6616,
+      "length": 6616
+    }
+  ],
+  "samples": { "bytes": 13232, "hash": "802af9da8cbcae82" }
+}

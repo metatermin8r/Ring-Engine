@@ -1,0 +1,21 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/weapons/empty.wav",
+  "sound_class": "weapon_empty",
+  "minimum_distance": 1,
+  "maximum_distance": 10,
+  "random_pitch_bounds": [0.98, 1.02],
+  "gain": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "empty",
+      "gain": 1,
+      "start": 0,
+      "length": 2646
+    }
+  ],
+  "samples": { "bytes": 2646, "hash": "5990e99f911a2590" }
+}

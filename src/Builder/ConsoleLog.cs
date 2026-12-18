@@ -1,5 +1,6 @@
 using System.Globalization;
 using Engine.Core;
+using Engine.Core.Audio;
 using Engine.Core.Scripting;
 using Engine.Core.Simulation;
 
@@ -27,6 +28,8 @@ internal sealed class ConsoleLog : IScriptOutput
     public bool Shows(DebugOverlays overlay) => (Overlays & DebugOverlays.Everything) != 0 && (Overlays & overlay) != 0;
 
     public void Show(DebugOverlays overlays, bool isOn) => Overlays = isOn ? Overlays | overlays : Overlays & ~overlays;
+
+    public SoundSettings Sound { get; } = new();
 
     public void Print(string text) => AddTimed(text, false);
 

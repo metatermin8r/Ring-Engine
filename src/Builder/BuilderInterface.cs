@@ -138,6 +138,9 @@ public sealed class BuilderInterface
     /// <summary>True if the walkable area should be drawn over the level.</summary>
     public bool ShowsNavmesh => _log.Shows(DebugOverlays.Paths) && Player is null;
 
+    /// <summary>What the console and scripts have asked of the sound.</summary>
+    public SoundSettings Sound => _log.Sound;
+
     public bool IsNavmeshOutdated => _editor?.NeedsPathfinding == true;
 
     /// <summary>The part of the window that shows the level.</summary>

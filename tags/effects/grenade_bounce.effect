@@ -13,5 +13,6 @@
       "gravity": 0,
       "lifetime": 0.35
     }
-  ]
+  ],
+  "sound": "sound/effects/grenade_bounce.sound"
 }

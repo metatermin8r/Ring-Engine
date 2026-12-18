@@ -434,7 +434,7 @@ public sealed class CombatTests : IDisposable
 
         // Explosions used to fade to nothing at the edge, and old ones still do.
         Assert.Equal((0, new TagBounds(40, 40)), (damage.DamageLowerBound, damage.DamageUpperBound));
-        _level.Write("new.weapon", """{ "tag": "weapon", "version": 2, "error_angle": 2.5 }""");
+        _level.Write("new.weapon", """{ "tag": "weapon", "version": 3, "error_angle": 2.5 }""");
         Assert.Equal(TagState.Invalid, _level.FindTag("new.weapon").State);
     }
 
