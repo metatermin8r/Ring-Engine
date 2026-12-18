@@ -17,6 +17,8 @@ internal sealed class ScriptLog : IScriptOutput
 
     public void Error(string script, int line, string message) => Add($"ERROR {script} {line} {message}");
 
+    public void Show(DebugOverlays overlays, bool isOn) => Add($"SHOW {overlays} {isOn}");
+
     public static string Format(ScriptValue value) => FormattableString.Invariant(value.Type switch
     {
         ScriptType.Boolean => $"{value.AsBoolean}",
@@ -470,6 +472,10 @@ public class ScriptTests
         }
 
         public void Error(string script, int line, string message) => Assert.Fail(message);
+
+        public void Show(DebugOverlays overlays, bool isOn)
+        {
+        }
     }
 
     // ---- Shipped scripts ----

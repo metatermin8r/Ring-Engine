@@ -27,6 +27,4 @@ constitution if it needs it, then delete the entry here.
 - **Review of platoons, nerves and tempers.** What sets panic off and how it ends, what
   berserk does without melee, how topping up works, and the trooper's values are ours.
   Nobody has judged the demo's two-sided fight by hand.
-- **Overlays from the console.** The Phase 7 exit asks for overlays that can be switched
-  from the console. They are checkboxes in Builder so far.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

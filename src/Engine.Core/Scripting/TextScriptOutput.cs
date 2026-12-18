@@ -23,6 +23,8 @@ public sealed class TextScriptOutput(TextWriter writer) : IScriptOutput
 
     public void Error(string script, int line, string message) => Write($"ERROR in {script}, line {line}: {message}");
 
+    public void Show(DebugOverlays overlays, bool isOn) => Write("Nothing is drawn here. Overlays are for Builder.");
+
     private void Write(string text)
     {
         float seconds = (float)(World?.Tick ?? 0) / EngineInfo.TicksPerSecond;

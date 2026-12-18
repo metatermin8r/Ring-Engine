@@ -8,7 +8,7 @@ How characters find their way around a level and walk there.
 2. Select a trooper, then **Ctrl+click** where it should go.
 3. Save. The result goes in a `navmesh` tag beside the level.
 
-*Walkable area* in the Tool window draws where characters can walk in blue, and where
+*Paths* in the Tool window draws where characters can walk in blue, and where
 each is going in yellow. After the scenery, jumps or bipeds change, the area turns orange
 and the bar along the bottom says so, which means it is time to generate it again. A busy
 level 400 m across takes about two seconds.

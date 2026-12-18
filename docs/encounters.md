@@ -185,7 +185,7 @@ with no script at all:
 
 ## In Builder
 
-Encounters are under **AI > Encounters** in the Hierarchy view. *Positions* in the Tool
+Encounters are under **AI > Encounters** in the Hierarchy view. *Ratings* in the Tool
 window colors each firing position by how much the selected actor likes it. See
 [Builder](builder.md).
 

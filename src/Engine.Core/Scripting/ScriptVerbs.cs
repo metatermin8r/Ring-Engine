@@ -58,6 +58,9 @@ public interface IScriptOutput
 
     /// <summary>A script did something illegal and has been stopped.</summary>
     void Error(string script, int line, string message);
+
+    /// <summary>A script asked for something to be drawn over the level, or not to be.</summary>
+    void Show(DebugOverlays overlays, bool isOn);
 }
 
 /// <summary>

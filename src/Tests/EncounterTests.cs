@@ -582,6 +582,46 @@ public sealed class EncounterTests : IDisposable
         Assert.Equal(2, Level.Load(slot).Placements.Length);
     }
 
+    // ---- Overlays ----
+
+    [Fact]
+    public void OverlayFunctions_TellTheFrontEnd_AndChangeNothingInTheLevel()
+    {
+        AddSquad("gate", [Vector3.Zero]);
+        _level.Set("script", "(script startup show (sleep 5) (ai_render_states true))");
+        _level.SetPlayer("player.biped", new Vector3(40, 0, 45));
+        var log = new ScriptLog();
+        using var world = new World(_level.Load(), log);
+        using var plain = new World(world.Level, new ScriptLog());
+        log.System = world;
+        string[] functions =
+        [
+            "ai_render", "ai_render_paths", "ai_render_vision_cones", "ai_render_props", "ai_render_states",
+            "ai_render_firing_positions", "ai_render_evaluations",
+        ];
+        foreach (string function in functions)
+        {
+            Assert.Null(world.Evaluate($"({function} false)").Error);
+        }
+
+        Assert.Equal(
+            [
+                "0: SHOW Everything False", "0: SHOW Paths False", "0: SHOW VisionCones False", "0: SHOW Props False", "0: SHOW States False",
+                "0: SHOW FiringPositions False", "0: SHOW Evaluations False",
+            ],
+            log.Lines);
+
+        // A level's own script can ask too. Either way, the level plays out exactly as it would have.
+        for (int i = 0; i < 30; i++)
+        {
+            world.Update();
+            plain.Update();
+        }
+
+        Assert.Equal("5: SHOW States True", log.Lines[^1]);
+        Assert.Equal(plain.Checksum(), world.Checksum());
+    }
+
     // ---- Keeping it repeatable (Laws 2 and 3) ----
 
     [Fact]

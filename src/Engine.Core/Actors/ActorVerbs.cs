@@ -11,6 +11,14 @@ internal static class ActorVerbs
 {
     public static ImmutableArray<ScriptVerb> All { get; } =
     [
+        Render("ai_render", DebugOverlays.Everything, "Draws the overlays that are turned on, or hides them all without turning them off."),
+        Render("ai_render_paths", DebugOverlays.Paths, "Draws where characters can walk, and where each one is going."),
+        Render("ai_render_vision_cones", DebugOverlays.VisionCones, "Draws the edge of what each actor can see."),
+        Render("ai_render_props", DebugOverlays.Props, "Draws a line from each actor to where it thinks its enemies are."),
+        Render("ai_render_states", DebugOverlays.States, "Writes what each actor is doing above its head."),
+        Render("ai_render_firing_positions", DebugOverlays.FiringPositions, "Marks every firing position with the letter of its group."),
+        Render("ai_render_evaluations", DebugOverlays.Evaluations,
+            "Colors each firing position by how much the selected actor likes it: green is best, and gray is not allowed."),
         new("ai_place", ScriptType.Void, [ScriptType.Ai],
             "Places the actors of an encounter or squad at their starting locations. Doing it again places another lot.",
             (context, arguments) =>
@@ -171,4 +179,13 @@ internal static class ActorVerbs
                 return ScriptValue.Void;
             }),
     ];
+
+    /// <summary>A function that turns an overlay on or off. It only tells the front-end, so it changes nothing in the level.</summary>
+    private static ScriptVerb Render(string name, DebugOverlays overlay, string help) => new(
+        name, ScriptType.Void, [ScriptType.Boolean], help + " Only Builder draws these.",
+        (context, arguments) =>
+        {
+            context.Output.Show(overlay, arguments[0].AsBoolean);
+            return ScriptValue.Void;
+        });
 }

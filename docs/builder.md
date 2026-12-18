@@ -72,7 +72,8 @@ Lifeworker.
 
 ## Pathfinding
 
-**Scenario > Generate Pathfinding** works out where characters can walk. The bar along the
+**Scenario > Generate Pathfinding** works out where characters can walk, and turns on
+*Paths* to show it. The bar along the
 bottom says so in orange when the level has changed since. Then select a trooper and
 **Ctrl+click** to send it somewhere.
 See [navigation](navigation.md).
@@ -96,15 +97,32 @@ With an encounter or squad's folder open and nothing selected, the Properties pa
 its settings. Starting locations with nobody on them, and move positions, are marked in
 light blue.
 
-## Senses and positions
+## Overlays
 
-*Senses* in the Tool window draws what each actor can see, where it thinks its enemies are,
-and what it is doing. Press Tab to walk around in front of them. See [actors](actors.md).
+Builder can draw what actors are thinking over the level. Each overlay has a checkbox
+under *Show* in the Tool window, and a function for the console and for scripts, named as
+in Halo. The selected actor always shows its sight, props and state.
 
-*Positions* colors the firing positions of the selected actor's encounter by how much it
+| Checkbox | Function | Draws |
+|---|---|---|
+| Paths | `ai_render_paths` | Where characters can walk, and where each one is going |
+| Sight | `ai_render_vision_cones` | The edge of what each actor can see |
+| Props | `ai_render_props` | A line to where each actor thinks its enemies are |
+| States | `ai_render_states` | What each actor is doing, above its head |
+| Positions | `ai_render_firing_positions` | Every firing position, with the letter of its group. On to begin with. |
+| Ratings | `ai_render_evaluations` | How much the selected actor likes each firing position |
+
+Type `(ai_render_props true)` in the Output window to turn one on, and `false` to turn it
+off. `(ai_render false)` hides them all without changing which are on, as does
+**View > Overlays**. These functions only tell Builder what to draw, so a level plays out
+the same with or without them.
+
+*Ratings* colors the firing positions of the selected actor's encounter by how much it
 likes each one right now, with the score beside it. Green is best and red is worst. Gray
 ones it may not use: they are in the wrong group, taken, too near a friend or where it
 just stood. A white ring marks the one it has picked.
+
+Press Tab to walk around in front of the actors. See [actors](actors.md).
 
 ## Editing while it runs
 

@@ -20,6 +20,14 @@ internal sealed class ConsoleLog : IScriptOutput
     /// <summary>The world to take the time from.</summary>
     public World? World { get; set; }
 
+    /// <summary>What is drawn over the level. Firing positions are, to begin with, because they are there to be edited.</summary>
+    public DebugOverlays Overlays { get; set; } = DebugOverlays.Everything | DebugOverlays.FiringPositions;
+
+    /// <summary>True if something should be drawn over the level right now.</summary>
+    public bool Shows(DebugOverlays overlay) => (Overlays & DebugOverlays.Everything) != 0 && (Overlays & overlay) != 0;
+
+    public void Show(DebugOverlays overlays, bool isOn) => Overlays = isOn ? Overlays | overlays : Overlays & ~overlays;
+
     public void Print(string text) => AddTimed(text, false);
 
     public void Inspect(ScriptValue value, string? text) => AddTimed(TextScriptOutput.Format(value, text), false);

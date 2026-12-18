@@ -43,6 +43,18 @@ public sealed class BuilderInterface
     private static readonly Vector4 GoneColor = new(0.5f, 0.5f, 0.5f, 1);
     private static readonly Vector4 OutdatedColor = new(1, 0.62f, 0.2f, 1);
 
+    /// <summary>What can be drawn over the level, with the console function that does the same.</summary>
+    private static readonly (string Label, DebugOverlays Overlay, string Function, string Help)[] OverlayChoices =
+    [
+        ("Paths", DebugOverlays.Paths, "ai_render_paths", "Where characters can walk, and where each one is going."),
+        ("Sight", DebugOverlays.VisionCones, "ai_render_vision_cones", "The edge of what each actor can see."),
+        ("Props", DebugOverlays.Props, "ai_render_props", "Where each actor thinks its enemies are."),
+        ("States", DebugOverlays.States, "ai_render_states", "What each actor is doing."),
+        ("Positions", DebugOverlays.FiringPositions, "ai_render_firing_positions", "Every firing position, with the letter of its group."),
+        ("Ratings", DebugOverlays.Evaluations, "ai_render_evaluations",
+            "How much the selected actor likes each firing position: green is best, and gray is not allowed."),
+    ];
+
     /// <summary>This one has a folder inside for each encounter, and one inside that for each squad.</summary>
     private static readonly Folder Encounters = new(
         "Encounters", LevelEditor.StartingLocationBlock, LevelEditor.MovePositionBlock, LevelEditor.FiringPositionBlock);
@@ -79,9 +91,6 @@ public sealed class BuilderInterface
     private ImGuizmoOperation _tool = ImGuizmoOperation.Translate;
     private bool _useLocalAxes;
     private bool _snap = true;
-    private bool _showNavmesh;
-    private bool _showSenses;
-    private bool _showPositions;
 
     /// <summary>The group that the next firing position goes in.</summary>
     private PositionGroup _group;
@@ -125,7 +134,7 @@ public sealed class BuilderInterface
     public FlyCamera Camera { get; } = new();
 
     /// <summary>True if the walkable area should be drawn over the level.</summary>
-    public bool ShowsNavmesh => _showNavmesh && Player is null;
+    public bool ShowsNavmesh => _log.Shows(DebugOverlays.Paths) && Player is null;
 
     public bool IsNavmeshOutdated => _editor?.NeedsPathfinding == true;
 
@@ -391,9 +400,23 @@ public sealed class BuilderInterface
 
         if (ImGui.BeginMenu("View"))
         {
-            ImGui.MenuItem("Walkable area", "", ref _showNavmesh);
-            ImGui.MenuItem("Senses", "", ref _showSenses);
-            ImGui.MenuItem("Positions", "", ref _showPositions);
+            // The same as (ai_render false): hides them all, and leaves each as it is set.
+            bool isShowing = (_log.Overlays & DebugOverlays.Everything) != 0;
+            if (ImGui.MenuItem("Overlays", "", ref isShowing))
+            {
+                _log.Show(DebugOverlays.Everything, isShowing);
+            }
+
+            ImGui.Separator();
+            foreach ((string label, DebugOverlays overlay, _, _) in OverlayChoices)
+            {
+                bool isOn = (_log.Overlays & overlay) != 0;
+                if (ImGui.MenuItem(label, "", ref isOn))
+                {
+                    _log.Show(overlay, isOn);
+                }
+            }
+
             ImGui.Separator();
             if (ImGui.MenuItem("Reset layout"))
             {
@@ -504,11 +527,14 @@ public sealed class BuilderInterface
 
     private void DrawTools()
     {
-        if (!ImGui.BeginTable("tools", 2))
+        if (!ImGui.BeginTable("tools", 3))
         {
             return;
         }
 
+        ImGui.TableSetupColumn("move", ImGuiTableColumnFlags.WidthStretch, 1.5f);
+        ImGui.TableSetupColumn("show", ImGuiTableColumnFlags.WidthStretch, 1);
+        ImGui.TableSetupColumn("more", ImGuiTableColumnFlags.WidthStretch, 1);
         ImGui.TableNextColumn();
         ImGui.SeparatorText("Moving objects");
         if (ImGui.RadioButton("Move (W)", _tool == ImGuizmoOperation.Translate))
@@ -525,12 +551,25 @@ public sealed class BuilderInterface
         ImGui.Checkbox("Snap", ref _snap);
         ImGui.Checkbox("Object's own axes", ref _useLocalAxes);
 
-        ImGui.TableNextColumn();
-        ImGui.SeparatorText("Show");
-        ImGui.Checkbox("Walkable area", ref _showNavmesh);
-        ImGui.Checkbox("Senses", ref _showSenses);
-        ImGui.Checkbox("Positions", ref _showPositions);
-        ImGui.SetItemTooltip("Colors each firing position by how much the selected actor likes it: green is best, and gray is not allowed.");
+        // The same switches as the console's ai_render functions, three to a column.
+        for (int i = 0; i < OverlayChoices.Length; i++)
+        {
+            if (i % 3 == 0)
+            {
+                ImGui.TableNextColumn();
+                ImGui.SeparatorText(i == 0 ? "Show" : "##more");
+            }
+
+            (string label, DebugOverlays overlay, string function, string help) = OverlayChoices[i];
+            bool isOn = (_log.Overlays & overlay) != 0;
+            if (ImGui.Checkbox(label, ref isOn))
+            {
+                _log.Show(overlay, isOn);
+            }
+
+            ImGui.SetItemTooltip($"{help}\nIn the console: ({function} true)");
+        }
+
         ImGui.EndTable();
     }
 
@@ -993,7 +1032,8 @@ public sealed class BuilderInterface
         World world = _editor!.World;
         TagBlock<Encounter> encounters = ((ScenarioTag)_editor.Document.Slot.Tag).Encounters;
         (int scored, int count, int chosen) = (-1, 0, -1);
-        if (_showPositions && _editor.Selection is PlacedObject selected && _editor.FindLive(selected) is { IsNone: false } handle
+        bool showsAll = _log.Shows(DebugOverlays.FiringPositions);
+        if (_log.Shows(DebugOverlays.Evaluations) && _editor.Selection is PlacedObject selected && _editor.FindLive(selected) is { IsNone: false } handle
             && world.Objects.Get(handle).Type == ObjectType.Biped)
         {
             count = world.Actors.ScorePositions(handle, _scores, out chosen);
@@ -1011,6 +1051,13 @@ public sealed class BuilderInterface
         {
             for (int j = 0; j < encounters[i].FiringPositions.Count; j++)
             {
+                // With the markers turned off, there are still the ones being rated, and the one being edited.
+                bool isSelected = _editor.Selection == new PlacedObject(LevelEditor.FiringPositionBlock, j, 0, i);
+                if (!showsAll && i != scored && !isSelected)
+                {
+                    continue;
+                }
+
                 FiringPosition position = encounters[i].FiringPositions[j];
                 string label = position.GroupIndex.ToString();
                 uint color = Plain;
@@ -1117,7 +1164,7 @@ public sealed class BuilderInterface
         foreach (DatumHandle handle in world.Objects)
         {
             ObjectData data = world.Objects.Get(handle);
-            if (data.Type != ObjectType.Biped || (!_showNavmesh && _editor.FindPlaced(handle) != _editor.Selection))
+            if (data.Type != ObjectType.Biped || (!_log.Shows(DebugOverlays.Paths) && _editor.FindPlaced(handle) != _editor.Selection))
             {
                 continue;
             }
@@ -1152,8 +1199,12 @@ public sealed class BuilderInterface
         foreach (DatumHandle handle in world.Objects)
         {
             ObjectData data = world.Objects.Get(handle);
-            if (data.Type != ObjectType.Biped || !world.Actors.Get(handle).IsActive
-                || (!_showSenses && _editor.FindPlaced(handle) != _editor.Selection))
+            // The selected actor shows everything. The others show whatever is turned on.
+            bool isSelected = _editor.FindPlaced(handle) == _editor.Selection;
+            bool showsSight = isSelected || _log.Shows(DebugOverlays.VisionCones);
+            bool showsProps = isSelected || _log.Shows(DebugOverlays.Props);
+            bool showsState = isSelected || _log.Shows(DebugOverlays.States);
+            if (data.Type != ObjectType.Biped || !world.Actors.Get(handle).IsActive || !(showsSight || showsProps || showsState))
             {
                 continue;
             }
@@ -1169,7 +1220,10 @@ public sealed class BuilderInterface
             float half = ((BipedTag)world.Objects.GetDefinition(handle)).Size.Y / 2;
             Vector3 position = _editor.Clock.GetTransform(handle).Position;
             Vector3 feet = position - new Vector3(0, half - 0.1f, 0);
-            DrawSight(lines, camera, feet, world.Bipeds.Get(handle).Yaw, tag, ActorSystem.FindVisionRange(variant, tag), color);
+            if (showsSight)
+            {
+                DrawSight(lines, camera, feet, world.Bipeds.Get(handle).Yaw, tag, ActorSystem.FindVisionRange(variant, tag), color);
+            }
 
             string label = DescribeAction(actor.Action) + (actor.IsEnraged ? ", berserk" : "");
             foreach (Prop prop in actor.Props)
@@ -1185,6 +1239,11 @@ public sealed class BuilderInterface
                     continue;
                 }
 
+                if (!showsProps)
+                {
+                    continue;
+                }
+
                 // A solid line means it can see them. Otherwise, this is only where it thinks they are.
                 DrawLine(lines, camera, position + new Vector3(0, half * 0.8f, 0), prop.Position, color, prop.IsVisible != 0 ? 3 : 1);
                 DrawDot(lines, camera, prop.Position, color);
@@ -1194,7 +1253,10 @@ public sealed class BuilderInterface
                 }
             }
 
-            DrawText(lines, camera, position + new Vector3(0, half + 0.25f, 0), color, label);
+            if (showsState)
+            {
+                DrawText(lines, camera, position + new Vector3(0, half + 0.25f, 0), color, label);
+            }
         }
     }
 
@@ -1644,7 +1706,7 @@ public sealed class BuilderInterface
                 _log.Add(warning, isError: true);
             }
 
-            _showNavmesh = true;
+            _log.Show(DebugOverlays.Paths, true);
         }
         catch (ImportException exception)
         {
