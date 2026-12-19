@@ -244,7 +244,11 @@ skeleton, its markers and every clip. Anything hidden from rendering stays behin
 - A clip is written at the scene's frame rate. A working file made from glTF is set to
   the rate of the clip that was showing.
 - This needs the model and its clips in one file. A character whose clips come from a
-  folder of files opens without them, and Lifeworker says so.
+  folder of files opens without them, and Lifeworker says so. To put them in one file,
+  run `scripts/to-gltf.py` with `--clips` and the folder, then import the model and the
+  clips from the result. The top of that script shows how.
+- In a working file made from glTF, bones are drawn as thin sticks over the mesh. Blender
+  would otherwise draw each as a ball.
 - Lifeworker has to be open for a save to be taken in. With it closed, press **Import
   again** on the model and the animation graph next time, or use Tool.
 - Blender is looked for in its usual place. To use another, set `RING_BLENDER` to its

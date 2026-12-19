@@ -59,6 +59,15 @@ def make_working_file():
                 if strip.action:
                     strip.action.name = track.name
 
+        # Blender draws each bone of a glTF file as a ball, which hides the character.
+        # Thin sticks drawn over the mesh are easier to pick and to see past.
+        if thing.type == "ARMATURE":
+            for bone in thing.pose.bones:
+                bone.custom_shape = None
+
+            thing.data.display_type = "STICK"
+            thing.show_in_front = True
+
     bpy.ops.wm.save_as_mainfile(filepath=job["working_file"])
     say(f"Made {os.path.basename(job['working_file'])} from {os.path.basename(job['make_from'])}.")
 
@@ -154,8 +163,9 @@ def add_markers():
             empty = bpy.data.objects.new(name, None)
             empty.empty_display_type = "ARROWS"
             empty.empty_display_size = 0.06
-            empty.show_name = True
             markers.objects.link(empty)
+
+        empty.show_name = True
 
         if is_new or not marker["from_source"]:
             place(empty, marker)
