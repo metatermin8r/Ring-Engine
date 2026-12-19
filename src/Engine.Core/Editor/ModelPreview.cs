@@ -61,12 +61,18 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
     private List<string> _files = [];
     private double _filesReadAt = double.MinValue;
 
+    private string? _blender;
+    private bool _hasLookedForBlender;
+
     private enum Drag
     {
         None,
         Turn,
         Slide,
     }
+
+    /// <summary>Things to tell the user, such as that Blender was started. Whoever owns the view shows them and clears the list.</summary>
+    public List<EditorMessage> Messages { get; } = [];
 
     /// <summary>Where on the window the 3D is drawn this frame, or null if no preview is showing.</summary>
     public (Vector2 Position, Vector2 Size)? View { get; private set; }
@@ -179,7 +185,10 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         AnimationGraphTag? graph = scene.Graph;
         if (!ReferenceEquals(state.ClipsFor, graph))
         {
-            // The graph was edited, imported again, or another character was picked.
+            // The graph was edited, imported again, or another character was picked. Importing
+            // can put the clips in another order, so the ones showing are found again by name.
+            state.Clip = FindAgain(state.ClipsFor, graph, state.Clip);
+            state.Overlay = FindAgain(state.ClipsFor, graph, state.Overlay);
             state.ClipsFor = graph;
             state.Clips = scene.ListClips();
             int count = graph?.Animations.Count ?? 0;
@@ -214,6 +223,26 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
     }
 
     /// <summary>Works out where every bone is, and where anything held or stowed goes.</summary>
+    /// <summary>Which clip of a graph has the name that a clip of the graph before it had. The same number if there is none.</summary>
+    private static int FindAgain(AnimationGraphTag? before, AnimationGraphTag? after, int clip)
+    {
+        if (before is null || after is null || (uint)clip >= (uint)before.Animations.Count)
+        {
+            return clip;
+        }
+
+        string name = before.Animations[clip].Name;
+        for (int i = 0; i < after.Animations.Count; i++)
+        {
+            if (after.Animations[i].Name == name)
+            {
+                return i;
+            }
+        }
+
+        return clip;
+    }
+
     private void Solve(PreviewScene scene, ViewState state)
     {
         (_heldPlace, _stowedPlace) = (null, null);
@@ -575,6 +604,9 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
             state.IsFramed = false;
         }
 
+        ImGui.SameLine();
+        DrawOpenInBlender(scene, state);
+
         if (FindOwn(tag, scene) is not ModelTag own || own.Markers.Count == 0)
         {
             return;
@@ -617,6 +649,57 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
 
         ImGui.SameLine();
         ImGui.Checkbox("Its own axes", ref _useOwnAxes);
+    }
+
+    /// <summary>
+    /// The button that opens the character in Blender as it is shown here: this clip, this
+    /// frame, with its weapons where the engine draws them. Saving there sends it back.
+    /// </summary>
+    private void DrawOpenInBlender(PreviewScene scene, ViewState state)
+    {
+        if (!_hasLookedForBlender)
+        {
+            (_blender, _hasLookedForBlender) = (BlenderJob.FindBlender(), true);
+        }
+
+        string? script = BlenderJob.FindScript(workspace.Library);
+        string? missing = _blender is null ? $"Blender was not found. Install it, or set {BlenderJob.BlenderVariable} to its program and start again."
+            : script is null ? "scripts/open-in-blender.py is missing."
+            : scene.Model is not { Source.Length: > 0 } ? "This model was not imported from a file."
+            : null;
+        ImGui.BeginDisabled(missing is not null);
+        bool pressed = ImGui.Button("Open in Blender");
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(missing ?? "Opens this character in Blender on this clip and frame, holding its weapons.\nSaving there brings your changes back here.");
+        }
+
+        if (!pressed)
+        {
+            return;
+        }
+
+        if (BlenderJob.Make(workspace.Library, scene, state.Clip, state.Seconds, out string? problem) is not BlenderJob job)
+        {
+            Messages.Add(new EditorMessage($"Blender was not started. {problem}", IsError: true));
+            return;
+        }
+
+        if (job.Start(_blender!, script!) is string failure)
+        {
+            Messages.Add(new EditorMessage(failure, IsError: true));
+            return;
+        }
+
+        string name = Path.GetFileName(job.WorkingFile);
+        Messages.Add(new EditorMessage(job.MakesWorkingFile
+            ? $"Starting Blender, which will make {name} beside the source file. Save there to bring your changes back."
+            : $"Starting Blender on {name}. Save there to bring your changes back."));
+        if (job.Note is not null)
+        {
+            Messages.Add(new EditorMessage(job.Note, IsError: true));
+        }
     }
 
     /// <summary>The open tag, if it is a model that is in the view and so can have its markers moved there.</summary>

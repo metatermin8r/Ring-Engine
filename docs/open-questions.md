@@ -74,6 +74,20 @@ constitution if it needs it, then delete the entry here.
   another program has saved, reads them again and carries on, as the constitution
   describes and Halo's later tools do. Made without the developer: that it is always
   on, that an open tag with unsaved changes is left alone without a word, and that a
-  crate or biped whose tag changed is put back at rest where it is. Lifeworker does not
-  do this yet, and the game still uses F8.
+  crate or biped whose tag changed is put back at rest where it is. Lifeworker now does
+  the same. The game still uses F8.
+- **Review of Open in Blender.** Built as the developer asked: one button to Blender,
+  and saving there to come back. Made without the developer: that the working file is a
+  `.blend` of the same name beside the source; that saving writes everything that would
+  be rendered, and so leaves out whatever is hidden from rendering; that the source as it
+  was is kept once with `.bak` on the end; that Lifeworker imports a changed source by
+  itself, but only for tags that are loaded and only while it is open; that a marker
+  Blender was shown and then moved counts as moved by Blender even if it had been lined
+  up by hand; that existing markers start with `from_source` off; and that Blender is
+  found in its usual place or through `RING_BLENDER`. Not done: a character whose clips
+  come from a folder of files, as the Sentinel's do, opens without its clips. The
+  trooper's source is made by `scripts/make-trooper.cs`, so a `trooper.blend` and that
+  script would disagree: decide which one the trooper comes from before editing it in
+  Blender. Whether a character's `.blend` belongs in the repository is also open. Nobody
+  has pressed Ctrl+S in Blender by hand yet: saving was driven by a script.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

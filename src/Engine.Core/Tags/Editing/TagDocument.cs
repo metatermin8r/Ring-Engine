@@ -178,6 +178,19 @@ public sealed class TagWorkspace(TagLibrary library)
         return reloaded;
     }
 
+    /// <summary>
+    /// Takes in tags that an importer in this program has just written, so that an open
+    /// one shows what is now on disk and is not taken for unsaved work. Nothing is left to
+    /// undo in them. Only for tags with no unsaved changes.
+    /// </summary>
+    public void Accept(IEnumerable<string> written)
+    {
+        foreach (string path in written)
+        {
+            _documents.Find(document => document.Path == path)?.ReadAgain();
+        }
+    }
+
     /// <summary>Closes a document. Unsaved changes are lost.</summary>
     public void Close(TagDocument document)
     {

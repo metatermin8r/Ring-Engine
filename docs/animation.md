@@ -96,8 +96,17 @@ there. With none, its origin does. A weapon with no `stow_marker`, or a characte
 marker of that name, shows the spare behind the character as it always was.
 
 A marker can be added to a model by hand in Lifeworker, for a model that came without
-one. Importing again keeps the markers a tag already has, and only adds new ones from
-the file.
+one.
+
+**A marker belongs to whoever moved it last.** Each has a tick, `from_source`:
+
+- On: it is where the source file has it, and importing again moves it if the file has.
+- Off: it was put where it is by hand. Importing again leaves it alone.
+
+A marker new from a file starts with the tick on. Dragging its handle in Lifeworker takes
+the tick off. Put it back on to have the marker follow the file again. A marker that
+[Blender was shown](#working-in-blender) and that was then moved there counts as moved
+by Blender, tick or no tick.
 
 This is only for looks. Shots still leave from in front of the eye, and the simulation
 never asks where a hand is.
@@ -193,6 +202,57 @@ out from that.
 Only the open tag's markers can be moved, because that is the tag the changes go to.
 What the view remembers, such as the clip and the camera, lasts until Lifeworker is
 closed and is never written to a tag.
+
+## Working in Blender
+
+When a clip or a bone is wrong, the fix is in Blender. **Open in Blender**, above the
+view, takes you there and back:
+
+1. Press it. Blender opens on the character, on the clip and frame that were showing, in
+   pose mode. The weapon is in its hand and the spare is stowed, exactly where the
+   engine draws them.
+2. Change what needs changing.
+3. Save, with Ctrl+S.
+4. Lifeworker's view shows the change within a second or two. So does Builder, if a
+   level is running.
+
+Nothing is exported or imported by hand.
+
+**The working file.** A character's `.blend` sits beside its source file and has the same
+name: `trooper.blend` beside `trooper.glb`. If there is none, Blender makes one from the
+glTF file the first time. To use a `.blend` of your own, with its rig controls, put a
+copy there first. Saving it writes the glTF file, which is what the engine imports.
+
+**What is added to the scene.**
+
+- *Ring Engine helpers:* the weapons. They ride on their bones, cannot be selected, and
+  are never written to the glTF file. They are made again each time the button is pressed.
+- *Ring Engine markers:* an empty for each marker, named with a `#`. Move one and save,
+  and the marker moves in the engine. A marker you had lined up in Lifeworker is put
+  where Lifeworker has it. One that follows the source file is left where the scene has it.
+
+**What is written back** is everything that would be rendered: the character, its
+skeleton, its markers and every clip. Anything hidden from rendering stays behind.
+
+**Things to know.**
+
+- The first time Blender writes over a source file, the file as it was is kept beside it
+  with `.bak` on the end.
+- Blender puts the clips in order of name. Slots, and the frames on which feet come down,
+  are found again by each clip's name, so nothing is lost. Renaming a clip in Blender is
+  the same as renaming its file.
+- A clip is written at the scene's frame rate. A working file made from glTF is set to
+  the rate of the clip that was showing.
+- This needs the model and its clips in one file. A character whose clips come from a
+  folder of files opens without them, and Lifeworker says so.
+- Lifeworker has to be open for a save to be taken in. With it closed, press **Import
+  again** on the model and the animation graph next time, or use Tool.
+- Blender is looked for in its usual place. To use another, set `RING_BLENDER` to its
+  program before starting Lifeworker. With no Blender, the button is greyed out and
+  nothing else is affected.
+
+The script that does this is `scripts/open-in-blender.py`. It is run by the button, not
+by hand.
 
 ## The basic trooper
 
@@ -303,3 +363,5 @@ different skeletons and runs each through the same level.
 - Halo's clips also mark a key frame and a frame for a sound. Ours mark only the feet.
 - Halo pulls a hand onto the weapon with IK points. Ours does not yet: the weapon is
   pinned to the right hand, and the left hand goes wherever the clip puts it.
+- Halo's animators worked in their own program with the weapon in the scene, and
+  exported by hand. Open in Blender, and saving to come back, go past that.

@@ -183,6 +183,10 @@ public sealed class ModelNode : TagStruct
 /// where it is, and turned the way it is turned. In a source file it is a node whose
 /// name starts with #, as in Halo.
 /// </summary>
+/// <remarks>
+/// A marker belongs to whoever moved it last. One that came from the source file follows
+/// that file. One lined up by hand in an editor is kept when the file is imported again.
+/// </remarks>
 public sealed class ModelMarker : TagStruct
 {
     [TagField("Its name, such as right hand or grip.")]
@@ -196,6 +200,9 @@ public sealed class ModelMarker : TagStruct
 
     [TagField("How it is turned compared with that bone: yaw, pitch and roll.", Unit = "°")]
     public Vector3 Rotation { get; private set; }
+
+    [TagField("On while it is where the source file has it, so that importing again moves it. Turn it off to keep it where you put it.")]
+    public bool FromSource { get; private set; }
 }
 
 public sealed class ModelMaterial : TagStruct

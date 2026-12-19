@@ -67,8 +67,10 @@ public sealed partial class Importer
     }
 
     /// <summary>
-    /// Reads the markers of a file: every node whose name starts with #. Ones the tag
-    /// already has are kept as they are, because lining one up by hand is the point of them.
+    /// Reads the markers of a file: every node whose name starts with #. A marker belongs
+    /// to whoever moved it last. One the tag has from the file follows the file. One that
+    /// was lined up by hand is kept, because lining it up is the point of it, unless
+    /// Blender was shown where it is and nobody has moved it here since.
     /// </summary>
     private static ITagBlock MakeMarkers(TagField field, ModelTag existing, Scene scene, Skeleton? skeleton, bool turns)
     {
@@ -76,7 +78,14 @@ public sealed partial class Importer
         foreach (Node node in Node.Flatten(scene).Where(node => node.Name?.StartsWith('#') == true))
         {
             string name = node.Name[1..].Trim().ToLowerInvariant();
-            if (name.Length == 0 || existing.FindMarker(name) >= 0 || markers.Count >= field.MaxCount)
+            int at = existing.FindMarker(name);
+            if (name.Length == 0 || (at < 0 && markers.Count >= field.MaxCount))
+            {
+                continue;
+            }
+
+            ModelMarker? before = at < 0 ? null : existing.Markers[at];
+            if (before is { FromSource: false } && !(ReadShown(node) is var (shownAt, shownTurned) && IsNear(before, shownAt, shownTurned)))
             {
                 continue;
             }
@@ -94,11 +103,71 @@ public sealed partial class Importer
             }
 
             Matrix4x4.Decompose(place, out _, out Quaternion rotation, out Vector3 position);
-            markers.Add(Set(field.Element!, field.Element!.Create(),
-                ("name", name), ("node", bone), ("position", position), ("rotation", Simulation.Angles.FromQuaternion(rotation))));
+            Vector3 angles = Simulation.Angles.FromQuaternion(rotation);
+            if (before is not null && before.Node == bone && IsNear(before, position, angles))
+            {
+                // It has not moved. What is left is what a trip through another program does to numbers.
+                markers[at] = Set(field.Element!, before, ("from_source", true));
+                continue;
+            }
+
+            // To a tenth of a millimeter and a hundredth of a degree, as when one is moved by hand.
+            // A marker that was only moved keeps the numbers for how it is turned, and the other way round.
+            bool sameBone = before is not null && before.Node == bone;
+            Vector3 roundedPosition = sameBone && IsNear(before!, position, before!.Rotation) ? before.Position
+                : new Vector3(MathF.Round(position.X, 4) + 0f, MathF.Round(position.Y, 4) + 0f, MathF.Round(position.Z, 4) + 0f);
+            Vector3 roundedAngles = sameBone && IsNear(before!, before!.Position, angles) ? before.Rotation
+                : new Vector3(MathF.Round(angles.X, 2) + 0f, MathF.Round(angles.Y, 2) + 0f, MathF.Round(angles.Z, 2) + 0f);
+            TagStruct marker = Set(field.Element!, before ?? field.Element!.Create(),
+                ("name", name), ("node", bone), ("from_source", true), ("position", roundedPosition), ("rotation", roundedAngles));
+            if (before is null)
+            {
+                markers.Add(marker);
+            }
+            else
+            {
+                markers[at] = marker;
+            }
         }
 
         return field.EmptyBlock!.With(markers);
+    }
+
+    /// <summary>True if a marker is where these numbers put it, to within a fifth of a millimeter and a fiftieth of a degree.</summary>
+    private static bool IsNear(ModelMarker marker, Vector3 position, Vector3 angles)
+    {
+        // The turn that takes one to the other. Its sine is measured, which stays exact for the smallest turns.
+        Quaternion between = Quaternion.Conjugate(Simulation.Angles.ToQuaternion(marker.Rotation)) * Simulation.Angles.ToQuaternion(angles);
+        float turn = 2 * MathF.Asin(Math.Min(new Vector3(between.X, between.Y, between.Z).Length(), 1));
+        return Vector3.Distance(marker.Position, position) <= 0.0002f && turn <= 0.02f * MathF.PI / 180;
+    }
+
+    /// <summary>
+    /// Where the tag had a marker when Blender was last shown it, which "Open in Blender"
+    /// writes on the marker as six numbers: its position and its rotation. Null for a
+    /// marker that was never shown.
+    /// </summary>
+    private static (Vector3 Position, Vector3 Angles)? ReadShown(Node node)
+    {
+        if (node.Extras is not System.Text.Json.Nodes.JsonObject extras
+            || !extras.TryGetPropertyValue(Editor.BlenderJob.ShownName, out System.Text.Json.Nodes.JsonNode? shown)
+            || shown is not System.Text.Json.Nodes.JsonArray { Count: 6 } numbers)
+        {
+            return null;
+        }
+
+        Span<float> values = stackalloc float[6];
+        for (int i = 0; i < 6; i++)
+        {
+            if (numbers[i] is not System.Text.Json.Nodes.JsonValue value || !value.TryGetValue(out double number))
+            {
+                return null;
+            }
+
+            values[i] = (float)number;
+        }
+
+        return (new Vector3(values[0], values[1], values[2]), new Vector3(values[3], values[4], values[5]));
     }
 
     /// <summary>Returns null if the file has no bones.</summary>

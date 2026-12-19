@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.Numerics;
+using Engine.Core.Editor;
 using Engine.Core.Importing;
 using Engine.Core.Objects;
 using Engine.Core.Rendering;
 using Engine.Core.Simulation;
 using Engine.Core.Tags;
+using Engine.Core.Tags.Editing;
 
 namespace Tests;
 
@@ -352,6 +354,7 @@ public sealed class AnimationTests : IDisposable
         (ModelTag model, AnimationGraphTag graph) = ImportRig();
         ModelMarker marker = Assert.Single(model.Markers);
         Assert.Equal(("right hand", 1, new Vector3(0, 0.5f, 0), Vector3.Zero), (marker.Name, marker.Node, marker.Position, marker.Rotation));
+        Assert.True(marker.FromSource);
         Assert.Equal((0, -1), (model.FindMarker(ModelTag.HandMarker), model.FindMarker(ModelTag.GripMarker)));
 
         var poser = new Poser();
@@ -362,16 +365,71 @@ public sealed class AnimationTests : IDisposable
         AssertNear(new Vector3(-0.5f, 1, 0), poser.FindMarker(model, 0).Translation);
 
         // Lining one up by hand is the point of it, so importing again leaves it alone.
-        string file = Path.Combine(_folder, "tags", "rig.model");
-        File.WriteAllText(file, File.ReadAllText(file).Replace("\"position\": [0, 0.5, 0]", "\"position\": [0.1, 0.4, 0]", StringComparison.Ordinal));
+        MoveByHand(new Vector3(0.1f, 0.4f, 0));
         Importer.ImportModel(NewLibrary(), Path.Combine(_folder, "rig.gltf"), "rig", "rig.gltf");
-        Assert.Equal(new Vector3(0.1f, 0.4f, 0), Assert.Single(((ModelTag)NewLibrary().Load("rig.model")!.Tag).Markers).Position);
+        marker = Assert.Single(((ModelTag)NewLibrary().Load("rig.model")!.Tag).Markers);
+        Assert.Equal((new Vector3(0.1f, 0.4f, 0), false), (marker.Position, marker.FromSource));
 
         // On a model with no bones it is measured from the model itself.
         Importer.ImportModel(NewLibrary(), WriteRig("stiff.gltf", hasClip: false, hasSkin: false, hasMarker: true), "stiff", "stiff.gltf");
         ModelMarker loose = Assert.Single(((ModelTag)NewLibrary().Load("stiff.model")!.Tag).Markers);
         Assert.Equal((-1, new Vector3(0, 1.5f, 0)), (loose.Node, loose.Position));
         Assert.Empty(NewLibrary().ValidateAll());
+    }
+
+    [Fact]
+    public void AMarker_BelongsToWhoeverMovedItLast()
+    {
+        ImportRig();
+        ModelMarker Import()
+        {
+            Importer.ImportModel(NewLibrary(), Path.Combine(_folder, "rig.gltf"), "rig", "rig.gltf");
+            return Assert.Single(((ModelTag)NewLibrary().Load("rig.model")!.Tag).Markers);
+        }
+
+        // Moved in the source file, it moves here, and still follows the file.
+        string file = Path.Combine(_folder, "rig.gltf");
+        string was = "\"name\": \"#Right Hand\", \"translation\": [0, 0.5, 0]";
+        void MoveInSource(string place, string extras = "")
+        {
+            string now = $"\"name\": \"#Right Hand\", \"translation\": {place}{extras}";
+            File.WriteAllText(file, File.ReadAllText(file).Replace(was, now, StringComparison.Ordinal));
+            was = now;
+        }
+
+        MoveInSource("[0, 0.6, 0]");
+        Assert.Equal((new Vector3(0, 0.6f, 0), true), (Import().Position, Import().FromSource));
+
+        // A trip through another program changes the last digits. That is not a move, and the tag keeps its numbers.
+        MoveInSource("[0.00004, 0.60005, 0]");
+        Assert.Equal(new Vector3(0, 0.6f, 0), Import().Position);
+
+        // Moved by hand, it stays put whatever the file says.
+        MoveByHand(new Vector3(0.1f, 0.4f, 0));
+        MoveInSource("[0, 0.7, 0]");
+        Assert.Equal((new Vector3(0.1f, 0.4f, 0), false), (Import().Position, Import().FromSource));
+
+        // Blender was shown where it is, which it notes on the marker, and it was then moved there. That is the later move.
+        MoveInSource("[0, 0.8, 0]", $", \"extras\": {{ \"{BlenderJob.ShownName}\": [0.1, 0.4, 0, 0, 0, 0] }}");
+        Assert.Equal((new Vector3(0, 0.8f, 0), true), (Import().Position, Import().FromSource));
+
+        // Moved by hand after Blender was shown it, the hand is the later move, until Blender is shown it again.
+        MoveByHand(new Vector3(0.2f, 0.4f, 0));
+        MoveInSource("[0, 0.9, 0]", $", \"extras\": {{ \"{BlenderJob.ShownName}\": [0.1, 0.4, 0, 0, 0, 0] }}");
+        Assert.Equal((new Vector3(0.2f, 0.4f, 0), false), (Import().Position, Import().FromSource));
+
+        // Starting again from the file takes the file's.
+        Importer.ImportModel(NewLibrary(), file, "rig", "rig.gltf", fresh: true);
+        Assert.Equal(new Vector3(0, 0.9f, 0), Assert.Single(((ModelTag)NewLibrary().Load("rig.model")!.Tag).Markers).Position);
+    }
+
+    /// <summary>Moves the rig's one marker as dragging its handle in Lifeworker does, and saves.</summary>
+    private void MoveByHand(Vector3 position)
+    {
+        var workspace = new TagWorkspace(NewLibrary());
+        TagDocument document = workspace.Open("rig.model", out _)!;
+        document.Edit(PreviewScene.MoveMarker(document.Slot.Definition, (ModelTag)document.Slot.Tag, 0, position, Vector3.Zero));
+        document.Save();
     }
 
     [Fact]

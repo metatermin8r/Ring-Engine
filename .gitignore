@@ -31,6 +31,13 @@ TestResults/
 /tags/levels/raider_test.*
 /tags/levels/raider_vs_sentinel.*
 
+# What "Open in Blender" leaves beside a source file: Blender's own backups, the source
+# as it was before Blender first wrote over it, and a file that is still being written.
+# A character's .blend is not ignored. Whether to keep one is for whoever made it.
+*.blend1
+/data/**/*.bak
+/data/**/*.writing.*
+
 # OS files
 .DS_Store
 Thumbs.db

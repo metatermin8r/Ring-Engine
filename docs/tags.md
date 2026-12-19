@@ -14,6 +14,17 @@ A `model`, an `animation_graph`, a `biped` or a `device_machine` has a 3D view b
 fields. It shows a character in any clip with a weapon in its hand, or a door at any
 position. See [animation](animation.md).
 
+Lifeworker keeps up with other programs. About once a second it looks for:
+
+- **Tags saved elsewhere**, such as by Tool or Builder. They are read again.
+- **Source files written again**, such as by Blender. A `model` or an `animation_graph`
+  whose source changed is imported again, as Tool would do it.
+
+What it did is listed under **Output**, at the bottom. A tag with unsaved changes is
+never touched: Output says so, and **Import again**, beside Save, does it once you have
+saved. Only tags that are loaded are watched, which means the open ones and whatever
+they use.
+
 ## Tag types so far
 
 | Type | What it is |
@@ -50,6 +61,7 @@ file outside `/data`, add a tag name at the end.
   and Y is up, which is what Blender's glTF exporter produces by default.
 - **Importing again** replaces the geometry and pixels, but keeps settings you
   changed by hand, such as a material's color. Add `--fresh` to replace those too.
+  In Lifeworker, **Import again** does the same from the source a tag remembers.
 - **Characters** keep their skeleton, and their clips are imported separately: see
   [animation](animation.md). Add `--turn` for one that faces +Z, as most programs make them.
 - **Not supported yet:** see-through materials. Tool warns when it leaves something out.

@@ -96,6 +96,10 @@ public sealed partial class TagLibrary
         return changed;
     }
 
+    /// <summary>Every tag that has been loaded and could be read, in order of path.</summary>
+    public List<TagSlot> ListLoaded() =>
+        [.. _slots.Values.Where(slot => slot.State == TagState.Loaded).OrderBy(slot => slot.Path, StringComparer.Ordinal)];
+
     /// <summary>The path of every tag file, in order. Files whose names are not valid tag paths are left out.</summary>
     public List<string> ListFiles() => [.. AllFiles().Where(IsValidPath)];
 

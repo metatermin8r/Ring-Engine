@@ -258,6 +258,9 @@ public sealed record PreviewScene(
         TagField markers = definition.Struct.Fields.First(field => field.Name == "markers");
         TagStruct moved = TagEdits.Set(markers.Element!, model.Markers[marker], "position", position);
         moved = TagEdits.Set(markers.Element!, moved, "rotation", rotation);
+
+        // It is now where somebody put it by hand, so importing the source again leaves it there.
+        moved = TagEdits.Set(markers.Element!, moved, "from_source", false);
         return (Tag)definition.Struct.With(model, markers, TagEdits.Replace(model.Markers, marker, moved));
     }
 

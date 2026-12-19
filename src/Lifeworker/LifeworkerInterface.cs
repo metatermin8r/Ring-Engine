@@ -8,17 +8,21 @@ using Hexa.NET.ImGuizmo;
 namespace Lifeworker;
 
 /// <summary>
-/// Lifeworker's layout: tags on the left, open tags in tabs, problems and references
-/// below. A tag that can be looked at has a 3D view beside its fields.
+/// Lifeworker's layout: tags on the left, open tags in tabs, problems, references and
+/// output below. A tag that can be looked at has a 3D view beside its fields.
 /// </summary>
 public sealed class LifeworkerInterface
 {
     private const string NewTagPopup = "New tag";
     private const string UnsavedPopup = "Unsaved changes";
     private const string FailedPopup = "Something went wrong";
+    private const int MaxOutput = 200;
 
     private readonly TagWorkspace _workspace;
     private readonly TagPropertyGrid _grid;
+    private readonly TagFollower _follower;
+    private readonly List<EditorMessage> _output = [];
+    private double _followedAt;
 
     private List<string> _paths = [];
     private double _pathsReadAt = double.MinValue;
@@ -38,12 +42,20 @@ public sealed class LifeworkerInterface
     private List<TagIssue>? _issues;
     private string? _referencesTo;
     private List<TagUse> _references = [];
-    private bool _showReferences;
+    private Results _results;
+
+    private enum Results
+    {
+        Problems,
+        References,
+        Output,
+    }
 
     public LifeworkerInterface(TagLibrary library)
     {
         _workspace = new TagWorkspace(library);
         _grid = new TagPropertyGrid(_workspace);
+        _follower = new TagFollower(_workspace);
         Preview = new ModelPreview(_workspace);
     }
 
@@ -71,6 +83,7 @@ public sealed class LifeworkerInterface
     {
         ImGuizmo.BeginFrame();
         Preview.StartFrame();
+        Follow();
         ImGuiViewportPtr viewport = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos);
         ImGui.SetNextWindowSize(viewport.Size);
@@ -98,6 +111,35 @@ public sealed class LifeworkerInterface
         DrawPopups();
         ImGui.End();
         DrawBackground(viewport.Pos, viewport.Pos + viewport.Size);
+    }
+
+    /// <summary>
+    /// Once a second, takes in what other programs have done: tags saved elsewhere, and
+    /// source files written again, as Blender does when it saves. Nothing with unsaved
+    /// changes here is touched.
+    /// </summary>
+    private void Follow()
+    {
+        if (ImGui.GetTime() - _followedAt > 1)
+        {
+            _followedAt = ImGui.GetTime();
+            Report(_follower.Follow());
+        }
+
+        Report(Preview.Messages);
+        Preview.Messages.Clear();
+    }
+
+    private void Report(List<EditorMessage> messages)
+    {
+        if (messages.Count == 0)
+        {
+            return;
+        }
+
+        _output.AddRange(messages);
+        _output.RemoveRange(0, Math.Max(_output.Count - MaxOutput, 0));
+        _results = Results.Output;
     }
 
     /// <summary>Paints the window's background everywhere except where a preview's 3D is, as Builder does around its level.</summary>
@@ -317,6 +359,27 @@ public sealed class LifeworkerInterface
 
         ImGui.EndDisabled();
         ImGui.SameLine();
+        if (document.Slot.Tag is ModelTag or AnimationGraphTag)
+        {
+            // What Tool's import does, from the source the tag remembers.
+            bool hasSource = Engine.Core.Importing.Importer.FindSource(_workspace.Library, document.Slot.Tag) is not null;
+            ImGui.BeginDisabled(!hasSource || document.IsDirty);
+            if (ImGui.Button("Import again"))
+            {
+                Report(_follower.ImportAgain(document.Path));
+            }
+
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                ImGui.SetTooltip(!hasSource ? "Its source file is not in the data folder."
+                    : document.IsDirty ? "Save it or undo your changes first."
+                    : "Reads its source file again. What you set by hand is kept.\nThis also happens by itself when the source file changes.");
+            }
+
+            ImGui.SameLine();
+        }
+
         ImGui.TextDisabled(document.Path);
         if (!PreviewScene.Supports(document.Slot.Tag))
         {
@@ -348,19 +411,31 @@ public sealed class LifeworkerInterface
 
     private void DrawResults()
     {
-        if (ImGui.RadioButton("Problems", !_showReferences))
+        if (ImGui.RadioButton("Problems", _results == Results.Problems))
         {
-            _showReferences = false;
+            _results = Results.Problems;
         }
 
         ImGui.SameLine();
-        if (ImGui.RadioButton("References", _showReferences))
+        if (ImGui.RadioButton("References", _results == Results.References))
         {
-            _showReferences = true;
+            _results = Results.References;
         }
 
         ImGui.SameLine();
-        if (_showReferences)
+        if (ImGui.RadioButton("Output", _results == Results.Output))
+        {
+            _results = Results.Output;
+        }
+
+        ImGui.SameLine();
+        if (_results == Results.Output)
+        {
+            ImGui.NewLine();
+            ImGui.Separator();
+            DrawOutput();
+        }
+        else if (_results == Results.References)
         {
             ImGui.BeginDisabled(_current is null);
             if (ImGui.Button("Find references to this tag"))
@@ -406,6 +481,40 @@ public sealed class LifeworkerInterface
 
             ImGui.PopID();
         }
+    }
+
+    /// <summary>What has been reloaded, imported or sent to Blender, newest last.</summary>
+    private void DrawOutput()
+    {
+        if (_output.Count == 0)
+        {
+            ImGui.TextDisabled("Shows tags that were reloaded or imported again, and anything that went wrong with either.");
+            return;
+        }
+
+        // In a panel of its own, so that the buttons above stay put while this scrolls.
+        ImGui.BeginChild("output");
+        foreach (EditorMessage message in _output)
+        {
+            if (message.IsError)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1, 0.45f, 0.4f, 1));
+            }
+
+            ImGui.TextWrapped(message.Text);
+            if (message.IsError)
+            {
+                ImGui.PopStyleColor();
+            }
+        }
+
+        // Stay at the newest line unless the user has scrolled up to read.
+        if (ImGui.GetScrollY() >= ImGui.GetScrollMaxY() - 1)
+        {
+            ImGui.SetScrollHereY(1);
+        }
+
+        ImGui.EndChild();
     }
 
     private void DrawReferences()
@@ -607,14 +716,14 @@ public sealed class LifeworkerInterface
     private void CheckAll()
     {
         _issues = _workspace.CheckAll();
-        _showReferences = false;
+        _results = Results.Problems;
     }
 
     private void FindReferences(string path)
     {
         _references = _workspace.Library.FindReferences(path);
         _referencesTo = path;
-        _showReferences = true;
+        _results = Results.References;
     }
 
     private void Fail(string message)

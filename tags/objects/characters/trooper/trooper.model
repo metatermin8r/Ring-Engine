@@ -111,19 +111,22 @@
       "name": "right hand",
       "node": 14,
       "position": [0, -0.060000002, 0],
-      "rotation": [-72.33437, -47.511215, 117.89729]
+      "rotation": [-72.33437, -47.511215, 117.89729],
+      "from_source": false
     },
     {
       "name": "back",
       "node": 2,
       "position": [0, 0.2, 0.17],
-      "rotation": [-90, -66.04, 0]
+      "rotation": [-90, -66.04, 0],
+      "from_source": false
     },
     {
       "name": "hip",
       "node": 3,
       "position": [0.11, -0.16, 0],
-      "rotation": [0, -90, 0]
+      "rotation": [0, -90, 0],
+      "from_source": false
     }
   ],
   "geometry": { "bytes": 19328, "hash": "9147fb8d45870b3e" }
