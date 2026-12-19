@@ -258,6 +258,63 @@ skeleton, its markers and every clip. Anything hidden from rendering stays behin
 The script that does this is `scripts/open-in-blender.py`. It is run by the button, not
 by hand.
 
+## First person
+
+What the player sees of themselves is a pair of arms holding the weapon, as in Halo.
+
+**The tags.**
+
+| Tag | Field | Meaning |
+|---|---|---|
+| `biped` | `first_person_hands` | The arms seen when this biped is played. A `model`. |
+| `weapon` | `first_person_animations` | An `animation_graph`: the arms' clips for this weapon. |
+| `weapon` | `first_person_model` | The weapon as its holder sees it. With none, its ordinary model. |
+
+With both of the first two, the arms are drawn holding the weapon. Without either, the
+weapon is drawn by itself as it always was, with its kick and dip done in code. The same
+happens when a weapon's clips were made for other arms and move none of these arms' bones.
+
+**The arms' model** has the eye at its origin, looking forward. A clip places the
+shoulders below that. It has a `right hand` marker, and the weapon's `grip` goes on it,
+exactly as in third person.
+
+**The clips** are named as in Halo and fill slots of their own:
+
+| Clip | Plays |
+|---|---|
+| `first-person idle` | All the time, underneath |
+| `first-person moving` | Mixed in with idle, more of it the faster the player runs |
+| `first-person fire-1` | Laid over, for each shot |
+| `first-person reload-full` | Laid over, stretched to take as long as reloading does |
+| `first-person throw-grenade` | Laid over, when a grenade is thrown |
+| `first-person ready` | Laid over, when the weapon comes to hand |
+
+Only `idle` is needed. Reloading comes before the others, and of the rest whichever
+started last is the one that shows. A clip laid over takes only the bones it moves.
+
+**Each weapon's clips are a file of their own,** which holds the arms again so that it
+can be opened by itself. A file with one clip names that clip after the file, as always,
+so a weapon's first file needs two clips or a `rename.txt`.
+
+**How it is drawn.** After the world, over it, with a near edge of its own, as in Halo:
+nothing in the level hides the arms, and a wall does not cut the weapon off. They move
+with the view and not a tick behind it. Everyone else sees the player as before.
+
+**None of it is in the simulation.** Which clip plays is worked out from what the weapon
+and the biped are already doing. Shots still leave from the same fixed place in front of
+the eye, so a pose that holds the weapon somewhere else will show the flash off the barrel.
+
+**In Lifeworker,** a weapon that has such clips, the clips themselves, and the arms' model
+all open as the arms holding the weapon. **Through the eye** shows what the player sees.
+Untick it to look from outside and to move the `right hand` marker with its handles.
+
+**In Blender,** Open in Blender on any of those opens the weapon's clips with the weapon
+in hand and a camera at the eye. The frame of that camera is what the game shows.
+Markers are not put in that scene, because they belong to the arms' own file.
+
+**The basic arms** are boxes, made with the two weapons' clips by `scripts/make-arms.cs`,
+as the trooper is made. Run it, then import the three files as its first lines say.
+
 ## The basic trooper
 
 The repository's own character is made by a script: boxes on sixteen bones, with ten
@@ -369,3 +426,10 @@ different skeletons and runs each through the same level.
   pinned to the right hand, and the left hand goes wherever the clip puts it.
 - Halo's animators worked in their own program with the weapon in the scene, and
   exported by hand. Open in Blender, and saving to come back, go past that.
+- Halo has one first-person hands model for the whole game. Ours is named by the biped.
+- Halo's first-person weapon shares bones with the hands, so a clip can move the weapon
+  apart from the hand and move its parts. Ours is held at a marker, so it goes where the
+  right hand goes, unless the arms are given a bone for it and the marker is put there.
+- Halo adds its first-person `moving` clip on top of the others. Ours is mixed with idle.
+- From its third game, Halo's weapons have first-person clips for each kind of player.
+  Ours have one set, so a weapon serves one kind of arms.

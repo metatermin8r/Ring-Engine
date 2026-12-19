@@ -134,7 +134,8 @@ public sealed class PreviewTests : IDisposable
         Assert.Null(scene.Model);
         Assert.Contains("No biped uses this", scene.Problem, StringComparison.Ordinal);
         Assert.True(PreviewScene.Supports(Load("lonely.animation_graph").Tag));
-        Assert.False(PreviewScene.Supports(Load($"{Rifle}.weapon").Tag));
+        Assert.True(PreviewScene.Supports(Load($"{Rifle}.weapon").Tag));
+        Assert.False(PreviewScene.Supports(Load("objects/weapons/rifle/rifle_bullet.projectile").Tag));
     }
 
     [Fact]

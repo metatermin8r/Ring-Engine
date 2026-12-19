@@ -12,12 +12,14 @@
 #   3. Brings in the weapons and hangs each from its bone, in a collection of their own
 #      that is never sent back.
 #   4. Puts each marker in the scene as an empty whose name starts with #.
-#   5. From then on, saving the .blend also writes the character's glTF file, which
+#   5. For a player's arms, adds a camera where the player's eye is and looks through it.
+#   6. From then on, saving the .blend also writes the character's glTF file, which
 #      Lifeworker notices and imports.
 #
 # The engine and glTF have Y up. Blender has Z up, so the job's numbers are already
 # turned to suit Blender.
 import json
+import math
 import os
 import shutil
 import sys
@@ -149,6 +151,28 @@ def add_helpers():
             thing.hide_select = True
 
 
+def add_camera():
+    """
+    For a player's arms: a camera at the eye, which is the origin, seeing as much from top
+    to bottom as the game does. A file that faces +Z in glTF faces -Y here, and one that
+    faces -Z faces +Y.
+    """
+    wanted = job.get("camera")
+    if not wanted:
+        return
+
+    lens = bpy.data.cameras.new("Ring Engine eye")
+    lens.sensor_fit = "VERTICAL"
+    lens.angle_y = math.radians(wanted["field_of_view"])
+    lens.clip_start, lens.clip_end = 0.01, 100
+    eye = bpy.data.objects.new("Ring Engine eye", lens)
+    eye.rotation_euler = (math.radians(90), 0, math.radians(180) if wanted["turned"] else 0)
+    eye.hide_render = True
+    eye.hide_select = True
+    find_collection(HELPERS).objects.link(eye)
+    bpy.context.scene.camera = eye
+
+
 def add_markers():
     """
     One empty for each marker. A marker that was lined up in Lifeworker is put where
@@ -241,6 +265,11 @@ def get_ready():
 
         for window in bpy.context.window_manager.windows:
             for area in [area for area in window.screen.areas if area.type == "VIEW_3D"]:
+                if job.get("camera"):
+                    # Through the eye, which is what the game shows.
+                    area.spaces.active.region_3d.view_perspective = "CAMERA"
+                    continue
+
                 region = next(region for region in area.regions if region.type == "WINDOW")
                 with bpy.context.temp_override(window=window, area=area, region=region):
                     bpy.ops.view3d.view_selected() if armature is not None else bpy.ops.view3d.view_all()
@@ -264,6 +293,7 @@ elif os.path.normcase(os.path.abspath(bpy.data.filepath)) != os.path.normcase(os
     bpy.ops.wm.open_mainfile(filepath=job["working_file"])
 
 add_helpers()
+add_camera()
 add_markers()
 pick_clip()
 bpy.app.handlers.save_post.append(write_gltf)
@@ -276,8 +306,11 @@ if job.get("report"):
         world = bpy.data.objects[helper["name"]].evaluated_get(graph).matrix_world
         placed[helper["name"]] = [*world.to_translation(), *world.to_quaternion()]
 
+    # Which way the eye looks, if there is one: a camera looks along its own -Z.
+    eye = bpy.context.scene.camera
+    looks = list(eye.matrix_world.to_quaternion() @ Vector((0, 0, -1))) if eye and job.get("camera") else None
     with open(job["report"], "w", encoding="utf-8") as file:
-        json.dump({"messages": messages, "frame": bpy.context.scene.frame_current, "helpers": placed}, file)
+        json.dump({"messages": messages, "frame": bpy.context.scene.frame_current, "helpers": placed, "eye_looks": looks}, file)
 
 if not bpy.app.background:
     bpy.app.timers.register(get_ready, first_interval=0.5)

@@ -81,6 +81,12 @@ public sealed class LevelRenderer : IDisposable
     /// </summary>
     public void Begin(Matrix view, Matrix projection)
     {
+        SetUp(view, projection);
+        _used.Clear();
+    }
+
+    private void SetUp(Matrix view, Matrix projection)
+    {
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         // MonoGame names the side to hide. Front faces run counter-clockwise, as in glTF.
@@ -92,7 +98,6 @@ public sealed class LevelRenderer : IDisposable
         _effect.Projection = projection;
         _skinned.View = view;
         _skinned.Projection = projection;
-        _used.Clear();
     }
 
     /// <summary>
@@ -122,12 +127,25 @@ public sealed class LevelRenderer : IDisposable
         World world = clock.World;
         DatumHandle self = player?.Biped ?? DatumHandle.None;
         BipedData? body = self.IsNone ? null : world.Bipeds.Get(self);
+        (ModelTag Hands, Playing Playing)? arms = player?.FindFirstPerson();
+        if (arms is var (ownHands, ownClips) && !_poser.CanMove(ownHands, ownClips.Graph!))
+        {
+            // The weapon's clips were made for somebody else's arms. They would hang at rest, out of sight, and the weapon with them.
+            arms = null;
+        }
+
         foreach (DatumHandle handle in world.Objects)
         {
             TagSlot definition = world.Level.Definitions[world.Objects.Get(handle).Definition];
             if (definition.Tag is not IAppearance look || (body is not null && (handle == self || handle == body.Value.SpareWeapon)))
             {
                 // Nobody sees their own head, or the weapon on their back.
+                continue;
+            }
+
+            if (arms is not null && handle == body!.Value.Weapon)
+            {
+                // In the player's own arms, which are drawn last and over everything.
                 continue;
             }
 
@@ -155,8 +173,60 @@ public sealed class LevelRenderer : IDisposable
             DrawObject(clock, handle, definition.Tag, look, isMissing: definition.State != TagState.Loaded);
         }
 
-        End();
         _particles.Draw(clock, view, projection);
+        if (arms is var (hands, playing))
+        {
+            DrawFirstPerson(clock, player!, body!.Value.Weapon, hands, playing, view, projection);
+        }
+
+        End();
+    }
+
+    /// <summary>
+    /// Draws the player's arms and the weapon in them. As in Halo, they are drawn apart
+    /// from the world, with a near edge of their own: nothing in the level can hide them,
+    /// and standing against a wall does not cut the weapon off.
+    /// </summary>
+    /// <param name="hands">The arms' model, which has the eye at its origin.</param>
+    private void DrawFirstPerson(
+        WorldClock clock, PlayerView player, DatumHandle weapon, ModelTag hands, in Playing playing, Matrix view, Matrix projection)
+    {
+        // The same view, seen from as near as a hand's breadth and no farther than the arms reach.
+        const float Near = 0.01f;
+        const float Far = 20;
+        projection.M33 = Far / (Near - Far);
+        projection.M43 = Near * Far / (Near - Far);
+        _device.Clear(ClearOptions.DepthBuffer, Color.Transparent, 1, 0);
+        SetUp(view, projection);
+
+        // They move with the view, not a tick behind it.
+        Matrix eye = Matrix.CreateFromQuaternion(player.Aim) * Matrix.CreateTranslation(player.FindEye());
+        var tag = (WeaponTag)clock.World.Objects.GetDefinition(weapon);
+        ModelTag? ownModel = tag.FirstPersonModel is { Slot.State: TagState.Loaded, Tag: ModelTag seen } && !GetModelMesh(seen).IsEmpty ? seen : null;
+        ModelTag? held = ownModel ?? (tag.Model.Slot?.State == TagState.Loaded && tag.Model.Tag?.FindDataProblem() is null ? tag.Model.Tag : null);
+        _poser.FindBones(hands, playing, _bones);
+        System.Numerics.Matrix4x4? place = _poser.FindHeld(hands, ModelTag.HandMarker, held, ModelTag.GripMarker);
+        if (GetModelMesh(hands) is Mesh { IsEmpty: false } mesh)
+        {
+            DrawPosed(hands, mesh, _bones, eye);
+        }
+
+        if (place is null)
+        {
+            // Arms with nowhere to hold a weapon are drawn empty.
+            return;
+        }
+
+        _effect.World = (Matrix)place.Value * eye;
+        if (ownModel is not null)
+        {
+            _poser.FindBones(ownModel, default, _bones);
+            DrawPosed(ownModel, GetModelMesh(ownModel), _bones, _effect.World);
+        }
+        else
+        {
+            DrawObject(clock, weapon, tag, tag, isMissing: false);
+        }
     }
 
     public void Dispose()

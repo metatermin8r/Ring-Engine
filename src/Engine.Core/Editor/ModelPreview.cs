@@ -139,9 +139,8 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         Solve(scene, _shownState);
         device.Viewport = new Viewport(area);
         device.Clear(Backdrop);
-        Matrix4x4 view = _shownState.Camera.View;
-        Matrix4x4 projection = _shownState.Camera.GetProjection(size.X / size.Y);
-        if (_showGrid)
+        (Matrix4x4 view, Matrix4x4 projection) = FindCamera(scene, _shownState, size.X / size.Y);
+        if (_showGrid && !IsThroughEye(scene, _shownState))
         {
             DrawGrid(device, view, projection, _shownState.CellSize);
         }
@@ -283,7 +282,8 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
 
     private void DrawPickers(Tag tag, ViewState state)
     {
-        bool isRigid = tag is ModelTag { HasSkeleton: false };
+        // A weapon is shown in somebody's hands, so only who holds it is asked.
+        bool isRigid = tag is ModelTag { HasSkeleton: false } or WeaponTag;
         float width = ImGui.GetContentRegionAvail().X;
         if (tag is not BipedTag)
         {
@@ -606,6 +606,15 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
 
         ImGui.SameLine();
         DrawOpenInBlender(scene, state);
+        if (scene.IsFirstPerson)
+        {
+            ImGui.SameLine();
+            bool throughEye = state.IsThroughEye;
+            if (ImGui.Checkbox("Through the eye", ref throughEye))
+            {
+                state.IsThroughEye = throughEye;
+            }
+        }
 
         if (FindOwn(tag, scene) is not ModelTag own || own.Markers.Count == 0)
         {
@@ -752,8 +761,7 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
 
         (View, _shown, _shownState) = ((position, size), document, state);
         Solve(scene, state);
-        Matrix4x4 view = state.Camera.View;
-        Matrix4x4 projection = state.Camera.GetProjection(size.X / size.Y);
+        (Matrix4x4 view, Matrix4x4 projection) = FindCamera(scene, state, size.X / size.Y);
         _camera = view * projection;
 
         ImDrawListPtr lines = ImGui.GetWindowDrawList();
@@ -785,12 +793,38 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
 
         bool isOverHandles = own is not null && DrawHandles(lines, document, scene, state, own, view, projection);
         lines.PopClipRect();
-        MoveCamera(state, own, scene, isOverHandles);
+        if (IsThroughEye(scene, state))
+        {
+            // The eye stays where the player's is. Markers can still be picked.
+            if (own is not null && !isOverHandles && ImGui.IsWindowHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            {
+                PickMarker(state, own, scene, ImGui.GetMousePos());
+            }
+        }
+        else
+        {
+            MoveCamera(state, own, scene, isOverHandles);
+        }
 
         // Along the bottom, where it is least often in the way of a head.
         ImGui.SetCursorScreenPos(position + new Vector2(Ui.Size(10), size.Y - ImGui.GetTextLineHeight() - Ui.Size(8)));
-        ImGui.TextDisabled(scene.Problem ?? "Drag to turn. Middle button slides. Wheel zooms. Click a marker to pick it.");
+        ImGui.TextDisabled(scene.Problem ?? (IsThroughEye(scene, state)
+            ? "What the player sees. Untick Through the eye to look from outside."
+            : "Drag to turn. Middle button slides. Wheel zooms. Click a marker to pick it."));
     }
+
+    private static bool IsThroughEye(PreviewScene scene, ViewState state) => scene.IsFirstPerson && state.IsThroughEye;
+
+    /// <summary>
+    /// Where the view is seen from: the camera that is dragged about, or for a player's
+    /// arms the player's own eye. The arms have the eye at their origin, looking along -Z,
+    /// and the game sees them with the same field of view and from as near.
+    /// </summary>
+    private static (Matrix4x4 View, Matrix4x4 Projection) FindCamera(PreviewScene scene, ViewState state, float aspectRatio) =>
+        IsThroughEye(scene, state)
+            ? (Matrix4x4.CreateLookAt(Vector3.Zero, -Vector3.UnitZ, Vector3.UnitY),
+                Matrix4x4.CreatePerspectiveFieldOfView(FlyCamera.FieldOfView, aspectRatio, 0.01f, 100))
+            : (state.Camera.View, state.Camera.GetProjection(aspectRatio));
 
     /// <summary>Stands the camera back far enough to see all of a model.</summary>
     private static void Frame(ModelTag model, ViewState state)
@@ -1070,6 +1104,9 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         public OrbitCamera Camera { get; } = new();
 
         public bool IsFramed { get; set; }
+
+        /// <summary>For a player's arms: true to see them as the player does, false to look from outside.</summary>
+        public bool IsThroughEye { get; set; } = true;
 
         /// <summary>How big a square of the floor grid is, which suits the size of the model.</summary>
         public float CellSize { get; set; } = 0.5f;

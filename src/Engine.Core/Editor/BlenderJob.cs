@@ -72,6 +72,15 @@ public sealed class BlenderJob
     /// <summary>Something the user should know before starting, or null.</summary>
     public string? Note { get; private init; }
 
+    /// <summary>
+    /// For a player's arms: true to put a camera where the player's eye is, seeing as much
+    /// as the game does, so that looking through it in Blender is what the game shows.
+    /// </summary>
+    public bool HasEye { get; private init; }
+
+    /// <summary>True if the file faces +Z, as most programs make them, and so is turned round when it is imported.</summary>
+    public bool IsTurned { get; private init; }
+
     /// <summary>Works out the job for what a preview is showing.</summary>
     /// <param name="clip">Which of the graph's clips is showing, or -1.</param>
     /// <param name="seconds">How far into it.</param>
@@ -85,9 +94,13 @@ public sealed class BlenderJob
             return null;
         }
 
+        // The file to work on is the one the clips come from, if that is a file of its own:
+        // a weapon's first-person clips are, and hold the arms again. Otherwise the model's.
         string data = Importer.FindDataFolder(library);
-        string source = Path.GetFullPath(Path.Combine(data, model.Source));
-        if (model.Source.Length == 0 || !IsGltf(source) || !File.Exists(source))
+        string clipsFile = scene.Graph is { Source.Length: > 0 } clips ? Path.GetFullPath(Path.Combine(data, clips.Source)) : "";
+        bool isClipsFile = clipsFile.Length > 0 && scene.Graph!.Source != model.Source && IsGltf(clipsFile) && File.Exists(clipsFile);
+        string source = isClipsFile ? clipsFile : Path.GetFullPath(Path.Combine(data, model.Source));
+        if (!isClipsFile && (model.Source.Length == 0 || !IsGltf(source) || !File.Exists(source)))
         {
             problem = model.Source.Length == 0 ? "This model was not imported from a file."
                 : $"Its source file, {model.Source}, is not in the data folder.";
@@ -103,8 +116,9 @@ public sealed class BlenderJob
         AddHelper(helpers, data, model, unturn, "weapon in hand", scene.Held, scene.Hand, scene.Grip);
         AddHelper(helpers, data, model, unturn, "weapon stowed", scene.Stowed, scene.StowAt, ModelTag.StowMarker);
 
+        // Markers belong to the model's own file. In a file of clips they would be moved to no effect, so they are left out.
         var markers = new List<BlenderMarker>();
-        for (int i = 0; i < model.Markers.Count; i++)
+        for (int i = 0; i < model.Markers.Count && !isClipsFile; i++)
         {
             ModelMarker marker = model.Markers[i];
             if (ToBlender(Poser.FindRestMarker(model, i) * unturn) is var (position, rotation, _))
@@ -124,9 +138,11 @@ public sealed class BlenderJob
             Frame = showing is null ? 0 : Math.Clamp((int)MathF.Round(seconds * rate), 0, showing.FrameCount - 1),
             Helpers = helpers,
             Markers = markers,
-            Note = scene.Graph is { Source.Length: > 0 } graph && graph.Source != model.Source
+            Note = !isClipsFile && scene.Graph is { Source.Length: > 0 } graph && graph.Source != model.Source
                 ? $"Its clips come from {graph.Source}, which is another file, so they are not in the scene and saving will not change them."
                 : null,
+            HasEye = scene.IsFirstPerson,
+            IsTurned = model.TurnAround,
         };
     }
 
@@ -147,6 +163,14 @@ public sealed class BlenderJob
             if (report is not null)
             {
                 writer.WriteString("report", report);
+            }
+
+            if (HasEye)
+            {
+                writer.WriteStartObject("camera");
+                writer.WriteNumber("field_of_view", MathF.Round(Rendering.FlyCamera.FieldOfView * 180 / MathF.PI, 3));
+                writer.WriteBoolean("turned", IsTurned);
+                writer.WriteEndObject();
             }
 
             writer.WriteStartArray("helpers");

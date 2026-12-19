@@ -17,6 +17,9 @@ public sealed class BipedSystem
     /// <summary>Where a held weapon sits, seen from the eyes: right, up and back.</summary>
     internal static readonly Vector3 HandPosition = new(0.2f, -0.24f, -0.6f);
 
+    /// <summary>How soon after one grenade the next can be thrown.</summary>
+    internal const float SecondsBetweenGrenades = 0.8f;
+
     /// <summary>Slower than this, in meters a second, a biped counts as standing still when its clip is picked.</summary>
     private const float SlowestMove = 0.5f;
 
@@ -364,7 +367,7 @@ public sealed class BipedSystem
             && (mind?.GrenadeType.Slot ?? tag.Grenade.Slot) is TagSlot grenade)
         {
             biped.Grenades -= mind is not null && (mind.Flags & ActorVariantFlags.HasUnlimitedGrenades) != 0 ? 0 : 1;
-            biped.NextGrenade = _world.Tick + EngineInfo.ToTicks(0.8f);
+            biped.NextGrenade = _world.Tick + EngineInfo.ToTicks(SecondsBetweenGrenades);
             PlayOver(ref biped, tag, AnimationAction.ThrowGrenade);
             if (mind is not null)
             {

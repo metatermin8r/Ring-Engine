@@ -90,4 +90,16 @@ constitution if it needs it, then delete the entry here.
   script would disagree: decide which one the trooper comes from before editing it in
   Blender. Whether a character's `.blend` belongs in the repository is also open. Nobody
   has pressed Ctrl+S in Blender by hand yet: saving was driven by a script.
+- **Review of first person.** Built as proposed, with the nine choices the developer
+  approved. Made without the developer beyond those: that `moving` is mixed in by speed
+  over the ground only; that reloading comes before the other clips and of the rest the
+  latest wins; that readying plays whenever a weapon comes to hand, including on taking
+  control; that a weapon whose clips move none of the arms' bones is drawn by itself;
+  that arms are drawn with a near edge of 1 cm; that each weapon's clips live in a file
+  of their own; and every number in the box arms' clips. Shown by building it: one set
+  of clips per weapon means a second kind of arms cannot use the same weapon tag. The
+  developer's own arms have a copy of the rifle's tag for that reason, and with the
+  pistol they fall back to no arms. Halo's third game answers this with a pair for each
+  kind of biped. Also open: the muzzle flash is not tied to the weapon's barrel, and the
+  code that kicks and dips a weapon with no clips is still there. Nobody has played it.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.

@@ -7,6 +7,8 @@
   "mass": 1.5,
   "label": "pistol",
   "stow_marker": "hip",
+  "first_person_model": null,
+  "first_person_animations": "objects/weapons/pistol/first_person.animation_graph",
   "projectile": "objects/weapons/pistol/pistol_bullet.projectile",
   "projectiles_per_shot": 1,
   "shots_per_second": 4,

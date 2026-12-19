@@ -27,6 +27,7 @@
     }
   ],
   "units": [],
+  "first_person": [],
   "device_position": 0,
   "device_power": -1,
   "frames": { "bytes": 1336, "hash": "052147d09fc05942" }

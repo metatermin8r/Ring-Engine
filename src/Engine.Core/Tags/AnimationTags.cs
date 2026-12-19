@@ -28,6 +28,25 @@ public enum AnimationAction
 }
 
 /// <summary>
+/// What the arms of a player can be doing with a weapon. The names are Halo's: a
+/// clip called "first-person reload-full" fills ReloadFull.
+/// </summary>
+public enum FirstPersonAction
+{
+    /// <summary>Played all the time, underneath the rest.</summary>
+    Idle,
+
+    /// <summary>Mixed in with idle, more of it the faster the player goes.</summary>
+    Moving,
+
+    // These are laid over those two, once.
+    Fire1,
+    ReloadFull,
+    ThrowGrenade,
+    Ready,
+}
+
+/// <summary>
 /// Every clip a character has, slotted by stance, then weapon, then action, as in
 /// Halo's model_animations tag. Made by Tool from glTF files, which slots each clip
 /// by its name, such as "stand rifle move-front".
@@ -41,6 +60,9 @@ public sealed class AnimationGraphTag : Tag
 {
     /// <summary>The stance of a character that is on its feet.</summary>
     public const string Standing = "stand";
+
+    /// <summary>What a first-person clip's name starts with, as in Halo: "first-person idle".</summary>
+    public const string FirstPersonName = "first-person";
 
     /// <summary>What a machine's clips are called in their source files. The names are Halo's.</summary>
     public const string DevicePositionName = "device position";
@@ -60,6 +82,9 @@ public sealed class AnimationGraphTag : Tag
 
     [TagField("Which clip is played for what, by stance.", MaxCount = 16, IsImported = true)]
     public TagBlock<AnimationUnit> Units { get; private set; } = TagBlock<AnimationUnit>.Empty;
+
+    [TagField("For a weapon's first-person clips: which clip the player's arms play for what. A clip named first-person idle goes in the slot for idle.", MaxCount = 16, IsImported = true)]
+    public TagBlock<FirstPersonSlot> FirstPerson { get; private set; } = TagBlock<FirstPersonSlot>.Empty;
 
     [TagField("For a machine: the clip that is looked up by how open it is, from its first frame for shut to its last for open. -1 for none. A clip named device position goes here.", IndexOf = nameof(Animations), IsImported = true)]
     public int DevicePosition { get; private set; } = -1;
@@ -165,10 +190,28 @@ public sealed class AnimationGraphTag : Tag
     public (string Hand, string Grip) FindMarkers(string unit, string weapon) =>
         FindSet(unit, weapon) is AnimationWeapon held ? (held.HandMarker, held.GripMarker) : (ModelTag.HandMarker, ModelTag.GripMarker);
 
-    /// <summary>An action's name as it is written in a clip's name, which is Halo's: Fire1 is fire-1.</summary>
-    public static string GetName(AnimationAction action)
+    /// <summary>The clip the player's arms play for something, or -1 if this graph has none for it.</summary>
+    public int FindFirstPerson(FirstPersonAction action)
     {
-        string name = action.ToString();
+        for (int i = 0; i < FirstPerson.Count; i++)
+        {
+            if (FirstPerson[i].Action == action)
+            {
+                return (uint)FirstPerson[i].Animation < (uint)Animations.Count ? FirstPerson[i].Animation : -1;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>An action's name as it is written in a clip's name, which is Halo's: Fire1 is fire-1.</summary>
+    public static string GetName(AnimationAction action) => GetName(action.ToString());
+
+    /// <summary>The same for the arms of a player, with what such a clip's name starts with: ReloadFull is first-person reload-full.</summary>
+    public static string GetName(FirstPersonAction action) => $"{FirstPersonName} {GetName(action.ToString())}";
+
+    private static string GetName(string name)
+    {
         var result = new System.Text.StringBuilder();
         for (int i = 0; i < name.Length; i++)
         {
@@ -296,6 +339,15 @@ public sealed class AnimationWeapon : TagStruct
 
     [TagField("Which clip is played for each thing the character can be doing.", MaxCount = 64, IsImported = true)]
     public TagBlock<AnimationSlot> Animations { get; private set; } = TagBlock<AnimationSlot>.Empty;
+}
+
+public sealed class FirstPersonSlot : TagStruct
+{
+    [TagField("What the player's arms are doing.", IsImported = true)]
+    public FirstPersonAction Action { get; private set; }
+
+    [TagField("The clip to play.", IndexOf = nameof(AnimationGraphTag.Animations), IsImported = true)]
+    public int Animation { get; private set; } = -1;
 }
 
 public sealed class AnimationSlot : TagStruct

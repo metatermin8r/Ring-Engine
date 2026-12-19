@@ -1,0 +1,110 @@
+{
+  "tag": "animation_graph",
+  "version": 1,
+  "source": "objects/weapons/rifle/first_person.glb",
+  "turn_around": false,
+  "nodes": [
+    {
+      "name": "root",
+      "parent": -1
+    },
+    {
+      "name": "r upperarm",
+      "parent": 0
+    },
+    {
+      "name": "l upperarm",
+      "parent": 0
+    },
+    {
+      "name": "r forearm",
+      "parent": 1
+    },
+    {
+      "name": "l forearm",
+      "parent": 2
+    },
+    {
+      "name": "r hand",
+      "parent": 3
+    },
+    {
+      "name": "l hand",
+      "parent": 4
+    }
+  ],
+  "animations": [
+    {
+      "name": "first-person idle",
+      "frame_count": 61,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1
+    },
+    {
+      "name": "first-person moving",
+      "frame_count": 19,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1
+    },
+    {
+      "name": "first-person fire-1",
+      "frame_count": 5,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1
+    },
+    {
+      "name": "first-person reload-full",
+      "frame_count": 49,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1
+    },
+    {
+      "name": "first-person throw-grenade",
+      "frame_count": 25,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1
+    },
+    {
+      "name": "first-person ready",
+      "frame_count": 13,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1
+    }
+  ],
+  "units": [],
+  "first_person": [
+    {
+      "action": "idle",
+      "animation": 0
+    },
+    {
+      "action": "moving",
+      "animation": 1
+    },
+    {
+      "action": "fire1",
+      "animation": 2
+    },
+    {
+      "action": "reload_full",
+      "animation": 3
+    },
+    {
+      "action": "throw_grenade",
+      "animation": 4
+    },
+    {
+      "action": "ready",
+      "animation": 5
+    }
+  ],
+  "device_position": -1,
+  "device_power": -1,
+  "frames": { "bytes": 48256, "hash": "9b24abf5fe966f91" }
+}

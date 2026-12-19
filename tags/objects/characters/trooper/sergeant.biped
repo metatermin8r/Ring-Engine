@@ -28,5 +28,6 @@
   "death_effect": "effects/death.effect",
   "animation_graph": "objects/characters/trooper/trooper.animation_graph",
   "footsteps": "effects/footstep.effect",
+  "first_person_hands": "objects/characters/trooper/arms.model",
   "dialogue": "sound/dialog/sergeant/sergeant.dialogue"
 }

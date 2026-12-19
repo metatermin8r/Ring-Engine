@@ -362,13 +362,16 @@ public sealed class BlenderTests : IDisposable
         Assert.Equal(first.VertexCount, second.VertexCount);
     }
 
+    private JsonDocument RunBlender(BlenderJob job, bool save, string? then = null) => Run(_folder, job, save, then);
+
     /// <summary>Runs Blender without a window, as the button would with one, and optionally saves the file.</summary>
+    /// <param name="folder">Somewhere to put the job and the report.</param>
     /// <param name="then">Python to run in Blender before saving, or null.</param>
     /// <returns>What the script reported.</returns>
-    private JsonDocument RunBlender(BlenderJob job, bool save, string? then = null)
+    internal static JsonDocument Run(string folder, BlenderJob job, bool save, string? then = null)
     {
-        string jobFile = Path.Combine(_folder, "job.json");
-        string reportFile = Path.Combine(_folder, "report.json");
+        string jobFile = Path.Combine(folder, "job.json");
+        string reportFile = Path.Combine(folder, "report.json");
         File.WriteAllText(jobFile, job.ToJson(reportFile));
         string script = Path.Combine(Repository.Root, "scripts", "open-in-blender.py");
         var start = new ProcessStartInfo(BlenderJob.FindBlender()!)
@@ -394,7 +397,7 @@ public sealed class BlenderTests : IDisposable
 
     /// <summary>Checks where Blender has a weapon against where the engine draws it.</summary>
     /// <param name="place">Where the engine has it, compared with the character's model.</param>
-    private static void AssertPlaced(JsonDocument report, string name, Matrix4x4 place, ModelTag holder, ModelTag carried)
+    internal static void AssertPlaced(JsonDocument report, string name, Matrix4x4 place, ModelTag holder, ModelTag carried)
     {
         float[] numbers = [.. report.RootElement.GetProperty("helpers").GetProperty(name).EnumerateArray().Select(number => number.GetSingle())];
 
@@ -405,7 +408,7 @@ public sealed class BlenderTests : IDisposable
         AssertNear(expected, Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(position), 0.001f);
     }
 
-    private static void AssertNear(Matrix4x4 expected, Matrix4x4 actual, float within)
+    internal static void AssertNear(Matrix4x4 expected, Matrix4x4 actual, float within)
     {
         for (int row = 0; row < 4; row++)
         {

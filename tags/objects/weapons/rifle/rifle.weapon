@@ -7,6 +7,8 @@
   "mass": 4,
   "label": "rifle",
   "stow_marker": "back",
+  "first_person_model": null,
+  "first_person_animations": "objects/weapons/rifle/first_person.animation_graph",
   "projectile": "objects/weapons/rifle/rifle_bullet.projectile",
   "projectiles_per_shot": 1,
   "shots_per_second": 12,

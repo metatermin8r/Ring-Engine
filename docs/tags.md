@@ -10,9 +10,9 @@ Open the editor with:
 dotnet run --project src/Lifeworker
 ```
 
-A `model`, an `animation_graph`, a `biped` or a `device_machine` has a 3D view beside its
-fields. It shows a character in any clip with a weapon in its hand, or a door at any
-position. See [animation](animation.md).
+A `model`, an `animation_graph`, a `biped`, a `weapon` or a `device_machine` has a 3D view
+beside its fields. It shows a character in any clip with a weapon in its hand, a player's
+arms as the player sees them, or a door at any position. See [animation](animation.md).
 
 Lifeworker keeps up with other programs. About once a second it looks for:
 

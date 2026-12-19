@@ -37,6 +37,11 @@ public sealed class PlayerView(WorldClock clock)
     /// <summary>Buttons pressed since the last tick, so that a quick tap between ticks still counts.</summary>
     private PlayerButtons _tapped;
 
+    // Which weapon was in hand when the arms were last asked about, and when it got there. This
+    // is the view's own memory and nothing in the level depends on it.
+    private DatumHandle _weaponInHand;
+    private float _readyAt;
+
     public const string Help =
         "WASD move, Space jumps, left mouse fires, right mouse or G throws a grenade, R reloads, Q swaps weapon, E picks one up.";
 
@@ -119,6 +124,42 @@ public sealed class PlayerView(WorldClock clock)
         Vector3 eye = FindEye();
         return Matrix4x4.CreateLookAt(
             eye, eye + Vector3.Transform(-Vector3.UnitZ, Aim), Vector3.Transform(Vector3.UnitY, Aim));
+    }
+
+    /// <summary>
+    /// What the player's arms are playing, for a biped that has arms holding a weapon that
+    /// has clips for them, as in Halo. Null for any other, and the weapon is then drawn by
+    /// itself as it always was.
+    /// </summary>
+    /// <returns>The arms' model, which the weapon's clips move, and what they are playing.</returns>
+    internal (ModelTag Hands, Playing Playing)? FindFirstPerson()
+    {
+        World world = clock.World;
+        if (Biped.IsNone || world.Bipeds.GetWeapon(Biped) is not var (data, tag)
+            || world.Objects.GetDefinition(Biped) is not BipedTag { FirstPersonHands: { Slot.State: TagState.Loaded, Tag: ModelTag { HasSkeleton: true } hands } } body
+            || tag.FirstPersonAnimations is not { Slot.State: TagState.Loaded, Tag: AnimationGraphTag graph }
+            || hands.FindDataProblem() is not null || graph.FindDataProblem() is not null)
+        {
+            _weaponInHand = DatumHandle.None;
+            return null;
+        }
+
+        float now = world.Tick + clock.Blend;
+        BipedData biped = world.Bipeds.Get(Biped);
+        if (biped.Weapon != _weaponInHand || now < _readyAt)
+        {
+            // It has just come to hand, or the level went back to before it did.
+            (_weaponInHand, _readyAt) = (biped.Weapon, now);
+        }
+
+        const float PerSecond = EngineInfo.TicksPerSecond;
+        float speed = biped.IsOnGround != 0 ? new Vector2(biped.Velocity.X, biped.Velocity.Z).Length() / Math.Max(body.RunSpeed, 0.01f) : 0;
+        float sinceShot = data.NextShot == 0 ? -1 : (now - (data.NextShot - Math.Max(EngineInfo.ToTicks(1 / tag.ShotsPerSecond), 1))) / PerSecond;
+        float reloaded = data.ReloadDone == 0 ? -1 : Math.Clamp(1 - (data.ReloadDone - now) / Math.Max(EngineInfo.ToTicks(tag.ReloadTime), 1), 0, 1);
+        float sinceThrow = biped.NextGrenade == 0 ? -1 : (now - (biped.NextGrenade - EngineInfo.ToTicks(BipedSystem.SecondsBetweenGrenades))) / PerSecond;
+        Playing playing = Poser.FindFirstPersonPlaying(
+            graph, new FirstPersonState(now / PerSecond, speed, sinceShot, reloaded, sinceThrow, (now - _readyAt) / PerSecond));
+        return playing.Graph is null ? null : (hands, playing);
     }
 
     /// <summary>Where to draw the weapon in the player's hands, with a kick when it fires and a dip as it reloads.</summary>

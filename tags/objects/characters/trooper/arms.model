@@ -1,0 +1,73 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "objects/characters/trooper/arms.glb",
+  "materials": [
+    {
+      "name": "armor",
+      "color": [0.295, 0.369, 0.263],
+      "bitmap": null
+    },
+    {
+      "name": "suit",
+      "color": [0.096, 0.108, 0.13],
+      "bitmap": null
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 24
+    },
+    {
+      "material": 1,
+      "first_triangle": 24,
+      "triangle_count": 48
+    }
+  ],
+  "size": [0.51, 0.78000003, 0.120000005],
+  "vertex_count": 144,
+  "triangle_count": 72,
+  "nodes": [
+    {
+      "name": "root",
+      "parent": -1
+    },
+    {
+      "name": "r upperarm",
+      "parent": 0
+    },
+    {
+      "name": "l upperarm",
+      "parent": 0
+    },
+    {
+      "name": "r forearm",
+      "parent": 1
+    },
+    {
+      "name": "l forearm",
+      "parent": 2
+    },
+    {
+      "name": "r hand",
+      "parent": 3
+    },
+    {
+      "name": "l hand",
+      "parent": 4
+    }
+  ],
+  "turn_around": false,
+  "markers": [
+    {
+      "name": "right hand",
+      "node": 5,
+      "position": [0, -0.05, 0],
+      "rotation": [0, 0, 0],
+      "from_source": true
+    }
+  ],
+  "geometry": { "bytes": 7352, "hash": "358b59c06601aa22" }
+}

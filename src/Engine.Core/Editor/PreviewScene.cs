@@ -26,15 +26,19 @@ public sealed record PreviewClip(string Name, int Animation);
 /// <param name="StowAt">The marker on the character that the stowed weapon is drawn at.</param>
 /// <param name="Problem">Why there is nothing to show, or why something is left out. Null if all is well.</param>
 /// <param name="IsDevice">True for a machine, whose clip is looked up by how open it is and not played.</param>
+/// <param name="IsFirstPerson">
+/// True for a player's arms holding a weapon. The model is then the arms, which have the
+/// eye at their origin, and the clips are the weapon's first-person ones.
+/// </param>
 public sealed record PreviewScene(
     ModelTag? Model, AnimationGraphTag? Graph, ModelTag? Held, string Label, string Hand, string Grip,
-    ModelTag? Stowed, string StowAt, string? Problem, bool IsDevice = false)
+    ModelTag? Stowed, string StowAt, string? Problem, bool IsDevice = false, bool IsFirstPerson = false)
 {
     /// <summary>What to give as the weapon to have nothing in hand.</summary>
     public const string NoWeapon = "";
 
     /// <summary>True for the kinds of tag that have a preview.</summary>
-    public static bool Supports(Tag tag) => tag is ModelTag or AnimationGraphTag or BipedTag or DeviceMachineTag;
+    public static bool Supports(Tag tag) => tag is ModelTag or AnimationGraphTag or BipedTag or DeviceMachineTag or WeaponTag;
 
     /// <summary>
     /// Finds who to show with a tag when it is first opened: the first biped that uses a
@@ -50,6 +54,24 @@ public sealed record PreviewScene(
         }
 
         List<TagUse> uses = library.FindReferences(open.Path);
+        if (open.Tag is WeaponTag held)
+        {
+            // Whoever carries it, with it in hand. If it has clips for a player's arms, somebody who has arms.
+            List<TagUse> carriers = uses.FindAll(use => IsA<BipedTag>(library, use.Path));
+            TagUse? carrier = held.FirstPersonAnimations.IsNone ? null : carriers.Find(use => HasHands(library, use.Path));
+            return ((carrier ?? carriers.FirstOrDefault())?.Path, open.Path);
+        }
+
+        if (open.Tag is AnimationGraphTag { FirstPerson.Count: > 0 })
+        {
+            // A weapon's first-person clips: the weapon, and a biped with arms. One that carries that weapon if there is one.
+            string? weapon = uses.Find(use => IsA<WeaponTag>(library, use.Path))?.Path;
+            List<string> carriers = weapon is null ? [] : [.. library.FindReferences(weapon).Select(use => use.Path)];
+            string? armed = carriers.Find(path => HasHands(library, path))
+                ?? library.ListFiles().Find(path => path.EndsWith(".biped", StringComparison.Ordinal) && HasHands(library, path));
+            return (armed, weapon);
+        }
+
         if (open.Tag is AnimationGraphTag or ModelTag { HasSkeleton: true })
         {
             // A character's, or failing that a machine's.
@@ -83,7 +105,12 @@ public sealed record PreviewScene(
         }
 
         BipedTag? biped = tag as BipedTag ?? Get<BipedTag>(library, holder);
-        WeaponTag? armed = weapon is null ? Get(biped?.Weapon) : Get<WeaponTag>(library, weapon);
+        WeaponTag? armed = tag as WeaponTag ?? (weapon is null ? Get(biped?.Weapon) : Get<WeaponTag>(library, weapon));
+        if (FindFirstPerson(tag, biped, armed) is PreviewScene arms)
+        {
+            return arms;
+        }
+
         WeaponTag? spare = stowed is null ? Get(biped?.SecondWeapon) : Get<WeaponTag>(library, stowed);
         ModelTag? body = tag is ModelTag { HasSkeleton: true } own ? own : Get(biped?.Model);
         AnimationGraphTag? graph = tag as AnimationGraphTag ?? Get(biped?.AnimationGraph);
@@ -137,6 +164,46 @@ public sealed record PreviewScene(
         return new PreviewScene(body, graph, held, label, handMarker, gripMarker, onBody, stowAt, warning);
     }
 
+    /// <summary>
+    /// What to show if the open tag is part of first person: a weapon's first-person clips,
+    /// a biped's arms, or a weapon that has such clips and is shown with a biped that has
+    /// arms. Null for anything else, which is then shown from outside.
+    /// </summary>
+    private static PreviewScene? FindFirstPerson(Tag open, BipedTag? biped, WeaponTag? armed)
+    {
+        ModelTag? hands = Get(biped?.FirstPersonHands);
+        AnimationGraphTag? clips = Get(armed?.FirstPersonAnimations);
+        bool isClips = open is AnimationGraphTag { FirstPerson.Count: > 0 };
+        bool isHands = open is ModelTag && ReferenceEquals(open, hands);
+        if (!isClips && !isHands && !(open is WeaponTag && hands is not null && clips is not null))
+        {
+            return null;
+        }
+
+        hands = open as ModelTag ?? hands;
+        AnimationGraphTag? graph = open as AnimationGraphTag ?? clips;
+        if (hands is null)
+        {
+            return Nothing("No biped has arms to show these clips on. Give one a first_person_hands, or pick one above.");
+        }
+
+        if (hands.FindDataProblem() is string problem)
+        {
+            return Nothing(problem);
+        }
+
+        string? warning = graph?.FindDataProblem();
+        if (warning is null && graph is not null && !hands.Nodes.Any(bone => graph.Nodes.Any(other => other.Name == bone.Name)))
+        {
+            warning = "These clips move none of these arms' bones, so they were made for other arms. In the game the weapon is then drawn by itself.";
+        }
+
+        ModelTag? held = Get(armed?.FirstPersonModel) ?? Get(armed?.Model);
+        return new PreviewScene(
+            hands, warning is null ? graph : null, held?.FindDataProblem() is null ? held : null, "", ModelTag.HandMarker, ModelTag.GripMarker,
+            null, "", warning, IsFirstPerson: true);
+    }
+
     /// <summary>What to show for a machine, or for a model or clips that a machine uses.</summary>
     private static PreviewScene MakeDevice(Tag open, DeviceMachineTag machine)
     {
@@ -158,10 +225,12 @@ public sealed record PreviewScene(
     }
 
     /// <summary>The clip that aiming is looked up in, or -1.</summary>
-    public int AimClip => Graph?.FindExactly(AnimationGraphTag.Standing, Label, AnimationAction.AimStill) ?? -1;
+    public int AimClip => IsFirstPerson ? -1 : Graph?.FindExactly(AnimationGraphTag.Standing, Label, AnimationAction.AimStill) ?? -1;
 
     /// <summary>The clip a character stands still in, which is the one to show first. -1 if it has none.</summary>
-    public int IdleClip => Graph?.Find(AnimationGraphTag.Standing, Label, AnimationAction.Idle) ?? -1;
+    public int IdleClip => IsFirstPerson
+        ? Graph?.FindFirstPerson(FirstPersonAction.Idle) ?? -1
+        : Graph?.Find(AnimationGraphTag.Standing, Label, AnimationAction.Idle) ?? -1;
 
     /// <summary>What the model is playing, as the game would have it.</summary>
     /// <param name="overlay">A clip laid over the first, or -1.</param>
@@ -182,6 +251,14 @@ public sealed record PreviewScene(
         if (Graph is null)
         {
             return clips;
+        }
+
+        foreach (FirstPersonSlot slot in Graph.FirstPerson)
+        {
+            if ((uint)slot.Animation < (uint)Graph.Animations.Count)
+            {
+                clips.Add(new PreviewClip(AnimationGraphTag.GetName(slot.Action), slot.Animation));
+            }
         }
 
         foreach (AnimationUnit unit in Graph.Units)
@@ -283,6 +360,8 @@ public sealed record PreviewScene(
         new(null, null, null, "", ModelTag.HandMarker, ModelTag.GripMarker, null, "", problem);
 
     private static bool IsA<T>(TagLibrary library, string path) where T : Tag => library.Load(path)?.Tag is T;
+
+    private static bool HasHands(TagLibrary library, string path) => Get<BipedTag>(library, path) is { FirstPersonHands.IsNone: false };
 
     /// <summary>The tag at a path, or null if there is none there that loaded.</summary>
     private static T? Get<T>(TagLibrary library, string? path) where T : Tag =>

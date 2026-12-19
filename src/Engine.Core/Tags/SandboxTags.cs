@@ -87,6 +87,9 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("Appears under a foot each time a clip brings it down, which is how steps are heard.")]
     public TagReference<EffectTag> Footsteps { get; private set; }
 
+    [TagField("The arms seen when this biped is played, as in Halo. They are moved by the first-person clips of the weapon in hand. With none, the weapon is drawn by itself.")]
+    public TagReference<ModelTag> FirstPersonHands { get; private set; }
+
     [TagField("What it says. With none, it is silent.", IsMadeLocally = true)]
     public TagReference<DialogueTag> Dialogue { get; private set; }
 
@@ -116,6 +119,12 @@ public sealed class WeaponTag : Tag, IAppearance
 
     [TagField("The marker on whoever carries it that it is drawn at when it is not in hand, such as back or hip. With none, it is drawn behind them.")]
     public string StowMarker { get; private set; } = "";
+
+    [TagField("What it looks like to whoever is holding it, as in Halo. With none, its ordinary model.")]
+    public TagReference<ModelTag> FirstPersonModel { get; private set; }
+
+    [TagField("The clips that move the arms of whoever is holding it, as in Halo. With none, it is drawn without arms.")]
+    public TagReference<AnimationGraphTag> FirstPersonAnimations { get; private set; }
 
     [TagField("What it fires.")]
     public TagReference<ProjectileTag> Projectile { get; private set; }

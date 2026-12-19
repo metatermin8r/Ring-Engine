@@ -17,6 +17,9 @@ public sealed partial class Importer
     private static readonly Dictionary<string, AnimationAction> Actions =
         Enum.GetValues<AnimationAction>().ToDictionary(action => action.ToString().ToLowerInvariant());
 
+    private static readonly Dictionary<string, FirstPersonAction> FirstPersonActions =
+        Enum.GetValues<FirstPersonAction>().ToDictionary(action => action.ToString().ToLowerInvariant());
+
     /// <summary>
     /// Imports clips from a glTF file, or from every glTF file in a folder, into one
     /// animation graph. A clip named for a slot, such as "stand rifle move-front",
@@ -112,6 +115,7 @@ public sealed partial class Importer
             ("animations", animations.EmptyBlock!.With(clips.Select(clip => KeepFeet(animations.Element!, existing, Set(animations.Element!, animations.Element!.Create(),
                 ("name", clip.Name), ("frame_count", clip.FrameCount), ("frames_per_second", clip.FramesPerSecond)), clip.Name)))),
             ("units", MakeSlots(definition.Fields.First(field => field.Name == "units"), [.. clips.Select(clip => clip.Name)], names, existing)),
+            ("first_person", MakeFirstPersonSlots(definition.Fields.First(field => field.Name == "first_person"), clips.Count, names)),
             ("device_position", FindClip(AnimationGraphTag.DevicePositionName)),
             ("device_power", FindClip(AnimationGraphTag.DevicePowerName)),
             ("frames", new TagData([.. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(frames)), .. masks]))));
@@ -230,6 +234,44 @@ public sealed partial class Importer
         return names;
     }
 
+    /// <summary>Puts each clip named for the arms of a player, such as "first-person idle", into its slot.</summary>
+    /// <param name="clipCount">How many clips there are. Names past that many come from the rename file.</param>
+    /// <param name="names">From <see cref="ReadNames"/>.</param>
+    private ITagBlock MakeFirstPersonSlots(TagField field, int clipCount, List<(string Name, int Clip)> names)
+    {
+        var slots = new List<(FirstPersonAction Action, int Clip)>();
+        for (int i = 0; i < names.Count; i++)
+        {
+            (string name, int clip) = names[i];
+            string[] words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0 || words[0] != AnimationGraphTag.FirstPersonName)
+            {
+                continue;
+            }
+
+            if (words.Length != 2 || !FirstPersonActions.TryGetValue(CleanName(words[1]).Replace("_", "", StringComparison.Ordinal), out FirstPersonAction action))
+            {
+                // A clip that also goes by a name that is a slot has a use, so only one with none is worth a word.
+                if (i >= clipCount || names.Count(other => other.Clip == clip) == 1)
+                {
+                    Warn($"The clip '{name}' is not named for a first-person slot, such as 'first-person idle', so nothing will play it.");
+                }
+
+                continue;
+            }
+
+            if (slots.Exists(slot => slot.Action == action))
+            {
+                Warn($"More than one clip is named '{name}'. Only the first was used.");
+                continue;
+            }
+
+            slots.Add((action, clip));
+        }
+
+        return field.EmptyBlock!.With(slots.Select(slot => Set(field.Element!, field.Element!.Create(), ("action", slot.Action), ("animation", slot.Clip))));
+    }
+
     /// <summary>Puts each clip whose name is a slot into that slot, under any of the names it goes by.</summary>
     /// <param name="names">From <see cref="ReadNames"/>.</param>
     /// <param name="existing">The graph as it was. The marker names on it are kept.</param>
@@ -241,9 +283,9 @@ public sealed partial class Importer
         {
             (string name, int clip) = names[i];
             string[] words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (name is AnimationGraphTag.DevicePositionName or AnimationGraphTag.DevicePowerName)
+            if (name is AnimationGraphTag.DevicePositionName or AnimationGraphTag.DevicePowerName || (words.Length > 0 && words[0] == AnimationGraphTag.FirstPersonName))
             {
-                // A machine's clips have slots of their own.
+                // A machine's clips have slots of their own, and so do the arms of a player.
                 continue;
             }
 

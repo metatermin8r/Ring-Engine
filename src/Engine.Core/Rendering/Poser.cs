@@ -16,9 +16,24 @@ namespace Engine.Core.Rendering;
 /// True for a clip that is looked up and not played, as a machine's is by how open it is. It
 /// stops on its last frame and does not go round.
 /// </param>
+/// <param name="Mix">
+/// How much of the clip underneath is <paramref name="Animation"/> and how much is the one
+/// before it, from 0 for all of that one to 1 for all of this. Less than 0 to ease from
+/// one into the other over time, which is how a character changes clip.
+/// </param>
 public readonly record struct Playing(
     AnimationGraphTag? Graph, int Animation = -1, float Seconds = 0, int LastAnimation = -1, float LastSeconds = 0,
-    int Overlay = -1, float OverlaySeconds = 0, int Aim = -1, float Pitch = 0, bool Holds = false);
+    int Overlay = -1, float OverlaySeconds = 0, int Aim = -1, float Pitch = 0, bool Holds = false, float Mix = -1);
+
+/// <summary>What a player is doing with the weapon in hand, which is all that decides what their arms play.</summary>
+/// <param name="Seconds">How long the level has been running, which keeps the clips underneath going round.</param>
+/// <param name="Speed">How fast they are going on the ground, from 0 for standing to 1 for a full run.</param>
+/// <param name="SinceShot">Seconds since the weapon last fired, or less than 0 if it has not.</param>
+/// <param name="Reloaded">How far through reloading, from 0 to 1, or less than 0 when not reloading.</param>
+/// <param name="SinceThrow">Seconds since a grenade was thrown, or less than 0.</param>
+/// <param name="SinceReady">Seconds since this weapon came to hand, or less than 0.</param>
+public readonly record struct FirstPersonState(
+    float Seconds, float Speed = 0, float SinceShot = -1, float Reloaded = -1, float SinceThrow = -1, float SinceReady = -1);
 
 /// <summary>
 /// Works out where a model's bones are from what it is playing. Only front-ends
@@ -77,11 +92,11 @@ public sealed class Poser
         if (isPlaying)
         {
             Sample(graph!, playing.Animation, playing.Seconds, _pose, loops: !playing.Holds);
-            float share = Math.Clamp(playing.Seconds / BlendSeconds, 0, 1);
+            float share = playing.Mix >= 0 ? Math.Min(playing.Mix, 1) : Math.Clamp(playing.Seconds / BlendSeconds, 0, 1);
             if (share < 1 && (uint)playing.LastAnimation < (uint)graph!.Animations.Count)
             {
                 // Slow at both ends, which hides the join better than a straight slide.
-                share = share * share * (3 - 2 * share);
+                share = playing.Mix >= 0 ? share : share * share * (3 - 2 * share);
                 Sample(graph, playing.LastAnimation, playing.LastSeconds, _other);
                 for (int i = 0; i < graph.Nodes.Count; i++)
                 {
@@ -113,6 +128,48 @@ public sealed class Poser
         graph is not null && (uint)graph.DevicePosition < (uint)graph.Animations.Count
             ? new Playing(graph, graph.DevicePosition, Math.Clamp(position, 0, 1) * graph.GetDuration(graph.DevicePosition), Holds: true)
             : default;
+
+    /// <summary>
+    /// What a player's arms are playing, from what the player is doing. The layers are the
+    /// usual ones: idle underneath with moving mixed in by speed, and over them one of
+    /// reloading, throwing, readying or firing. Reloading comes first, and of the others
+    /// whichever started last. Nothing if the graph has no first-person idle.
+    /// </summary>
+    /// <param name="graph">The first-person clips of the weapon in hand.</param>
+    public static Playing FindFirstPersonPlaying(AnimationGraphTag? graph, in FirstPersonState state)
+    {
+        if (graph is null || graph.FindFirstPerson(FirstPersonAction.Idle) is not (>= 0 and int idle))
+        {
+            return default;
+        }
+
+        int moving = graph.FindFirstPerson(FirstPersonAction.Moving);
+        (int over, float overSeconds) = (-1, 0);
+        if (state.Reloaded >= 0 && graph.FindFirstPerson(FirstPersonAction.ReloadFull) is >= 0 and int reload)
+        {
+            // Stretched to take as long as reloading does, however long the clip is.
+            (over, overSeconds) = (reload, Math.Min(state.Reloaded, 1) * graph.GetDuration(reload));
+        }
+        else
+        {
+            Consider(graph, FirstPersonAction.Fire1, state.SinceShot, ref over, ref overSeconds);
+            Consider(graph, FirstPersonAction.Ready, state.SinceReady, ref over, ref overSeconds);
+            Consider(graph, FirstPersonAction.ThrowGrenade, state.SinceThrow, ref over, ref overSeconds);
+        }
+
+        return moving >= 0
+            ? new Playing(graph, moving, state.Seconds, idle, state.Seconds, over, overSeconds, Mix: Math.Clamp(state.Speed, 0, 1))
+            : new Playing(graph, idle, state.Seconds, Overlay: over, OverlaySeconds: overSeconds, Mix: 1);
+    }
+
+    /// <summary>Takes a clip to lay over if it is still playing and started after the one already chosen.</summary>
+    private static void Consider(AnimationGraphTag graph, FirstPersonAction action, float since, ref int over, ref float overSeconds)
+    {
+        if (since >= 0 && graph.FindFirstPerson(action) is >= 0 and int clip && since < graph.GetDuration(clip) && (over < 0 || since < overSeconds))
+        {
+            (over, overSeconds) = (clip, since);
+        }
+    }
 
     /// <summary>The same, for a model that is only playing one clip.</summary>
     public void FindBones(
@@ -229,6 +286,12 @@ public sealed class Poser
             }
         }
     }
+
+    /// <summary>
+    /// True if a graph's clips move any of a model's bones, which they do by name. Clips
+    /// made for another skeleton move none, and would leave the model standing at rest.
+    /// </summary>
+    public bool CanMove(ModelTag model, AnimationGraphTag graph) => FindMap(model, graph) is int[] map && Array.Exists(map, bone => bone >= 0);
 
     /// <summary>For each of a model's bones, the bone of the same name in a graph, or -1. Null if the graph cannot be used.</summary>
     private int[]? FindMap(ModelTag model, AnimationGraphTag graph)

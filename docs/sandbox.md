@@ -120,7 +120,7 @@ For a door, by the name it has in the level, with Halo's names and meanings:
 | `DeviceSystem` | Doors: moving, blocking, and opening by themselves |
 | `PhysicsSystem` | Loose objects, and what bipeds walk into. The only code that uses Jolt. |
 | `RayCaster` | What a line through the world hits first |
-| `PlayerView` | Mouse and keyboard, first-person view, crosshair. Shared by Game and Builder. |
+| `PlayerView` | Mouse and keyboard, first-person view, crosshair, and which clips the player's arms play. Shared by Game and Builder. |
 
 **A biped does whatever its controls say,** whoever set them. [Navigation](navigation.md)
 fills in the same controls that the player does, and the rest of AI will too.
