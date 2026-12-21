@@ -85,7 +85,10 @@ public sealed partial class Importer
             foreach (Animation animation in root.LogicalAnimations)
             {
                 // As in Halo, a file with one clip names it. Programs tend to call that clip something useless.
-                string name = root.LogicalAnimations.Count == 1 || string.IsNullOrWhiteSpace(animation.Name)
+                // A clip already named for a first-person slot keeps its name, since a weapon's file of
+                // arms' clips is named first_person, which names no slot.
+                bool isFirstPerson = animation.Name?.Trim().StartsWith(AnimationGraphTag.FirstPersonName + " ", StringComparison.OrdinalIgnoreCase) == true;
+                string name = (root.LogicalAnimations.Count == 1 && !isFirstPerson) || string.IsNullOrWhiteSpace(animation.Name)
                     ? Path.GetFileNameWithoutExtension(file) + (root.LogicalAnimations.Count == 1 ? "" : $" {animation.LogicalIndex + 1}")
                     : animation.Name;
                 name = name.Trim().ToLowerInvariant();

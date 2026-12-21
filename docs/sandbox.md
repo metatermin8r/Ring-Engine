@@ -38,13 +38,36 @@ biped ── weapon ── projectile ──┬── damage_effect   what it do
 | `effect` | Bursts of particles, a [sound](sound.md), or both |
 | `device_machine` | A door: how fast it opens, when it opens by itself, and what it sounds like |
 
-To make a new weapon, open a similar one in [Lifeworker](tags.md), or copy its file,
-and change the numbers. A shotgun is a rifle with `projectiles_per_shot` at 8, a wide
-`error_angle` and a slow `shots_per_second`. A rocket is a slow projectile with
-`detonation_damage` and an explosion.
-
 A level needs a `player` and at least one player start. [Builder](builder.md) places
 starts, bipeds and weapons.
+
+### A new weapon
+
+Put its model in its own folder under `/data`, then:
+
+```
+dotnet run --project src/Tool -- import-weapon data/objects/weapons/smg/smg.glb
+```
+
+That does every step at once:
+
+- **The model** becomes `objects/weapons/smg/smg.model`, as `import-model` makes it.
+- **The grip** is where the hand holds it. A node called `#grip` in the file says where.
+  With none, it is held at its origin, as every weapon in Halo: Combat Evolved is.
+- **The weapon tag**, `smg.weapon`, starts as a copy of the rifle: what it fires, how
+  fast, its label (which picks the clips characters hold it with) and where it is
+  carried. Its `size` is the model's. Add `--like objects/weapons/pistol/pistol.weapon`
+  to copy another.
+- **First person.** A `first_person.glb` beside the model holds the arms with this
+  weapon's clips, named `first-person idle` and so on (see [animation](animation.md)). It
+  becomes `first_person.animation_graph` and the weapon uses it. With none, the weapon
+  uses the clips of the one it copied.
+
+Run it again after changing the model. What was changed by hand in Lifeworker stays.
+
+Then change the numbers in [Lifeworker](tags.md). A shotgun is a rifle with
+`projectiles_per_shot` at 8, a wide `error_angle` and a slow `shots_per_second`. A rocket
+is a slow projectile with `detonation_damage` and an explosion.
 
 ## Rules worth knowing
 
@@ -126,7 +149,9 @@ For a door, by the name it has in the level, with Halo's names and meanings:
 fills in the same controls that the player does, and the rest of AI will too.
 
 **The player's input is a small set of whole numbers per tick** (`PlayerInput`).
-Recording those and the console commands is enough to replay a whole game.
+Recording those and the console commands is enough to replay a whole game. Besides
+moving right and forward, it has an up axis for vehicles that rise and sink straight,
+such as dropships. Bipeds ignore it, and nothing sets it from the keyboard yet.
 
 **Particles are never stored.** Where each one is follows from the effect's seed and
 age, so an explosion looks the same in a replay or after going back to a checkpoint.

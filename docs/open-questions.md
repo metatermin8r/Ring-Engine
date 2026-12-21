@@ -102,4 +102,15 @@ constitution if it needs it, then delete the entry here.
   pistol they fall back to no arms. Halo's third game answers this with a pair for each
   kind of biped. Also open: the muzzle flash is not tied to the weapon's barrel, and the
   code that kicks and dips a weapon with no clips is still there. Nobody has played it.
+- **First-person clips for each kind of arms.** Parked by the developer on 2026-12-18,
+  to be decided after some time using first person as it is. Today a weapon has one
+  first-person model and one set of clips, as in Halo's first game, so two kinds of
+  arms cannot share a weapon tag. Halo's third game gives each weapon a pair for each
+  kind of biped. Doing the same would change the weapon tag's shape. Until it is
+  decided, a second kind of arms needs its own copy of the weapon's tag, and a weapon
+  whose clips do not fit the arms is drawn by itself.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
+- **How a Ptah face is marked see-through, invisible or player clip.** Parked by the
+  developer on 2026-12-19. The choices: Halo's `!`, `@` and `*` at the end of material
+  names in Ptah, a flag on each material set in Lifeworker, or both. Until then every
+  static brush is drawn and collides. See `docs/proposals/ptah-levels.md`, decision 8.

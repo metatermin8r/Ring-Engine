@@ -20,3 +20,5 @@ stop and flag it.
 - Builder, the level editor: `docs/builder.md`
 - Determinism check: `dotnet run --project src/Tool -- check-determinism levels/demo.scenario`
 - Parked decisions: `docs/open-questions.md`
+- Designs decided but not built yet: `docs/decisions.md`
+- What to check by hand: `docs/playtest.md`

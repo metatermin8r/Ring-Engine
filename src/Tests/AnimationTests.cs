@@ -33,7 +33,8 @@ public sealed class AnimationTests : IDisposable
     /// <param name="armature">Anything to add to the node the skeleton hangs from, such as a scale.</param>
     /// <param name="hasMarker">True to hang a marker called "#Right Hand" half a meter up the arm.</param>
     private string WriteRig(
-        string name, bool hasClip = true, string armature = "", string arm = "Arm", bool hasSkin = true, bool hasMarker = false)
+        string name, bool hasClip = true, string armature = "", string arm = "Arm", bool hasSkin = true, bool hasMarker = false,
+        string clipName = "Scene")
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
@@ -64,8 +65,8 @@ public sealed class AnimationTests : IDisposable
         writer.Flush();
         string data = Convert.ToBase64String(stream.ToArray());
         string clip = hasClip
-            ? """
-              "animations": [{ "name": "Scene", "samplers": [{ "input": 4, "output": 5 }], "channels": [{ "sampler": 0, "target": { "node": 2, "path": "rotation" } }] }],
+            ? $$"""
+              "animations": [{ "name": "{{clipName}}", "samplers": [{ "input": 4, "output": 5 }], "channels": [{ "sampler": 0, "target": { "node": 2, "path": "rotation" } }] }],
               """
             : "";
         string skin = hasSkin ? """ "skins": [{ "joints": [2, 1], "inverseBindMatrices": 3 }], """ : "";
@@ -215,6 +216,18 @@ public sealed class AnimationTests : IDisposable
         // It goes round for ever, and the bottom corners never move.
         AssertNear(PlaceCorners(model, graph, 0, 0.5f)[2], PlaceCorners(model, graph, 0, 7.5f)[2]);
         AssertNear(Vector3.UnitX, PlaceCorners(model, graph, 0, 0.5f)[1]);
+    }
+
+    [Fact]
+    public void AFileWithOneFirstPersonClip_KeepsTheClipsOwnName()
+    {
+        ImportResult result = Importer.ImportAnimations(
+            NewLibrary(), WriteRig("first_person.gltf", clipName: "first-person idle"), "rig", "first_person.gltf");
+
+        Assert.Empty(result.Warnings);
+        var graph = (AnimationGraphTag)NewLibrary().Load("rig.animation_graph")!.Tag;
+        Assert.Equal("first-person idle", Assert.Single(graph.Animations).Name);
+        Assert.Equal(0, graph.FindFirstPerson(FirstPersonAction.Idle));
     }
 
     [Fact]

@@ -7,6 +7,8 @@ switch (args)
         return ScriptConsole.Run(args.Length > 1 ? args[1] : null);
     case ["import-model", ..]:
         return ImportCommand.Run(ImportKind.Model, args.Skip(1));
+    case ["import-weapon", ..]:
+        return ImportCommand.Run(ImportKind.Weapon, args.Skip(1));
     case ["import-bitmap", ..]:
         return ImportCommand.Run(ImportKind.Bitmap, args.Skip(1));
     case ["import-script", ..]:
@@ -30,6 +32,9 @@ Console.WriteLine($"""
     Usage:
       Tool script [file or level]         open a RingScript console, optionally with a script or level loaded
       Tool import-model <file> [tag]      turn a glTF or GLB model into tags, along with its images and its skeleton
+      Tool import-weapon <file> [tag] [--like <weapon>]
+                                          import a weapon's model and set up the rest: its grip, a weapon tag copied
+                                          from the rifle or the weapon named, and first_person.glb's arm clips if it is beside it
       Tool import-animations <file or folder> [tag]
                                           turn the clips in glTF or GLB files into an animation graph, slotted by name
       Tool import-bitmap <file> [tag]     turn a PNG or TGA image into a tag

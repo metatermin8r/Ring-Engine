@@ -294,7 +294,9 @@ started last is the one that shows. A clip laid over takes only the bones it mov
 
 **Each weapon's clips are a file of their own,** which holds the arms again so that it
 can be opened by itself. A file with one clip names that clip after the file, as always,
-so a weapon's first file needs two clips or a `rename.txt`.
+unless the clip is already called `first-person` something. Name the file
+`first_person.glb` and put it beside the weapon's model, and `Tool import-weapon` brings it
+in and hooks it up: see [the sandbox](sandbox.md#a-new-weapon).
 
 **How it is drawn.** After the world, over it, with a near edge of its own, as in Halo:
 nothing in the level hides the arms, and a wall does not cut the weapon off. They move

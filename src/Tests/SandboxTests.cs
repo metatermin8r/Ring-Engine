@@ -94,6 +94,30 @@ public sealed class SandboxTests : IDisposable
     }
 
     [Fact]
+    public void Input_KeepsUp_AsAWholeNumber()
+    {
+        Assert.Equal(0, PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.None).MoveUp);
+        Assert.Equal(127, PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.None, up: 1).MoveUp);
+        Assert.Equal(-127, PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.None, up: -3).MoveUp);
+        PlayerInput climbing = PlayerInput.From(Vector2.UnitY, 0, 0, PlayerButtons.None, up: 1);
+        Assert.Equal(1, climbing.Up);
+        Assert.Equal(1, climbing.Move.Length(), 0.001f);
+    }
+
+    [Fact]
+    public void Biped_IgnoresUp()
+    {
+        World world = StartWithPlayer();
+        var start = new byte[world.State.SizeInBytes];
+        world.Save(start);
+        Run(world, 60, PlayerInput.From(Vector2.UnitY, 0, 0, PlayerButtons.Jump, up: 1));
+        ulong climbing = world.Checksum();
+        Assert.True(world.TryRestore(start));
+        Run(world, 60, PlayerInput.From(Vector2.UnitY, 0, 0, PlayerButtons.Jump));
+        Assert.Equal(climbing, world.Checksum());
+    }
+
+    [Fact]
     public void Player_WalksWhereTheyLook_AtTheirTopSpeed()
     {
         World world = StartWithPlayer();

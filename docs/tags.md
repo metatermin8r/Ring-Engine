@@ -53,6 +53,9 @@ dotnet run --project src/Tool -- import-model data/objects/crate/crate.glb
 dotnet run --project src/Tool -- import-bitmap data/ui/logo.png
 ```
 
+A weapon has a command of its own, `import-weapon`, which also makes its `weapon` tag
+and finds its first-person clips: see [the sandbox](sandbox.md#a-new-weapon).
+
 The tag takes the source file's place in the folders, so the first line writes
 `objects/crate/crate.model`, plus a `bitmap` for each image the model uses. For a
 file outside `/data`, add a tag name at the end.

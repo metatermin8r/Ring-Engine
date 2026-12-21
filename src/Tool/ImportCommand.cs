@@ -11,6 +11,7 @@ internal enum ImportKind
     Sound,
     Dialogue,
     Animations,
+    Weapon,
 }
 
 /// <summary>Runs the import commands.</summary>
@@ -24,9 +25,28 @@ internal static class ImportCommand
 
         // Which way a model or its clips face is remembered in the tag, so this is only needed the first time.
         bool? turn = rest.Remove("--turn") ? true : rest.Remove("--no-turn") ? false : null;
+
+        // A new weapon copies its settings from this one.
+        string like = Importer.WeaponTemplate;
+        int likeAt = rest.IndexOf("--like");
+        if (likeAt >= 0)
+        {
+            if (kind != ImportKind.Weapon || likeAt + 1 >= rest.Count)
+            {
+                Console.Error.WriteLine("--like goes with import-weapon, followed by a weapon, such as objects/weapons/pistol/pistol.weapon.");
+                return 1;
+            }
+
+            like = rest[likeAt + 1];
+            like = like.EndsWith(".weapon", StringComparison.Ordinal) ? like : like + ".weapon";
+            rest.RemoveRange(likeAt, 2);
+        }
+
         if (rest.Count is 0 or > 2)
         {
-            Console.Error.WriteLine("Expected a source file, and optionally a tag name.");
+            Console.Error.WriteLine(rest.Count > 2
+                ? "Expected a source file, and optionally a tag name. A path with spaces in it needs quotes around it."
+                : "Expected a source file, and optionally a tag name.");
             return 1;
         }
 
@@ -66,6 +86,7 @@ internal static class ImportCommand
             ImportResult result = kind switch
             {
                 ImportKind.Model => Importer.ImportModel(library, file, tagName, sourceName, fresh, turn),
+                ImportKind.Weapon => Importer.ImportWeapon(library, file, tagName, sourceName, like, fresh, turn),
                 ImportKind.Animations => Importer.ImportAnimations(library, file, tagName, sourceName, fresh, turn),
                 ImportKind.Bitmap => Importer.ImportBitmap(library, file, tagName, sourceName, fresh),
                 ImportKind.Sound => Importer.ImportSound(library, file, tagName, sourceName, fresh),

@@ -239,5 +239,7 @@ Evolved. Much of what they mean in detail is our reading:
 | Not here yet | Waiting for |
 |---|---|
 | Following the player from position to position | Allies worth following |
-| The `sleeping` state, command lists | Animation, or a need for them |
-| `major_upgrade`, `squad_delay_time` | Ranks worth upgrading to, and knowing what the delay holds back |
+| The `sleeping` state: woken only by a sound or a touch, not by sight | To do, next time encounters are worked on |
+| `squad_delay_time`, and Halo's squad timer flags: start the timer at once, wait for a script to release the squad, or see the player when it runs out | To do, next time encounters are worked on. What a held squad does is our reading. |
+| Command lists | A need for them |
+| `major_upgrade` | Ranks worth upgrading to |

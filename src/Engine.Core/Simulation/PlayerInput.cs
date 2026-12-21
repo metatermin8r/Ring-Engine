@@ -21,18 +21,22 @@ public enum PlayerButtons : ushort
 /// </summary>
 /// <param name="MoveRight">From -127, full speed left, to 127, full speed right.</param>
 /// <param name="MoveForward">From -127, full speed back, to 127, full speed forward.</param>
+/// <param name="MoveUp">From -127, full speed down, to 127, full speed up. For vehicles that
+/// rise and sink straight, such as dropships; a biped ignores it.</param>
 /// <param name="Yaw">Which way they look: 65,536 steps to a full turn to the left. 0 faces along negative Z.</param>
 /// <param name="Pitch">How far up they look, in the same steps.</param>
-public readonly record struct PlayerInput(sbyte MoveRight, sbyte MoveForward, ushort Yaw, short Pitch, PlayerButtons Buttons)
+public readonly record struct PlayerInput(sbyte MoveRight, sbyte MoveForward, sbyte MoveUp, ushort Yaw, short Pitch, PlayerButtons Buttons)
 {
     private const float StepsPerRadian = 65536 / MathF.Tau;
 
     /// <param name="move">Right and forward, each from -1 to 1.</param>
     /// <param name="yaw">In radians.</param>
     /// <param name="pitch">In radians. Straight up or down is as far as it goes.</param>
-    public static PlayerInput From(Vector2 move, float yaw, float pitch, PlayerButtons buttons) => new(
+    /// <param name="up">Up, from -1 to 1. Only vehicles use it.</param>
+    public static PlayerInput From(Vector2 move, float yaw, float pitch, PlayerButtons buttons, float up = 0) => new(
         (sbyte)MathF.Round(Math.Clamp(move.X, -1, 1) * 127),
         (sbyte)MathF.Round(Math.Clamp(move.Y, -1, 1) * 127),
+        (sbyte)MathF.Round(Math.Clamp(up, -1, 1) * 127),
         (ushort)((int)MathF.Round(yaw * StepsPerRadian) & 0xFFFF),
         (short)MathF.Round(Math.Clamp(pitch, -MathF.PI / 2, MathF.PI / 2) * StepsPerRadian),
         buttons);
@@ -46,6 +50,10 @@ public readonly record struct PlayerInput(sbyte MoveRight, sbyte MoveForward, us
             return move.LengthSquared() > 1 ? Vector2.Normalize(move) : move;
         }
     }
+
+    /// <summary>Up, from -1 to 1. Kept apart from <see cref="Move"/>, so climbing does not slow
+    /// a vehicle that is also going forward.</summary>
+    internal float Up => MoveUp / 127f;
 
     internal float YawRadians => Yaw / StepsPerRadian;
 
