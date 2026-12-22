@@ -277,6 +277,10 @@ public sealed class BuilderInterface
         {
             bool failed = slot.State != TagState.Loaded;
             _log.Add(failed ? $"{slot.Path} changed and could not be read. {slot.LoadIssues[0].Message}" : $"Reloaded {slot.Path}.", isError: failed);
+            if (!failed && slot.Tag is StructureTag)
+            {
+                _log.Add("The level's walls and floors changed, so the level has started again. You are where you were.");
+            }
         }
     }
 
@@ -1447,7 +1451,8 @@ public sealed class BuilderInterface
 
         if (_placing is null)
         {
-            _editor.Selection = hit is null ? null : _editor.FindPlaced(hit.Value.Handle);
+            // The level's own walls and floors are not an object, so clicking one selects nothing.
+            _editor.Selection = hit is not { IsStructure: false } picked ? null : _editor.FindPlaced(picked.Handle);
             return;
         }
 

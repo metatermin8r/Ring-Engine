@@ -12,7 +12,9 @@ public sealed partial class Importer
     private static readonly Matrix4x4 Turn = Matrix4x4.CreateRotationY(MathF.PI);
 
     /// <param name="turn">True or false to say which way it faces, or null to keep what the tag already says.</param>
-    private void WriteModel(string file, string tagName, string sourceName, bool? turn)
+    /// <param name="leftOut">Nodes of the file to leave out, by their numbers in it, or null for none.</param>
+    /// <returns>For each of the model's materials, its number in the file, or -1 for the one that has none.</returns>
+    private List<int> WriteModel(string file, string tagName, string sourceName, bool? turn, HashSet<int>? leftOut = null)
     {
         ModelRoot root = LoadGltf(file, "model");
         Scene scene = root.DefaultScene ?? root.LogicalScenes.FirstOrDefault()
@@ -22,7 +24,7 @@ public sealed partial class Importer
         var existing = (ModelTag)(_fresh ? document.Slot.Definition.CreateTag() : document.Slot.Tag);
         bool turns = turn ?? existing.TurnAround;
         Skeleton? skeleton = ReadSkeleton(root, turns);
-        Geometry geometry = ReadGeometry(scene, skeleton, turns);
+        Geometry geometry = ReadGeometry(scene, skeleton, turns, leftOut);
         if (geometry.Indices.Count == 0)
         {
             throw new ImportException("The file has no triangles in it.");
@@ -65,6 +67,7 @@ public sealed partial class Importer
             ("turn_around", turns),
             ("markers", MakeMarkers(definition.Fields.First(field => field.Name == "markers"), existing, scene, skeleton, turns)),
             ("geometry", new TagData(data))));
+        return [.. geometry.Materials.Select(material => material?.LogicalIndex ?? -1)];
     }
 
     private static ModelRoot LoadGltf(string file, string what)
@@ -91,11 +94,16 @@ public sealed partial class Importer
     private sealed record Geometry(
         List<ModelVertex> Vertices, List<int> Indices, List<ModelSkin> Skin, List<Material?> Materials, List<(int FirstTriangle, int Count)> Parts);
 
-    private Geometry ReadGeometry(Scene scene, Skeleton? skeleton, bool turns)
+    private Geometry ReadGeometry(Scene scene, Skeleton? skeleton, bool turns, HashSet<int>? leftOut = null)
     {
         var pieces = new List<(Material? Material, MeshPrimitive Primitive, Matrix4x4 Transform, int Bone)>();
         foreach (Node node in Node.Flatten(scene))
         {
+            if (leftOut?.Contains(node.LogicalIndex) == true)
+            {
+                continue;
+            }
+
             foreach (MeshPrimitive primitive in node.Mesh?.Primitives ?? [])
             {
                 if (skeleton is null)

@@ -36,6 +36,7 @@ public sealed class Level
     {
         Scenario = scenario;
         Physics = scenario.Physics.Tag ?? new PhysicsSettingsTag();
+        Structure = scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag structure } ? structure.Grid : null;
         var definitions = new List<TagSlot>();
         var placements = new List<Placement>();
         var actors = new List<TagSlot>();
@@ -137,6 +138,9 @@ public sealed class Level
     public ScenarioTag Scenario { get; }
 
     public PhysicsSettingsTag Physics { get; }
+
+    /// <summary>The level's walls and floors, ready for lines to be tested against. Null if it has none.</summary>
+    public Engine.Core.Objects.StructureGrid? Structure { get; }
 
     /// <summary>How actors think if their variant does not say.</summary>
     internal ActorTag DefaultActor { get; } = new();

@@ -5,11 +5,13 @@ constitution if it needs it, then delete the entry here.
 
 - **Tag edits during a recording.** A saved film only replays correctly against
   the tags it was recorded with. Decide what a live tag edit does to a recording
-  in progress. Settle before Phase 9. Builder now reloads changed tags by itself while
-  a level runs, which makes this more pressing.
+  in progress. Builder now reloads changed tags by itself while a level runs, which makes
+  this more pressing. Settled for rewind, which cannot go back past the edit (see
+  `docs/decisions.md`). Settle for saved films before they are built.
 - **Console commands and saved films.** A console command can change the
   simulation, so a film has to record it as an input or stop there. The same goes
-  for possessing a biped and editing in Builder. Settle before Phase 9.
+  for possessing a biped and editing in Builder. Settled for rewind in the same way.
+  Settle for saved films before they are built.
 - **Review of Phase 6 choices.** These were made without the developer: pool sizes
   (64 bipeds, 256 weapons, projectiles and effects, 512 moving objects), the fields
   of the five new tag types, the controls, and shields that recharge.
@@ -109,8 +111,25 @@ constitution if it needs it, then delete the entry here.
   kind of biped. Doing the same would change the weapon tag's shape. Until it is
   decided, a second kind of arms needs its own copy of the weapon's tag, and a weapon
   whose clips do not fit the arms is drawn by itself.
+- **Review of level geometry.** Steps 1 to 4 of `docs/proposals/ptah-levels.md` are
+  built: seen, stood on, shot at, and walked by actors. Made without the developer beyond
+  the proposal's choices: that corners within a tenth of a millimeter are one corner,
+  across pieces as well as within them; the limit of a million triangles; that the grid's
+  boxes are 1.5 m or a forty-eighth of the level, whichever is more; that a line may land
+  a hair outside a triangle's edge and still hit it; that a ball already touching a wall
+  is stopped only while it is still going in; that a piece counts as bulging outwards
+  when none of its corners is more than a millimeter in front of any of its faces; that
+  a level with nowhere to stand still imports, with a warning; and the test room, which
+  is made by `scripts/make-room.cs` since Ptah's export does not exist yet. Builder
+  starts the level again when its structure tag changes, as the constitution says, but
+  does not watch the `.glb` file. Nobody has walked the room by hand, and nothing has
+  been tried with a file from Ptah or Blender.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
-- **How a Ptah face is marked see-through, invisible or player clip.** Parked by the
-  developer on 2026-12-19. The choices: Halo's `!`, `@` and `*` at the end of material
-  names in Ptah, a flag on each material set in Lifeworker, or both. Until then every
-  static brush is drawn and collides. See `docs/proposals/ptah-levels.md`, decision 8.
+- **How a Ptah face is marked drawn but not solid, see-through, invisible or player
+  clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their
+  research into Ptah's side. The choices: symbols at the end of material names in Ptah,
+  as in Halo, a flag on each material set in Lifeworker, or both. Halo's `!`, `@` and `*`
+  mean drawn but not solid, invisible and player clip. None of the three means
+  see-through, so that needs a mark of its own. Until then every static brush is drawn
+  and collides. See `docs/proposals/ptah-levels.md`, decision 8, and "What blocks what" in
+  `docs/decisions.md`.

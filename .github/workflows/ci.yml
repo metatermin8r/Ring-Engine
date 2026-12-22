@@ -23,3 +23,5 @@ jobs:
       - run: dotnet test src/RingEngine.slnx --configuration Release --no-build
       # Law 3: a permanent gate. Every run is a new process.
       - run: dotnet run --project src/Tool --configuration Release --no-build -- check-determinism levels/demo.scenario
+      # The same for a level with walls and floors of its own, which the demo has none of.
+      - run: dotnet run --project src/Tool --configuration Release --no-build -- check-determinism levels/room/room.scenario

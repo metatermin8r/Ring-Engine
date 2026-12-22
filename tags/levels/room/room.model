@@ -1,0 +1,46 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "levels/room/room.glb",
+  "materials": [
+    {
+      "name": "floor_concrete",
+      "color": [1, 1, 1],
+      "bitmap": "levels/room/floor_concrete.bitmap"
+    },
+    {
+      "name": "wall_plaster",
+      "color": [1, 1, 1],
+      "bitmap": "levels/room/wall_plaster.bitmap"
+    },
+    {
+      "name": "metal_plate",
+      "color": [1, 1, 1],
+      "bitmap": "levels/room/metal_plate.bitmap"
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 24
+    },
+    {
+      "material": 1,
+      "first_triangle": 24,
+      "triangle_count": 100
+    },
+    {
+      "material": 2,
+      "first_triangle": 124,
+      "triangle_count": 16
+    }
+  ],
+  "size": [17, 4.5, 21.5],
+  "vertex_count": 282,
+  "triangle_count": 140,
+  "nodes": [],
+  "turn_around": false,
+  "markers": [],
+  "geometry": { "bytes": 10704, "hash": "d346f835f9779655" }
+}

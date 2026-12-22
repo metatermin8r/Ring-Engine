@@ -53,6 +53,11 @@ internal static class NavmeshSource
         }
     }
 
+    /// <summary>The level's walls and floors, if it has any that can be used.</summary>
+    public static StructureTag? FindStructure(ScenarioTag scenario) =>
+        scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag structure }
+            && structure.TriangleCount > 0 && structure.FindDataProblem() is null ? structure : null;
+
     /// <summary>Changes whenever the navmesh would need to be made again.</summary>
     public static string FindHash(ScenarioTag scenario)
     {
@@ -80,6 +85,15 @@ internal static class NavmeshSource
             writer.Write(jump.IsOneWay);
             Write(jump.Start);
             Write(jump.End);
+        }
+
+        // The level's walls and floors, exactly as they are stored. A level with none adds nothing,
+        // so the hash of one that never had any is what it always was.
+        if (FindStructure(scenario) is StructureTag structure)
+        {
+            writer.Write(structure.PieceCount);
+            writer.Write(structure.TriangleCount);
+            writer.Write(structure.Collision.Bytes);
         }
 
         return StateHash.Compute(stream.ToArray()).ToString("x16", CultureInfo.InvariantCulture);

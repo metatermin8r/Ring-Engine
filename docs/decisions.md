@@ -1,0 +1,394 @@
+# Decided, not built yet
+
+Designs the developer has settled but nobody has built. Each follows Halo where Halo's
+way is known; where it is not, the rule here is Ring's own and says so. The research
+behind them is in the [knowledge base](knowledge-base.md).
+
+When one is built, describe it in the doc named beside it and delete it here. Only
+pickups need a change to the constitution, and that waits until the first one is built.
+
+## Checkpoints and cutscenes (Phase 9)
+
+**Checkpoints.** Goes in [simulation](simulation.md).
+
+- `game_save` sets a request in the state block, of one of Halo: Combat Evolved's three
+  kinds: save now, save within a few seconds or give up, or wait until it is safe.
+- While a request waits, a safety test runs at the end of every tick: no enemy knows
+  where the player is, the player is not taking damage, and the player is not falling.
+  The snapshot is taken between ticks.
+- There are two slots, the latest and the one before. After several quick deaths the
+  game goes back to the older one, as Halo 3 does.
+- Counts that must survive a revert, such as deaths since the last checkpoint, are a
+  small section inside the state block. Snapshots save it and checksums cover it, but
+  restoring a checkpoint leaves it alone.
+- Rewind keeps its own ring of snapshots, one a second: about 1 MB each, 32 MB for 30 s.
+- Rewind cannot go back past a change that is not in the recorded input: a tag edited or
+  reloaded, a console command, possessing a biped, or an edit in Builder. The change drops
+  the snapshots before it, and the ring starts again from just after it. This is ours.
+
+**Cameras and cutscenes.** Goes in [simulation](simulation.md) and
+[RingScript](ringscript.md).
+
+- Aiming stays in the state block. The view camera is drawing only.
+- A scripted camera's state is in the block: which camera point, how far a blend has
+  got and how long is left. Drawing works out the view from it.
+- Cutscenes run in the live game, as in Halo: Combat Evolved, so checkpoints and rewind
+  cover them.
+- Skipping a cutscene runs the simulation forward behind a fade, without drawing, until
+  the cutscene ends. The world is then exactly as if it had been watched. If long
+  cutscenes make skipping slow, that comes back to the developer.
+
+**Music around reverts.** Goes in [sound](sound.md).
+
+- What a script asked for is in the block: which looping sound, from which source,
+  playing or stopping, the alternate flag, the volume scale and the tick it started.
+  Which piece of it is playing, and how far a fade has got, is sound only and rebuilt
+  after a restore.
+- After a revert, a piece still asked for fades back in from its loop, without its
+  intro, as Reach's resume does. One whose time limit had run out stays silent.
+- Ambience fades back in after a revert, but not during a cutscene skip.
+- Music is started by scripts and designers, never by the fight, as in every Halo game.
+
+## Vehicles, lifts and giants (Phase 10)
+
+**One control record for every unit.** Goes in [sandbox](sandbox.md).
+
+- The player, an AI pilot and a recording all fill the same per-tick record, built on
+  `PlayerInput`. Its up axis is already there.
+- A recording is a stream of that record, kept in the scenario, and works for any
+  biped or vehicle. Tool replays every recording and reports any that no longer ends
+  where it was recorded, which happens when a vehicle's tag changes.
+
+**Dropships, as in Halo 2.** An AI pilot flies through points a script names, then the
+ship drops off a squad. It flies with real physics, and with a simpler mode, speed and
+turning set directly within limits, only while following points. That mode is state in
+the block. Encounters stay as in Halo: Combat Evolved.
+
+**Orders to pilots and actors.** Goes in [encounters](encounters.md).
+
+- They are RingScript verbs called from ordinary scripts, such as flying to a point.
+  A separate kind of script for them comes only if this gets awkward.
+- Each ends one of three ways: finished, aborted or replaced.
+- If the actor dies or is erased, its order ends that tick and anything queued behind
+  it is dropped. The verb returns "aborted" and the script carries on. Halo never said
+  what happens, so this is ours.
+- An abort condition, such as being hurt or alerted, ends the order the same way, drops
+  the queue and hands the actor back to its encounter.
+- A squad's order goes to each living member, in the squad's order. Anyone placed later
+  does not get it unless the verb says so.
+- An order in progress is part of a script thread, so checkpoints and reverts keep it,
+  and a reset ends it.
+
+**Seats.** A list on the vehicle tag: marker, how near to get in, animation label, and
+driver, gunner or passenger. Getting out of a boxed-in or overturned vehicle tries the
+exit spots in a fixed order, as in Halo: Combat Evolved.
+
+**AI in vehicles.** Goes in [actors](actors.md) and [encounters](encounters.md).
+
+- AI drivers fill the same control record as players, as in Halo: Combat Evolved, and
+  only once they are fully seated.
+- Each actor keeps its vehicle, seat and way in on its own record in the state block,
+  as Halo 3 does. Bungie found Halo 2 lost the vehicle when getting in was interrupted;
+  this way checkpoints keep a half-finished entry too.
+- Driving settings stay on the vehicle tag, as in Halo: Combat Evolved, under Halo 2's
+  names: destination radius, slowing distance, steering limit, sideslip and throttle
+  floor. A setting per actor comes only if two drivers of one vehicle need to differ.
+- Drivers get out when danger comes near, and passengers leave a vehicle with no
+  driver, as in Halo 2.
+- A vehicle's gun can name how an AI on it fires, as in Halo: Combat Evolved. Seat
+  flags say who aims the vehicle's gun and who may fire their own weapon.
+- AI empty and reload magazines but never run out, and their heat stops at the
+  overheat point, as in Halo: Combat Evolved.
+- One weapon per actor variant. A starting point can change the weapon and grenade
+  type, as in Halo 2. Trading weapons and picking them up wait.
+- Builder shows which vehicles are open to AI, who has claimed which seat, and each
+  actor's vehicle record.
+
+**Positions on moving things.** Goes in [navigation](navigation.md).
+
+- Every position the state block keeps is in an object's space, held by a handle, or in
+  the world when the handle is empty, as in Halo 2. Firing positions and areas can be
+  tied to an object too.
+- It is built with the first lift, and every stored position changes in that one
+  change, raising the state block's version.
+
+**Machines.** Goes in [sandbox](sandbox.md).
+
+- A machine's tag chooses what happens when something blocks it: pause until crushed,
+  or turn back, as in Halo 2 and 3.
+- Crushing is ours, since Halo's rule is not known: while blocked, the machine holds
+  still and deals a damage effect named on its tag to whatever blocks it, every tick,
+  then carries on once it is clear.
+- Doors keep their rule: they wait half open and never shut on anyone.
+
+**Switches.** Goes in [sandbox](sandbox.md). A switch is a machine whose tag says the
+player can use it and what kind of control it is: toggle, on, off or call, as Halo:
+Combat Evolved's controls are. Using it sets its position. Device groups link it to
+doors and lifts, as in Halo. There is no separate control type.
+
+**Riding on things that move, as in Halo 2.** Goes in [sandbox](sandbox.md).
+
+- Vehicle and machine tags get an "early mover" flag. Only machines with it carry what
+  stands on them, as Halo: Combat Evolved's elevators do.
+- Early movers update first in the tick, before bipeds. Doors already do; vehicles will
+  need to, which changes the tick order and raises the state block's version.
+- A biped standing on one moves with it, its position kept relative to it. A hard
+  enough jolt can still throw it off. This lets troopers stand on a dropship's deck, or
+  the player ride a giant.
+
+**Giants.** A giant such as a walking tank is a `device_machine` on a scripted path, as
+in Halo 2, and characters fight on it through positions tied to it. Making one a vehicle
+with an AI pilot stays possible later, so nothing built for it should rule that out.
+
+## Combat
+
+**Difficulty.** Goes in [sandbox](sandbox.md) and [tags](tags.md).
+
+- Chosen when a level starts, kept in the state block, and changing it restarts the
+  level.
+- One table of scales by difficulty, as in Halo: Combat Evolved, in a new game-wide
+  `globals` tag: enemy damage, health, shields, recharge, rate of fire, accuracy,
+  grenades and homing. Squad counts by difficulty go on the squads.
+- Tune at Heroic first, as Bungie did.
+
+**Melee.** Goes in [sandbox](sandbox.md).
+
+- A short pyramid in front of the camera finds the target, with its angles and depth on
+  the weapon tag, as in Halo 2. A target in it gets a lunge: extra movement toward it
+  while the swing plays, never a jump in position.
+- Timing comes from the first-person clip's length and key frame, as in Halo: Combat
+  Evolved.
+- Damage grows with forward speed, with more after a jump. The kill from behind is a
+  property of the damage effect, and a unit can opt out.
+- Hits are traced with Ring's own ray caster, not Jolt.
+
+**Falls, as in Halo: Combat Evolved.** Goes in [sandbox](sandbox.md).
+
+- A fall is judged by the speed of the landing along the ground's normal. Ground steeper
+  than 45° does not count as ground.
+- Two damage effects: one scaled across a harmful band, and one dealt every tick past a
+  deadly speed, so the faller dies in the air.
+- Shields take it first, and a recent attacker gets the kill.
+- The heights go in `globals` and become speeds when it loads. A biped can be immune.
+- Soft and hard landings are states in the block. A hard landing stops the biped for a
+  moment and it cannot jump.
+
+**Aim assist.** Goes in [sandbox](sandbox.md).
+
+- A mouse gets none. A controller gets Halo: Combat Evolved's: shots bend toward a
+  target chosen when they are fired, and the view is slowed and pulled near a target.
+- The input record says which device made it, so a replay helps the same way.
+- With a mouse the target is still chosen, for homing shots and the red crosshair; only
+  the bending is skipped.
+- Where full strength ends is disputed: at half the weapon's angle and range, or at the
+  whole of it. A weapon tag field sets it, at half to start, until play settles it.
+- Pulling the view needs controller input given as turning speed, with the simulation
+  holding where the view points. It comes with controller support.
+
+**The HUD.**
+
+- In the state block: what the action button would do, which the prompt shows; the
+  flashlight and its charge; camouflage; what scripts set, such as text, navpoints and
+  the timer; and training checks, such as whether the player has jumped yet.
+- Drawn from the block and never kept: motion tracker blips and echoes, flashing,
+  damage arrows, warning sounds, shaking and screen flashes.
+- The one exception is the jolt to the player's aim from a big hit. It changes where
+  shots go, so it happens in damage.
+
+**What blocks what.** Goes in [sandbox](sandbox.md).
+
+- `RayCaster`'s targets already separate shots, sight, explosions and picking.
+- "Drawn but not solid" and "see-through" are different things, and the engine must keep
+  them apart. Being drawn, stopping movement, stopping shots and stopping sight are
+  separate answers, so a surface is one of these kinds:
+
+  | Kind | Drawn | Stops movement | Stops shots and explosions | Stops sight |
+  |---|---|---|---|---|
+  | Ordinary | yes | yes | yes | yes |
+  | Drawn but not solid, Halo's `!` | yes | no | no | no |
+  | See-through, such as glass | yes | yes | yes | no |
+  | Invisible wall, Halo's `@` | no | yes | yes | yes |
+  | Player clip, Halo's `*` | no | yes | no | no |
+
+- Today a whole object is solid or not, so only the first two kinds exist. See-through
+  lets characters see through a window that stops their bullets, as in Halo: Combat
+  Evolved.
+- Drawing glass so that the player sees through it is separate work: models are only drawn
+  opaque today. How a surface is drawn never decides what characters see.
+- How a Ptah face is marked as one of these is still parked. The engine reads the kind
+  from the imported level, so it does not depend on the answer.
+- Player clip is only in the level's Jolt body, as the Ptah proposal says: bipeds,
+  crates and dropped weapons stop at it, and shots, sight and explosions pass. Halo:
+  Combat Evolved let dropped weapons fall through; Ring keeps them.
+- Explosions stay as they are: one ray from the blast to the middle of each thing in
+  reach. Solid scenery and shut machines block it, and the level and vehicles will when
+  they exist. Crates, bipeds and loose weapons never shield anyone.
+
+**Breakable glass, as in Halo: Combat Evolved.** Goes in [sandbox](sandbox.md).
+
+- Each breakable piece has one bit in the state block, broken or not, up to 256 a
+  level. Checkpoints keep it, and loading the level mends everything.
+- Its health comes from its material, through `globals`. Shots, nearby explosions and
+  melee break it. It does not crack first.
+- A broken piece is skipped by every ray, and what rested on it falls.
+- Each breakable piece is its own Jolt body, made when the level loads in a fixed
+  order. Breaking it turns its collision off; the body is never removed, so restoring
+  a checkpoint finds the same bodies.
+- The navmesh does not change.
+
+**Collision damage, as in Halo 3.** Goes in [sandbox](sandbox.md) and [tags](tags.md).
+A `collision_damage` tag maps how hard something is hit to damage, with a lowest speed
+that hurts and a smaller scale against allies, as Reach added. `globals` names the
+default, any object can name its own, and an object can be marked to cause none.
+
+**Damage, as in Halo: Combat Evolved.** Goes in [sandbox](sandbox.md) and
+[tags](tags.md).
+
+- A fixed list of material types is in code. `damage_effect` gets a modifier for each,
+  where a blank means 1, and a category, used for dialogue, death lines and flame.
+- Each material on a biped sets its type, whether it is the head, how much shield damage
+  bleeds through, and shield and body multipliers. One more material takes explosions,
+  melee and falls. Jackal shields, leaky Marine shields and Hunter weak spots then need
+  no special code.
+- A hit is applied in Halo: Combat Evolved's order, in single-precision floats. Shield,
+  body, shield delay, stun and region damage are in the state block.
+- Two of Halo: Combat Evolved's quirks are left out, so hits to kill can differ from its
+  published numbers: damage past the shield is multiplied once, by the body's
+  modifiers, not twice; and a unit dies at zero health, not only below it.
+- Screen flashes, rumble and shaking go in a separate damage response tag, as in Halo 3,
+  with one for shielded and one for unshielded hits. `globals` names a default and one
+  for friendly fire, as Reach does. The jolt to aim from a big hit stays on the damage
+  effect.
+- Halo 2's shared table of damage types can come later, as an option.
+
+**Pickups, as in Halo: Combat Evolved.** Goes in [sandbox](sandbox.md). Overshields,
+camouflage, health packs, and grenades and ammunition on the ground are Halo: Combat
+Evolved's `equipment` type. Adding it to the closed list of object types is an amendment
+to Law 4, made when a level first needs a pickup. Halo 3's deployables, such as the
+bubble shield, wait.
+
+**Bodies and cleanup.** Goes in [sandbox](sandbox.md) and [animation](animation.md).
+
+- Death clips come first, with Halo 2's order for filling missing ones. Ragdolls come
+  later, through Jolt and saved in the block, with a cap, since each takes 10 to 15 of
+  the 512 physics bodies.
+- The slot-to-clip table is built once when an `animation_graph` loads, not searched
+  each time. Halo 2's death clips need it.
+- Cleanup decides from simulation state only, such as distance to players, never from
+  what the camera sees.
+
+## Characters
+
+**Big characters.** Goes in [navigation](navigation.md). One walkable area, baked for
+standard-sized characters, as in Halo 2. Big characters plan on it and push through on
+contact, using their own radius and Halo 2's rules for small obstacles: ignore, vault,
+smash or trample. Today's bake for the biggest biped changes when they arrive.
+
+**Flying characters.** Goes in [actors](actors.md) and [encounters](encounters.md).
+
+- A flyer is an ordinary biped or pilot with Halo: Combat Evolved's flight settings.
+  There is no walkable area for the air and no search for a route.
+- Halo: Combat Evolved's "3D firing positions" flag goes on the encounter or squad.
+  Builder warns when a flyer is placed without it, and only then are firing positions
+  left off the ground.
+- A flyer picks a firing position in the usual way and flies straight at it, steering
+  round things with a fixed number of rays. A swept test rules out positions it cannot
+  reach directly.
+- Designers draw point lists to lead flyers through awkward places. An area can name one
+  as its way in.
+- It picks again on arriving, or when a timer runs out; Halo 3 uses 6 to 7 s. The timer
+  and target are in the block.
+- Reach's flight, built for dogfights, is kept in mind for vehicles later.
+
+**Speaking.** Goes in [sound](sound.md). Tool stores each sound's length in its tag when
+it is imported, and actors wait that long, as in Halo, instead of today's fixed 1¼ s.
+Sound tags then affect the simulation like weapon tags: bringing in a line again at a new
+length changes replays and makes old saves stale. The simulation still never reads audio.
+
+**Allies.** Goes in [encounters](encounters.md) and [actors](actors.md).
+
+- Following, as in Halo: Combat Evolved: an encounter follows a target, the nearest
+  player, a unit or a squad, within a distance. Past it, squads move to positions whose
+  letter matches those near the target. A small margin past the distance, as in Reach,
+  stops allies moving back and forth when the player stands at the edge.
+- Betrayal, as in Halo: Combat Evolved: one record per pair of sides, at most 8, in the
+  state block, with a broken flag, a count of kills and a forgiveness timer. About two
+  kills turn the whole team. Forgiveness time per kill is in the difficulty table,
+  starting from one player's measurements: 37, 55, 145 and 325 s, Easy to Legendary.
+  Shooting them while they are hostile starts the timer again. A damage effect can be
+  marked never to cause betrayal, as in Halo 3, for accidents such as falling crates.
+- Vehicles are closed to allies until a script opens them, by actor type, encounter,
+  team or distance, as in Halo: Combat Evolved. An actor flag lets allies ride with the
+  player. Passengers leave a vehicle with no driver, as in Halo 2, so allies get out
+  when the player does. Halo 3's pickup by an ally driver waits for tasks.
+- The player counts as a friend when allies keep out of lines of fire, and allies crouch
+  when in one, as in Halo: Combat Evolved.
+- When the player drives, an AI gunner favours targets near where the player looks, as
+  in Halo 3. It reads the look from the recorded input, not the camera.
+- A character can be made unable to die, a flag in the state block. Scripts can still
+  kill it.
+- Betrayal and forgiveness raise dialogue events in the simulation. Choosing and playing
+  a line stays presentation, and a forgiving line waits until the speaker sees or hears
+  the player, as in Halo: Combat Evolved.
+
+## Scripts and limits
+
+**What RingScript adds next.** Goes in [RingScript](ringscript.md). Missing verbs come
+in this order, by how soon a first level needs them.
+
+1. Trigger volumes, cutscene flags, players and lists of objects. This needs scenario
+   blocks for volumes and flags, a "placed only by script" flag on placements, value
+   types for an object and a list, and a pool of lists in the state block. A list drops
+   removed objects when read, by checking their handles.
+2. Saving and game flow, on the checkpoint design. Halo: Combat Evolved's three save
+   verbs match its three kinds of request. Also cancel, whether it is safe, won, lost
+   and reverted.
+3. Sound. A one-shot line reports its time left from the length stored in its tag, so a
+   script can sleep for it. Looping sounds fill the music request. Scripts name sound
+   tags through a table in the compiled script, checked when it is imported.
+4. The HUD: objective and help text, the timer counted in ticks, navpoints, showing and
+   hiding parts, and the 13 training checks.
+5. Cameras and cutscenes: camera points and titles in the scenario, fades, letterbox,
+   turning player input off, and scripted animations.
+6. Vehicle verbs, with Phase 10. Halo: Combat Evolved's command lists are not needed:
+   the orders to pilots and actors replace them.
+7. More AI verbs: timers, follow targets, allegiances and conversations.
+
+Halo never says what these do, so the rules are Ring's own:
+
+- `ai_actors` lists actors in placement order, and `players` in player order.
+- Testing whether all of an empty list is inside a volume gives true.
+- A second save request while one waits replaces it.
+- Starting a sound that is already playing starts it again.
+- A camera cut during a blend starts from where the blend has got to.
+
+**Full pools, as in Halo: Combat Evolved.** Goes in [simulation](simulation.md). Each
+pool gets its own rule for when it is full, written in its doc, and each rule uses only
+the state block, never what is drawn.
+
+- Objects in the simulation: the new one is refused and logged, as today.
+- Effects: the effect tag gets a "required for gameplay" flag. A flagged effect replaces
+  an unflagged one, lowest slot first, so an explosion's damage never fails to appear.
+- Decals reuse the slot least recently used. Sounds are dropped by priority.
+- Script stacks are checked in every build. An overflow stops only that thread, with a
+  console error. A full thread or list pool is reported where the call was made.
+- Before the physics snapshot outgrows its 640 KB, the oldest loose weapons and crates
+  are removed, chosen from simulation state alone, as cleanup is. Then new moving
+  bodies are refused, so a save never fails part way.
+
+## Lifeworker
+
+Asked for by the developer on 2026-12-21. Neither is Halo's: Guerilla had nothing like
+them. Both go in [tags](tags.md). What each should do is settled; how, below, is only a
+first suggestion.
+
+**Following changes to the folders.** Lifeworker should keep up when tag files are
+added, moved, renamed or deleted while it is open, as it already does when a file's
+contents change. Today the list is read again every second, but a tag that was opened
+stays listed under its old path after its file is gone, and tags that refer to a moved
+tag are left pointing at nothing.
+
+**Dragging tags between folders.** Drag a tag, or a whole folder, onto another folder in
+the browser to move it. Its `.data` file goes with it, and every tag that refers to it is
+changed to the new path, using find-all-references. Tags with unsaved changes are saved
+first, or the move is refused, so nothing on disk is left half-moved.

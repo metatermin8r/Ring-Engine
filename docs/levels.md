@@ -1,0 +1,112 @@
+# Level geometry
+
+A level's walls and floors are made in a level editor, such as Ptah or Blender, exported
+as glTF, and brought in by Tool. Halo's Tool does the same with its `structure` verb, from
+a model file. Everything placed in a level, such as crates and squads, is still placed in
+[Builder](builder.md).
+
+## Bringing a level in
+
+```
+dotnet run --project src/Tool -- import-level data/levels/yard/yard.glb
+```
+
+One command does all of it:
+
+- A `structure` tag, `levels/yard/yard.structure`: what the level collides as.
+- A `model` tag beside it: what the level looks like, with a bitmap for each image.
+- The level itself, `levels/yard/yard.scenario`, if there is none. A level that exists
+  keeps everything in it.
+- The level's pathfinding, so that the two never disagree.
+
+To give the geometry to a level of another name, add it: `import-level yard.glb
+levels/other.scenario`. Importing again keeps what was set by hand, such as a material's
+bitmap, as every import does.
+
+Then open the level in Builder and give it a player, a place to start, and whoever
+fights there.
+
+## What the file needs
+
+1. One `.glb` file with its images inside, or a `.gltf` file.
+2. Triangles in meters with Y up, which is what glTF and Blender already use.
+3. Material names as they are in the editor. Nothing is tidied.
+4. **One mesh for each solid piece:** each brush, or each part left when one is cut.
+   Pathfinding needs to know which triangles make one solid. See below.
+5. A group that moves, such as a door, marked with the extra property `"static": false`.
+   It is left out, with a warning that names it. Doors and lifts are
+   [machines](sandbox.md), placed in Builder.
+
+A file from Blender works as long as it has the first three. A mesh that is not one
+closed solid, such as a whole room modelled in one piece, is handled too.
+
+Triangles with no area are left out. Corners in the same place are joined.
+
+## What the level does with it
+
+- **It is drawn** as any model is.
+- **Bipeds, crates and dropped weapons stand on it** and are stopped by it. It is one
+  fixed body in the physics, made before anything placed in the level.
+- **Shots, sight and explosions are stopped by it.** These are tested with our own code
+  against its triangles, sorted into a grid when the level loads, and not by the physics
+  library, so that two equally near surfaces always give the same answer: the level
+  before any object, and the earlier triangle before the later.
+- **Only the front of a face counts,** as in Halo. A wall is a shell and not a solid
+  block, so something that did get inside one can come out, and is not held in.
+- **Characters find their way round it.** The pathfinding bakes it with the scenery.
+- **It is not an object.** It cannot be picked, moved or destroyed, and a hit on it
+  names no object. It never changes while a level runs, so nothing about it is in the
+  state block.
+
+## Pathfinding and solid pieces
+
+The library that bakes pathfinding sees only surfaces, and would let people stand inside
+a wall. So each piece is filled in:
+
+- **A piece that bulges outwards everywhere,** as every brush does, is solid from its
+  bottom to its top.
+- **Any other piece,** such as a sculpted brush or a room made as one mesh, is solid
+  between each face that looks down and the next face above it that looks up. That is
+  the inside of a closed shape. A floor with nothing under it stays a plain surface.
+
+This is why a level editor should keep its pieces apart when it exports. Filled as one
+shape, a room would be solid rock.
+
+## When the file changes
+
+Export it again and run `import-level` again. If Builder is open on the level, it sees
+the new tag within a second and starts the level again, with you standing where you were.
+Builder does not watch the `.glb` file itself yet.
+
+## The test room
+
+`levels/room/room.scenario` is a room 16 m square with a doorway, a porch, a pillar, a
+low wall, a platform and a ramp, with two squads to fight in it. Its geometry is made by
+a script, as the trooper is, and stands in for a level from a real editor:
+
+```
+dotnet run scripts/make-room.cs
+dotnet run --project src/Tool -- import-level data/levels/room/room.glb
+dotnet run --project src/Builder -- levels/room/room.scenario
+```
+
+It has its own determinism check, beside the demo's.
+
+## Not yet
+
+- **Marking a face** as drawn but not solid, see-through, invisible or stopping only the
+  player. Every face is drawn and stops everything. See `docs/open-questions.md`.
+- **Groups that move.** They are left out of the import.
+- **Lighting, portals, fog and weather.**
+- **Surface kinds,** for footsteps and impacts. Each triangle remembers its material, so
+  nothing will need importing again when they come.
+
+## How this compares with Halo
+
+- Halo's tag is `scenario_structure_bsp`, and a level can have several, loaded one at a
+  time. Ours is `structure`, one to a level: it is plain triangles and not a BSP, and we
+  do not load a level in parts.
+- Halo's Tool makes the level if there is none, and so does ours.
+- Halo's one tag holds what is drawn, the collision, and the surfaces AI walk on. Ours
+  keeps what is drawn in an ordinary model, and pathfinding in the `navmesh` tag.
+- Halo marks special faces with symbols at the end of material names. Ours has none yet.

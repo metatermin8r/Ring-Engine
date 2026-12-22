@@ -127,6 +127,12 @@ public sealed class LevelRenderer : IDisposable
         World world = clock.World;
         DatumHandle self = player?.Biped ?? DatumHandle.None;
         BipedData? body = self.IsNone ? null : world.Bipeds.Get(self);
+        // The level's walls and floors never move, so they are drawn once, where they were made.
+        if (world.Level.Scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag { Model: { Slot.State: TagState.Loaded, Tag: ModelTag walls } } })
+        {
+            DrawModel(walls, _bones, Matrix.Identity);
+        }
+
         (ModelTag Hands, Playing Playing)? arms = player?.FindFirstPerson();
         if (arms is var (ownHands, ownClips) && !_poser.CanMove(ownHands, ownClips.Graph!))
         {

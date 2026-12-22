@@ -121,7 +121,20 @@ public sealed class LevelEditor
     public List<TagSlot> ReloadChangedTags(TagWorkspace workspace)
     {
         List<TagSlot> reloaded = workspace.ReloadChanged();
-        if (reloaded.Count > 0)
+        if (reloaded.Exists(slot => slot.Tag is StructureTag) && World.Tick > 0)
+        {
+            // The walls and floors have changed under whoever was standing on them. As the constitution
+            // says, the level then starts again, and the player is put back where they were.
+            DatumHandle player = World.Player.Biped;
+            (Vector3 Position, Quaternion Rotation)? place = World.Objects.Exists(player)
+                ? (World.Objects.Get(player).Position, World.Objects.Get(player).Rotation) : null;
+            Reset();
+            if (place is var (position, rotation) && World.Objects.Exists(World.Player.Biped))
+            {
+                World.Objects.SetTransform(World.Player.Biped, position, rotation);
+            }
+        }
+        else if (reloaded.Count > 0)
         {
             _tagsWereReloaded = true;
             ApplyEdits();

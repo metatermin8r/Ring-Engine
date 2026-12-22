@@ -13,6 +13,10 @@ each is going in yellow. After the scenery, jumps or bipeds change, the area tur
 and the bar along the bottom says so, which means it is time to generate it again. A busy
 level 400 m across takes about two seconds.
 
+A level's own [walls and floors](levels.md) are baked with its scenery. Importing them
+generates the pathfinding as well, so that only needs doing by hand after scenery or
+jumps change.
+
 Tool does the same thing:
 
 ```

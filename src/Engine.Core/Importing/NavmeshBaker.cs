@@ -49,9 +49,19 @@ public static class NavmeshBaker
         // Fine enough for the gap between the grid and the walls to stay small, next to a person.
         float cell = MathF.Round(Math.Clamp(walker.Radius / 1.75f, 0.1f, 0.5f), 2);
         List<Solid> solids = [.. NavmeshSource.FindSolids(scenario).Select(item => new Solid(item.Tag, item.Placement))];
+        if (NavmeshSource.FindStructure(scenario) is StructureTag structure)
+        {
+            // Each piece of the level's walls and floors is taken by itself, as each piece of scenery is.
+            ReadOnlySpan<int> starts = structure.PieceStarts;
+            for (int i = 0; i < starts.Length; i++)
+            {
+                solids.Add(new Solid(structure, starts[i], i + 1 < starts.Length ? starts[i + 1] : structure.TriangleCount));
+            }
+        }
+
         if (solids.Count == 0)
         {
-            throw new ImportException("The level has no solid scenery to walk on.");
+            throw new ImportException("The level has no walls and floors, and no solid scenery, to walk on.");
         }
 
         float tileSize = cell * TileCells;
@@ -168,20 +178,16 @@ public static class NavmeshBaker
             corner.X + (tileX + 1) * tileSize + border, solids.Max(solid => solid.High.Y) + 1, corner.Y + (tileZ + 1) * tileSize + border);
         int width = TileCells + config.BorderSize * 2;
 
-        // The library would treat scenery as hollow shells, and let people stand inside. These shapes all
-        // bulge outwards, so whatever is between the bottom and top of one in any grid square is solid.
+        // The library would treat everything as hollow shells, and let people stand inside. A shape
+        // that bulges outwards everywhere is solid between its bottom and its top in any grid square.
         var context = new RcContext();
         var columns = new List<(int Bottom, int Top, int Area)>?[width * width];
         foreach (Solid solid in solids)
         {
-            int[] areas = RcRecast.MarkWalkableTriangles(
-                context, steepest, solid.Points, solid.Triangles, solid.Triangles.Length / 3, config.WalkableAreaMod);
-            var shell = new RcHeightfield(width, width, low, high, cell, cellHeight, config.BorderSize);
-            RcRasterizations.RasterizeTriangles(
-                context, solid.Points, solid.Triangles, areas, areas.Length, shell, config.WalkableClimb);
+            RcHeightfield shell = Rasterize(solid.Triangles);
             for (int i = 0; i < shell.spans.Length; i++)
             {
-                if (shell.spans[i] is RcSpan first)
+                if (solid.BulgesOutwards && shell.spans[i] is RcSpan first)
                 {
                     RcSpan last = first;
                     while (last.next is not null)
@@ -191,6 +197,49 @@ public static class NavmeshBaker
 
                     (columns[i] ??= []).Add((first.smin, last.smax, last.area));
                 }
+                else
+                {
+                    // Any other shape keeps its surfaces as they are, to begin with.
+                    for (RcSpan? span = shell.spans[i]; span is not null; span = span.next)
+                    {
+                        (columns[i] ??= []).Add((span.smin, span.smax, span.area));
+                    }
+                }
+            }
+
+            if (solid.BulgesOutwards)
+            {
+                continue;
+            }
+
+            // Then it is filled between each face that looks down and the next above it that looks
+            // up, which is the inside of a closed shape. A floor with nothing under it stays a surface.
+            RcHeightfield undersides = Rasterize(solid.FacingDown);
+            RcHeightfield tops = Rasterize(solid.FacingUp);
+            for (int i = 0; i < undersides.spans.Length; i++)
+            {
+                for (RcSpan? under = undersides.spans[i]; under is not null; under = under.next)
+                {
+                    RcSpan? top = tops.spans[i];
+                    while (top is not null && top.smax < under.smin)
+                    {
+                        top = top.next;
+                    }
+
+                    if (top is not null)
+                    {
+                        (columns[i] ??= []).Add((under.smin, top.smax, top.area));
+                    }
+                }
+            }
+
+            RcHeightfield Rasterize(int[] triangles)
+            {
+                int[] areas = RcRecast.MarkWalkableTriangles(
+                    context, steepest, solid.Points, triangles, triangles.Length / 3, config.WalkableAreaMod);
+                var made = new RcHeightfield(width, width, low, high, cell, cellHeight, config.BorderSize);
+                RcRasterizations.RasterizeTriangles(context, solid.Points, triangles, areas, areas.Length, made, config.WalkableClimb);
+                return made;
             }
         }
 
@@ -314,7 +363,7 @@ public static class NavmeshBaker
 
     private readonly record struct Jump(Vector3 Start, Vector3 End, bool IsOneWay);
 
-    /// <summary>A piece of scenery as triangles, where it is placed.</summary>
+    /// <summary>A piece of scenery, or of the level's walls and floors, as triangles, where it is.</summary>
     private sealed class Solid
     {
         public Solid(SceneryTag tag, SceneryPlacement placement)
@@ -325,11 +374,82 @@ public static class NavmeshBaker
             Points = [.. placed.SelectMany(point => new[] { point.X, point.Y, point.Z })];
             Low = placed.Aggregate(Vector3.Min);
             High = placed.Aggregate(Vector3.Max);
+            BulgesOutwards = true;
+            FacingDown = FacingUp = [];
+        }
+
+        /// <summary>One piece of a structure: the triangles from one number up to another.</summary>
+        public Solid(StructureTag structure, int first, int end)
+        {
+            // Only the corners this piece uses, numbered from 0 in the order they are met.
+            ReadOnlySpan<Vector3> vertices = structure.Vertices;
+            ReadOnlySpan<StructureTriangle> triangles = structure.Triangles[first..end];
+            var numbers = new Dictionary<int, int>();
+            var placed = new List<Vector3>();
+            var corners = new List<int>();
+            var down = new List<int>();
+            var up = new List<int>();
+            foreach (StructureTriangle triangle in triangles)
+            {
+                int a = Number(triangle.A, vertices);
+                int b = Number(triangle.B, vertices);
+                int c = Number(triangle.C, vertices);
+                corners.AddRange([a, b, c]);
+                float lean = Vector3.Normalize(Vector3.Cross(placed[b] - placed[a], placed[c] - placed[a])).Y;
+                if (lean < -0.01f)
+                {
+                    down.AddRange([a, b, c]);
+                }
+                else if (lean > 0.01f)
+                {
+                    up.AddRange([a, b, c]);
+                }
+            }
+
+            // It bulges outwards everywhere if none of its corners is in front of any of its faces.
+            // Every brush is like that, and every piece left when one is cut. A sculpted one is not.
+            bool bulges = true;
+            foreach (StructureTriangle triangle in triangles)
+            {
+                Vector3 a = vertices[triangle.A];
+                Vector3 normal = Vector3.Normalize(Vector3.Cross(vertices[triangle.B] - a, vertices[triangle.C] - a));
+                foreach (Vector3 point in placed)
+                {
+                    bulges &= Vector3.Dot(point - a, normal) <= 0.001f;
+                }
+            }
+
+            Points = [.. placed.SelectMany(point => new[] { point.X, point.Y, point.Z })];
+            Triangles = [.. corners];
+            (FacingDown, FacingUp) = ([.. down], [.. up]);
+            Low = placed.Aggregate(Vector3.Min);
+            High = placed.Aggregate(Vector3.Max);
+            BulgesOutwards = bulges;
+
+            int Number(int corner, ReadOnlySpan<Vector3> all)
+            {
+                if (!numbers.TryGetValue(corner, out int number))
+                {
+                    number = placed.Count;
+                    placed.Add(all[corner]);
+                    numbers.Add(corner, number);
+                }
+
+                return number;
+            }
         }
 
         public float[] Points { get; }
 
         public int[] Triangles { get; }
+
+        /// <summary>True for a shape with no dents, which is solid from its bottom to its top wherever it is.</summary>
+        public bool BulgesOutwards { get; }
+
+        /// <summary>The triangles that look down, and the ones that look up. Only used for a shape with dents.</summary>
+        public int[] FacingDown { get; }
+
+        public int[] FacingUp { get; }
 
         public Vector3 Low { get; }
 

@@ -18,6 +18,9 @@ public sealed partial class ScenarioTag : Tag
     [TagField("How physics behaves in this level. With none, normal values are used.")]
     public TagReference<PhysicsSettingsTag> Physics { get; private set; }
 
+    [TagField("The level's walls and floors, brought in from a level editor with Tool's import-level. With none, the level is only what is placed in it.")]
+    public TagReference<StructureTag> Structure { get; private set; }
+
     [TagField("Who the player is. With none, there is only a camera.")]
     public TagReference<BipedTag> Player { get; private set; }
 

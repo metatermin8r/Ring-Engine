@@ -18,6 +18,7 @@ stop and flag it.
 - Skeletons, clips and bringing a character in: `docs/animation.md`
 - How characters find their way: `docs/navigation.md`
 - Builder, the level editor: `docs/builder.md`
+- A level's walls and floors, and bringing them in: `docs/levels.md`
 - Determinism check: `dotnet run --project src/Tool -- check-determinism levels/demo.scenario`
 - Parked decisions: `docs/open-questions.md`
 - Designs decided but not built yet: `docs/decisions.md`

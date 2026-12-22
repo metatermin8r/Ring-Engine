@@ -12,6 +12,7 @@ internal enum ImportKind
     Dialogue,
     Animations,
     Weapon,
+    Level,
 }
 
 /// <summary>Runs the import commands.</summary>
@@ -78,6 +79,14 @@ internal static class ImportCommand
 
         string tagName = rest.Count == 2 ? rest[1] : string.Join('/', parts.Select(Importer.CleanName));
 
+        // A level's second word is the scenario to give it to. Its own tags keep the file's place, as every import's do.
+        string? level = null;
+        if (kind == ImportKind.Level && rest.Count == 2)
+        {
+            level = rest[1].EndsWith(".scenario", StringComparison.Ordinal) ? rest[1] : rest[1] + ".scenario";
+            tagName = isInData ? string.Join('/', parts.Select(Importer.CleanName)) : Path.ChangeExtension(level, null);
+        }
+
         // Never record a full path: it would differ on every computer and show the user's name.
         string sourceName = isInData ? inData : Path.GetFileName(file);
         try
@@ -87,6 +96,7 @@ internal static class ImportCommand
             {
                 ImportKind.Model => Importer.ImportModel(library, file, tagName, sourceName, fresh, turn),
                 ImportKind.Weapon => Importer.ImportWeapon(library, file, tagName, sourceName, like, fresh, turn),
+                ImportKind.Level => Importer.ImportLevel(library, file, tagName, sourceName, level, fresh),
                 ImportKind.Animations => Importer.ImportAnimations(library, file, tagName, sourceName, fresh, turn),
                 ImportKind.Bitmap => Importer.ImportBitmap(library, file, tagName, sourceName, fresh),
                 ImportKind.Sound => Importer.ImportSound(library, file, tagName, sourceName, fresh),

@@ -157,7 +157,9 @@ such as dropships. Bipeds ignore it, and nothing sets it from the keyboard yet.
 age, so an explosion looks the same in a replay or after going back to a checkpoint.
 
 **Projectiles do not use Jolt.** When two surfaces are equally near, its answer can
-depend on things that are not saved. `RayCaster` always picks the lower slot.
+depend on things that are not saved. `RayCaster` always picks the lower slot. The
+level's own [walls and floors](levels.md) are tested first, against their triangles, and
+win a tie with any object.
 
 ## Not here yet
 

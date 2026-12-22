@@ -4,9 +4,11 @@ using Engine.Core.Tags;
 
 namespace Engine.Core.Objects;
 
+/// <param name="Handle">The object that was hit. None for the level's own walls and floors, which are not an object.</param>
 /// <param name="Point">Where the line met the surface. With a radius, where the middle of the ball was.</param>
 /// <param name="Normal">Which way the surface faces where it was hit.</param>
-public readonly record struct RayHit(DatumHandle Handle, float Distance, Vector3 Point, Vector3 Normal);
+/// <param name="IsStructure">True if it was the level's structure that was hit.</param>
+public readonly record struct RayHit(DatumHandle Handle, float Distance, Vector3 Point, Vector3 Normal, bool IsStructure = false);
 
 public enum RayTarget
 {
@@ -22,9 +24,10 @@ public enum RayTarget
 
 /// <summary>
 /// Finds what a line through the world hits first, using each object's simple
-/// shape. This does not use the physics library: when two surfaces are equally
-/// near, its answer can depend on things that are not saved. Here it is always the
-/// one in the lower slot.
+/// shape and the triangles of the level's structure. This does not use the physics
+/// library: when two surfaces are equally near, its answer can depend on things that
+/// are not saved. Here it is always the structure before any object, and then the
+/// object in the lower slot.
 /// </summary>
 public static class RayCaster
 {
@@ -40,7 +43,10 @@ public static class RayCaster
         float radius = 0,
         DatumHandle ignore = default)
     {
-        RayHit? nearest = null;
+        // The level's walls and floors stop everything, and are in view of everyone.
+        RayHit? nearest = world.Level.Structure?.Cast(origin, direction, distance, radius) is var (wallDistance, wallNormal, _)
+            ? new RayHit(DatumHandle.None, wallDistance, origin + direction * wallDistance, wallNormal, IsStructure: true)
+            : null;
         foreach (DatumHandle handle in world.Objects)
         {
             ref readonly ObjectData data = ref world.State.Objects.Get(handle);

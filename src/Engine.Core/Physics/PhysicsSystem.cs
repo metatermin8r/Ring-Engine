@@ -42,6 +42,9 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     /// <summary>Not for bodies: says what a walking biped is stopped by.</summary>
     private const ushort WalkingLayer = 3;
 
+    /// <summary>The body of the level's walls and floors. Objects' bodies are numbered below this, by their place in the pool.</summary>
+    private const uint StructureBody = GameState.MaxObjects;
+
     private readonly World _world;
     private readonly Entry[] _entries = new Entry[GameState.MaxObjects];
     private readonly Dictionary<Tag, IntPtr> _shapes = [];
@@ -61,6 +64,12 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     private IntPtr _recorder;
     private int _moving;
 
+    // The level's walls and floors. Its shape takes a while to make, so it is kept from one
+    // start of the level to the next, for as long as the level's structure is the same tag.
+    private StructureTag? _structure;
+    private IntPtr _structureShape;
+    private bool _hasStructureBody;
+
     public PhysicsSystem(World world)
     {
         _world = world;
@@ -68,7 +77,11 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         Create();
     }
 
-    ~PhysicsSystem() => Release();
+    ~PhysicsSystem()
+    {
+        Release();
+        ReleaseStructureShape();
+    }
 
     private enum BodyKind
     {
@@ -91,6 +104,7 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     public void Dispose()
     {
         Release();
+        ReleaseStructureShape();
         GC.SuppressFinalize(this);
     }
 
@@ -298,6 +312,7 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     {
         Release();
         Create();
+        MatchStructure();
     }
 
     public void Write(Span<byte> destination)
@@ -369,6 +384,7 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     /// <summary>Removes bodies whose objects are gone or different, then adds any that are missing.</summary>
     private void MatchBodiesToObjects()
     {
+        MatchStructure();
         DatumPool<ObjectData> objects = _world.State.Objects;
         for (int i = 0; i < _entries.Length; i++)
         {
@@ -398,6 +414,107 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
             {
                 Add(handle);
             }
+        }
+    }
+
+    // ---- The level ----
+
+    /// <summary>
+    /// Gives the level's walls and floors their one fixed body, or takes it away if the
+    /// level has none. It is not an object, so it is here from the moment the level starts
+    /// and never comes or goes during play. Its number is past every object's, so the
+    /// order bodies are made in is the same whatever is placed.
+    /// </summary>
+    private void MatchStructure()
+    {
+        StructureTag? wanted = _world.Level?.Scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag tag }
+            && tag.TriangleCount > 0 && tag.FindDataProblem() is null ? tag : null;
+        if (_hasStructureBody && wanted == _structure)
+        {
+            return;
+        }
+
+        if (_hasStructureBody)
+        {
+            JoltPhysics.BodyInterface_RemoveBody(Bodies, StructureBody);
+            JoltPhysics.BodyInterface_DestroyBody(Bodies, StructureBody);
+            _hasStructureBody = false;
+        }
+
+        if (wanted != _structure)
+        {
+            ReleaseStructureShape();
+            _structure = wanted;
+        }
+
+        if (wanted is null)
+        {
+            return;
+        }
+
+        if (_structureShape == IntPtr.Zero)
+        {
+            _structureShape = MakeMesh(wanted);
+        }
+
+        BodyCreationSettings settings = default;
+        JoltPhysics.BodyCreationSettings_SetDefault(&settings);
+        settings.Position = ToJoltPosition(Vector3.Zero);
+        settings.Rotation = ToJolt(Quaternion.Identity);
+        settings.Shape = _structureShape;
+        settings.Friction = Settings.Friction;
+        settings.Restitution = Settings.Bounciness;
+        settings.MotionType = MotionType.Static;
+        settings.ObjectLayer = FixedLayer;
+        if (JoltPhysics.BodyInterface_CreateBodyWithID(Bodies, StructureBody, &settings) == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("Jolt would not create a body for the level's structure.");
+        }
+
+        JoltPhysics.BodyInterface_AddBody(Bodies, StructureBody, Activation.DontActivate);
+        _hasStructureBody = true;
+    }
+
+    /// <summary>
+    /// Makes Jolt's shape for a structure: its triangles as they are. Only the front of
+    /// a triangle stops anything, as in Halo, and Jolt counts corners the same way round
+    /// as we do, counter-clockwise seen from the front.
+    /// </summary>
+    private static IntPtr MakeMesh(StructureTag structure)
+    {
+        ReadOnlySpan<Vector3> vertices = structure.Vertices;
+        ReadOnlySpan<StructureTriangle> triangles = structure.Triangles;
+        var points = new Vec3[vertices.Length];
+        var corners = new IndexedTriangle[triangles.Length];
+        for (int i = 0; i < points.Length; i++)
+        {
+            points[i] = ToJolt(vertices[i]);
+        }
+
+        for (int i = 0; i < corners.Length; i++)
+        {
+            corners[i] = new IndexedTriangle { I1 = (uint)triangles[i].A, I2 = (uint)triangles[i].B, I3 = (uint)triangles[i].C };
+        }
+
+        IntPtr shape;
+        fixed (Vec3* firstPoint = points)
+        fixed (IndexedTriangle* firstCorner = corners)
+        {
+            // Made directly, as every other shape here is. A shape made through the binding's
+            // settings is freed along with them, which leaves the body holding nothing.
+            shape = JoltPhysics.MeshShape_Create(firstPoint, points.Length, firstCorner, corners.Length);
+        }
+
+        return shape != IntPtr.Zero ? shape
+            : throw new InvalidOperationException("Jolt could not make a shape from the level's structure. Import the level again.");
+    }
+
+    private void ReleaseStructureShape()
+    {
+        if (_structureShape != IntPtr.Zero)
+        {
+            JoltPhysics.Shape_Destroy(_structureShape);
+            _structureShape = IntPtr.Zero;
         }
     }
 
@@ -540,7 +657,7 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
 
         _system = JoltPhysics.PhysicsSystem_Create();
         JoltPhysics.PhysicsSystem_Init(
-            _system, GameState.MaxObjects, 0, MaxBodyPairs, MaxContacts, _broadLayers, _layerFilter, _layerPairs);
+            _system, GameState.MaxObjects + 1, 0, MaxBodyPairs, MaxContacts, _broadLayers, _layerFilter, _layerPairs);
         _walkingBroadFilter = JoltPhysics.PhysicsSystem_GetDefaultBroadPhaseLayerFilter(_system, WalkingLayer);
         _walkingFilter = JoltPhysics.PhysicsSystem_GetDefaultLayerFilter(_system, WalkingLayer);
         _bodyFilter = JoltPhysics.BodyFilter_Create(
@@ -564,6 +681,13 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
             {
                 RemoveBody(i);
             }
+        }
+
+        if (_hasStructureBody)
+        {
+            JoltPhysics.BodyInterface_RemoveBody(Bodies, StructureBody);
+            JoltPhysics.BodyInterface_DestroyBody(Bodies, StructureBody);
+            _hasStructureBody = false;
         }
 
         foreach (IntPtr shape in _shapes.Values)

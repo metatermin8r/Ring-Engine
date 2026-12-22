@@ -366,6 +366,12 @@ public sealed class Senses
         }
 
         Vector3 direction = step / distance;
+        if (_world.Level.Structure?.Cast(from, direction, distance) is not null)
+        {
+            // A wall of the level is in the way.
+            return false;
+        }
+
         foreach (ref readonly Blocker blocker in _blockers.AsSpan(0, _blockerCount))
         {
             // The quickest test there is: most things are nowhere near the line.

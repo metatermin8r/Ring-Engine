@@ -3,6 +3,7 @@
   "version": 2,
   "description": "A yard to try everything in: stacks of crates, a lift, steps, a ramp, and two sides that fight over it.",
   "physics": "globals/default.physics_settings",
+  "structure": null,
   "player": "objects/characters/trooper/trooper.biped",
   "player_starts": [
     {

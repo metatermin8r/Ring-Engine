@@ -301,6 +301,7 @@ public sealed class TagTypes
     public static TagTypes Engine { get; } = new(
         typeof(ScenarioTag),
         typeof(NavmeshTag),
+        typeof(StructureTag),
         typeof(SceneryTag),
         typeof(CrateTag),
         typeof(DeviceMachineTag),

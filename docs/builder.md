@@ -31,6 +31,10 @@ the tick, where the camera is, and whether pathfinding is out of date.
 Hold the right mouse button in the Game window to look. While holding it, W A S D move, E
 and Q go up and down, and Shift goes faster.
 
+**The level's walls and floors** are drawn and cannot be picked or moved: they come
+from a level editor. See [levels](levels.md). When they are imported again, the level
+starts again with you where you were.
+
 **Tags saved elsewhere are picked up by themselves.** Once a second Builder looks for
 tags that another program has saved, such as a model in Lifeworker or an import by Tool.
 It reads them again and the level carries on: nothing starts over, and the Output window

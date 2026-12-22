@@ -161,8 +161,7 @@ complying. "It would be easier to..." is never a justification.
 | Editor UI | **Dear ImGui**, via `Hexa.NET.ImGui`, with `Hexa.NET.ImGuizmo` for move and rotate handles | Reflection-driven property grids = Lifeworker. |
 | Pathfinding | **DotRecast**, via `DotRecast.Core`, `DotRecast.Recast` and `DotRecast.Detour` pinned to `2026.3.1` | Passed the Phase 7 spike (`/spikes/pathfinding-determinism`). Used only to bake the navmesh, on one thread, and for simple queries (nearest point, height, ray cast, distance to wall). Path search, corner finding and crowd avoidance are our own; `DotRecast.Detour.Crowd` is not sanctioned. Changing the version means rerunning the spike. Halo *semantics* (baked generation, hints as off-mesh links, obstacle thresholds) layered on top. Not sector-coalescing (see Part IV). |
 | Test framework | **xUnit** | `Tests` project only: `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk`. |
-| Asset interchange | glTF (models/clips), PNG/TGA (textures), read with `SharpGLTF.Core` and `StbImageSharp`; WAV (sounds), read by our own code; `.ptah` (levels), read with `Ptah.Core` | Importers only; the game never opens source files. Blender exporters in Python are the only sanctioned Python. |
-| Level import | **Ptah.Core**, the developer's own brush level editor library, as a built DLL in `lib/Ptah.Core/`, rebuilt from a Ptah checkout by `scripts/update-ptah-core.ps1` | Importers only: `Engine.Core`'s level import calls it, and simulation code never does. Its static counters number brushes during an import and never touch game state. A new build of it means importing the test levels again. The Ptah repo carries an MIT-compatible licence before the DLL is committed. |
+| Asset interchange | glTF (models/clips/levels), PNG/TGA (textures), read with `SharpGLTF.Core` and `StbImageSharp`; WAV (sounds), read by our own code | Importers only; the game never opens source files. Blender exporters in Python are the only sanctioned Python. |
 | Tick rate | 60 Hz fixed | Law 3. |
 | Serialization | Custom reflection-driven tag serializer; state block is manual/binary | Tag files: versioned JSON text, read and written with .NET's built-in JSON support. Bulk data (vertices, pixels) goes in a compressed `.data` file beside the tag. State block: raw and fast. |
 | Repo | Single repo, single solution | `Engine.Core`, `Game`, `Builder`, `Lifeworker`, `Tool`, `Tests`. |
@@ -393,8 +392,7 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
   `snake_case` (`ai_place`, `device_set_position`).
 - **Repo layout:** this file at the root, `/src` (solution), `/data` (source
   assets), `/tags` (loose tags), `/docs` (knowledge base, design notes,
-  per-phase retros), `/scripts` (Blender exporters, build scripts), `/lib`
-  (built DLLs sanctioned in Part II, each with the script that rebuilds it), `/spikes`
+  per-phase retros), `/scripts` (Blender exporters, build scripts), `/spikes`
   (throwaway experiments, outside the solution and CI; their packages are not
   sanctioned engine dependencies).
 - **Acceptance tests:** the knowledge base lists candidates, scoped as follows.
@@ -468,6 +466,8 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
 - **2026-12-19 (v1.9):** `.ptah` added as a source format, read through Ptah.Core.
 - **2026-12-19 (v1.9):** `/lib` added to the repo layout, as the home of built DLLs
   that are sanctioned dependencies.
+- **2026-12-22 (v1.10):** Ptah.Core, `.ptah` and `/lib` removed: levels come in as glTF,
+  which we already read, so no outside library is needed.
 
 ---
 
@@ -490,5 +490,5 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
 
 ---
 
-*v1.9 — amended 2026-12-19 (v1.0 ratified [DATE]). Read Part I again before
+*v1.10 — amended 2026-12-22 (v1.0 ratified [DATE]). Read Part I again before
 every phase kickoff.*

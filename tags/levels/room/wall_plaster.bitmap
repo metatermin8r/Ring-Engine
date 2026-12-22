@@ -1,0 +1,9 @@
+{
+  "tag": "bitmap",
+  "version": 1,
+  "source": "levels/room/room.glb",
+  "filter": "smooth",
+  "width": 64,
+  "height": 64,
+  "pixels": { "bytes": 16384, "hash": "fb17f1549a5bb00e" }
+}
