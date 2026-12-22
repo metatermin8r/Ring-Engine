@@ -302,6 +302,40 @@ public sealed class StructureTests : IDisposable
     }
 
     [Fact]
+    public void TheRoomsScript_PlacesMoreOfThem_WhenThePlayerCrossesTheMiddle()
+    {
+        var log = new ScriptLog();
+        using var world = new World(Level.Load(_library.Load(Room + ".scenario")!), log);
+        Assert.Empty(world.Level.ScriptErrors);
+        for (int i = 0; i < 120; i++)
+        {
+            world.Update();
+        }
+
+        // Standing at the start, nothing has happened: nobody extra, and no crate on the porch.
+        Assert.Equal(0, world.Evaluate("(ai_living_count backup)").Value.AsInteger);
+        Assert.False(world.Evaluate("(object_exists reward)").Value.AsBoolean);
+        Assert.DoesNotContain(log.Lines, line => line.Contains("They heard you", StringComparison.Ordinal));
+
+        // The middle of the room is five meters ahead.
+        for (int i = 0; i < 400 && world.Evaluate("(ai_living_count backup)").Value.AsInteger == 0; i++)
+        {
+            world.Update(PlayerInput.From(new Vector2(0, 1), 0, 0, PlayerButtons.None));
+        }
+
+        Assert.Contains(log.Lines, line => line.Contains("They heard you", StringComparison.Ordinal));
+        Assert.Equal(2, world.Evaluate("(list_count (ai_actors backup))").Value.AsInteger);
+        Assert.True(world.Evaluate("(volume_test_objects_all porch (ai_actors backup))").Value.AsBoolean);
+
+        // The script's own way back puts the player on the flag at the start, if they lived.
+        if (world.Objects.Exists(world.Player.Biped))
+        {
+            Assert.Null(world.Evaluate("(back_to_start)").Error);
+            AssertNear(new Vector3(0, 0.95f, 6), world.Objects.Get(world.Player.Biped).Position);
+        }
+    }
+
+    [Fact]
     public void AFightInTheRoom_GoesThroughTheDoorway_AndPlaysOutTheSameEveryTime()
     {
         ulong Play(out bool cameIn, out int shots)

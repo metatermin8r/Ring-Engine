@@ -336,10 +336,8 @@ length changes replays and makes old saves stale. The simulation still never rea
 **What RingScript adds next.** Goes in [RingScript](ringscript.md). Missing verbs come
 in this order, by how soon a first level needs them.
 
-1. Trigger volumes, cutscene flags, players and lists of objects. This needs scenario
-   blocks for volumes and flags, a "placed only by script" flag on placements, value
-   types for an object and a list, and a pool of lists in the state block. A list drops
-   removed objects when read, by checking their handles.
+1. Trigger volumes, cutscene flags, players and lists of objects. **Built**: see
+   [RingScript](ringscript.md).
 2. Saving and game flow, on the checkpoint design. Halo: Combat Evolved's three save
    verbs match its three kinds of request. Also cancel, whether it is safe, won, lost
    and reverted.

@@ -25,21 +25,21 @@ internal static class ObjectVerbs
                 context.Objects.CreatePlaced(arguments[0].Bits);
                 return ScriptValue.Void;
             }),
-        new("object_destroy", ScriptType.Void, [ScriptType.ObjectName], "Removes a named object, if it exists.",
+        new("object_destroy", ScriptType.Void, [ScriptType.Object], "Removes an object, if it exists.",
             (context, arguments) =>
             {
-                context.Objects.Destroy(context.Objects.FindPlaced(arguments[0].Bits));
+                context.Objects.Destroy(context.GetObject(arguments[0]));
                 return ScriptValue.Void;
             }),
-        new("object_exists", ScriptType.Boolean, [ScriptType.ObjectName], "True if a named object exists.",
-            (context, arguments) => ScriptValue.FromBoolean(!context.Objects.FindPlaced(arguments[0].Bits).IsNone)),
+        new("object_exists", ScriptType.Boolean, [ScriptType.Object], "True if an object exists.",
+            (context, arguments) => ScriptValue.FromBoolean(!context.GetObject(arguments[0]).IsNone)),
         new("object_count", ScriptType.Long, [], "How many objects exist, scenery included.",
             (context, arguments) => ScriptValue.FromLong(context.Objects.Count)),
-        new("object_set_position", ScriptType.Void, [ScriptType.ObjectName, ScriptType.Real, ScriptType.Real, ScriptType.Real],
-            "Moves a named object to x, y, z. Scenery cannot be moved.",
+        new("object_set_position", ScriptType.Void, [ScriptType.Object, ScriptType.Real, ScriptType.Real, ScriptType.Real],
+            "Moves an object to x, y, z. Scenery cannot be moved.",
             (context, arguments) =>
             {
-                DatumHandle handle = context.Objects.FindPlaced(arguments[0].Bits);
+                DatumHandle handle = context.GetObject(arguments[0]);
                 if (handle.IsNone)
                 {
                     return ScriptValue.Void;
@@ -56,11 +56,11 @@ internal static class ObjectVerbs
                 context.Objects.SetTransform(handle, position, data.Rotation);
                 return ScriptValue.Void;
             }),
-        new("object_push", ScriptType.Void, [ScriptType.ObjectName, ScriptType.Real, ScriptType.Real, ScriptType.Real],
-            "Shoves a named object along x, y, z. Heavier objects need a harder push.",
+        new("object_push", ScriptType.Void, [ScriptType.Object, ScriptType.Real, ScriptType.Real, ScriptType.Real],
+            "Shoves an object along x, y, z. Heavier objects need a harder push.",
             (context, arguments) =>
             {
-                DatumHandle handle = context.Objects.FindPlaced(arguments[0].Bits);
+                DatumHandle handle = context.GetObject(arguments[0]);
                 if (!handle.IsNone)
                 {
                     var push = new Vector3(arguments[1].AsReal, arguments[2].AsReal, arguments[3].AsReal);
@@ -69,11 +69,11 @@ internal static class ObjectVerbs
 
                 return ScriptValue.Void;
             }),
-        new("object_damage", ScriptType.Void, [ScriptType.ObjectName, ScriptType.Real],
-            "Hurts a named biped. Does nothing to other objects.",
+        new("object_damage", ScriptType.Void, [ScriptType.Object, ScriptType.Real],
+            "Hurts a biped. Does nothing to other objects.",
             (context, arguments) =>
             {
-                DatumHandle handle = context.Objects.FindPlaced(arguments[0].Bits);
+                DatumHandle handle = context.GetObject(arguments[0]);
                 if (!handle.IsNone)
                 {
                     Damage.Apply(context.World, handle, arguments[1].AsReal, Vector3.Zero, Vector3.Zero, DatumHandle.None);
@@ -81,11 +81,11 @@ internal static class ObjectVerbs
 
                 return ScriptValue.Void;
             }),
-        new("object_health", ScriptType.Real, [ScriptType.ObjectName],
-            "The health and shield a named biped has left. 0 if it is gone, or is not a biped.",
+        new("object_health", ScriptType.Real, [ScriptType.Object],
+            "The health and shield a biped has left. 0 if it is gone, or is not a biped.",
             (context, arguments) =>
             {
-                DatumHandle handle = context.Objects.FindPlaced(arguments[0].Bits);
+                DatumHandle handle = context.GetObject(arguments[0]);
                 if (handle.IsNone || context.Objects.Get(handle).Type != ObjectType.Biped)
                 {
                     return ScriptValue.FromReal(0);

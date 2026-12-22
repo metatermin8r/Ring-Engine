@@ -13,6 +13,8 @@ public sealed class ScriptCompiler
     private readonly ScriptVerbs _verbs;
     private readonly ImmutableDictionary<string, int> _objectNames;
     private readonly ImmutableDictionary<string, int> _aiNames;
+    private readonly ImmutableDictionary<string, int> _volumeNames;
+    private readonly ImmutableDictionary<string, int> _flagNames;
     private readonly List<ScriptNode> _nodes = [];
     private readonly List<string> _strings = [];
     private readonly List<ScriptGlobal> _globals = [];
@@ -22,27 +24,35 @@ public sealed class ScriptCompiler
     private readonly Dictionary<string, int> _scriptIndex = [];
 
     private ScriptCompiler(
-        ScriptVerbs verbs, ImmutableDictionary<string, int> objectNames, ImmutableDictionary<string, int> aiNames)
+        ScriptVerbs verbs, ImmutableDictionary<string, int> objectNames, ImmutableDictionary<string, int> aiNames,
+        ImmutableDictionary<string, int> volumeNames, ImmutableDictionary<string, int> flagNames)
     {
         _verbs = verbs;
         _objectNames = objectNames;
         _aiNames = aiNames;
+        _volumeNames = volumeNames;
+        _flagNames = flagNames;
     }
 
     /// <param name="objectNames">Names scripts can use for objects, and the number each stands for.</param>
     /// <param name="aiNames">The same, for encounters and squads.</param>
+    /// <param name="volumeNames">The same, for trigger volumes.</param>
+    /// <param name="flagNames">The same, for cutscene flags.</param>
     public static ScriptCompileResult Compile(
         string source, ScriptVerbs verbs, IReadOnlyDictionary<string, int>? objectNames = null,
-        IReadOnlyDictionary<string, int>? aiNames = null)
+        IReadOnlyDictionary<string, int>? aiNames = null, IReadOnlyDictionary<string, int>? volumeNames = null,
+        IReadOnlyDictionary<string, int>? flagNames = null)
     {
-        ImmutableDictionary<string, int> names = objectNames?.ToImmutableDictionary() ?? ImmutableDictionary<string, int>.Empty;
-        ImmutableDictionary<string, int> ai = aiNames?.ToImmutableDictionary() ?? ImmutableDictionary<string, int>.Empty;
         var errors = new List<ScriptError>();
         ScriptProgram? program = null;
-        Collect(errors, () => program = new ScriptCompiler(verbs, names, ai).CompileFile(source, errors));
+        var compiler = new ScriptCompiler(verbs, Keep(objectNames), Keep(aiNames), Keep(volumeNames), Keep(flagNames));
+        Collect(errors, () => program = compiler.CompileFile(source, errors));
         return new ScriptCompileResult(
             errors.Count == 0 ? program : null, [.. errors.OrderBy(error => error.Line)]);
     }
+
+    private static ImmutableDictionary<string, int> Keep(IReadOnlyDictionary<string, int>? names) =>
+        names?.ToImmutableDictionary() ?? ImmutableDictionary<string, int>.Empty;
 
     /// <summary>
     /// Compiles one console expression. The result is a copy of the program with
@@ -60,7 +70,8 @@ public sealed class ScriptCompiler
                 throw new ScriptErrorException(1, "Enter one expression at a time.");
             }
 
-            var compiler = new ScriptCompiler(program.Verbs, program.ObjectNames, program.AiNames);
+            var compiler = new ScriptCompiler(
+                program.Verbs, program.ObjectNames, program.AiNames, program.VolumeNames, program.FlagNames);
             compiler.LoadFrom(program);
             root = compiler.Expression(items[0]);
             return new ScriptCompileResult(compiler.Build(program.Fingerprint), []);
@@ -72,7 +83,8 @@ public sealed class ScriptCompiler
     }
 
     private ScriptProgram Build(ulong fingerprint) =>
-        new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], _verbs, _objectNames, _aiNames, fingerprint);
+        new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], _verbs, _objectNames, _aiNames, _volumeNames, _flagNames,
+            fingerprint);
 
     private void LoadFrom(ScriptProgram program)
     {
@@ -147,6 +159,16 @@ public sealed class ScriptCompiler
         foreach ((string name, int number) in _aiNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             identity.Append('\0').Append(name).Append(':').Append(number);
+        }
+
+        foreach ((string name, int number) in _volumeNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('#').Append(number);
+        }
+
+        foreach ((string name, int number) in _flagNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('@').Append(number);
         }
 
         return Build(StateHash.Compute(Encoding.UTF8.GetBytes(identity.ToString())));
@@ -259,8 +281,10 @@ public sealed class ScriptCompiler
         "long" => ScriptType.Long,
         "real" => ScriptType.Real,
         "string" => ScriptType.String,
+        "object" => ScriptType.Object,
+        "object_list" => ScriptType.ObjectList,
         _ => throw new ScriptErrorException(
-            syntax.Line, "The type must be void, boolean, short, long, real or string."),
+            syntax.Line, "The type must be void, boolean, short, long, real, string, object or object_list."),
     };
 
     // ---- Expressions ----
@@ -269,8 +293,29 @@ public sealed class ScriptCompiler
     {
         ScriptType.ObjectName => ObjectName(syntax),
         ScriptType.Ai => AiName(syntax),
+        ScriptType.TriggerVolume => PlaceName(syntax, _volumeNames, type, "trigger volume"),
+        ScriptType.CutsceneFlag => PlaceName(syntax, _flagNames, type, "cutscene flag"),
+
+        // The empty list needs no list, so it is written straight in.
+        ScriptType.ObjectList when IsNone(syntax) => Literal(ScriptValue.FromList(default), syntax.Line),
+
+        ScriptType.Object or ScriptType.ObjectList when syntax.Kind == SyntaxKind.String => ObjectName(syntax),
+
+        // A name where an object is expected means the object made from it. A global of that name comes first.
+        ScriptType.Object or ScriptType.ObjectList when syntax.Kind == SyntaxKind.Symbol
+            && !_globalIndex.ContainsKey(syntax.Text) && !IsNone(syntax) =>
+            Convert(ObjectName(syntax), type, syntax.Line),
         _ => Convert(Expression(syntax), type, syntax.Line),
     };
+
+    private static bool IsNone(Syntax syntax) => syntax is { Kind: SyntaxKind.Symbol, Text: "none" };
+
+    private int PlaceName(Syntax syntax, ImmutableDictionary<string, int> names, ScriptType type, string kind) =>
+        syntax.Kind == SyntaxKind.Symbol && names.TryGetValue(syntax.Text, out int number)
+            ? Literal(new ScriptValue(number, type), syntax.Line)
+            : throw new ScriptErrorException(syntax.Line, syntax.Kind == SyntaxKind.Symbol
+                ? $"There is no {kind} called '{syntax.Text}' in this level."
+                : $"Expected the name of a {kind}, without quotes.");
 
     private int AiName(Syntax syntax) =>
         syntax.Kind == SyntaxKind.Symbol && _aiNames.TryGetValue(syntax.Text, out int number)
@@ -298,6 +343,8 @@ public sealed class ScriptCompiler
                 return Literal(new ScriptValue(InternString(syntax.Text), ScriptType.String), syntax.Line);
             case SyntaxKind.Symbol when syntax.Text is "true" or "false":
                 return Literal(ScriptValue.FromBoolean(syntax.Text == "true"), syntax.Line);
+            case SyntaxKind.Symbol when IsNone(syntax):
+                return Literal(ScriptValue.FromObject(default), syntax.Line);
             case SyntaxKind.Symbol:
                 int global = FindGlobal(syntax);
                 return Add(NodeKind.Global, _globals[global].Type, global, syntax.Line);
@@ -576,12 +623,18 @@ public sealed class ScriptCompiler
             return node;
         }
 
+        // These need the running level, so they are never worked out here.
+        if (type is ScriptType.Object or ScriptType.ObjectList && from is ScriptType.ObjectName or ScriptType.Object)
+        {
+            return Add(NodeKind.Convert, type, 0, line, node);
+        }
+
         if (!IsNumber(from) || !IsNumber(type))
         {
-            string expected = type == ScriptType.Any ? "value" : type.ToString().ToLowerInvariant();
+            string expected = type == ScriptType.Any ? "a value" : Describe(type);
             throw new ScriptErrorException(line, from == ScriptType.Void
-                ? $"Expected a {expected}, but this has no value."
-                : $"Expected a {expected}, but this is a {from.ToString().ToLowerInvariant()}.");
+                ? $"Expected {expected}, but this has no value."
+                : $"Expected {expected}, but this is {Describe(from)}.");
         }
 
         if (_nodes[node].Kind != NodeKind.Literal)
@@ -597,6 +650,18 @@ public sealed class ScriptCompiler
 
         return Literal(literal.ConvertTo(type), line);
     }
+
+    /// <summary>What a type is called in a message, with "a" or "an" in front.</summary>
+    private static string Describe(ScriptType type) => type switch
+    {
+        ScriptType.ObjectName => "an object name",
+        ScriptType.Ai => "an encounter or squad",
+        ScriptType.Object => "an object",
+        ScriptType.ObjectList => "a list of objects",
+        ScriptType.TriggerVolume => "a trigger volume",
+        ScriptType.CutsceneFlag => "a cutscene flag",
+        _ => $"a {type.ToString().ToLowerInvariant()}",
+    };
 
     private static bool IsNumber(ScriptType type) => type is ScriptType.Short or ScriptType.Long or ScriptType.Real;
 

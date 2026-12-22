@@ -39,6 +39,12 @@ public sealed class LevelEditor
     /// <summary>Where the actors of an encounter may stand. These are inside an encounter, beside its squads.</summary>
     public const string FiringPositionBlock = "firing_positions";
 
+    /// <summary>Boxes that scripts test. Nothing is ever made from them either.</summary>
+    public const string VolumeBlock = "trigger_volumes";
+
+    /// <summary>Places that scripts move things to.</summary>
+    public const string FlagBlock = "cutscene_flags";
+
     private const string EncounterBlock = "encounters";
     private const string SquadBlock = "squads";
     private const string ActorPalette = "actor_palette";
@@ -328,6 +334,16 @@ public sealed class LevelEditor
         }
 
         var scenario = (ScenarioTag)Document.Slot.Tag;
+        for (int i = 0; i < scenario.TriggerVolumes.Count; i++)
+        {
+            yield return (new PlacedObject(VolumeBlock, i), DescribeNamed(scenario.TriggerVolumes[i].Name, "trigger volume"), "");
+        }
+
+        for (int i = 0; i < scenario.CutsceneFlags.Count; i++)
+        {
+            yield return (new PlacedObject(FlagBlock, i), DescribeNamed(scenario.CutsceneFlags[i].Name, "cutscene flag"), "");
+        }
+
         for (int i = 0; i < scenario.Encounters.Count; i++)
         {
             TagBlock<FiringPosition> positions = scenario.Encounters[i].FiringPositions;
@@ -356,12 +372,14 @@ public sealed class LevelEditor
         }
     }
 
+    private static string DescribeNamed(string name, string kind) => name.Length > 0 ? $"{name} - {kind}" : $"(no name) - {kind}";
+
     /// <summary>A squad's name, or failing that, its number.</summary>
     public static string DescribeSquad(Squad squad, int index) => squad.Name.Length > 0 ? squad.Name : $"squad {index + 1}";
 
     /// <summary>True for things that only mark a place, and never exist in the running level.</summary>
     public static bool IsMarker(PlacedObject placed) =>
-        placed.Block is StartBlock or JumpBlock or MovePositionBlock or FiringPositionBlock;
+        placed.Block is StartBlock or JumpBlock or MovePositionBlock or FiringPositionBlock or VolumeBlock or FlagBlock;
 
     /// <summary>Where a placement, encounter or squad is in the scenario: each block to go into, and which of its elements.</summary>
     /// <param name="placed">For an encounter or squad, anything with its numbers and an empty block name.</param>
@@ -420,6 +438,18 @@ public sealed class LevelEditor
             return (firing.Position, Quaternion.Identity, MarkerSize);
         }
 
+        if (element is TriggerVolume volume)
+        {
+            // The level stores a corner, but it is easier to move and turn by its middle.
+            Quaternion turned = Angles.ToQuaternion(volume.Rotation);
+            return (volume.Position + Vector3.Transform(volume.Size / 2, turned), turned, volume.Size);
+        }
+
+        if (element is CutsceneFlag flag)
+        {
+            return (flag.Position, Angles.ToQuaternion(flag.Rotation), MarkerSize);
+        }
+
         DatumHandle handle = FindLive(placed);
         if (!handle.IsNone)
         {
@@ -469,6 +499,12 @@ public sealed class LevelEditor
                 angles = Round(Angles.FromQuaternion(rotation), 2);
             }
 
+            if (element is TriggerVolume volume)
+            {
+                // What comes in is its middle. See GetSelected.
+                position -= Vector3.Transform(volume.Size / 2, Angles.ToQuaternion(angles));
+            }
+
             // Things in a squad can only turn to face a different way.
             element = TagEdits.Set(structure, element, "position", Round(position, 3));
             element = placed.Encounter >= 0
@@ -503,6 +539,47 @@ public sealed class LevelEditor
         TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "position", Round(position, 3));
         element = TagEdits.Set(field.Element!, element, "rotation", Round(new Vector3(yaw, 0, 0), 1));
         return Add(Document.Slot.Tag, field, GetBlock(StartBlock).Count, element);
+    }
+
+    /// <summary>Adds a trigger volume standing on a point of the ground, and selects it.</summary>
+    /// <returns>Why it could not be added, or null.</returns>
+    public string? PlaceVolume(Vector3 ground)
+    {
+        TagField field = GetField(VolumeBlock);
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "name", FindFreeName(VolumeBlock, "volume"));
+        Vector3 size = ((TriggerVolume)element).Size;
+        element = TagEdits.Set(field.Element!, element, "position", Round(ground - new Vector3(size.X / 2, 0, size.Z / 2), 3));
+        return Add(Document.Slot.Tag, field, GetBlock(VolumeBlock).Count, element);
+    }
+
+    /// <summary>Adds a cutscene flag, and selects it.</summary>
+    /// <returns>Why it could not be added, or null.</returns>
+    public string? PlaceFlag(Vector3 position, float yaw)
+    {
+        TagField field = GetField(FlagBlock);
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "name", FindFreeName(FlagBlock, "flag"));
+        element = TagEdits.Set(field.Element!, element, "position", Round(position, 3));
+        element = TagEdits.Set(field.Element!, element, "rotation", Round(new Vector3(yaw, 0, 0), 1));
+        return Add(Document.Slot.Tag, field, GetBlock(FlagBlock).Count, element);
+    }
+
+    /// <summary>The first of volume_1, volume_2 and so on that nothing in the block is called yet.</summary>
+    private string FindFreeName(string blockName, string kind)
+    {
+        ITagBlock block = GetBlock(blockName);
+        var taken = new HashSet<string>();
+        for (int i = 0; i < block.Count; i++)
+        {
+            taken.Add(((IPlacement)block[i]).Name);
+        }
+
+        int number = 1;
+        while (taken.Contains($"{kind}_{number}"))
+        {
+            number++;
+        }
+
+        return $"{kind}_{number}";
     }
 
     /// <summary>Adds a place where characters can jump, and selects its end.</summary>
@@ -706,11 +783,16 @@ public sealed class LevelEditor
 
         TagField field = GetField(placed.Block);
 
-        // Names must be different, so the copy starts without one.
+        // Names must be different, so the copy starts without one. Volumes and flags cannot do without, so they get a new one.
         Vector3 position = ((IPlacement)element).Position;
         if (!IsMarker(placed))
         {
             element = TagEdits.Set(field.Element!, element, "name", "");
+        }
+        else if (placed.Block is VolumeBlock or FlagBlock)
+        {
+            element = TagEdits.Set(
+                field.Element!, element, "name", FindFreeName(placed.Block, placed.Block == VolumeBlock ? "volume" : "flag"));
         }
 
         element = TagEdits.Set(field.Element!, element, "position", position + aside);

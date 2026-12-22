@@ -27,6 +27,14 @@ internal static class ActorVerbs
                 context.World.State.IsSpeechOff = arguments[0].AsBoolean ? 0 : 1;
                 return ScriptValue.Void;
             }),
+        new("ai_actors", ScriptType.ObjectList, [ScriptType.Ai],
+            "A list of the actors of an encounter or squad that are alive, in the order the level places them.",
+            (context, arguments) =>
+            {
+                ScriptValue list = context.NewList();
+                context.World.Actors.Squads.AddActors(arguments[0].Bits, list);
+                return list;
+            }),
         new("ai_place", ScriptType.Void, [ScriptType.Ai],
             "Places the actors of an encounter or squad at their starting locations. Doing it again places another lot.",
             (context, arguments) =>

@@ -422,6 +422,44 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
         }
     }
 
+    /// <summary>
+    /// Adds the bodies of an encounter's or squad's actors to a script's list, in
+    /// the order the level places them. Of two made from one placement, the one in
+    /// the earlier slot comes first.
+    /// </summary>
+    internal void AddActors(int ai, Scripting.ScriptValue list)
+    {
+        // Each pass adds whoever comes next, so nothing is allocated to sort them.
+        long last = -1;
+        while (true)
+        {
+            long next = long.MaxValue;
+            DatumHandle found = DatumHandle.None;
+            foreach (DatumHandle details in world.State.Bipeds)
+            {
+                if (!IsIn(Actors[details.Index], ai))
+                {
+                    continue;
+                }
+
+                DatumHandle body = world.State.Bipeds.Get(details).Object;
+                long order = (long)(world.Objects.Get(body).Placement + 1) << 16 | body.Index;
+                if (order > last && order < next)
+                {
+                    (next, found) = (order, body);
+                }
+            }
+
+            if (found.IsNone)
+            {
+                return;
+            }
+
+            world.Scripts.AddToList(list, found);
+            last = next;
+        }
+    }
+
     internal int CountLiving(int ai)
     {
         int living = 0;

@@ -105,6 +105,21 @@ public sealed class ObjectSystem
         _world.Physics.Teleport(handle, from);
     }
 
+    /// <summary>Turns an object where it stands. A biped looks that way; anything else takes the rotation whole.</summary>
+    public void SetFacing(DatumHandle handle, Quaternion rotation)
+    {
+        ref ObjectData data = ref Pool.Get(handle);
+        if (data.Type != ObjectType.Biped)
+        {
+            SetTransform(handle, data.Position, rotation);
+            return;
+        }
+
+        ref BipedData biped = ref _world.State.Bipeds.Get(data.Details);
+        (biped.Yaw, biped.Pitch) = BipedSystem.FindLook(rotation);
+        data.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
+    }
+
     /// <summary>The live object made from a placement, or none.</summary>
     public DatumHandle FindPlaced(int placement)
     {
@@ -157,9 +172,10 @@ public sealed class ObjectSystem
         }
     }
 
-    /// <summary>False for the actors of an encounter that waits for a script to place it.</summary>
+    /// <summary>False for what waits for a script: an object marked so, or the actors of an encounter marked so.</summary>
     private bool IsCreatedAtStart(Placement placement) => placement.Encounter < 0
-        || (_world.Level.Encounters[placement.Encounter].Source.Flags & EncounterFlags.NotInitiallyCreated) == 0;
+        ? placement.Source is not IObjectPlacement { NotPlaced: not NotPlaced.None }
+        : (_world.Level.Encounters[placement.Encounter].Source.Flags & EncounterFlags.NotInitiallyCreated) == 0;
 
     /// <summary>Brings live objects in line with an edited level. The world has already switched to it.</summary>
     /// <param name="old">The level as it was.</param>

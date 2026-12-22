@@ -40,7 +40,7 @@ public static class ScriptLanguage
         new("wake", "(wake <script>)", "Starts a dormant script, or wakes a sleeping one, on the next tick."),
     ];
 
-    private static readonly ImmutableHashSet<string> Reserved = [.. Forms.Select(form => form.Name), "true", "false"];
+    private static readonly ImmutableHashSet<string> Reserved = [.. Forms.Select(form => form.Name), "true", "false", "none"];
 
     public static bool IsReserved(string name) => Reserved.Contains(name);
 

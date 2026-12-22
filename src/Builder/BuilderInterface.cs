@@ -35,6 +35,11 @@ public sealed class BuilderInterface
     private const string Jump = "jump";
     private const string MovePosition = "move position";
     private const string FiringPosition = "firing position";
+    private const string TriggerVolume = "trigger volume";
+    private const string CutsceneFlag = "cutscene flag";
+
+    /// <summary>How far above the clicked ground a new cutscene flag goes: about the middle of a person.</summary>
+    private const float FlagHeight = 0.95f;
 
     private const float MoveSnap = 0.25f;
     private const float TurnSnap = 15;
@@ -71,6 +76,10 @@ public sealed class BuilderInterface
             new Folder("Weapons", FindBlock("weapon")),
             new Folder("Machines", FindBlock("device_machine"))),
         new Folder("AI", Encounters, new Folder("Jumps", LevelEditor.JumpBlock)),
+        new Folder(
+            "Script",
+            new Folder("Trigger volumes", LevelEditor.VolumeBlock),
+            new Folder("Cutscene flags", LevelEditor.FlagBlock)),
         new Folder("Player starts", LevelEditor.StartBlock));
 
     private readonly TagWorkspace _workspace;
@@ -896,6 +905,16 @@ public sealed class BuilderInterface
             choices.Add(Jump);
         }
 
+        if (_folder.Blocks.Contains(LevelEditor.VolumeBlock))
+        {
+            choices.Add(TriggerVolume);
+        }
+
+        if (_folder.Blocks.Contains(LevelEditor.FlagBlock))
+        {
+            choices.Add(CutsceneFlag);
+        }
+
         foreach (string path in _paths)
         {
             if (LevelEditor.FindBlock(Path.GetExtension(path).TrimStart('.')) is string block && _folder.Blocks.Contains(block))
@@ -939,6 +958,8 @@ public sealed class BuilderInterface
         }
 
         DrawStarts(lines, view * projection);
+        DrawVolumes(lines, view * projection);
+        DrawFlags(lines, view * projection);
         DrawSquads(lines, view * projection);
         DrawPositions(lines, view * projection);
         DrawJumps(lines, view * projection);
@@ -1048,6 +1069,60 @@ public sealed class BuilderInterface
                 lines.AddLine(ToScreen(from), ToScreen(to), Color, Ui.Size(3));
                 lines.AddCircleFilled(ToScreen(from), Ui.Size(7), Color);
                 lines.AddText(ToScreen(from) + Ui.Size(10, -9), Color, $"start {i + 1}");
+            }
+        }
+    }
+
+    /// <summary>Draws every trigger volume as a box with its name. One with the player inside is brighter.</summary>
+    private void DrawVolumes(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        const uint Empty = 0xFF40A0E0;
+        const uint Entered = 0xFF40FFFF;
+        World world = _editor!.World;
+        DatumHandle player = world.Objects.Exists(world.Player.Biped) ? world.Player.Biped : DatumHandle.None;
+        var scenario = (ScenarioTag)_editor.Document.Slot.Tag;
+        Span<Vector3> corners = stackalloc Vector3[8];
+        for (int i = 0; i < scenario.TriggerVolumes.Count; i++)
+        {
+            TriggerVolume volume = scenario.TriggerVolumes[i];
+            Quaternion turned = Angles.ToQuaternion(volume.Rotation);
+            var box = new VolumeInfo(volume.Position, Quaternion.Conjugate(turned), volume.Size);
+            uint color = !player.IsNone && box.Contains(world.Objects.Get(player).Position) ? Entered : Empty;
+            for (int j = 0; j < 8; j++)
+            {
+                corners[j] = volume.Position + Vector3.Transform(new Vector3(j & 1, j >> 1 & 1, j >> 2 & 1) * volume.Size, turned);
+            }
+
+            for (int j = 0; j < 8; j++)
+            {
+                foreach (int axis in (ReadOnlySpan<int>)[1, 2, 4])
+                {
+                    if ((j & axis) == 0)
+                    {
+                        DrawLine(lines, camera, corners[j], corners[j | axis], color, 1.5f);
+                    }
+                }
+            }
+
+            DrawText(lines, camera, volume.Position + Vector3.Transform(volume.Size / 2, turned), color, volume.Name);
+        }
+    }
+
+    /// <summary>Marks every cutscene flag with its name, and a line showing which way it faces.</summary>
+    private void DrawFlags(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        const uint Color = 0xFFFFA060;
+        foreach (CutsceneFlag flag in ((ScenarioTag)_editor!.Document.Slot.Tag).CutsceneFlags)
+        {
+            Vector3 forward = Vector3.Transform(-Vector3.UnitZ, Angles.ToQuaternion(flag.Rotation));
+            DrawLine(lines, camera, flag.Position, flag.Position + forward * 0.7f, Color, 3);
+            DrawDot(lines, camera, flag.Position, Color);
+
+            // Under the dot, because a flag is often put where a player start is, and that is labelled beside it.
+            Vector4 clip = Vector4.Transform(new Vector4(flag.Position, 1), camera);
+            if (clip.W > 0.05f)
+            {
+                lines.AddText(ToScreen(clip) + Ui.Size(8, 8), Color, flag.Name);
             }
         }
     }
@@ -1416,7 +1491,7 @@ public sealed class BuilderInterface
         Vector3 origin = Camera.Position.ToNumerics();
         Vector3 direction = Vector3.Normalize(new Vector3(far.X, far.Y, far.Z) / far.W - origin);
         RayHit? hit = RayCaster.Cast(_editor!.World, origin, direction);
-        if (sendsSelected || _placing is Jump or MovePosition or FiringPosition)
+        if (sendsSelected || _placing is Jump or MovePosition or FiringPosition or TriggerVolume or CutsceneFlag)
         {
             if (hit is not RayHit ground)
             {
@@ -1430,6 +1505,16 @@ public sealed class BuilderInterface
             else if (_placing == FiringPosition)
             {
                 Report(_editor.PlaceFiringPosition(_encounter, Snap(ground.Point, ground.Normal), _group));
+            }
+            else if (_placing == TriggerVolume)
+            {
+                Report(_editor.PlaceVolume(Snap(ground.Point, ground.Normal)));
+            }
+            else if (_placing == CutsceneFlag)
+            {
+                // Something moved to a flag has its middle put there, so the flag goes where a person's middle would be.
+                Report(_editor.PlaceFlag(
+                    Snap(ground.Point, ground.Normal) + new Vector3(0, FlagHeight, 0), Camera.Yaw * (180 / MathF.PI)));
             }
             else if (_placing == MovePosition)
             {

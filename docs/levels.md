@@ -92,6 +92,11 @@ dotnet run --project src/Builder -- levels/room/room.scenario
 
 It has its own determinism check, beside the demo's.
 
+Its script, `data/levels/room/room.rsc`, shows [trigger volumes, flags and
+lists](ringscript.md): crossing the middle of the room brings two more enemies to the
+porch, reaching the porch makes a crate appear there, and `(back_to_start)` in the
+console puts you back where you began.
+
 ## Not yet
 
 - **Marking a face** as drawn but not solid, see-through, invisible or stopping only the

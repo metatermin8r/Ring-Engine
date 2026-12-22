@@ -1,4 +1,5 @@
 using System.Numerics;
+using Engine.Core.Objects;
 using Engine.Core.Simulation;
 
 namespace Engine.Core.Scripting;
@@ -18,7 +19,15 @@ public sealed class ScriptSystem
     private const string CannotSleep = "Only scripts can sleep. The console and global starting values cannot.";
     private const string TooComplicated = "This expression is too complicated. Split it up.";
 
+    private const string TooManyLists = "Too many lists of objects are in use at once. Keep fewer of them in globals.";
+
     private readonly World _world;
+
+    /// <summary>
+    /// Why the verb that is running cannot finish. It is read and cleared as soon
+    /// as the verb returns, so it never lasts from one step to the next.
+    /// </summary>
+    private string? _failure;
 
     internal ScriptSystem(World world) => _world = world;
 
@@ -52,6 +61,8 @@ public sealed class ScriptSystem
                 Start(script, 0);
             }
         }
+
+        CollectLists();
     }
 
     /// <summary>Starts every script again, leaving the rest of the world as it is.</summary>
@@ -125,6 +136,9 @@ public sealed class ScriptSystem
                 }
             }
         }
+
+        // Only now, so that a list made this tick is not lost to a script that runs later in it.
+        CollectLists();
     }
 
     /// <summary>Runs one expression right now, between ticks. This is the debug console.</summary>
@@ -137,12 +151,205 @@ public sealed class ScriptSystem
         }
 
         string? error = RunImmediate(program, root, out ScriptValue value, out _);
-        if (error is not null || program.Nodes[root].Type == ScriptType.Void)
+        string? text = error is null ? Describe(value, program) : null;
+
+        // A list that no global was given is gone again, so the console leaves no trace.
+        CollectLists();
+        return error is not null || program.Nodes[root].Type == ScriptType.Void
+            ? new ScriptEvaluation(ScriptValue.Void, null, error)
+            : new ScriptEvaluation(value, text, null);
+    }
+
+    /// <summary>The text of a string, or a few words about an object or a list. Null for other values.</summary>
+    public string? Describe(ScriptValue value, ScriptProgram? program = null)
+    {
+        switch (value.Type)
         {
-            return new ScriptEvaluation(ScriptValue.Void, null, error);
+            case ScriptType.String:
+                return (program ?? Program).Strings[value.Bits];
+            case ScriptType.Object when _world.Objects.Exists(value.AsHandle):
+                ObjectData data = _world.Objects.Get(value.AsHandle);
+                string name = data.Placement >= 0 ? _world.Level.Placements[data.Placement].Name : "";
+                string kind = data.Type.ToString().ToLowerInvariant();
+                return name.Length > 0 ? $"{name} ({kind})" : $"{kind} {value.AsHandle}";
+            case ScriptType.Object:
+                return "none";
+            case ScriptType.ObjectList:
+                Span<DatumHandle> items = stackalloc DatumHandle[ScriptLimits.ObjectListItems];
+                int count = ReadList(value, items);
+                return count == 1 ? "a list of 1 object" : $"a list of {count} objects";
+            default:
+                return null;
+        }
+    }
+
+    // ---- Lists of objects ----
+
+    /// <summary>Stops the script whose verb is running. See <see cref="ScriptContext.Fail"/>.</summary>
+    internal void Fail(string message) => _failure ??= message;
+
+    /// <summary>
+    /// Starts an empty list. If none is free, lists that nothing holds any more
+    /// are cleared out first. If that frees none, the script fails. A verb must
+    /// return a list it starts before starting another, or the first may be cleared out.
+    /// </summary>
+    internal ScriptValue NewList()
+    {
+        if (!TryTakeList(out DatumHandle list))
+        {
+            CollectLists();
+            if (!TryTakeList(out list))
+            {
+                Fail(TooManyLists);
+            }
         }
 
-        return new ScriptEvaluation(value, value.Type == ScriptType.String ? program.Strings[value.Bits] : null, null);
+        return ScriptValue.FromList(list);
+    }
+
+    /// <summary>Does nothing to the empty list, or to a list that is full.</summary>
+    internal void AddToList(ScriptValue list, DatumHandle item)
+    {
+        if (TryFindList(list, out int index) && State.Lists[index].Count < ScriptLimits.ObjectListItems)
+        {
+            State.ItemsOf(index)[State.Lists[index].Count++] = item;
+        }
+    }
+
+    /// <summary>
+    /// Writes out the objects of a list that still exist, in the list's order. An
+    /// object that has been removed is not in any list, as far as a script can tell.
+    /// </summary>
+    /// <param name="into">Room for <see cref="ScriptLimits.ObjectListItems"/> objects.</param>
+    internal int ReadList(ScriptValue list, Span<DatumHandle> into)
+    {
+        int count = 0;
+        if (TryFindList(list, out int index))
+        {
+            foreach (DatumHandle item in State.ItemsOf(index)[..State.Lists[index].Count])
+            {
+                if (_world.Objects.Exists(item))
+                {
+                    into[count++] = item;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    private bool TryFindList(ScriptValue list, out int index)
+    {
+        DatumHandle handle = list.AsHandle;
+        index = handle.Index;
+        return list.Type == ScriptType.ObjectList && !handle.IsNone && index < ScriptLimits.ObjectLists
+            && State.Lists[index].IsUsed == 1;
+    }
+
+    /// <summary>
+    /// Takes the first free list, so the order is always the same. A list is only
+    /// freed once nothing holds its handle, so handles need no salt to tell an old
+    /// list from a new one in the same place. The 1 only sets it apart from no list.
+    /// </summary>
+    private bool TryTakeList(out DatumHandle list)
+    {
+        Span<ObjectList> lists = State.Lists;
+        for (int i = 0; i < lists.Length; i++)
+        {
+            if (lists[i].IsUsed == 0)
+            {
+                lists[i] = new ObjectList { IsUsed = 1 };
+                list = new DatumHandle((ushort)i, 1);
+                return true;
+            }
+        }
+
+        list = DatumHandle.None;
+        return false;
+    }
+
+    /// <summary>
+    /// Frees every list that no global holds and no script is partway through
+    /// using. Scripts never free lists themselves.
+    /// </summary>
+    private void CollectLists()
+    {
+        Span<ObjectList> lists = State.Lists;
+        ulong used = 0;
+        for (int i = 0; i < lists.Length; i++)
+        {
+            used |= (ulong)(uint)lists[i].IsUsed << i;
+        }
+
+        if (used == 0)
+        {
+            return;
+        }
+
+        ulong held = 0;
+        foreach (ScriptValue value in State.Globals)
+        {
+            Hold(value);
+        }
+
+        Span<ScriptThread> threads = State.Threads;
+        for (int i = 0; i < threads.Length; i++)
+        {
+            Hold(threads[i].Result);
+            foreach (ScriptValue value in State.ValuesOf(i)[..threads[i].ValueCount])
+            {
+                Hold(value);
+            }
+        }
+
+        for (int i = 0; i < lists.Length; i++)
+        {
+            if ((used & ~held & 1UL << i) != 0)
+            {
+                // Wiped clean, so that a list made and dropped leaves the state as it was.
+                lists[i] = default;
+                State.ItemsOf(i).Clear();
+            }
+        }
+
+        void Hold(ScriptValue value)
+        {
+            if (TryFindList(value, out int index))
+            {
+                held |= 1UL << index;
+            }
+        }
+    }
+
+    /// <summary>Turns an object name into the object it made, or an object into a list of one.</summary>
+    private ScriptValue Cast(ScriptValue value, ScriptType type)
+    {
+        if (value.Type == ScriptType.ObjectName)
+        {
+            value = ScriptValue.FromObject(_world.Objects.FindPlaced(value.Bits));
+        }
+
+        if (type != ScriptType.ObjectList || value.Type != ScriptType.Object)
+        {
+            return value;
+        }
+
+        // Nothing at all makes the empty list, which needs no room.
+        if (!_world.Objects.Exists(value.AsHandle))
+        {
+            return ScriptValue.FromList(DatumHandle.None);
+        }
+
+        ScriptValue list = NewList();
+        AddToList(list, value.AsHandle);
+        return list;
+    }
+
+    private string? TakeFailure()
+    {
+        string? failure = _failure;
+        _failure = null;
+        return failure;
     }
 
     /// <param name="index">An index into <see cref="ScriptProgram.Globals"/>.</param>
@@ -293,9 +500,20 @@ public sealed class ScriptSystem
             }
 
             case NodeKind.Convert:
-                return hasResult
-                    ? Finish(ref thread, index, result.ConvertTo(node.Type))
-                    : BeginNext(ref thread, ref frame, index, program);
+            {
+                if (!hasResult)
+                {
+                    return BeginNext(ref thread, ref frame, index, program);
+                }
+
+                if (node.Type is not (ScriptType.Object or ScriptType.ObjectList))
+                {
+                    return Finish(ref thread, index, result.ConvertTo(node.Type));
+                }
+
+                ScriptValue made = Cast(result, node.Type);
+                return TakeFailure() ?? Finish(ref thread, index, made);
+            }
 
             case NodeKind.Operator or NodeKind.CallVerb:
             {
@@ -318,7 +536,8 @@ public sealed class ScriptSystem
                 if (node.Kind == NodeKind.CallVerb)
                 {
                     var context = new ScriptContext(_world, program);
-                    return Finish(ref thread, index, program.Verbs.All[node.Value].Body(context, arguments));
+                    ScriptValue returned = program.Verbs.All[node.Value].Body(context, arguments);
+                    return TakeFailure() ?? Finish(ref thread, index, returned);
                 }
 
                 string? error = ScriptMath.Apply((ScriptOperator)node.Value, arguments, out ScriptValue answer);

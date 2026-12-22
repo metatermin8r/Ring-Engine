@@ -43,6 +43,13 @@ internal struct ScriptFrame
     public int ValueBase;
 }
 
+/// <summary>One of the script system's lists of objects. Its objects are in a row of their own.</summary>
+internal struct ObjectList
+{
+    public int IsUsed;
+    public int Count;
+}
+
 /// <summary>The script system's share of the state block (Law 2).</summary>
 internal sealed class ScriptState
 {
@@ -56,7 +63,16 @@ internal sealed class ScriptState
     private readonly StateArray<ScriptValue> _values = new(ThreadCount * ScriptLimits.Values);
     private readonly StateArray<ScriptValue> _globals = new(ScriptLimits.Globals);
 
-    public IEnumerable<IStateSection> Sections => [_threads, _frames, _values, _globals];
+    private readonly StateArray<ObjectList> _lists = new(ScriptLimits.ObjectLists);
+    private readonly StateArray<DatumHandle> _listItems = new(ScriptLimits.ObjectLists * ScriptLimits.ObjectListItems);
+
+    public IEnumerable<IStateSection> Sections => [_threads, _frames, _values, _globals, _lists, _listItems];
+
+    public Span<ObjectList> Lists => _lists.Items;
+
+    /// <summary>Room for every object a list could hold, whatever its count says.</summary>
+    public Span<DatumHandle> ItemsOf(int list) =>
+        _listItems.Items.Slice(list * ScriptLimits.ObjectListItems, ScriptLimits.ObjectListItems);
 
     public Span<ScriptThread> Threads => _threads.Items;
 

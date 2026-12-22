@@ -18,6 +18,20 @@ public readonly record struct Placement(
 /// <param name="Members">The placements of its actors, in the order of their starting locations.</param>
 public sealed record SquadInfo(Squad Source, ImmutableArray<int> Members);
 
+/// <summary>A trigger volume, ready to be tested.</summary>
+/// <param name="Corner">The corner it is measured from.</param>
+/// <param name="Unturn">Turns the world's directions into the box's own.</param>
+/// <param name="Size">How far it reaches from the corner along each of its own directions.</param>
+public readonly record struct VolumeInfo(Vector3 Corner, Quaternion Unturn, Vector3 Size)
+{
+    /// <summary>True for a point inside the box or on its surface.</summary>
+    public bool Contains(Vector3 point)
+    {
+        Vector3 local = Vector3.Transform(point - Corner, Unturn);
+        return local.X >= 0 && local.Y >= 0 && local.Z >= 0 && local.X <= Size.X && local.Y <= Size.Y && local.Z <= Size.Z;
+    }
+}
+
 public sealed record EncounterInfo(Encounter Source, ImmutableArray<SquadInfo> Squads);
 
 /// <summary>
@@ -51,6 +65,9 @@ public sealed class Level
         Actors = [.. actors];
         Bottom = scenario.Scenery.Select(item => item.Position.Y).DefaultIfEmpty(0).Min() - 60;
         PlayerStarts = [.. scenario.PlayerStarts.Select(start => (start.Position, Angles.ToQuaternion(start.Rotation)))];
+        Volumes = [.. scenario.TriggerVolumes.Select(volume => new VolumeInfo(
+            volume.Position, Quaternion.Conjugate(Angles.ToQuaternion(volume.Rotation)), volume.Size))];
+        Flags = [.. scenario.CutsceneFlags.Select(flag => (flag.Position, Angles.ToQuaternion(flag.Rotation)))];
 
         // Things in the level can make other things: bipeds have weapons, which have projectiles, and so on.
         Define(scenario.Player.Slot);
@@ -150,6 +167,12 @@ public sealed class Level
 
     /// <summary>Where the player can start, and which way they face.</summary>
     public ImmutableArray<(Vector3 Position, Quaternion Rotation)> PlayerStarts { get; }
+
+    /// <summary>The level's trigger volumes, in the scenario's order.</summary>
+    public ImmutableArray<VolumeInfo> Volumes { get; }
+
+    /// <summary>The level's cutscene flags, in the scenario's order.</summary>
+    public ImmutableArray<(Vector3 Position, Quaternion Rotation)> Flags { get; }
 
     /// <summary>Every tag that objects in this level can be made from.</summary>
     public ImmutableArray<TagSlot> Definitions { get; }
@@ -297,8 +320,12 @@ public sealed class Level
     /// </summary>
     internal bool HasSameScript(Level next) =>
         ScriptText == next.ScriptText && ScriptErrors.IsEmpty == next.ScriptErrors.IsEmpty
-        && Program.AiNames.Count == next.Program.AiNames.Count
-        && Program.AiNames.All(name => next.Program.AiNames.TryGetValue(name.Key, out int number) && number == name.Value);
+        && AreSame(Program.AiNames, next.Program.AiNames) && AreSame(Program.VolumeNames, next.Program.VolumeNames)
+        && AreSame(Program.FlagNames, next.Program.FlagNames);
+
+    private static bool AreSame(ImmutableDictionary<string, int> names, ImmutableDictionary<string, int> others) =>
+        names.Count == others.Count
+        && names.All(name => others.TryGetValue(name.Key, out int number) && number == name.Value);
 
     /// <summary>Compiles the script stored in a scenario.</summary>
     internal static ScriptCompileResult CompileScript(ScenarioTag scenario) => Compile(scenario.Script, scenario);
@@ -316,7 +343,27 @@ public sealed class Level
             }
         }
 
-        return ScriptCompiler.Compile(source, ScriptVerbs.Engine, names, FindAiNames(scenario));
+        return ScriptCompiler.Compile(
+            source, ScriptVerbs.Engine, names, FindAiNames(scenario), Number(scenario.TriggerVolumes.Select(volume => volume.Name)),
+            Number(scenario.CutsceneFlags.Select(flag => flag.Name)));
+    }
+
+    /// <summary>Each name with its place in its block. Of two with one name, the first is the one scripts get.</summary>
+    private static Dictionary<string, int> Number(IEnumerable<string> names)
+    {
+        var numbers = new Dictionary<string, int>();
+        int i = 0;
+        foreach (string name in names)
+        {
+            if (name.Length > 0)
+            {
+                numbers.TryAdd(name, i);
+            }
+
+            i++;
+        }
+
+        return numbers;
     }
 
     /// <summary>Combines the contents of every tag the simulation can read. What things look like is left out.</summary>

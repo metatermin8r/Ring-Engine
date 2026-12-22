@@ -15,6 +15,7 @@ public sealed class TextScriptOutput(TextWriter writer) : IScriptOutput
         ScriptType.Boolean => value.AsBoolean ? "true" : "false",
         ScriptType.Real => value.AsReal.ToString(CultureInfo.InvariantCulture),
         ScriptType.String => $"\"{text}\"",
+        ScriptType.Object or ScriptType.ObjectList => text ?? "none",
         _ => value.AsInteger.ToString(CultureInfo.InvariantCulture),
     };
 

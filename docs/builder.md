@@ -69,6 +69,27 @@ by a stand-in. A level with unsaved changes here is never overwritten by its fil
 Nothing is saved until you press Save. To edit what a crate *is*, such as its mass,
 use [Lifeworker](tags.md).
 
+## Trigger volumes and cutscene flags
+
+Both are for [scripts](ringscript.md), and are under *Script* in the Hierarchy view.
+
+- **A trigger volume** is a box that a script can test. Pick *trigger volume* from
+  *Place something* and click the ground: a box 4 m square and 3 m high stands there.
+  Move and turn it with the handles, which hold it by its middle. Set its size in the
+  Properties palette. As in Halo, the level stores one corner and how far the box
+  reaches from it, so changing the size moves the far sides and leaves that corner
+  where it is. The box is brighter while the player is inside.
+- **A cutscene flag** is a place and a direction. Pick *cutscene flag* and click the
+  ground. It goes at the height of a person's middle and faces the way you are looking,
+  because a script that moves someone to a flag puts their center there.
+
+Each gets a name, such as `volume_1`. Change it in the Properties palette to something
+a script will read well. Names use lower case letters, digits and underscores.
+
+To keep an object out of the level until a script creates it, tick *automatically*
+under *Not placed* in its properties. It is still listed, and it is where the script
+will put it, but it is not there after a reset.
+
 ## Playing
 
 Press **Tab** to play inside the level you are editing. You become the selected biped,

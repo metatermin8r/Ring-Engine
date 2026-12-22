@@ -11,8 +11,8 @@ internal static class NavigationVerbs
 {
     public static ImmutableArray<ScriptVerb> All { get; } =
     [
-        new("biped_walk_to", ScriptType.Void, [ScriptType.ObjectName, ScriptType.Real, ScriptType.Real, ScriptType.Real],
-            "Sends a named biped to x, y, z on the ground. Needs generated pathfinding.",
+        new("biped_walk_to", ScriptType.Void, [ScriptType.Object, ScriptType.Real, ScriptType.Real, ScriptType.Real],
+            "Sends a biped to x, y, z on the ground. Needs generated pathfinding.",
             (context, arguments) =>
             {
                 DatumHandle biped = FindBiped(context, arguments[0]);
@@ -26,7 +26,7 @@ internal static class NavigationVerbs
 
                 return ScriptValue.Void;
             }),
-        new("biped_stop", ScriptType.Void, [ScriptType.ObjectName], "Stops a named biped that was sent somewhere.",
+        new("biped_stop", ScriptType.Void, [ScriptType.Object], "Stops a biped that was sent somewhere.",
             (context, arguments) =>
             {
                 DatumHandle biped = FindBiped(context, arguments[0]);
@@ -37,8 +37,8 @@ internal static class NavigationVerbs
 
                 return ScriptValue.Void;
             }),
-        new("biped_is_walking", ScriptType.Boolean, [ScriptType.ObjectName],
-            "True while a named biped is on its way somewhere. False once it arrives, gives up or dies.",
+        new("biped_is_walking", ScriptType.Boolean, [ScriptType.Object],
+            "True while a biped is on its way somewhere. False once it arrives, gives up or dies.",
             (context, arguments) =>
             {
                 DatumHandle biped = FindBiped(context, arguments[0]);
@@ -47,10 +47,10 @@ internal static class NavigationVerbs
             }),
     ];
 
-    /// <summary>The named object if it exists and is a biped, or none.</summary>
-    private static DatumHandle FindBiped(ScriptContext context, ScriptValue name)
+    /// <summary>The object if it exists and is a biped, or none.</summary>
+    private static DatumHandle FindBiped(ScriptContext context, ScriptValue value)
     {
-        DatumHandle handle = context.Objects.FindPlaced(name.Bits);
+        DatumHandle handle = context.GetObject(value);
         return !handle.IsNone && context.Objects.Get(handle).Type == ObjectType.Biped ? handle : DatumHandle.None;
     }
 }

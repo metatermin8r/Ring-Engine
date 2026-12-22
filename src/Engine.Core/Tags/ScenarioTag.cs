@@ -70,6 +70,12 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Places where characters can jump across a gap or up onto something.", MaxCount = 512)]
     public TagBlock<JumpHint> JumpHints { get; private set; } = TagBlock<JumpHint>.Empty;
 
+    [TagField("Boxes that scripts can test, to learn whether someone is inside.", MaxCount = 256)]
+    public TagBlock<TriggerVolume> TriggerVolumes { get; private set; } = TagBlock<TriggerVolume>.Empty;
+
+    [TagField("Named places that scripts can move things to and turn them towards.", MaxCount = 512)]
+    public TagBlock<CutsceneFlag> CutsceneFlags { get; private set; } = TagBlock<CutsceneFlag>.Empty;
+
     [TagField("The script file it was imported from.", IsImported = true)]
     public string ScriptSource { get; private set; } = "";
 
@@ -114,6 +120,19 @@ public sealed partial class ScenarioTag : Tag
             {
                 yield return (field, $"Another object is already called '{name}'.");
             }
+        }
+
+        // Volumes and flags are only ever written where one is expected, so each kind has names of its own.
+        foreach ((string field, string message) in FindNameProblems(
+            "trigger_volumes", "trigger volume", TriggerVolumes.Select(volume => volume.Name)))
+        {
+            yield return (field, message);
+        }
+
+        foreach ((string field, string message) in FindNameProblems(
+            "cutscene_flags", "cutscene flag", CutsceneFlags.Select(flag => flag.Name)))
+        {
+            yield return (field, message);
         }
 
         // Scripts write "yard" for an encounter and "yard/gate" for a squad, so those need names of their own.
@@ -251,6 +270,24 @@ public sealed partial class ScenarioTag : Tag
         }
     }
 
+    private static IEnumerable<(string Field, string Message)> FindNameProblems(string block, string kind, IEnumerable<string> names)
+    {
+        var taken = new HashSet<string>();
+        int i = 0;
+        foreach (string name in names)
+        {
+            string field = $"{block}[{i++}].name";
+            if (!NamePattern().IsMatch(name) || ScriptLanguage.IsReserved(name))
+            {
+                yield return (field, "Use lower case letters, digits and underscores, starting with a letter.");
+            }
+            else if (!taken.Add(name))
+            {
+                yield return (field, $"Another {kind} is already called '{name}'.");
+            }
+        }
+    }
+
     private IEnumerable<(string Field, string Name)> Names() =>
         Scenery.Select((item, i) => ($"scenery[{i}].name", item.Name))
             .Concat(Crates.Select((item, i) => ($"crates[{i}].name", item.Name)))
@@ -276,6 +313,57 @@ public interface IPlacement
     Vector3 Rotation { get; }
 }
 
+/// <summary>When a placed object is left out. The name is Halo's.</summary>
+[Flags]
+public enum NotPlaced
+{
+    None = 0,
+    /// <summary>It only appears once a script creates it.</summary>
+    Automatically = 1 << 0,
+}
+
+/// <summary>What placed objects have in common, as opposed to things that only mark a place.</summary>
+public interface IObjectPlacement : IPlacement
+{
+    NotPlaced NotPlaced { get; }
+}
+
+/// <summary>
+/// A box that scripts can test. As in Halo it is a corner, how far the box reaches
+/// from there, and which way it is turned.
+/// </summary>
+public sealed class TriggerVolume : TagStruct, IPlacement
+{
+    [TagField("What scripts call it.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("One corner of the box.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 Position { get; private set; }
+
+    [TagField("How far the box reaches from that corner: to its right, up and back.", Unit = "m", Min = 0.01f, Max = 10_000)]
+    public Vector3 Size { get; private set; } = new(4, 3, 4);
+
+    [TagField("Yaw, pitch and roll. The box turns about its corner.", Unit = "°", Min = -360, Max = 360)]
+    public Vector3 Rotation { get; private set; }
+
+    int IPlacement.Palette => -1;
+}
+
+/// <summary>A named place and direction, for scripts.</summary>
+public sealed class CutsceneFlag : TagStruct, IPlacement
+{
+    [TagField("What scripts call it.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("Where it is. Something moved here has its center put here.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 Position { get; private set; }
+
+    [TagField("Which way it faces: yaw, pitch and roll. Roll is not used.", Unit = "°", Min = -360, Max = 360)]
+    public Vector3 Rotation { get; private set; }
+
+    int IPlacement.Palette => -1;
+}
+
 public sealed class PlayerStart : TagStruct, IPlacement
 {
     [TagField("Where the middle of the player starts.", Unit = "m", Min = -10_000, Max = 10_000)]
@@ -295,7 +383,7 @@ public sealed class SceneryPaletteEntry : TagStruct
     public TagReference<SceneryTag> Scenery { get; private set; }
 }
 
-public sealed class SceneryPlacement : TagStruct, IPlacement
+public sealed class SceneryPlacement : TagStruct, IObjectPlacement
 {
     [TagField("An optional name, for scripts to refer to.")]
     public string Name { get; private set; } = "";
@@ -308,6 +396,9 @@ public sealed class SceneryPlacement : TagStruct, IPlacement
 
     [TagField("Yaw, pitch and roll.", Unit = "°", Min = -360, Max = 360)]
     public Vector3 Rotation { get; private set; }
+
+    [TagField("When it is left out of the level.")]
+    public NotPlaced NotPlaced { get; private set; }
 }
 
 public sealed class MachinePaletteEntry : TagStruct
@@ -328,7 +419,7 @@ public enum MachinePlacementFlags
     DoesNotOperateAutomatically = 1 << 2,
 }
 
-public sealed class MachinePlacement : TagStruct, IPlacement
+public sealed class MachinePlacement : TagStruct, IObjectPlacement
 {
     [TagField("An optional name, for scripts to refer to.")]
     public string Name { get; private set; } = "";
@@ -344,6 +435,9 @@ public sealed class MachinePlacement : TagStruct, IPlacement
 
     [TagField("How it starts out.")]
     public MachinePlacementFlags Flags { get; private set; }
+
+    [TagField("When it is left out of the level.")]
+    public NotPlaced NotPlaced { get; private set; }
 }
 
 public sealed class CratePaletteEntry : TagStruct
@@ -352,7 +446,7 @@ public sealed class CratePaletteEntry : TagStruct
     public TagReference<CrateTag> Crate { get; private set; }
 }
 
-public sealed class CratePlacement : TagStruct, IPlacement
+public sealed class CratePlacement : TagStruct, IObjectPlacement
 {
     [TagField("An optional name, for scripts to refer to.")]
     public string Name { get; private set; } = "";
@@ -365,6 +459,9 @@ public sealed class CratePlacement : TagStruct, IPlacement
 
     [TagField("Yaw, pitch and roll.", Unit = "°", Min = -360, Max = 360)]
     public Vector3 Rotation { get; private set; }
+
+    [TagField("When it is left out of the level.")]
+    public NotPlaced NotPlaced { get; private set; }
 }
 
 public sealed class BipedPaletteEntry : TagStruct
@@ -373,7 +470,7 @@ public sealed class BipedPaletteEntry : TagStruct
     public TagReference<BipedTag> Biped { get; private set; }
 }
 
-public sealed class BipedPlacement : TagStruct, IPlacement
+public sealed class BipedPlacement : TagStruct, IObjectPlacement
 {
     [TagField("An optional name, for scripts to refer to.")]
     public string Name { get; private set; } = "";
@@ -386,6 +483,9 @@ public sealed class BipedPlacement : TagStruct, IPlacement
 
     [TagField("Which way it faces: yaw, pitch and roll. Roll is not used.", Unit = "°", Min = -360, Max = 360)]
     public Vector3 Rotation { get; private set; }
+
+    [TagField("When it is left out of the level.")]
+    public NotPlaced NotPlaced { get; private set; }
 }
 
 public sealed class ActorPaletteEntry : TagStruct
@@ -756,7 +856,7 @@ public sealed class WeaponPaletteEntry : TagStruct
     public TagReference<WeaponTag> Weapon { get; private set; }
 }
 
-public sealed class WeaponPlacement : TagStruct, IPlacement
+public sealed class WeaponPlacement : TagStruct, IObjectPlacement
 {
     [TagField("An optional name, for scripts to refer to.")]
     public string Name { get; private set; } = "";
@@ -769,6 +869,9 @@ public sealed class WeaponPlacement : TagStruct, IPlacement
 
     [TagField("Yaw, pitch and roll.", Unit = "°", Min = -360, Max = 360)]
     public Vector3 Rotation { get; private set; }
+
+    [TagField("When it is left out of the level.")]
+    public NotPlaced NotPlaced { get; private set; }
 }
 
 /// <summary>Tells characters that they can jump from one place to another.</summary>

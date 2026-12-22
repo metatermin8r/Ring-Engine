@@ -124,6 +124,24 @@ constitution if it needs it, then delete the entry here.
   starts the level again when its structure tag changes, as the constitution says, but
   does not watch the `.glb` file. Nobody has walked the room by hand, and nothing has
   been tried with a file from Ptah or Blender.
+- **Review of trigger volumes, flags and lists.** The first group of
+  [what RingScript adds next](decisions.md) is built. Made without the developer: 48
+  lists of up to 64 objects each, where Halo: Combat Evolved has 48 lists sharing 128
+  references; 256 volumes and 512 flags a level, as there; that lists are cleared out
+  by looking for who still holds each one, after every tick and when room runs out,
+  not by counting references; that a script which cannot get a list is stopped, not
+  warned; that an object is inside a volume when its center is; that a flag stores yaw,
+  pitch and roll like a player start, with roll unused; that a teleported object has
+  its center put on the flag, so Builder places flags at the height of a person's
+  middle; that `object_set_facing` takes the flag's direction and does not turn the
+  object towards the flag, which is how Halo's levels use it but is not spelled out in
+  what was read; that `none` is now a word of the language; that the object and biped
+  verbs take an object where they took a name, while the device verbs still take a
+  name; and the *not placed* field, which has only Halo's *automatically* and not its
+  three difficulty choices, since difficulty is not built. Not built: the player's
+  look comes from the mouse every tick, so `object_set_facing` on the player does not
+  last. That belongs with the scripted camera. `list_count_not_dead` equals `list_count`
+  until bodies stay in the level. Nobody has placed a volume by hand.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

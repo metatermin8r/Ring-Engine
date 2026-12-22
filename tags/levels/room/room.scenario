@@ -23,25 +23,36 @@
       "name": "",
       "palette": 0,
       "position": [1, 0.5, -1],
-      "rotation": [10, 0, 0]
+      "rotation": [10, 0, 0],
+      "not_placed": []
     },
     {
       "name": "",
       "palette": 0,
       "position": [1.95, 0.5, -1.3],
-      "rotation": [-6, 0, 0]
+      "rotation": [-6, 0, 0],
+      "not_placed": []
     },
     {
       "name": "",
       "palette": 0,
       "position": [1.4, 1.5, -1.1],
-      "rotation": [25, 0, 0]
+      "rotation": [25, 0, 0],
+      "not_placed": []
     },
     {
       "name": "",
       "palette": 0,
       "position": [5.8, 2, 5.6],
-      "rotation": [0, 0, 0]
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "reward",
+      "palette": 0,
+      "position": [0, 0.5, -10.5],
+      "rotation": [0, 0, 0],
+      "not_placed": ["automatically"]
     }
   ],
   "biped_palette": [],
@@ -252,6 +263,94 @@
           "group_index": "b"
         }
       ]
+    },
+    {
+      "name": "backup",
+      "team_index": "none",
+      "flags": ["not_initially_created"],
+      "search_behavior": "normal",
+      "squads": [
+        {
+          "name": "door",
+          "actor_type": 0,
+          "count": 2,
+          "initial_state": "none",
+          "return_state": "none",
+          "flags": [],
+          "platoon": -1,
+          "maneuver_to_squad": -1,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
+          "attacking": ["a"],
+          "attacking_search": ["a", "b"],
+          "attacking_guard": [],
+          "defending": ["b"],
+          "defending_search": ["b"],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [-2, 1, -12.3],
+              "facing": 180,
+              "actor_type": -1
+            },
+            {
+              "position": [2, 1, -12.3],
+              "facing": 180,
+              "actor_type": -1
+            }
+          ],
+          "move_positions": []
+        }
+      ],
+      "platoons": [],
+      "firing_positions": [
+        {
+          "position": [-4, 0, -4.4],
+          "group_index": "a"
+        },
+        {
+          "position": [-6.5, 0, -6.5],
+          "group_index": "a"
+        },
+        {
+          "position": [6.5, 0, -6.5],
+          "group_index": "a"
+        },
+        {
+          "position": [-2, 0, -7],
+          "group_index": "a"
+        },
+        {
+          "position": [2, 0, -7],
+          "group_index": "a"
+        },
+        {
+          "position": [0, 0, -4],
+          "group_index": "a"
+        },
+        {
+          "position": [4, 0, -2],
+          "group_index": "a"
+        },
+        {
+          "position": [-6.5, 0, -1],
+          "group_index": "a"
+        },
+        {
+          "position": [-1.8, 0, -10],
+          "group_index": "b"
+        },
+        {
+          "position": [1.8, 0, -10],
+          "group_index": "b"
+        },
+        {
+          "position": [0, 0, -12],
+          "group_index": "b"
+        }
+      ]
     }
   ],
   "weapon_palette": [],
@@ -260,6 +359,27 @@
   "machines": [],
   "navmesh": "levels/room/room.navmesh",
   "jump_hints": [],
-  "script_source": "",
-  "script": ""
+  "trigger_volumes": [
+    {
+      "name": "middle",
+      "position": [-8, 0, -1],
+      "size": [16, 3, 2],
+      "rotation": [0, 0, 0]
+    },
+    {
+      "name": "porch",
+      "position": [-3, 0, -13],
+      "size": [6, 3, 4.5],
+      "rotation": [0, 0, 0]
+    }
+  ],
+  "cutscene_flags": [
+    {
+      "name": "room_start",
+      "position": [0, 0.95, 6],
+      "rotation": [0, 0, 0]
+    }
+  ],
+  "script_source": "levels/room/room.rsc",
+  "script": "; Runs the test room. Nothing else in it is scripted.\n; After changing this file, run: Tool import-script data/levels/room/room.rsc\n\n; A second lot waits to be placed on the porch until a player crosses the middle of the room.\n(script startup ambush\n  (sleep_until (volume_test_objects middle (players)) 10)\n  (print \"They heard you. More are coming in from the porch.\")\n  (ai_place backup))\n\n; A crate that the level does not place by itself appears for whoever gets outside.\n(script startup reward_on_the_porch\n  (sleep_until (volume_test_objects porch (players)) 10)\n  (print \"You reached the porch.\")\n  (object_create reward))\n\n; Type (back_to_start) in the console to be put back where you began.\n(script static void back_to_start\n  (object_teleport (list_get (players) 0) room_start)\n  (object_set_facing (list_get (players) 0) room_start))\n"
 }

@@ -21,6 +21,10 @@ public sealed record ScriptVerb(
     {
         ScriptType.ObjectName => "<object name>",
         ScriptType.Ai => "<encounter or squad>",
+        ScriptType.Object => "<object>",
+        ScriptType.ObjectList => "<object list>",
+        ScriptType.TriggerVolume => "<trigger volume>",
+        ScriptType.CutsceneFlag => "<cutscene flag>",
         _ => $"<{type.ToString().ToLowerInvariant()}>",
     };
 }
@@ -47,6 +51,29 @@ public readonly ref struct ScriptContext
     public IScriptOutput Output => World.Output;
 
     public string GetString(ScriptValue value) => _program.Strings[value.Bits];
+
+    /// <summary>The text of a string, or a few words about an object or a list. Null for other values.</summary>
+    public string? Describe(ScriptValue value) => World.Scripts.Describe(value, _program);
+
+    /// <summary>The object a script handed over, or none if it has gone.</summary>
+    public DatumHandle GetObject(ScriptValue value) =>
+        value.Type == ScriptType.Object && Objects.Exists(value.AsHandle) ? value.AsHandle : DatumHandle.None;
+
+    /// <summary>
+    /// Starts an empty list for a verb to fill and return. If every list is in
+    /// use the script is stopped, and what comes back is the empty list.
+    /// </summary>
+    public ScriptValue NewList() => World.Scripts.NewList();
+
+    /// <summary>Adds to a list from <see cref="NewList"/>. Does nothing to the empty list.</summary>
+    public void AddToList(ScriptValue list, DatumHandle item) => World.Scripts.AddToList(list, item);
+
+    /// <summary>The objects of a list that still exist, in order, written to the front of <paramref name="into"/>.</summary>
+    /// <returns>How many there are.</returns>
+    public int ReadList(ScriptValue list, Span<DatumHandle> into) => World.Scripts.ReadList(list, into);
+
+    /// <summary>Stops the script that called the verb, with a message for whoever wrote it.</summary>
+    public void Fail(string message) => World.Scripts.Fail(message);
 }
 
 /// <summary>Where scripts report to. Nothing here can affect the simulation.</summary>
@@ -123,8 +150,7 @@ public sealed class ScriptVerbs
         new("inspect", ScriptType.Void, [ScriptType.Any], "Writes a value to the console.",
             (context, arguments) =>
             {
-                context.Output.Inspect(arguments[0],
-                    arguments[0].Type == ScriptType.String ? context.GetString(arguments[0]) : null);
+                context.Output.Inspect(arguments[0], context.Describe(arguments[0]));
                 return ScriptValue.Void;
             }),
         new("seconds", ScriptType.Long, [ScriptType.Real], "Converts seconds to ticks, rounded to the nearest tick.",
@@ -153,7 +179,7 @@ public sealed class ScriptVerbs
     ];
 
     /// <summary>Every verb in the engine. Systems add theirs here.</summary>
-    public static ScriptVerbs Engine { get; } = new([.. Core, .. ObjectVerbs.All, .. DeviceVerbs.All, .. NavigationVerbs.All, .. ActorVerbs.All]);
+    public static ScriptVerbs Engine { get; } = new([.. Core, .. ObjectVerbs.All, .. PlaceVerbs.All, .. DeviceVerbs.All, .. NavigationVerbs.All, .. ActorVerbs.All]);
 
     public bool TryFind(string name, out int index) => _byName.TryGetValue(name, out index);
 }

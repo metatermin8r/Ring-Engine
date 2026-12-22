@@ -31,6 +31,8 @@ public sealed class ScriptProgram
         ScriptVerbs verbs,
         ImmutableDictionary<string, int> objectNames,
         ImmutableDictionary<string, int> aiNames,
+        ImmutableDictionary<string, int> volumeNames,
+        ImmutableDictionary<string, int> flagNames,
         ulong fingerprint)
     {
         Nodes = nodes;
@@ -40,6 +42,8 @@ public sealed class ScriptProgram
         Verbs = verbs;
         ObjectNames = objectNames;
         AiNames = aiNames;
+        VolumeNames = volumeNames;
+        FlagNames = flagNames;
         Fingerprint = fingerprint;
         Threads = [.. scripts.Where(script => script.Thread >= 0).OrderBy(script => script.Thread)];
     }
@@ -63,6 +67,12 @@ public sealed class ScriptProgram
 
     /// <summary>The level's encounters and squads, and the number each one means. See <see cref="Simulation.Level.FindAiNames"/>.</summary>
     public ImmutableDictionary<string, int> AiNames { get; }
+
+    /// <summary>The level's trigger volumes, and the number of each.</summary>
+    public ImmutableDictionary<string, int> VolumeNames { get; }
+
+    /// <summary>The level's cutscene flags, and the number of each.</summary>
+    public ImmutableDictionary<string, int> FlagNames { get; }
 
     /// <summary>Identifies the source, verbs and names.</summary>
     public ulong Fingerprint { get; }

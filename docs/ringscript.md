@@ -42,6 +42,48 @@ and `yard/gate` for one squad of it.
 (ai_place yard/gate)
 ```
 
+So are the level's trigger volumes and cutscene flags, which are placed in
+[Builder](builder.md). Each kind has names of its own, so a volume and a flag can share
+one.
+
+## Objects, lists, volumes and flags
+
+These are Halo's, with Halo's names.
+
+**An object** is one thing that exists in the level. A name stands for the object made
+from that placement, and `none` stands for no object. Asking anything of an object that
+has been removed, or of `none`, does nothing and gives false, 0 or `none`.
+
+**A list of objects** comes from `(players)`, from `(ai_actors yard)`, or from one object,
+which is a list of one wherever a list is expected. A list is of the moment it was made:
+keep it in a global and newcomers are not in it. Anything removed from the level drops
+out of every list. `(players)` is in player order. `(ai_actors yard)` is in the order
+the level places them, and leaves out the dead, who are removed as they die.
+
+**A trigger volume** is a box. A script asks whether one object, any of a list, or all
+of a list are inside, which means their centers are. All of an empty list is true, so
+test `volume_test_objects` if nobody being left should not count.
+
+**A cutscene flag** is a place and a direction. `object_teleport` puts an object's center
+there, and `object_set_facing` turns it the way the flag faces.
+
+```
+(global object_list squad none)
+
+(script startup ambush
+  (sleep_until (volume_test_objects doorway (players)) 10)
+  (ai_place yard/gate)
+  (set squad (ai_actors yard/gate))
+  (object_teleport (list_get (players) 0) lookout)
+  (object_set_facing (list_get (players) 0) lookout))
+```
+
+A placed object marked *not placed: automatically* is left out of the level until a
+script makes it with `object_create`.
+
+Not built yet: turning the player with `object_set_facing` lasts one tick, because where
+the player looks comes from the mouse each tick.
+
 ## The basics
 
 Everything is written `(function argument argument ...)`. Comments start with
@@ -69,6 +111,8 @@ Everything is written `(function argument argument ...)`. Comments start with
 | `long` | Whole number, about ±2.1 billion |
 | `real` | Number with a fraction |
 | `string` | Text written in the script file |
+| `object` | One object, or `none` |
+| `object_list` | A list of objects, or `none` for the empty list |
 
 Number types convert automatically. Going from `real` to a whole number drops the
 fraction, and a value that does not fit becomes the nearest one that does.
@@ -113,8 +157,14 @@ and the others carry on. So is one that does too much in a single tick.
 | Globals | 256 |
 | Nesting while running | 64 |
 | Steps per script per tick | 10,000 |
+| Lists of objects in use at once | 48, of up to 64 objects each |
 
-These are in `ScriptLimits.cs`. They take 198 KB of the
+A list is in use while a global holds it or an expression is partway through using it.
+The rest are cleared out after every tick, and sooner if room runs out, so a script can
+make any number of them. A script that needs a list when all 48 are held is stopped and
+reported.
+
+These are in `ScriptLimits.cs`. They take 210 KB of the
 [state block](simulation.md), which every checkpoint and rewind snapshot includes.
 
 ## How saving works

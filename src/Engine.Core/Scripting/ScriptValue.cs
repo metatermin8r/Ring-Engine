@@ -1,3 +1,5 @@
+using Engine.Core.Simulation;
+
 namespace Engine.Core.Scripting;
 
 public enum ScriptType
@@ -14,6 +16,14 @@ public enum ScriptType
     ObjectName,
     /// <summary>An encounter, or one squad of one. Written as a bare name: <c>yard</c> or <c>yard/gate</c>.</summary>
     Ai,
+    /// <summary>An object that exists, or did: a handle. An object name becomes one wherever one is expected.</summary>
+    Object,
+    /// <summary>A list of objects, as a handle to one of the script system's lists. An object becomes a list of one.</summary>
+    ObjectList,
+    /// <summary>A trigger volume of the level, as an index. Written as a bare name.</summary>
+    TriggerVolume,
+    /// <summary>A cutscene flag of the level, as an index. Written as a bare name.</summary>
+    CutsceneFlag,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
 }
@@ -32,7 +42,16 @@ public readonly record struct ScriptValue(int Bits, ScriptType Type)
 
     public static ScriptValue FromReal(float value) => new(BitConverter.SingleToInt32Bits(value), ScriptType.Real);
 
+    /// <summary>An object, or with no handle, the object that is nothing.</summary>
+    public static ScriptValue FromObject(DatumHandle handle) => new(Pack(handle), ScriptType.Object);
+
+    /// <summary>A list, or with no handle, the empty list.</summary>
+    internal static ScriptValue FromList(DatumHandle list) => new(Pack(list), ScriptType.ObjectList);
+
     public bool AsBoolean => Bits != 0;
+
+    /// <summary>The handle in an object or a list. It may be stale.</summary>
+    public DatumHandle AsHandle => new((ushort)Bits, (ushort)(Bits >>> 16));
 
     /// <summary>The value of a short or long.</summary>
     public int AsInteger => Bits;
@@ -60,6 +79,8 @@ public readonly record struct ScriptValue(int Bits, ScriptType Type)
             ? new ScriptValue(Math.Clamp(integer, short.MinValue, short.MaxValue), ScriptType.Short)
             : new ScriptValue(integer, type);
     }
+
+    private static int Pack(DatumHandle handle) => handle.Index | handle.Salt << 16;
 
     internal static int Truncate(float value) => value switch
     {
