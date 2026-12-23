@@ -29,10 +29,11 @@ public sealed class FlyCamera
     public Matrix View => Matrix.CreateLookAt(Position, Position + Forward, Vector3.Up);
 
     /// <summary>How much is seen from top to bottom, in radians. The game and its editors all see this much.</summary>
-    public const float FieldOfView = MathF.PI / 3;
+    public const float FieldOfView = Objects.CameraView.UsualFieldOfView;
 
-    public static Matrix GetProjection(float aspectRatio) =>
-        Matrix.CreatePerspectiveFieldOfView(FieldOfView, aspectRatio, 0.05f, 2000);
+    /// <param name="fieldOfView">How much is seen from top to bottom, in radians.</param>
+    public static Matrix GetProjection(float aspectRatio, float fieldOfView = FieldOfView) =>
+        Matrix.CreatePerspectiveFieldOfView(Math.Clamp(fieldOfView, 0.05f, 3), aspectRatio, 0.05f, 2000);
 
     public void LookAt(Vector3 target)
     {

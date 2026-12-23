@@ -85,6 +85,19 @@ public sealed class PlayerView(WorldClock clock)
         }
 
         FollowBiped();
+        CinematicSystem cinematics = clock.World.Cinematics;
+        if (cinematics.IsInProgress && ImGui.IsKeyPressed(ImGuiKey.Enter, false) && !ImGui.GetIO().WantTextInput)
+        {
+            clock.Skip();
+        }
+
+        if (!cinematics.IsLookOn && !Biped.IsNone)
+        {
+            // A script has stopped them looking around, so the view stays with the biped.
+            BipedData data = clock.World.Bipeds.Get(Biped);
+            (_yaw, _pitch, look) = (data.Yaw, data.Pitch, Vector2.Zero);
+        }
+
         _yaw -= look.X * LookSpeed;
         _pitch = Math.Clamp(_pitch - look.Y * LookSpeed, -HighestLook, HighestLook);
         _move = new Vector2(Axis(ImGuiKey.D, ImGuiKey.A), Axis(ImGuiKey.W, ImGuiKey.S));
@@ -124,8 +137,36 @@ public sealed class PlayerView(WorldClock clock)
         return _eye;
     }
 
+    /// <summary>
+    /// Where a script has put the camera, or null while the player sees through
+    /// their own eyes: no script has the camera, none has put it anywhere yet, or
+    /// it is at the eyes of the player's own biped.
+    /// </summary>
+    public CameraView? FindScriptedView()
+    {
+        CinematicSystem cinematics = clock.World.Cinematics;
+        if (!IsActive || !cinematics.IsCameraScripted || (!Biped.IsNone && cinematics.CameraUnit == Biped))
+        {
+            return null;
+        }
+
+        DatumHandle from = cinematics.CameraObject;
+        return cinematics.FindCamera(clock.World.Tick + clock.Blend, from.IsNone ? null : clock.GetTransform(from));
+    }
+
+    /// <summary>The unit whose eyes a script has put the camera at, which must not be drawn in the way. None otherwise.</summary>
+    internal DatumHandle ScriptedUnit => FindScriptedView() is null ? DatumHandle.None : clock.World.Cinematics.CameraUnit;
+
+    /// <summary>How much is seen from top to bottom, in radians.</summary>
+    public float FieldOfView => FindScriptedView()?.FieldOfView ?? CameraView.UsualFieldOfView;
+
     public Matrix4x4 FindViewMatrix()
     {
+        if (FindScriptedView() is CameraView scripted)
+        {
+            return scripted.ToViewMatrix();
+        }
+
         Vector3 eye = FindEye();
         return Matrix4x4.CreateLookAt(
             eye, eye + Vector3.Transform(-Vector3.UnitZ, Aim), Vector3.Transform(Vector3.UnitY, Aim));
@@ -247,10 +288,22 @@ public sealed class PlayerView(WorldClock clock)
             return;
         }
 
+        DrawHud(lines, position, size);
+        DrawCinematic(lines, position, size);
+    }
+
+    private void DrawHud(ImDrawListPtr lines, Vector2 position, Vector2 size)
+    {
         Vector2 middle = position + size / 2;
         World world = clock.World;
         HudSystem hud = world.Hud;
         DrawText(lines, position, size);
+        if (world.Cinematics.IsInProgress || FindScriptedView() is not null)
+        {
+            // A cutscene, or a view that is not the player's own, has no use for a crosshair.
+            return;
+        }
+
         if (Biped.IsNone)
         {
             Write(lines, "You died", middle - Ui.Size(0, 20), 0);
@@ -329,6 +382,86 @@ public sealed class PlayerView(WorldClock clock)
             lines.AddRectFilled(start, start + barSize with { X = barSize.X * Math.Clamp(full, 0, 1) }, color, Ui.Size(3));
         }
     }
+
+    /// <summary>How long the bars take to slide in or out, and how long the hint to skip shows, in seconds.</summary>
+    private const float SecondsOfBars = 0.5f;
+    private const float SecondsOfSkipHint = 4;
+    private const float SecondsToFadeBack = 0.5f;
+
+    /// <summary>How much of the screen's height each bar covers.</summary>
+    private const float BarHeight = 0.12f;
+
+    /// <summary>
+    /// Draws what scripts put over the picture for a cutscene: a fade, the bars at
+    /// the top and bottom, and titles. While a cutscene is being skipped the
+    /// screen is black, and the picture fades back once it is over.
+    /// </summary>
+    private void DrawCinematic(ImDrawListPtr lines, Vector2 position, Vector2 size)
+    {
+        World world = clock.World;
+        CinematicSystem cinematics = world.Cinematics;
+        float now = world.Tick + clock.Blend;
+        Vector2 end = position + size;
+        (float fade, TagColor color) = cinematics.FindFade(now);
+        if (fade > 0)
+        {
+            lines.AddRectFilled(position, end, ToColor(color, fade));
+        }
+
+        (bool isShown, int since) = cinematics.Letterbox;
+        float slid = Math.Clamp((now - since) / (SecondsOfBars * EngineInfo.TicksPerSecond), 0, 1);
+        float bars = (isShown ? slid : since == 0 ? 0 : 1 - slid) * BarHeight * size.Y;
+        if (bars > 0)
+        {
+            lines.AddRectFilled(position, new Vector2(end.X, position.Y + bars), 0xFF000000);
+            lines.AddRectFilled(new Vector2(position.X, end.Y - bars), end, 0xFF000000);
+        }
+
+        TagBlock<CutsceneTitle> titles = world.Level.Scenario.CutsceneTitles;
+        foreach (ref readonly TitleData shown in cinematics.Titles)
+        {
+            if (shown.Title <= 0 || shown.Title > titles.Count)
+            {
+                continue;
+            }
+
+            CutsceneTitle title = titles[shown.Title - 1];
+            float seconds = (now - shown.Start) / EngineInfo.TicksPerSecond;
+            float left = title.FadeInTime + title.UpTime + title.FadeOutTime - seconds;
+            if (seconds < 0 || left <= 0)
+            {
+                continue;
+            }
+
+            float opacity = Math.Min(
+                title.FadeInTime > 0 ? Math.Clamp(seconds / title.FadeInTime, 0, 1) : 1,
+                title.FadeOutTime > 0 ? Math.Clamp(left / title.FadeOutTime, 0, 1) : 1);
+            int align = title.Justification switch { TitleJustification.Left => -1, TitleJustification.Right => 1, _ => 0 };
+            Write(
+                lines, title.Text, position + size * new Vector2(title.Across, title.Down), align,
+                ToColor(title.TextColor, opacity), title.TextScale, ToColor(title.ShadowColor, opacity * 0.6f));
+        }
+
+        float sinceStart = (now - cinematics.Start) / EngineInfo.TicksPerSecond;
+        if (cinematics.IsInProgress && !clock.IsSkipping && sinceStart < SecondsOfSkipHint)
+        {
+            Write(lines, "Enter: skip", end - Ui.Size(24, 30), 1, Fade(0x90FFFFFF, SecondsOfSkipHint - sinceStart), 0.9f);
+        }
+
+        if (clock.IsSkipping)
+        {
+            lines.AddRectFilled(position, end, 0xFF000000);
+            Write(lines, "Skipping", end - Ui.Size(24, 30), 1, 0x90FFFFFF, 0.9f);
+        }
+        else if (clock.SecondsSinceSkip < SecondsToFadeBack)
+        {
+            lines.AddRectFilled(position, end, ToColor(default, 1 - clock.SecondsSinceSkip / SecondsToFadeBack));
+        }
+    }
+
+    private static uint ToColor(TagColor color, float opacity) =>
+        (uint)(Math.Clamp(opacity, 0, 1) * 255) << 24 | (uint)(Math.Clamp(color.Blue, 0, 1) * 255) << 16
+        | (uint)(Math.Clamp(color.Green, 0, 1) * 255) << 8 | (uint)(Math.Clamp(color.Red, 0, 1) * 255);
 
     /// <summary>The lines down the left, and the help text: a new checkpoint, the objective, and whatever a script is showing.</summary>
     private void DrawText(ImDrawListPtr lines, Vector2 position, Vector2 size)
@@ -430,12 +563,14 @@ public sealed class PlayerView(WorldClock clock)
         (color & 0x00FFFFFF) | (uint)((color >> 24) * Math.Clamp(secondsLeft, 0, 1)) << 24;
 
     /// <param name="align">-1 to start at the point, 0 to center on it, 1 to end at it.</param>
-    private static unsafe void Write(ImDrawListPtr lines, string text, Vector2 at, int align, uint color = White, float scale = 1)
+    /// <param name="shadow">The color behind it, or 0 for black at half the text's opacity.</param>
+    private static unsafe void Write(
+        ImDrawListPtr lines, string text, Vector2 at, int align, uint color = White, float scale = 1, uint shadow = 0)
     {
         float size = ImGui.GetFontSize() * scale;
         float width = ImGui.CalcTextSize(text).X * scale;
         at.X -= align == 0 ? width / 2 : align > 0 ? width : 0;
-        lines.AddText(ImGui.GetFont(), size, at + Vector2.One, (color & 0xFF000000) >> 1 & 0xFF000000, text);
+        lines.AddText(ImGui.GetFont(), size, at + Vector2.One * Math.Max(scale, 1), shadow != 0 ? shadow : (color & 0xFF000000) >> 1 & 0xFF000000, text);
         lines.AddText(ImGui.GetFont(), size, at, color, text);
     }
 

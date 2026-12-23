@@ -1,0 +1,4 @@
+; The test room's cutscene titles: a name, an equals sign, and what the player reads.
+; It is read whenever room.rsc is imported. Where a title goes, its colors and its times
+; are set on the level in Lifeworker, and importing again keeps them.
+room_title = The Test Room

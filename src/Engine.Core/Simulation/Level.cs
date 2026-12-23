@@ -71,6 +71,9 @@ public sealed class Level
             volume.Position, Quaternion.Conjugate(Angles.ToQuaternion(volume.Rotation)), volume.Size))];
         Flags = [.. scenario.CutsceneFlags.Select(flag => (flag.Position, Angles.ToQuaternion(flag.Rotation)))];
         Navpoints = [new NavpointType().Color, .. Globals.Navpoints.Select(kind => kind.Color)];
+        CameraPoints = [.. scenario.CameraPoints.Select(point => new CameraView(
+            point.Position, Angles.ToQuaternion(point.Rotation),
+            point.FieldOfView > 0 ? point.FieldOfView * (MathF.PI / 180) : CameraView.UsualFieldOfView))];
         ScriptSounds = [.. scenario.References.Select(reference => reference.Sound.Tag)];
 
         // A fall from a height is judged by how fast it ends, which follows from the level's gravity.
@@ -186,6 +189,9 @@ public sealed class Level
 
     /// <summary>The level's cutscene flags, in the scenario's order.</summary>
     public ImmutableArray<(Vector3 Position, Quaternion Rotation)> Flags { get; }
+
+    /// <summary>The level's camera points, in the scenario's order: where each is, which way it looks and how much it sees.</summary>
+    public ImmutableArray<CameraView> CameraPoints { get; }
 
     /// <summary>How fast a landing must be to start to hurt, and to hurt as much as it can, in meters a second. 0 and 0 for never.</summary>
     public TagBounds HarmfulFallSpeed { get; }
@@ -349,7 +355,8 @@ public sealed class Level
         ScriptText == next.ScriptText && ScriptErrors.IsEmpty == next.ScriptErrors.IsEmpty
         && AreSame(Program.AiNames, next.Program.AiNames) && AreSame(Program.VolumeNames, next.Program.VolumeNames)
         && AreSame(Program.FlagNames, next.Program.FlagNames) && AreSame(Program.MessageNames, next.Program.MessageNames)
-        && AreSame(Program.NavpointNames, next.Program.NavpointNames) && AreSame(Program.SoundNames, next.Program.SoundNames);
+        && AreSame(Program.NavpointNames, next.Program.NavpointNames) && AreSame(Program.SoundNames, next.Program.SoundNames)
+        && AreSame(Program.CameraNames, next.Program.CameraNames) && AreSame(Program.TitleNames, next.Program.TitleNames);
 
     private static bool AreSame(ImmutableDictionary<string, int> names, ImmutableDictionary<string, int> others) =>
         names.Count == others.Count
@@ -379,7 +386,8 @@ public sealed class Level
             source, ScriptVerbs.Engine, names, FindAiNames(scenario), Number(scenario.TriggerVolumes.Select(volume => volume.Name)),
             Number(scenario.CutsceneFlags.Select(flag => flag.Name)), Number(scenario.HudMessages.Select(line => line.Name)),
             Number((scenario.Globals.Tag ?? new GlobalsTag()).Navpoints.Select(kind => kind.Name).Prepend(NavpointType.Default)),
-            collectsSounds ? null : Number(scenario.References.Select(reference => reference.SoundName)), collectsSounds);
+            collectsSounds ? null : Number(scenario.References.Select(reference => reference.SoundName)), collectsSounds,
+            Number(scenario.CameraPoints.Select(point => point.Name)), Number(scenario.CutsceneTitles.Select(title => title.Name)));
     }
 
     /// <summary>Each name with its place in its block. Of two with one name, the first is the one scripts get.</summary>

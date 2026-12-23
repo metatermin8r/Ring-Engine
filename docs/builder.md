@@ -70,9 +70,9 @@ by a stand-in. A level with unsaved changes here is never overwritten by its fil
 Nothing is saved until you press Save. To edit what a crate *is*, such as its mass,
 use [Lifeworker](tags.md).
 
-## Trigger volumes and cutscene flags
+## Trigger volumes, cutscene flags and camera points
 
-Both are for [scripts](ringscript.md), and are under *Script* in the Hierarchy view.
+All three are for [scripts](ringscript.md), and are under *Script* in the Hierarchy view.
 
 - **A trigger volume** is a box that a script can test. Pick *trigger volume* from
   *Place something* and click the ground: a box 4 m square and 3 m high stands there.
@@ -83,6 +83,12 @@ Both are for [scripts](ringscript.md), and are under *Script* in the Hierarchy v
 - **A cutscene flag** is a place and a direction. Pick *cutscene flag* and click the
   ground. It goes at the height of a person's middle and faces the way you are looking,
   because a script that moves someone to a flag puts their center there.
+- **A camera point** is where a script puts the camera for a cutscene. As in Halo's
+  editor, it is made from the view: fly to what you want to see, open *Camera points*
+  and press *Add a camera point from this view*. It is drawn as the corners of what it
+  sees. With one selected, *Look through it* puts the view there, and *Move it to this
+  view* brings it to where you are looking from. Roll, and how much it sees from top
+  to bottom, are set in the Properties palette; the editor's own view shows neither.
 
 Each gets a name, such as `volume_1`. Change it in the Properties palette to something
 a script will read well. Names use lower case letters, digits and underscores.
@@ -97,6 +103,9 @@ Press **Tab** to play inside the level you are editing. You become the selected 
 or the level's player if none is selected. If the player has no biped yet, one is made
 where the camera is. Tab or Esc goes back to editing, with the level still running.
 The controls are in [the sandbox guide](sandbox.md).
+
+A cutscene is only shown while playing. While editing, the view stays yours, and the
+cutscene's script still runs. While one plays, Enter skips it.
 
 *Player start*, which is placed from the *Player starts* folder, marks where the player
 can begin. Who the player is comes from the scenario's `player` field, which is set in

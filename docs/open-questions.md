@@ -247,6 +247,28 @@ constitution if it needs it, then delete the entry here.
   out differently on the developer's machine than in CI. Not built: looping sounds and
   music, `sound_class_set_gain`, and a line's own pitch in its length. Nobody has
   listened to any of it.
+- **Review of cameras and cutscenes.** Fourteen of Halo's verbs, camera points and
+  titles in the scenario, and skipping. Made without the developer: that a camera
+  point's field of view is top to bottom in degrees, as the game's own is, where
+  Halo's is side to side, and 0 means the usual; that moves ease in and out on a
+  smoothstep curve, and one that interrupts another starts from rest where that one
+  had got to, so the camera slows there; that the first move starts from the player's
+  eyes, and a camera taken but sent nowhere sees what the player sees; that
+  `cinematic_start` does only two things, hiding the display and making the cutscene
+  skippable, and stops neither saving nor anyone being hurt; that any cutscene can be
+  skipped, with Enter, and a skip gives up after ten minutes of ticks; that a title
+  holds its own text, a place as two fractions of the screen and a text size, where
+  Halo's has an index into a string list, a rectangle in pixels and a style; that
+  titles come from a `.titles` file beside the script, which keeps a title's other
+  settings when it is read again; four titles at once, the oldest making way; bars
+  that each cover 12% of the height and slide over half a second; that with input off
+  the player's biped is left to whatever else moves it; and that the room now opens
+  with a five-second cutscene, which puts its first checkpoint at tick 301. Not
+  built: scripted animations (`custom_animation` and the rest), which need named clips
+  outside the fixed slots and a tag reference in scripts; `camera_set_dead`;
+  `camera_set_animation`; screen effects; `cinematic_abort`; and Halo 2's field of
+  view and constant-speed moves. Seen in Builder through the test harness, and not by
+  a person.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

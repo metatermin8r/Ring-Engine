@@ -17,6 +17,8 @@ public sealed class ScriptCompiler
     private readonly ImmutableDictionary<string, int> _flagNames;
     private readonly ImmutableDictionary<string, int> _messageNames;
     private readonly ImmutableDictionary<string, int> _navpointNames;
+    private readonly ImmutableDictionary<string, int> _cameraNames;
+    private readonly ImmutableDictionary<string, int> _titleNames;
 
     // The sounds are the one kind of name that can be added to while compiling: see Compile.
     private readonly Dictionary<string, int> _soundNames;
@@ -33,8 +35,11 @@ public sealed class ScriptCompiler
         ScriptVerbs verbs, ImmutableDictionary<string, int> objectNames, ImmutableDictionary<string, int> aiNames,
         ImmutableDictionary<string, int> volumeNames, ImmutableDictionary<string, int> flagNames,
         ImmutableDictionary<string, int> messageNames, ImmutableDictionary<string, int> navpointNames,
-        ImmutableDictionary<string, int> soundNames, bool collectsSounds)
+        ImmutableDictionary<string, int> soundNames, bool collectsSounds,
+        ImmutableDictionary<string, int> cameraNames, ImmutableDictionary<string, int> titleNames)
     {
+        _cameraNames = cameraNames;
+        _titleNames = titleNames;
         _verbs = verbs;
         _objectNames = objectNames;
         _aiNames = aiNames;
@@ -58,19 +63,22 @@ public sealed class ScriptCompiler
     /// up. The program then says which it named. This is how a script is read
     /// before it is put into a level, to find out what the level must refer to.
     /// </param>
+    /// <param name="cameraNames">Names scripts can use for camera points, and the number each stands for.</param>
+    /// <param name="titleNames">The same, for cutscene titles.</param>
     public static ScriptCompileResult Compile(
         string source, ScriptVerbs verbs, IReadOnlyDictionary<string, int>? objectNames = null,
         IReadOnlyDictionary<string, int>? aiNames = null, IReadOnlyDictionary<string, int>? volumeNames = null,
         IReadOnlyDictionary<string, int>? flagNames = null, IReadOnlyDictionary<string, int>? messageNames = null,
         IReadOnlyDictionary<string, int>? navpointNames = null, IReadOnlyDictionary<string, int>? soundNames = null,
-        bool collectsSounds = false)
+        bool collectsSounds = false, IReadOnlyDictionary<string, int>? cameraNames = null,
+        IReadOnlyDictionary<string, int>? titleNames = null)
     {
         var errors = new List<ScriptError>();
         ScriptProgram? program = null;
         var compiler = new ScriptCompiler(
             verbs, Keep(objectNames), Keep(aiNames), Keep(volumeNames), Keep(flagNames), Keep(messageNames),
             navpointNames is null ? ImmutableDictionary<string, int>.Empty.Add(Tags.NavpointType.Default, 0) : Keep(navpointNames),
-            Keep(soundNames), collectsSounds);
+            Keep(soundNames), collectsSounds, Keep(cameraNames), Keep(titleNames));
         Collect(errors, () => program = compiler.CompileFile(source, errors));
         return new ScriptCompileResult(
             errors.Count == 0 ? program : null, [.. errors.OrderBy(error => error.Line)]);
@@ -97,7 +105,8 @@ public sealed class ScriptCompiler
 
             var compiler = new ScriptCompiler(
                 program.Verbs, program.ObjectNames, program.AiNames, program.VolumeNames, program.FlagNames,
-                program.MessageNames, program.NavpointNames, program.SoundNames, collectsSounds: false);
+                program.MessageNames, program.NavpointNames, program.SoundNames, collectsSounds: false,
+                program.CameraNames, program.TitleNames);
             compiler.LoadFrom(program);
             root = compiler.Expression(items[0]);
             return new ScriptCompileResult(compiler.Build(program.Fingerprint), []);
@@ -110,7 +119,7 @@ public sealed class ScriptCompiler
 
     private ScriptProgram Build(ulong fingerprint) =>
         new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], _verbs, _objectNames, _aiNames, _volumeNames, _flagNames,
-            _messageNames, _navpointNames, _soundNames.ToImmutableDictionary(), fingerprint);
+            _messageNames, _navpointNames, _soundNames.ToImmutableDictionary(), _cameraNames, _titleNames, fingerprint);
 
     private void LoadFrom(ScriptProgram program)
     {
@@ -210,6 +219,16 @@ public sealed class ScriptCompiler
         foreach ((string name, int number) in _soundNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             identity.Append('\0').Append(name).Append('~').Append(number);
+        }
+
+        foreach ((string name, int number) in _cameraNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('%').Append(number);
+        }
+
+        foreach ((string name, int number) in _titleNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('&').Append(number);
         }
 
         return Build(StateHash.Compute(Encoding.UTF8.GetBytes(identity.ToString())));
@@ -339,6 +358,8 @@ public sealed class ScriptCompiler
         ScriptType.HudMessage => PlaceName(syntax, _messageNames, type, "message"),
         ScriptType.Navpoint => PlaceName(syntax, _navpointNames, type, "kind of navpoint"),
         ScriptType.Sound => SoundName(syntax),
+        ScriptType.CameraPoint => PlaceName(syntax, _cameraNames, type, "camera point"),
+        ScriptType.CutsceneTitle => PlaceName(syntax, _titleNames, type, "cutscene title"),
 
         // The empty list needs no list, so it is written straight in.
         ScriptType.ObjectList when IsNone(syntax) => Literal(ScriptValue.FromList(default), syntax.Line),
@@ -734,6 +755,8 @@ public sealed class ScriptCompiler
         ScriptType.HudMessage => "a message",
         ScriptType.Navpoint => "a kind of navpoint",
         ScriptType.Sound => "a sound",
+        ScriptType.CameraPoint => "a camera point",
+        ScriptType.CutsceneTitle => "a cutscene title",
         _ => $"a {type.ToString().ToLowerInvariant()}",
     };
 

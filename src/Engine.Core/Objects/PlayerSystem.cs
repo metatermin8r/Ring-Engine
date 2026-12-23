@@ -71,12 +71,25 @@ public sealed class PlayerSystem
             return;
         }
 
+        ref BipedData biped = ref _world.State.Bipeds.Get(_world.Objects.Get(Biped).Details);
+        CinematicSystem cinematics = _world.Cinematics;
+        if (cinematics.IsLookOn)
+        {
+            biped.Yaw = now.YawRadians;
+            biped.Pitch = now.PitchRadians;
+        }
+
+        if (!cinematics.IsInputOn)
+        {
+            // As in Halo, they can still look around, and nothing else. Whatever else moves the biped is left to.
+            biped.Move = Vector2.Zero;
+            biped.Buttons = PlayerButtons.None;
+            return;
+        }
+
         // Whoever is at the controls has the last word on where it goes.
         _world.Navigation.Halt(Biped);
-        ref BipedData biped = ref _world.State.Bipeds.Get(_world.Objects.Get(Biped).Details);
         biped.Move = now.Move;
-        biped.Yaw = now.YawRadians;
-        biped.Pitch = now.PitchRadians;
         biped.Buttons = now.Buttons;
     }
 

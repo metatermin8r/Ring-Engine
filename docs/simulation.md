@@ -62,6 +62,14 @@ never stored.
 It holds the sounds that scripts have started, up to 16, with when each began and when
 it ends.
 
+It holds what scripts have asked of the camera and the screen for a
+[cutscene](ringscript.md): whether one is running, which camera point the camera is
+going to, where it set off from and when it arrives, a fade, the bars, up to four
+titles, and whether the player's controls are on. Drawing works the view out from
+that. So a checkpoint taken part way through a cutscene brings it back as it was.
+Skipping a cutscene is not in it: that only runs ticks faster, without drawing them,
+which the level cannot tell from being watched.
+
 It also holds how hard the level is. That is set when the level starts and never
 changes after, so a checkpoint or a snapshot is always of one difficulty.
 

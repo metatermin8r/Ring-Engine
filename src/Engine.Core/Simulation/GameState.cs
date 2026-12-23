@@ -40,6 +40,9 @@ public sealed class GameState
 
     /// <summary>The most sounds started by scripts that can be playing at once.</summary>
     public const int MaxScriptSounds = 16;
+
+    /// <summary>The most cutscene titles that can be on the screen at once.</summary>
+    public const int MaxTitles = 4;
     internal const int MaxProjectiles = 256;
     internal const int MaxEffects = 256;
 
@@ -50,7 +53,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 19;
+    private const int CurrentVersion = 20;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -58,6 +61,7 @@ public sealed class GameState
     private readonly StateArray<SaveRequest> _saveRequest = new(1);
     private readonly StateArray<SaveData> _saves = new(1);
     private readonly StateArray<HudData> _hud = new(1);
+    private readonly StateArray<CinematicData> _cinematic = new(1);
     private readonly ImmutableArray<IStateSection> _sections;
     private readonly int _contentSize;
 
@@ -66,7 +70,7 @@ public sealed class GameState
         // Physics comes last, because restoring it needs every object to be back already.
         _sections =
         [
-            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, ScriptSounds,
+            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, ScriptSounds, _cinematic, Titles,
             .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Devices.Sections,
             .. Scripts.Sections,
@@ -103,6 +107,12 @@ public sealed class GameState
 
     /// <summary>The part of the display that scripts control.</summary>
     internal ref HudData Hud => ref _hud.Items[0];
+
+    /// <summary>What scripts have asked of the camera and the screen for a cutscene.</summary>
+    internal ref CinematicData Cinematic => ref _cinematic.Items[0];
+
+    /// <summary>Titles that scripts have put on the screen.</summary>
+    internal StateArray<TitleData> Titles { get; } = new(MaxTitles);
 
     /// <summary>Markers that point the player to places.</summary>
     internal StateArray<NavpointData> Navpoints { get; } = new(MaxNavpoints);

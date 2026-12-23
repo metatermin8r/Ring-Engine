@@ -104,7 +104,8 @@ public class LevelWindow : EditorWindow
     protected override void DrawScene()
     {
         GraphicsDevice.Clear(LevelRenderer.SkyColor);
-        Matrix projection = FlyCamera.GetProjection(GraphicsDevice.Viewport.AspectRatio);
+        Matrix projection = FlyCamera.GetProjection(
+            GraphicsDevice.Viewport.AspectRatio, Player.IsActive ? Player.FieldOfView : FlyCamera.FieldOfView);
         _clock.Listener.Listen(Player.IsActive ? Player.FindViewMatrix() : Camera.View.ToNumerics());
         if (Player.IsActive)
         {

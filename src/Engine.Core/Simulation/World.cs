@@ -31,6 +31,7 @@ public sealed class World : IDisposable
         Player = new PlayerSystem(this);
         Hud = new HudSystem(this);
         ScriptSounds = new ScriptSoundSystem(this);
+        Cinematics = new CinematicSystem(this);
         Scripts = new ScriptSystem(this);
         Saves = new SaveSystem(this);
         Reset(seed, difficulty);
@@ -60,6 +61,8 @@ public sealed class World : IDisposable
     public HudSystem Hud { get; }
 
     public ScriptSoundSystem ScriptSounds { get; }
+
+    public CinematicSystem Cinematics { get; }
 
     public ScriptSystem Scripts { get; }
 

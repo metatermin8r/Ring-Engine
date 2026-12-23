@@ -10,11 +10,16 @@ public sealed partial class Importer
     /// <summary>What a file of messages for the screen ends in. It sits beside the script, with the same name.</summary>
     public const string MessagesExtension = ".messages";
 
+    /// <summary>What a file of cutscene titles ends in. It sits beside the script too.</summary>
+    public const string TitlesExtension = ".titles";
+
     /// <summary>
     /// Puts a RingScript file into a level that already exists, after checking it for
     /// mistakes. If a file of the same name ending in <see cref="MessagesExtension"/> is
     /// beside it, the level's messages for the screen become what that file holds:
     /// one <c>name = text</c> to a line. Without one, the level's messages are left alone.
+    /// A file ending in <see cref="TitlesExtension"/> does the same for cutscene titles,
+    /// except that a title the level already has keeps where it goes, its colors and its times.
     /// </summary>
     /// <param name="tagName">The level, without its type, such as <c>levels/demo</c>.</param>
     /// <inheritdoc cref="ImportBitmap"/>
@@ -22,11 +27,14 @@ public sealed partial class Importer
     {
         var importer = new Importer(library, fresh: false);
         string messages = Path.ChangeExtension(file, MessagesExtension);
-        importer.WriteScript(ReadFile(file), File.Exists(messages) ? ReadFile(messages) : null, tagName + ".scenario", sourceName);
+        string titles = Path.ChangeExtension(file, TitlesExtension);
+        importer.WriteScript(
+            ReadFile(file), File.Exists(messages) ? ReadFile(messages) : null, File.Exists(titles) ? ReadFile(titles) : null,
+            tagName + ".scenario", sourceName);
         return new ImportResult(importer._written, importer._warnings);
     }
 
-    private void WriteScript(byte[] content, byte[]? messages, string path, string sourceName)
+    private void WriteScript(byte[] content, byte[]? messages, byte[]? titles, string path, string sourceName)
     {
         using var reader = new StreamReader(new MemoryStream(content));
         string source = reader.ReadToEnd().ReplaceLineEndings("\n");
@@ -40,7 +48,13 @@ public sealed partial class Importer
         TagStruct scenario = document.Slot.Tag;
         if (messages is not null)
         {
-            scenario = TagEdits.Set(definition, scenario, "hud_messages", ReadMessages(definition, messages));
+            scenario = TagEdits.Set(definition, scenario, "hud_messages", ReadLines(definition, "hud_messages", "messages", messages, []));
+        }
+
+        if (titles is not null)
+        {
+            scenario = TagEdits.Set(definition, scenario, "cutscene_titles", ReadLines(
+                definition, "cutscene_titles", "titles", titles, [.. ((ScenarioTag)scenario).CutsceneTitles]));
         }
 
         // Read once to learn which sounds it names, so that the level can refer to them and they load with it.
@@ -86,10 +100,15 @@ public sealed partial class Importer
         return block;
     }
 
-    /// <summary>Reads lines of <c>name = text</c>. Empty lines, and lines that start with a semicolon, are skipped.</summary>
-    private static ITagBlock ReadMessages(TagStructDefinition scenario, byte[] content)
+    /// <summary>
+    /// Reads lines of <c>name = text</c> into a block whose elements have a name and
+    /// a text. Empty lines, and lines that start with a semicolon, are skipped.
+    /// </summary>
+    /// <param name="kind">What the file holds, for messages about it.</param>
+    /// <param name="old">What the block held before. One of the same name is kept, with the new text.</param>
+    private static ITagBlock ReadLines(TagStructDefinition scenario, string blockName, string kind, byte[] content, IReadOnlyList<CutsceneTitle> old)
     {
-        TagField field = scenario.Fields.First(field => field.Name == "hud_messages");
+        TagField field = scenario.Fields.First(field => field.Name == blockName);
         var block = (ITagBlock)field.Get(scenario.Create());
         using var reader = new StreamReader(new MemoryStream(content));
         int number = 0;
@@ -105,16 +124,17 @@ public sealed partial class Importer
             int equals = line.IndexOf('=');
             if (equals <= 0)
             {
-                throw new ImportException($"Line {number} of the messages file is not a name, an equals sign and some text.");
+                throw new ImportException($"Line {number} of the {kind} file is not a name, an equals sign and some text.");
             }
 
             if (block.Count >= field.MaxCount)
             {
-                throw new ImportException($"The messages file has more than {field.MaxCount} messages, which is the most a level can hold.");
+                throw new ImportException($"The {kind} file has more than {field.MaxCount} {kind}, which is the most a level can hold.");
             }
 
-            TagStruct message = Set(field.Element!, field.Element!.Create(),
-                ("name", line[..equals].Trim()),
+            string name = line[..equals].Trim();
+            TagStruct message = Set(field.Element!, old.FirstOrDefault(title => title.Name == name) ?? field.Element!.Create(),
+                ("name", name),
                 ("text", line[(equals + 1)..].Trim()));
             block = TagEdits.Insert(field, block, block.Count, message);
         }

@@ -489,6 +489,17 @@ public sealed class PlaceTests : IDisposable
         Assert.Contains(editor.ListObjects(), item => item.Name == "volume_2 - trigger volume");
         Assert.Contains(editor.ListObjects(), item => item.Name == "flag_1 - cutscene flag");
 
+        // A camera point is made from a view, and is moved and copied like any other marker.
+        Assert.Null(editor.PlaceCamera(new Vector3(3, 2, 4), 30, -10));
+        CameraPoint camera = Scenario(editor).CameraPoints[0];
+        Assert.Equal(("camera_1", new Vector3(3, 2, 4), new Vector3(30, -10, 0)), (camera.Name, camera.Position, camera.Rotation));
+        editor.MoveSelected(new Vector3(5, 2, 4), Quaternion.CreateFromYawPitchRoll(MathF.PI / 2, 0, 0), continues: false);
+        Assert.Equal((new Vector3(5, 2, 4), new Vector3(90, 0, 0)), (Scenario(editor).CameraPoints[0].Position, Scenario(editor).CameraPoints[0].Rotation));
+        Assert.Null(editor.DuplicateSelected());
+        Assert.Equal("camera_2", Scenario(editor).CameraPoints[1].Name);
+        Assert.Empty(TagValidator.Validate(editor.Document.Slot));
+        Assert.Contains(editor.ListObjects(), item => item.Name == "camera_1 - camera point");
+
         // The level has been running all along. Moving the volume the script tests over the player takes effect at once,
         // and the script is not started again.
         for (int i = 0; i < 5; i++)

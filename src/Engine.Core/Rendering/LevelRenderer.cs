@@ -125,6 +125,10 @@ public sealed class LevelRenderer : IDisposable
     {
         Begin(view, projection);
         World world = clock.World;
+
+        // From a camera that a script has put somewhere, the player is seen like anyone else.
+        DatumHandle unseen = player?.ScriptedUnit ?? DatumHandle.None;
+        player = player?.FindScriptedView() is null ? player : null;
         DatumHandle self = player?.Biped ?? DatumHandle.None;
         BipedData? body = self.IsNone ? null : world.Bipeds.Get(self);
         // The level's walls and floors never move, so they are drawn once, where they were made.
@@ -143,7 +147,8 @@ public sealed class LevelRenderer : IDisposable
         foreach (DatumHandle handle in world.Objects)
         {
             TagSlot definition = world.Level.Definitions[world.Objects.Get(handle).Definition];
-            if (definition.Tag is not IAppearance look || (body is not null && (handle == self || handle == body.Value.SpareWeapon)))
+            if (definition.Tag is not IAppearance look || handle == unseen
+                || (body is not null && (handle == self || handle == body.Value.SpareWeapon)))
             {
                 // Nobody sees their own head, or the weapon on their back.
                 continue;

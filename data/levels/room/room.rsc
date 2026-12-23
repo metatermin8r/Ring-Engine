@@ -1,10 +1,37 @@
 ; Runs the test room. Nothing else in it is scripted.
 ; After changing this file, run: Tool import-script data/levels/room/room.rsc
-; What it puts on the screen is in room.messages, beside it.
+; What it puts on the screen is in room.messages and room.titles, beside it.
 
-; The level is saved as it starts, whatever is going on, so that dying always has somewhere to go back to.
+; A short look around before the level starts. Enter skips it.
+; Everyone stands still until it is over, as a cutscene in the live level needs.
+(script static void intro
+  (fade_out 0 0 0 0)
+  (cinematic_start)
+  (cinematic_show_letterbox true)
+  (player_enable_input false)
+  (ai_braindead room true)
+  (ai_braindead friends true)
+  (camera_control true)
+  (camera_set intro_wide 0)
+  (fade_in 0 0 0 45)
+  (cinematic_set_title_delayed room_title 0.5)
+  (sleep 90)
+
+  ; The script carries on while the camera moves, so it waits out the ticks the move has left.
+  (camera_set intro_player 180)
+  (sleep (camera_time))
+  (sleep 30)
+  (camera_control false)
+  (cinematic_show_letterbox false)
+  (ai_braindead room false)
+  (ai_braindead friends false)
+  (player_enable_input true)
+  (cinematic_stop))
+
+; The level is saved once the look around is over, whatever is going on, so that dying always has somewhere to go back to.
 ; A second lot waits to be placed on the porch until a player crosses the middle of the room.
 (script startup ambush
+  (intro)
   (game_save_totally_unsafe)
   (hud_set_objective_text clear_room)
   (sleep_until (volume_test_objects middle (players)) 10)

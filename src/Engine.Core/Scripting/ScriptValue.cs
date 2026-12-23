@@ -32,6 +32,10 @@ public enum ScriptType
     Navpoint,
     /// <summary>One of the sounds the level's script names, as an index into them. Written as its tag's path, in quotes.</summary>
     Sound,
+    /// <summary>One of the level's camera points, as an index. Written as a bare name.</summary>
+    CameraPoint,
+    /// <summary>One of the level's cutscene titles, as an index. Written as a bare name.</summary>
+    CutsceneTitle,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
 }

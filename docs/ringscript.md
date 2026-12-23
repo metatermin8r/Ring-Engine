@@ -190,6 +190,57 @@ Looking is measured from where the player was looking when the tests were last c
 `sound_impulse_start`, `sound_impulse_time` and `sound_impulse_stop` play a sound, say how
 long it has left, and stop it. See [sound](sound.md).
 
+## Cameras and cutscenes
+
+A cutscene runs in the live level, as in Halo: everything else carries on, so a script
+that wants people to stand still must tell them to. The names and meanings are Halo's.
+
+| Verb | What it does |
+|---|---|
+| `(cinematic_start)`, `(cinematic_stop)` | Begins and ends a cutscene. In between, the display is hidden and the player can skip to the end with Enter |
+| `(cinematic_show_letterbox true)` | Shows or hides the bars at the top and bottom |
+| `(camera_control true)` | Gives the camera to scripts, or back to the player |
+| `(camera_set gate 120)` | Moves the camera to a camera point over 120 ticks. With 0 it cuts |
+| `(camera_set_relative behind 0 truck)` | The same, with the point measured from an object, so the camera moves and turns with it |
+| `(camera_set_first_person guard)` | Puts the camera at a biped's eyes |
+| `(camera_time)` | The ticks left until the camera gets where it was last sent |
+| `(fade_out 0 0 0 30)` | Fades the screen to a color (red, green and blue from 0 to 1) over 30 ticks. It stays |
+| `(fade_in 0 0 0 30)` | Starts the screen at a color and clears it over 30 ticks |
+| `(cinematic_set_title chapter)`, `(cinematic_set_title_delayed chapter 1.5)` | Shows a title now, or after some seconds |
+| `(player_enable_input false)` | Turns the player's controls off. They can still look around |
+| `(player_camera_control false)` | Stops them looking around too |
+
+```
+(script static void arrival
+  (fade_out 0 0 0 0)
+  (cinematic_start)
+  (cinematic_show_letterbox true)
+  (player_enable_input false)
+  (camera_control true)
+  (camera_set gate_wide 0)
+  (fade_in 0 0 0 45)
+  (camera_set gate_close 180)
+  (sleep (camera_time))
+  (camera_control false)
+  (cinematic_show_letterbox false)
+  (player_enable_input true)
+  (cinematic_stop))
+```
+
+- **Camera points** are placed in [Builder](builder.md), and named without quotes.
+- **A camera move does not hold the script up.** The script carries on at once, and
+  sleeps for `(camera_time)` if it wants to wait. Moves ease in and out.
+- **A move that interrupts another** starts from wherever that one had got to. The first
+  move of all starts from the player's eyes.
+- **Skipping** runs the level on, without drawing or sound, until `cinematic_stop`. The
+  level is then exactly as if the cutscene had been watched, so a script needs nothing
+  extra to allow for it. The test room runs about 12,000 ticks a second this way.
+- **Titles** are written in a file beside the script, ending in `.titles`, one
+  `name = text` to a line, as messages are. `import-script` reads it. Where a title
+  goes, its size, colors and times are set on the level in [Lifeworker](tags.md), and
+  importing again keeps them. Four can be up at once.
+- With the camera taken and not yet sent anywhere, it still sees what the player sees.
+
 ## The basics
 
 Everything is written `(function argument argument ...)`. Comments start with

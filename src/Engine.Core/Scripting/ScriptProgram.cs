@@ -36,6 +36,8 @@ public sealed class ScriptProgram
         ImmutableDictionary<string, int> messageNames,
         ImmutableDictionary<string, int> navpointNames,
         ImmutableDictionary<string, int> soundNames,
+        ImmutableDictionary<string, int> cameraNames,
+        ImmutableDictionary<string, int> titleNames,
         ulong fingerprint)
     {
         Nodes = nodes;
@@ -50,6 +52,8 @@ public sealed class ScriptProgram
         MessageNames = messageNames;
         NavpointNames = navpointNames;
         SoundNames = soundNames;
+        CameraNames = cameraNames;
+        TitleNames = titleNames;
         Fingerprint = fingerprint;
         Threads = [.. scripts.Where(script => script.Thread >= 0).OrderBy(script => script.Thread)];
     }
@@ -88,6 +92,12 @@ public sealed class ScriptProgram
 
     /// <summary>The sounds it names, by their tags' paths without the type, and the number of each. See <see cref="Simulation.Level.ScriptSounds"/>.</summary>
     public ImmutableDictionary<string, int> SoundNames { get; }
+
+    /// <summary>The level's camera points, and the number of each.</summary>
+    public ImmutableDictionary<string, int> CameraNames { get; }
+
+    /// <summary>The level's cutscene titles, and the number of each.</summary>
+    public ImmutableDictionary<string, int> TitleNames { get; }
 
     /// <summary>Identifies the source, verbs and names.</summary>
     public ulong Fingerprint { get; }

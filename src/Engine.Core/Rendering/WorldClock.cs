@@ -17,8 +17,16 @@ public sealed class WorldClock(World world)
     /// <summary>After a long pause, such as dragging the window, carry on from here and not race to catch up.</summary>
     private const int MostTicksAtOnce = 6;
 
+    /// <summary>How long a frame may spend running ticks while a cutscene is skipped, so the window still answers.</summary>
+    private const double SecondsOfSkippingAtOnce = 0.012;
+
+    /// <summary>A cutscene that has not ended after this many skipped ticks is left to play. Ten minutes.</summary>
+    private const int MostTicksToSkip = 10 * 60 * EngineInfo.TicksPerSecond;
+
     private readonly Snapshot[] _before = new Snapshot[GameState.MaxObjects];
+    private readonly System.Diagnostics.Stopwatch _skipTimer = new();
     private float _waiting;
+    private int _skipped;
 
     public World World { get; } = world;
 
@@ -31,10 +39,37 @@ public sealed class WorldClock(World world)
     /// <summary>How far it is from the last tick to the next, from 0 to 1.</summary>
     public float Blend => _waiting / SecondsPerTick;
 
+    /// <summary>True while a cutscene is being skipped. Nothing should be drawn of the level until it is over.</summary>
+    public bool IsSkipping { get; private set; }
+
+    /// <summary>How long ago a skip ended, in seconds of real time, for fading the picture back in.</summary>
+    public float SecondsSinceSkip { get; private set; } = float.PositiveInfinity;
+
+    /// <summary>
+    /// Skips the cutscene that is playing, if one is. The level runs on without
+    /// being drawn or heard until the cutscene ends, so everything is left
+    /// exactly as if it had been watched. This only decides how fast ticks run,
+    /// which the simulation never sees (Law 3).
+    /// </summary>
+    public void Skip()
+    {
+        if (World.Cinematics.IsInProgress && !IsSkipping)
+        {
+            (IsSkipping, _skipped) = (true, 0);
+        }
+    }
+
     /// <summary>Runs as many ticks as the elapsed time calls for.</summary>
     /// <param name="readInput">Called once for each tick, for what the player is doing. Null if nobody is at the controls.</param>
     public void Advance(float seconds, Func<PlayerInput>? readInput = null)
     {
+        if (IsSkipping)
+        {
+            RunSkip(readInput);
+            return;
+        }
+
+        SecondsSinceSkip += seconds;
         _waiting += seconds;
         for (int i = 0; _waiting >= SecondsPerTick; i++)
         {
@@ -58,6 +93,23 @@ public sealed class WorldClock(World world)
             Speech.Collect(World, Listener);
             _waiting -= SecondsPerTick;
         }
+    }
+
+    private void RunSkip(Func<PlayerInput>? readInput)
+    {
+        _skipTimer.Restart();
+        while (World.Cinematics.IsInProgress && _skipped < MostTicksToSkip)
+        {
+            World.Update(readInput?.Invoke());
+            _skipped++;
+            if (_skipTimer.Elapsed.TotalSeconds >= SecondsOfSkippingAtOnce)
+            {
+                return;
+            }
+        }
+
+        (IsSkipping, SecondsSinceSkip, _waiting) = (false, 0, 0);
+        Jump();
     }
 
     /// <summary>Call after a reset, restore or edit, so nothing slides from its old place to its new one.</summary>

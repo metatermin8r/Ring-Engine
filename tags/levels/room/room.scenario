@@ -385,6 +385,35 @@
       "rotation": [0, 0, 0]
     }
   ],
+  "camera_points": [
+    {
+      "name": "intro_wide",
+      "position": [-6.5, 2.6, 7.3],
+      "rotation": [-35.3, -7, 0],
+      "field_of_view": 0
+    },
+    {
+      "name": "intro_player",
+      "position": [0.9, 2, 7.7],
+      "rotation": [16.6, -10.3, 0],
+      "field_of_view": 50
+    }
+  ],
+  "cutscene_titles": [
+    {
+      "name": "room_title",
+      "text": "The Test Room",
+      "across": 0.5,
+      "down": 0.8,
+      "justification": "center",
+      "text_scale": 2,
+      "text_color": [1, 1, 1],
+      "shadow_color": [0, 0, 0],
+      "fade_in_time": 1,
+      "up_time": 3,
+      "fade_out_time": 1
+    }
+  ],
   "hud_messages": [
     {
       "name": "clear_room",
@@ -405,5 +434,5 @@
     }
   ],
   "script_source": "levels/room/room.rsc",
-  "script": "; Runs the test room. Nothing else in it is scripted.\n; After changing this file, run: Tool import-script data/levels/room/room.rsc\n; What it puts on the screen is in room.messages, beside it.\n\n; The level is saved as it starts, whatever is going on, so that dying always has somewhere to go back to.\n; A second lot waits to be placed on the porch until a player crosses the middle of the room.\n(script startup ambush\n  (game_save_totally_unsafe)\n  (hud_set_objective_text clear_room)\n  (sleep_until (volume_test_objects middle (players)) 10)\n  (print \"They heard you. More are coming in from the porch.\")\n  (hud_set_objective_text reach_porch)\n  (ai_place backup))\n\n; A crate that the level does not place by itself appears for whoever gets outside.\n(script startup reward_on_the_porch\n  (sleep_until (volume_test_objects porch (players)) 10)\n  (print \"You reached the porch.\")\n  (object_create reward)\n\n  ; A sound from the crate. The script waits for it to end, as it would for a line of speech.\n  (sound_impulse_start \"sound/effects/door_open\" reward 1)\n  (sleep (sound_impulse_time \"sound/effects/door_open\"))\n\n  ; A marker shows where it is, for as long as it is there.\n  (hud_set_objective_text take_crate)\n  (activate_nav_point_object default (list_get (players) 0) reward 0.8)\n\n  ; Saved again once nobody is after you, however long that takes.\n  (game_save_no_timeout))\n\n; Type (back_to_start) in the console to be put back where you began.\n(script static void back_to_start\n  (object_teleport (list_get (players) 0) room_start)\n  (object_set_facing (list_get (players) 0) room_start))\n"
+  "script": "; Runs the test room. Nothing else in it is scripted.\n; After changing this file, run: Tool import-script data/levels/room/room.rsc\n; What it puts on the screen is in room.messages and room.titles, beside it.\n\n; A short look around before the level starts. Enter skips it.\n; Everyone stands still until it is over, as a cutscene in the live level needs.\n(script static void intro\n  (fade_out 0 0 0 0)\n  (cinematic_start)\n  (cinematic_show_letterbox true)\n  (player_enable_input false)\n  (ai_braindead room true)\n  (ai_braindead friends true)\n  (camera_control true)\n  (camera_set intro_wide 0)\n  (fade_in 0 0 0 45)\n  (cinematic_set_title_delayed room_title 0.5)\n  (sleep 90)\n\n  ; The script carries on while the camera moves, so it waits out the ticks the move has left.\n  (camera_set intro_player 180)\n  (sleep (camera_time))\n  (sleep 30)\n  (camera_control false)\n  (cinematic_show_letterbox false)\n  (ai_braindead room false)\n  (ai_braindead friends false)\n  (player_enable_input true)\n  (cinematic_stop))\n\n; The level is saved once the look around is over, whatever is going on, so that dying always has somewhere to go back to.\n; A second lot waits to be placed on the porch until a player crosses the middle of the room.\n(script startup ambush\n  (intro)\n  (game_save_totally_unsafe)\n  (hud_set_objective_text clear_room)\n  (sleep_until (volume_test_objects middle (players)) 10)\n  (print \"They heard you. More are coming in from the porch.\")\n  (hud_set_objective_text reach_porch)\n  (ai_place backup))\n\n; A crate that the level does not place by itself appears for whoever gets outside.\n(script startup reward_on_the_porch\n  (sleep_until (volume_test_objects porch (players)) 10)\n  (print \"You reached the porch.\")\n  (object_create reward)\n\n  ; A sound from the crate. The script waits for it to end, as it would for a line of speech.\n  (sound_impulse_start \"sound/effects/door_open\" reward 1)\n  (sleep (sound_impulse_time \"sound/effects/door_open\"))\n\n  ; A marker shows where it is, for as long as it is there.\n  (hud_set_objective_text take_crate)\n  (activate_nav_point_object default (list_get (players) 0) reward 0.8)\n\n  ; Saved again once nobody is after you, however long that takes.\n  (game_save_no_timeout))\n\n; Type (back_to_start) in the console to be put back where you began.\n(script static void back_to_start\n  (object_teleport (list_get (players) 0) room_start)\n  (object_set_facing (list_get (players) 0) room_start))\n"
 }

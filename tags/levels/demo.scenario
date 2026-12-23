@@ -781,6 +781,8 @@
   ],
   "trigger_volumes": [],
   "cutscene_flags": [],
+  "camera_points": [],
+  "cutscene_titles": [],
   "hud_messages": [],
   "references": [],
   "script_source": "levels/demo.rsc",

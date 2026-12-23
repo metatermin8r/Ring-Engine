@@ -74,7 +74,7 @@ public class BuilderWindow : EditorWindow
         GraphicsDevice.Clear(LevelRenderer.SkyColor);
         PlayerView? player = Interface.Player;
         Matrix view = player?.FindViewMatrix() ?? Interface.Camera.View;
-        Matrix projection = FlyCamera.GetProjection(size.X / size.Y);
+        Matrix projection = FlyCamera.GetProjection(size.X / size.Y, player?.FieldOfView ?? FlyCamera.FieldOfView);
 
         // What is said is heard from wherever the level is being looked at from.
         clock.Listener.Sounds = _sounds;

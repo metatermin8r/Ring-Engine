@@ -79,6 +79,12 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Named places that scripts can move things to and turn them towards.", MaxCount = 512)]
     public TagBlock<CutsceneFlag> CutsceneFlags { get; private set; } = TagBlock<CutsceneFlag>.Empty;
 
+    [TagField("Places that scripts can put the camera, for cutscenes.", MaxCount = 512)]
+    public TagBlock<CameraPoint> CameraPoints { get; private set; } = TagBlock<CameraPoint>.Empty;
+
+    [TagField("Lines that scripts can show across the screen in a cutscene, such as the name of a chapter.", MaxCount = 64)]
+    public TagBlock<CutsceneTitle> CutsceneTitles { get; private set; } = TagBlock<CutsceneTitle>.Empty;
+
     [TagField("Lines that scripts can put on the screen, as help or as the objective. Importing a script replaces them with the messages file beside it, if there is one.", MaxCount = 256)]
     public TagBlock<HudMessage> HudMessages { get; private set; } = TagBlock<HudMessage>.Empty;
 
@@ -146,6 +152,18 @@ public sealed partial class ScenarioTag : Tag
 
         foreach ((string field, string message) in FindNameProblems(
             "hud_messages", "message", HudMessages.Select(line => line.Name)))
+        {
+            yield return (field, message);
+        }
+
+        foreach ((string field, string message) in FindNameProblems(
+            "camera_points", "camera point", CameraPoints.Select(point => point.Name)))
+        {
+            yield return (field, message);
+        }
+
+        foreach ((string field, string message) in FindNameProblems(
+            "cutscene_titles", "title", CutsceneTitles.Select(title => title.Name)))
         {
             yield return (field, message);
         }
@@ -402,6 +420,72 @@ public sealed class CutsceneFlag : TagStruct, IPlacement
     public Vector3 Rotation { get; private set; }
 
     int IPlacement.Palette => -1;
+}
+
+/// <summary>A named place to see the level from, for scripts. The fields are Halo's.</summary>
+public sealed class CameraPoint : TagStruct, IPlacement
+{
+    [TagField("What scripts call it.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("Where the camera is.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 Position { get; private set; }
+
+    [TagField("Which way it looks: yaw, pitch and roll.", Unit = "°", Min = -360, Max = 360)]
+    public Vector3 Rotation { get; private set; }
+
+    [TagField("How much it sees from top to bottom. 0 for as much as the game usually shows.", Unit = "°", Min = 0, Max = 150)]
+    public float FieldOfView { get; private set; }
+
+    int IPlacement.Palette => -1;
+}
+
+/// <summary>Which side of its place a title's text starts from. The names are Halo's.</summary>
+public enum TitleJustification
+{
+    Left,
+    Right,
+    Center,
+}
+
+/// <summary>A line shown across the screen during a cutscene, which fades in, stays and fades out. The fields are Halo's.</summary>
+public sealed class CutsceneTitle : TagStruct
+{
+    [TagField("What scripts call it.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("What the player reads.")]
+    public string Text { get; private set; } = "";
+
+    [TagField("How far across the screen it goes, from 0 at the left to 1 at the right.", Min = 0, Max = 1)]
+    public float Across { get; private set; } = 0.5f;
+
+    [TagField("How far down the screen it goes, from 0 at the top to 1 at the bottom.", Min = 0, Max = 1)]
+    public float Down { get; private set; } = 0.8f;
+
+    [TagField("Whether the text starts at that place, ends at it or is centered on it.")]
+    public TitleJustification Justification { get; private set; } = TitleJustification.Center;
+
+    [TagField("How big the text is, against ordinary text.", Min = 0.5f, Max = 8)]
+    public float TextScale { get; private set; } = 2;
+
+    [TagField("The color of the text.")]
+    public TagColor TextColor { get; private set; } = new(1, 1, 1);
+
+    [TagField("The color of the shadow behind it.")]
+    public TagColor ShadowColor { get; private set; } = new(0, 0, 0);
+
+    [TagField("How long it takes to appear.", Unit = "s", Min = 0, Max = 60)]
+    public float FadeInTime { get; private set; } = 1;
+
+    [TagField("How long it stays.", Unit = "s", Min = 0, Max = 600)]
+    public float UpTime { get; private set; } = 3;
+
+    [TagField("How long it takes to go.", Unit = "s", Min = 0, Max = 60)]
+    public float FadeOutTime { get; private set; } = 1;
+
+    /// <summary>How long it is on the screen in all, in ticks.</summary>
+    public int FindTicks() => EngineInfo.ToTicks(FadeInTime) + EngineInfo.ToTicks(UpTime) + EngineInfo.ToTicks(FadeOutTime);
 }
 
 public sealed class PlayerStart : TagStruct, IPlacement

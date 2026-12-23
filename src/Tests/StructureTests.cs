@@ -312,8 +312,20 @@ public sealed class StructureTests : IDisposable
             world.Update();
         }
 
-        // The level saved itself as it started.
-        Assert.Equal(1, world.Saves.CheckpointTick);
+        // It opens with a look around the room, during which everyone stands still and nothing is saved.
+        Assert.True(world.Cinematics.IsInProgress && world.Cinematics.IsCameraScripted && !world.Cinematics.IsInputOn);
+        Assert.True(world.Cinematics.Letterbox.IsShown);
+        Assert.NotNull(world.Cinematics.FindCamera(world.Tick));
+        Assert.False(world.Saves.HasCheckpoint);
+        for (int i = 0; i < 200; i++)
+        {
+            world.Update();
+        }
+
+        // Once that is over the player has the camera and the controls back, and the level has saved itself.
+        Assert.False(world.Cinematics.IsInProgress || world.Cinematics.IsCameraScripted || world.Cinematics.Letterbox.IsShown);
+        Assert.True(world.Cinematics.IsInputOn);
+        Assert.Equal(301, world.Saves.CheckpointTick);
         Assert.True(world.Saves.HasCheckpoint);
 
         // Standing at the start, nothing has happened: nobody extra, and no crate on the porch.
@@ -338,7 +350,7 @@ public sealed class StructureTests : IDisposable
             AssertNear(new Vector3(0, 0.95f, 6), world.Objects.Get(world.Player.Biped).Position);
         }
 
-        // Dying goes back to the start of the level: the extra ones are gone again, and the script waits again.
+        // Dying goes back to just after the look around: the extra ones are gone again, and the script waits again.
         Assert.Null(world.Evaluate("(object_damage (list_get (players) 0) 100000)").Error);
         for (int i = 0; i < 200 && world.Saves.Reverts == 0; i++)
         {
@@ -346,7 +358,7 @@ public sealed class StructureTests : IDisposable
         }
 
         Assert.Equal(1, world.Saves.Reverts);
-        Assert.Equal(1, world.Tick);
+        Assert.Equal(301, world.Tick);
         Assert.Equal(0, world.Evaluate("(ai_living_count backup)").Value.AsInteger);
         Assert.Equal(5, world.Evaluate("(ai_living_count room)").Value.AsInteger);
         AssertNear(new Vector3(0, 0.95f, 6), world.Objects.Get(world.Player.Biped).Position, 0.05f);

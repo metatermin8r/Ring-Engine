@@ -45,6 +45,9 @@ public sealed class LevelEditor
     /// <summary>Places that scripts move things to.</summary>
     public const string FlagBlock = "cutscene_flags";
 
+    /// <summary>Places that scripts put the camera.</summary>
+    public const string CameraBlock = "camera_points";
+
     private const string EncounterBlock = "encounters";
     private const string SquadBlock = "squads";
     private const string ActorPalette = "actor_palette";
@@ -344,6 +347,11 @@ public sealed class LevelEditor
             yield return (new PlacedObject(FlagBlock, i), DescribeNamed(scenario.CutsceneFlags[i].Name, "cutscene flag"), "");
         }
 
+        for (int i = 0; i < scenario.CameraPoints.Count; i++)
+        {
+            yield return (new PlacedObject(CameraBlock, i), DescribeNamed(scenario.CameraPoints[i].Name, "camera point"), "");
+        }
+
         for (int i = 0; i < scenario.Encounters.Count; i++)
         {
             TagBlock<FiringPosition> positions = scenario.Encounters[i].FiringPositions;
@@ -379,7 +387,7 @@ public sealed class LevelEditor
 
     /// <summary>True for things that only mark a place, and never exist in the running level.</summary>
     public static bool IsMarker(PlacedObject placed) =>
-        placed.Block is StartBlock or JumpBlock or MovePositionBlock or FiringPositionBlock or VolumeBlock or FlagBlock;
+        placed.Block is StartBlock or JumpBlock or MovePositionBlock or FiringPositionBlock or VolumeBlock or FlagBlock or CameraBlock;
 
     /// <summary>Where a placement, encounter or squad is in the scenario: each block to go into, and which of its elements.</summary>
     /// <param name="placed">For an encounter or squad, anything with its numbers and an empty block name.</param>
@@ -448,6 +456,11 @@ public sealed class LevelEditor
         if (element is CutsceneFlag flag)
         {
             return (flag.Position, Angles.ToQuaternion(flag.Rotation), MarkerSize);
+        }
+
+        if (element is CameraPoint camera)
+        {
+            return (camera.Position, Angles.ToQuaternion(camera.Rotation), MarkerSize);
         }
 
         DatumHandle handle = FindLive(placed);
@@ -561,6 +574,19 @@ public sealed class LevelEditor
         element = TagEdits.Set(field.Element!, element, "position", Round(position, 3));
         element = TagEdits.Set(field.Element!, element, "rotation", Round(new Vector3(yaw, 0, 0), 1));
         return Add(Document.Slot.Tag, field, GetBlock(FlagBlock).Count, element);
+    }
+
+    /// <summary>Adds a camera point that sees what a view sees, as Halo's editor does, and selects it.</summary>
+    /// <param name="yaw">Which way the view looks, in degrees.</param>
+    /// <param name="pitch">How far up it looks, in degrees.</param>
+    /// <returns>Why it could not be added, or null.</returns>
+    public string? PlaceCamera(Vector3 position, float yaw, float pitch)
+    {
+        TagField field = GetField(CameraBlock);
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "name", FindFreeName(CameraBlock, "camera"));
+        element = TagEdits.Set(field.Element!, element, "position", Round(position, 3));
+        element = TagEdits.Set(field.Element!, element, "rotation", Round(new Vector3(yaw, pitch, 0), 1));
+        return Add(Document.Slot.Tag, field, GetBlock(CameraBlock).Count, element);
     }
 
     /// <summary>The first of volume_1, volume_2 and so on that nothing in the block is called yet.</summary>
@@ -789,10 +815,10 @@ public sealed class LevelEditor
         {
             element = TagEdits.Set(field.Element!, element, "name", "");
         }
-        else if (placed.Block is VolumeBlock or FlagBlock)
+        else if (placed.Block is VolumeBlock or FlagBlock or CameraBlock)
         {
-            element = TagEdits.Set(
-                field.Element!, element, "name", FindFreeName(placed.Block, placed.Block == VolumeBlock ? "volume" : "flag"));
+            element = TagEdits.Set(field.Element!, element, "name", FindFreeName(
+                placed.Block, placed.Block == VolumeBlock ? "volume" : placed.Block == FlagBlock ? "flag" : "camera"));
         }
 
         element = TagEdits.Set(field.Element!, element, "position", position + aside);

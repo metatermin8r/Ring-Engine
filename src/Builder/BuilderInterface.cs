@@ -79,7 +79,8 @@ public sealed class BuilderInterface
         new Folder(
             "Script",
             new Folder("Trigger volumes", LevelEditor.VolumeBlock),
-            new Folder("Cutscene flags", LevelEditor.FlagBlock)),
+            new Folder("Cutscene flags", LevelEditor.FlagBlock),
+            new Folder("Camera points", LevelEditor.CameraBlock)),
         new Folder("Player starts", LevelEditor.StartBlock));
 
     private readonly TagWorkspace _workspace;
@@ -886,6 +887,16 @@ public sealed class BuilderInterface
             ImGui.EndCombo();
         }
 
+        if (_folder.Blocks.Contains(LevelEditor.CameraBlock))
+        {
+            // A camera point is made from the view, as in Halo's editor, and not by clicking in the level.
+            if (ImGui.Button("Add a camera point from this view", new Vector2(-1, 0)))
+            {
+                Report(_editor!.PlaceCamera(
+                    Camera.Position.ToNumerics(), Camera.Yaw * (180 / MathF.PI), Camera.Pitch * (180 / MathF.PI)));
+            }
+        }
+
         if (_placing is not null)
         {
             ImGui.TextDisabled(_placing != Jump ? "Click in the level. Esc stops."
@@ -979,6 +990,7 @@ public sealed class BuilderInterface
         DrawStarts(lines, view * projection);
         DrawVolumes(lines, view * projection);
         DrawFlags(lines, view * projection);
+        DrawCameraPoints(lines, view * projection);
         DrawSquads(lines, view * projection);
         DrawPositions(lines, view * projection);
         DrawJumps(lines, view * projection);
@@ -1124,6 +1136,36 @@ public sealed class BuilderInterface
             }
 
             DrawText(lines, camera, volume.Position + Vector3.Transform(volume.Size / 2, turned), color, volume.Name);
+        }
+    }
+
+    /// <summary>Marks every camera point with its name, and the corners of what it sees.</summary>
+    private void DrawCameraPoints(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        const uint Color = 0xFF60E0FF;
+        Span<Vector3> corners = stackalloc Vector3[4];
+        foreach (CameraPoint point in ((ScenarioTag)_editor!.Document.Slot.Tag).CameraPoints)
+        {
+            Quaternion turned = Angles.ToQuaternion(point.Rotation);
+            float tall = MathF.Tan((point.FieldOfView > 0 ? point.FieldOfView * (MathF.PI / 180) : FlyCamera.FieldOfView) / 2) * 0.6f;
+            for (int i = 0; i < 4; i++)
+            {
+                var corner = new Vector3((i is 0 or 3 ? -1 : 1) * tall * 16 / 9, (i < 2 ? 1 : -1) * tall, -0.6f);
+                corners[i] = point.Position + Vector3.Transform(corner, turned);
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                DrawLine(lines, camera, point.Position, corners[i], Color, 2);
+                DrawLine(lines, camera, corners[i], corners[(i + 1) % 4], Color, 2);
+            }
+
+            DrawDot(lines, camera, point.Position, Color);
+            Vector4 clip = Vector4.Transform(new Vector4(point.Position, 1), camera);
+            if (clip.W > 0.05f)
+            {
+                lines.AddText(ToScreen(clip) + Ui.Size(8, 8), Color, point.Name);
+            }
         }
     }
 
@@ -1701,6 +1743,26 @@ public sealed class BuilderInterface
         if (ImGui.Button("Look at it"))
         {
             LookAtSelected();
+        }
+
+        if (placed.Block == LevelEditor.CameraBlock && placed.Index < ((ScenarioTag)_editor.Document.Slot.Tag).CameraPoints.Count)
+        {
+            CameraPoint point = ((ScenarioTag)_editor.Document.Slot.Tag).CameraPoints[placed.Index];
+            ImGui.SameLine();
+            if (ImGui.Button("Look through it"))
+            {
+                // The editor's own view has no roll, and always sees the same amount.
+                Vector3 ahead = point.Position + Vector3.Transform(-Vector3.UnitZ, Angles.ToQuaternion(point.Rotation));
+                Camera.Position = new(point.Position.X, point.Position.Y, point.Position.Z);
+                Camera.LookAt(new(ahead.X, ahead.Y, ahead.Z));
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Move it to this view"))
+            {
+                _editor.MoveSelected(
+                    Camera.Position.ToNumerics(), Quaternion.CreateFromYawPitchRoll(Camera.Yaw, Camera.Pitch, 0), continues: false);
+            }
         }
 
         ImGui.SeparatorText("Right now");

@@ -99,6 +99,11 @@ console puts you back where you began. It saves a [checkpoint](simulation.md) as
 starts, and another on the porch once nobody is after you. What it puts on the screen,
 an objective at each step and a marker on the crate, is in `room.messages` beside it.
 
+It opens with a short [cutscene](ringscript.md): the screen fades in on a view across
+the room, a title comes up, and the camera moves to behind the player before handing
+back to them. Everyone is told to stand still until it is over. Its two camera points
+are `intro_wide` and `intro_player`, and its title is in `room.titles`.
+
 ## Not yet
 
 - **Marking a face** as drawn but not solid, see-through, invisible or stopping only the
