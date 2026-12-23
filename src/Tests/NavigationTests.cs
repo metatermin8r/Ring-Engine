@@ -650,7 +650,7 @@ public sealed class NavigationTests : IDisposable
             checksums[tick] = whole.Checksum();
             if (tick % 41 == 0)
             {
-                saves.Add((tick, new byte[whole.State.SizeInBytes], random));
+                saves.Add((tick, new byte[whole.SnapshotSize], random));
                 whole.Save(saves[^1].Data);
                 foreach (WalkData walk in whole.State.Walks.Items)
                 {

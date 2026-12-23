@@ -316,7 +316,7 @@ public sealed class LevelEditorTests : IDisposable
     {
         LevelEditor editor = NewScriptedLevel();
         RunTo(editor, 10);
-        var save = new byte[editor.World.State.SizeInBytes];
+        var save = new byte[editor.World.SnapshotSize];
         editor.World.Save(save);
         editor.Selection = new PlacedObject("crates", 2);
         editor.MoveSelected(Vector3.One, Quaternion.Identity, false);

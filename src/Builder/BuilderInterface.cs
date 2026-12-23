@@ -549,7 +549,9 @@ public sealed class BuilderInterface
 
         ImGui.TextUnformatted($"{_editor.Document.Path}{(_editor.IsDirty ? " (not saved)" : "")}");
         ImGui.SameLine(0, Ui.Size(24));
-        ImGui.TextDisabled($"Tick {_editor.World.Tick}, {(_editor.IsRunning ? "running" : "paused")}");
+        SaveSystem saves = _editor.World.Saves;
+        string saved = saves.HasCheckpoint ? $", checkpoint at tick {saves.CheckpointTick}" : "";
+        ImGui.TextDisabled($"Tick {_editor.World.Tick}, {(_editor.IsRunning ? "running" : "paused")}{saved}{(saves.IsWon ? ", won" : "")}");
         ImGui.SameLine(0, Ui.Size(24));
         ImGui.TextDisabled($"Camera {Camera.Position.X:F1}, {Camera.Position.Y:F1}, {Camera.Position.Z:F1}");
         if (_editor.NeedsPathfinding)

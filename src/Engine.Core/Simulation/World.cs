@@ -28,6 +28,7 @@ public sealed class World : IDisposable
         Devices = new DeviceSystem(this);
         Player = new PlayerSystem(this);
         Scripts = new ScriptSystem(this);
+        Saves = new SaveSystem(this);
         Reset(seed);
     }
 
@@ -54,7 +55,16 @@ public sealed class World : IDisposable
 
     public ScriptSystem Scripts { get; }
 
+    public SaveSystem Saves { get; }
+
+    /// <summary>
+    /// The tick that runs next. It goes back when the level goes back to a
+    /// checkpoint: for a count that never does, see <see cref="SaveSystem.Played"/>.
+    /// </summary>
     public int Tick => State.Tick;
+
+    /// <summary>Size of a snapshot: the state block and both checkpoints. Always the same.</summary>
+    public int SnapshotSize => State.SizeInBytes + Saves.SizeInBytes;
 
     internal PhysicsSystem Physics { get; }
 
@@ -96,6 +106,9 @@ public sealed class World : IDisposable
         int[] placements = old.Match(next);
         Level = next;
         State.Adopt(next.Fingerprint);
+
+        // The checkpoints are of the level as it was, and would bring that back.
+        Saves.Forget();
         Navigation.UseLevel();
         Objects.ApplyEdit(old, placements);
 
@@ -129,19 +142,43 @@ public sealed class World : IDisposable
         Effects.Update();
         Objects.RemoveFallen();
         State.Tick++;
+
+        // Last, and after the tick has been counted, so that a checkpoint is of a moment between two ticks.
+        Saves.Update();
     }
 
     /// <summary>Runs one console expression, between ticks.</summary>
     public ScriptEvaluation Evaluate(string source) => Scripts.Evaluate(source);
 
-    /// <summary>Writes a snapshot into a buffer of <see cref="GameState.SizeInBytes"/> bytes.</summary>
-    public void Save(Span<byte> destination) => State.Serialize(destination);
+    /// <summary>
+    /// Writes a snapshot into a buffer of <see cref="SnapshotSize"/> bytes: the state
+    /// block, then the two checkpoints, so that what is restored can still go back to them.
+    /// </summary>
+    public void Save(Span<byte> destination)
+    {
+        if (destination.Length != SnapshotSize)
+        {
+            throw new ArgumentException($"The buffer must be exactly {SnapshotSize} bytes.", nameof(destination));
+        }
+
+        State.Serialize(destination[..State.SizeInBytes]);
+        Saves.Write(destination[State.SizeInBytes..]);
+    }
 
     /// <summary>
     /// Goes back to a snapshot. Returns false, changing nothing, if the data is
     /// damaged or came from a different level.
     /// </summary>
-    public bool TryRestore(ReadOnlySpan<byte> source) => State.TryDeserialize(source, Level.Fingerprint);
+    public bool TryRestore(ReadOnlySpan<byte> source)
+    {
+        if (source.Length != SnapshotSize || !State.TryDeserialize(source[..State.SizeInBytes], Level.Fingerprint))
+        {
+            return false;
+        }
+
+        Saves.Read(source[State.SizeInBytes..]);
+        return true;
+    }
 
     public ulong Checksum() => State.Checksum();
 }

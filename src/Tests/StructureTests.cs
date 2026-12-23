@@ -312,6 +312,10 @@ public sealed class StructureTests : IDisposable
             world.Update();
         }
 
+        // The level saved itself as it started.
+        Assert.Equal(1, world.Saves.CheckpointTick);
+        Assert.True(world.Saves.HasCheckpoint);
+
         // Standing at the start, nothing has happened: nobody extra, and no crate on the porch.
         Assert.Equal(0, world.Evaluate("(ai_living_count backup)").Value.AsInteger);
         Assert.False(world.Evaluate("(object_exists reward)").Value.AsBoolean);
@@ -333,6 +337,19 @@ public sealed class StructureTests : IDisposable
             Assert.Null(world.Evaluate("(back_to_start)").Error);
             AssertNear(new Vector3(0, 0.95f, 6), world.Objects.Get(world.Player.Biped).Position);
         }
+
+        // Dying goes back to the start of the level: the extra ones are gone again, and the script waits again.
+        Assert.Null(world.Evaluate("(object_damage (list_get (players) 0) 100000)").Error);
+        for (int i = 0; i < 200 && world.Saves.Reverts == 0; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Equal(1, world.Saves.Reverts);
+        Assert.Equal(1, world.Tick);
+        Assert.Equal(0, world.Evaluate("(ai_living_count backup)").Value.AsInteger);
+        Assert.Equal(5, world.Evaluate("(ai_living_count room)").Value.AsInteger);
+        AssertNear(new Vector3(0, 0.95f, 6), world.Objects.Get(world.Player.Biped).Position, 0.05f);
     }
 
     [Fact]
@@ -572,7 +589,7 @@ public sealed class StructureTests : IDisposable
             world.Update(PlayerInput.From(new Vector2(0, 1), East, 0, PlayerButtons.Jump));
         }
 
-        var saved = new byte[world.State.SizeInBytes];
+        var saved = new byte[world.SnapshotSize];
         world.Save(saved);
         using World other = Start();
         Assert.True(other.TryRestore(saved));

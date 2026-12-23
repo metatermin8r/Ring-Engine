@@ -84,6 +84,41 @@ script makes it with `object_create`.
 Not built yet: turning the player with `object_set_facing` lasts one tick, because where
 the player looks comes from the mouse each tick.
 
+## Saving, winning and losing
+
+These too are Halo's. [Checkpoints](simulation.md) says what a save holds and when one is
+safe.
+
+| Function | Does |
+|---|---|
+| `(game_save)` | Saves as soon as it is safe. Gives up after 8 seconds |
+| `(game_save_no_timeout)` | Saves as soon as it is safe, however long that takes |
+| `(game_save_totally_unsafe)` | Saves at the end of this tick, whatever is happening |
+| `(game_save_cancel)` | Drops a save that is still waiting |
+| `(game_saving)` | True while a save is waiting |
+| `(game_safe_to_save)` | True if a save would be made now |
+| `(game_lost)` | Goes back to the last checkpoint at the end of this tick |
+| `(game_revert)` | The same, for testing |
+| `(game_reverted)` | True during the first tick after going back |
+| `(game_won)` | Marks the level as won |
+
+Asking for a save while one is waiting replaces the one that was waiting. Use the
+unsafe kind at the start of a level, so that dying always has somewhere to go back to.
+Call a save off when the situation is already lost.
+
+```
+(script startup landing
+  (game_save_totally_unsafe)
+  (sleep_until (volume_test_objects beach (players)) 10)
+  (ai_place beach)
+  (sleep_until (= (ai_living_count beach) 0))
+  (game_save_no_timeout))
+```
+
+Going back to a checkpoint takes the scripts back with everything else. A script that
+was asleep at the save is asleep again, with the same time left, and globals have the
+values they had. `(game_time)` goes back too.
+
 ## The basics
 
 Everything is written `(function argument argument ...)`. Comments start with

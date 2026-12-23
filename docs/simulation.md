@@ -53,13 +53,52 @@ It is 1,088 KB, always, however busy the level is:
 | Scripts | See [RingScript](ringscript.md) | 210 KB |
 | Physics | Up to 512 crates and dropped weapons moving at once | 640 KB |
 
-Every checkpoint and rewind snapshot is a copy of it. Saving or restoring one takes
-well under a millisecond.
+Every checkpoint is a copy of it. Saving or restoring one takes well under a
+millisecond.
 
 To add state to a system, give it a `StateArray` or `DatumPool` and list it in the
 system's `Sections`. It is then reset, saved, restored and checksummed with
 everything else. Only plain numbers can go in, with no gaps between fields; the
 engine refuses to start otherwise.
+
+### Checkpoints
+
+A checkpoint is a copy of the whole state block, taken between two ticks. Scripts ask
+for one with the [save verbs](ringscript.md), in Halo's three kinds: now, as soon as it
+is safe but only for 8 seconds, or as soon as it is safe however long that takes.
+
+**Safe** means the player is alive and standing on something, has not been hurt in the
+last 3 seconds, and no enemy has seen or heard them in the last 3 seconds. A level
+without a player is always safe. No save of any kind is made of a dead player.
+
+When the player dies, the level goes back to its last checkpoint three seconds later.
+Everything goes back: objects, actors and what they know, scripts and where each had
+got to, the random numbers, and the tick itself. A level that has never saved keeps the
+old way, and the player comes back at a start with everything else as it is.
+
+There are two checkpoints, the latest and the one before. Going back within 15 seconds
+of a checkpoint is a quick one. The fifth quick one in a row gives up on that checkpoint
+and goes to the one before, as Halo 3 does, so a save made in a hopeless spot is not a
+trap.
+
+A few things must not go back, or a revert would forget that it had happened: which
+checkpoints exist, how many reverts there have been, how many ticks have been played,
+and whether the level is won. They are a small part of the state block that snapshots
+save and checksums cover, but that going back leaves alone. `World.Saves.Played` is
+the count of ticks that never goes back. Anything that runs a level for a set time
+should count with it.
+
+The two copies cannot be inside the block they are copies of, so `SaveSystem` keeps
+them beside it. `World.Save` writes the block and both copies, which is why a snapshot
+is three times the size of the block. Restoring a snapshot brings its checkpoints with
+it.
+
+Editing the level in Builder, or reloading a tag, drops both checkpoints, because they
+would bring the old level back. So does a reset.
+
+Not built: what the player sees is not put back. The view still points where the mouse
+left it, and nothing is shown on screen but a line in the output. Nothing follows
+`game_won`, since there is no next level to go to.
 
 ### Physics state
 

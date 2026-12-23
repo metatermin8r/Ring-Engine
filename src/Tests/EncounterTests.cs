@@ -655,7 +655,7 @@ public sealed class EncounterTests : IDisposable
             checksums[tick] = whole.Checksum();
             if (tick % 97 == 0)
             {
-                saves.Add((tick, new byte[whole.State.SizeInBytes]));
+                saves.Add((tick, new byte[whole.SnapshotSize]));
                 whole.Save(saves[^1].Data);
             }
 

@@ -272,7 +272,7 @@ public sealed class DeviceTests : IDisposable
         World world = Start(player: new Vector3(0, 0, 6));
         Tell(world, "(device_set_position gate 1)");
         Run(world, 25);
-        var snapshot = new byte[world.State.SizeInBytes];
+        var snapshot = new byte[world.SnapshotSize];
         world.Save(snapshot);
         float half = Gate(world).Position;
         Assert.InRange(half, 0.2f, 0.5f);

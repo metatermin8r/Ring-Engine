@@ -9,18 +9,9 @@ pickups need a change to the constitution, and that waits until the first one is
 
 ## Checkpoints and cutscenes (Phase 9)
 
-**Checkpoints.** Goes in [simulation](simulation.md).
+**Checkpoints.** **Built**: see [simulation](simulation.md). What is left is rewind,
+which is shelved along with saved films until the developer brings them back.
 
-- `game_save` sets a request in the state block, of one of Halo: Combat Evolved's three
-  kinds: save now, save within a few seconds or give up, or wait until it is safe.
-- While a request waits, a safety test runs at the end of every tick: no enemy knows
-  where the player is, the player is not taking damage, and the player is not falling.
-  The snapshot is taken between ticks.
-- There are two slots, the latest and the one before. After several quick deaths the
-  game goes back to the older one, as Halo 3 does.
-- Counts that must survive a revert, such as deaths since the last checkpoint, are a
-  small section inside the state block. Snapshots save it and checksums cover it, but
-  restoring a checkpoint leaves it alone.
 - Rewind keeps its own ring of snapshots, one a second: about 1 MB each, 32 MB for 30 s.
 - Rewind cannot go back past a change that is not in the recorded input: a tag edited or
   reloaded, a console command, possessing a biped, or an edit in Builder. The change drops
@@ -338,9 +329,7 @@ in this order, by how soon a first level needs them.
 
 1. Trigger volumes, cutscene flags, players and lists of objects. **Built**: see
    [RingScript](ringscript.md).
-2. Saving and game flow, on the checkpoint design. Halo: Combat Evolved's three save
-   verbs match its three kinds of request. Also cancel, whether it is safe, won, lost
-   and reverted.
+2. Saving and game flow. **Built**: see [RingScript](ringscript.md).
 3. Sound. A one-shot line reports its time left from the length stored in its tag, so a
    script can sleep for it. Looping sounds fill the music request. Scripts name sound
    tags through a table in the compiled script, checked when it is imported.

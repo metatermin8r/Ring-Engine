@@ -108,7 +108,7 @@ public sealed class SandboxTests : IDisposable
     public void Biped_IgnoresUp()
     {
         World world = StartWithPlayer();
-        var start = new byte[world.State.SizeInBytes];
+        var start = new byte[world.SnapshotSize];
         world.Save(start);
         Run(world, 60, PlayerInput.From(Vector2.UnitY, 0, 0, PlayerButtons.Jump, up: 1));
         ulong climbing = world.Checksum();
@@ -499,7 +499,7 @@ public sealed class SandboxTests : IDisposable
             }
 
             World world = level.Start();
-            var save = new byte[world.State.SizeInBytes];
+            var save = new byte[world.SnapshotSize];
             foreach (PlayerInput input in MakeInput(150, round))
             {
                 world.Update(input);
@@ -597,7 +597,7 @@ public sealed class SandboxTests : IDisposable
             checksums[tick] = whole.Checksum();
             if (tick % 37 == 0)
             {
-                saves.Add((tick, new byte[whole.State.SizeInBytes]));
+                saves.Add((tick, new byte[whole.SnapshotSize]));
                 whole.Save(saves[^1].Data);
                 projectiles += CountType(whole, ObjectType.Projectile);
             }

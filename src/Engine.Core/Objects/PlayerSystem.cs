@@ -4,7 +4,10 @@ using Engine.Core.Tags;
 
 namespace Engine.Core.Objects;
 
-/// <summary>Passes the player's input to the biped they control, and brings them back when it dies.</summary>
+/// <summary>
+/// Passes the player's input to the biped they control. When it dies the level goes
+/// back to its last checkpoint, or if it has none, the player comes back at a start.
+/// </summary>
 public sealed class PlayerSystem
 {
     private const float SecondsToReturn = 3;
@@ -91,8 +94,12 @@ public sealed class PlayerSystem
         }
         else if (_world.Tick >= Data.Return)
         {
+            // Going back happens once this tick is over. If it then turns out it cannot, the wait starts again.
             Data.Return = 0;
-            Start();
+            if (!_world.Saves.AskToRevert())
+            {
+                Start();
+            }
         }
     }
 

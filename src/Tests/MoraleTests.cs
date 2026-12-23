@@ -469,7 +469,7 @@ public sealed class MoraleTests : IDisposable
             checksums[tick] = whole.Checksum();
             if (tick % 83 == 0)
             {
-                saves.Add((tick, new byte[whole.State.SizeInBytes]));
+                saves.Add((tick, new byte[whole.SnapshotSize]));
                 whole.Save(saves[^1].Data);
             }
 

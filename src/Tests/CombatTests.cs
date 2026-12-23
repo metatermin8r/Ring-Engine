@@ -522,7 +522,7 @@ public sealed class CombatTests : IDisposable
             checksums[tick] = whole.Checksum();
             if (tick % 47 == 0)
             {
-                saves.Add((tick, new byte[whole.State.SizeInBytes]));
+                saves.Add((tick, new byte[whole.SnapshotSize]));
                 whole.Save(saves[^1].Data);
             }
 
@@ -556,7 +556,7 @@ public sealed class CombatTests : IDisposable
     public void ABattle_DoesNotAllocate_AndIsQuick()
     {
         World world = StartBattle(2);
-        var snapshot = new byte[world.State.SizeInBytes];
+        var snapshot = new byte[world.SnapshotSize];
         for (int i = 0; i < 60; i++)
         {
             world.Update();

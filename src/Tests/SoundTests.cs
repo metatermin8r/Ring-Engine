@@ -183,7 +183,7 @@ public sealed class SoundTests : IDisposable
         World world = Start();
         var listener = new SoundListener();
         Listen(world, listener, 8, Press(PlayerButtons.Fire, pitch: -30));
-        var snapshot = new byte[world.State.SizeInBytes];
+        var snapshot = new byte[world.SnapshotSize];
         world.Save(snapshot);
         List<(string, int)> first = Hear();
         Assert.True(first.Count >= 6, $"Only {first.Count} sounds.");

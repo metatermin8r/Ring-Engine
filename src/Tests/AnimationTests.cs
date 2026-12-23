@@ -803,7 +803,7 @@ public sealed class AnimationTests : IDisposable
     {
         World world = StartBiped();
         Run(world, 20, forward: 1);
-        var snapshot = new byte[world.State.SizeInBytes];
+        var snapshot = new byte[world.SnapshotSize];
         world.Save(snapshot);
         BipedData saved = Body(world);
         Run(world, 60);
@@ -828,7 +828,7 @@ public sealed class AnimationTests : IDisposable
     public void ClipsAreNotArt_SoChangingThemMakesOldCheckpointsUnusable()
     {
         World world = StartBiped();
-        var snapshot = new byte[world.State.SizeInBytes];
+        var snapshot = new byte[world.SnapshotSize];
         world.Save(snapshot);
         ulong before = world.Level.Fingerprint;
         _level.Write("moves.animation_graph", Moves.Replace("\"action\": \"airborne\"", "\"action\": \"move_back\"", StringComparison.Ordinal));

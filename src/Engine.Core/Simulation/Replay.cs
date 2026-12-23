@@ -23,15 +23,18 @@ public static class Replay
         using var world = new World(level, output, seed);
         var checksums = new List<ulong> { world.Checksum() };
         int next = 0;
-        while (world.Tick < ticks)
+        // Counted in ticks played, which carry on when the level goes back to a checkpoint and its own tick does not.
+        while (world.Saves.Played < ticks)
         {
-            for (; next < commands.Count && commands[next].Tick == world.Tick; next++)
+            int played = world.Saves.Played;
+            for (; next < commands.Count && commands[next].Tick == played; next++)
             {
                 world.Evaluate(commands[next].Text);
             }
 
-            world.Update(world.Tick < input.Count ? input[world.Tick] : null);
-            if (world.Tick % interval == 0 || world.Tick == ticks)
+            world.Update(played < input.Count ? input[played] : null);
+            played = world.Saves.Played;
+            if (played % interval == 0 || played == ticks)
             {
                 checksums.Add(world.Checksum());
             }

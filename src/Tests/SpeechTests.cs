@@ -406,7 +406,7 @@ public sealed class SpeechTests : IDisposable
         PutPlayer(world, new Vector3(0, 0, -30));
         Run(world, 100);
         Hurt(world, 5);
-        var snapshot = new byte[world.State.SizeInBytes];
+        var snapshot = new byte[world.SnapshotSize];
         world.Save(snapshot);
         List<DialogueSlot> saved = Heard(world);
         var first = Listen(world, 600);

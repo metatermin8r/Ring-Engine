@@ -95,7 +95,8 @@ It has its own determinism check, beside the demo's.
 Its script, `data/levels/room/room.rsc`, shows [trigger volumes, flags and
 lists](ringscript.md): crossing the middle of the room brings two more enemies to the
 porch, reaching the porch makes a crate appear there, and `(back_to_start)` in the
-console puts you back where you began.
+console puts you back where you began. It saves a [checkpoint](simulation.md) as it
+starts, and another on the porch once nobody is after you.
 
 ## Not yet
 

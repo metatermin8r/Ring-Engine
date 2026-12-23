@@ -43,11 +43,13 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 13;
+    private const int CurrentVersion = 14;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
     private readonly StateArray<PlayerData> _player = new(1);
+    private readonly StateArray<SaveRequest> _saveRequest = new(1);
+    private readonly StateArray<SaveData> _saves = new(1);
     private readonly ImmutableArray<IStateSection> _sections;
     private readonly int _contentSize;
 
@@ -56,7 +58,7 @@ public sealed class GameState
         // Physics comes last, because restoring it needs every object to be back already.
         _sections =
         [
-            _identity, _header, _player,
+            _identity, _header, _player, _saveRequest, _saves,
             .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Devices.Sections,
             .. Scripts.Sections,
@@ -78,6 +80,12 @@ public sealed class GameState
     internal ref SimulationRandom Random => ref _header.Items[0].Random;
 
     internal ref PlayerData Player => ref _player.Items[0];
+
+    /// <summary>A save or a revert that has been asked for.</summary>
+    internal ref SaveRequest SaveRequest => ref _saveRequest.Items[0];
+
+    /// <summary>What is known about the checkpoints. Going back to one leaves this alone: see <see cref="SaveSystem"/>.</summary>
+    internal ref SaveData Saves => ref _saves.Items[0];
 
     internal DatumPool<ObjectData> Objects { get; } = new(MaxObjects);
 

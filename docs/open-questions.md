@@ -142,6 +142,22 @@ constitution if it needs it, then delete the entry here.
   look comes from the mouse every tick, so `object_set_facing` on the player does not
   last. That belongs with the scripted camera. `list_count_not_dead` equals `list_count`
   until bodies stay in the level. Nobody has placed a volume by hand.
+- **Review of checkpoints.** Built to the design in [decisions](decisions.md), with the
+  save and game verbs. Made without the developer: that the two copies are kept by the
+  world beside the state block, and that a snapshot holds all three, which makes it
+  3.3 MB; 8 seconds before the ordinary save gives up, which is what Halo's own help
+  says; 3 seconds since the player was hurt, and 3 since an enemy saw or heard them,
+  before it is safe; that a glimpse does not count as knowing; that a jump is not safe,
+  as in Halo; that no save at all is made of a dead player; 15 seconds for a quick
+  revert and the fifth in a row to go back further, after what players saw in Halo 3;
+  that the newer checkpoint is dropped when that happens; that `game_lost` and
+  `game_revert` act at the end of the tick, with no wait or fade; that a level which
+  has never saved keeps the old way of coming back at a start, where Halo saves at the
+  start of every level by itself; that `game_won` only sets a mark; that an edit in
+  Builder drops the checkpoints; and that the determinism check and replays now count
+  ticks played, so a level that keeps going back still ends. Not built: the view is not
+  put back, nothing shows on screen, and Halo's projectiles-in-the-air test and
+  `game_all_quiet` are left out. Nobody has died in the room by hand.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

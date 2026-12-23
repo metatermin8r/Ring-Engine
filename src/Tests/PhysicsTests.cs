@@ -141,7 +141,7 @@ public sealed class PhysicsTests(ITestOutputHelper report) : IDisposable
             checksums[tick] = whole.Checksum();
             if (tick % 60 == 0)
             {
-                saves[tick] = new byte[whole.State.SizeInBytes];
+                saves[tick] = new byte[whole.SnapshotSize];
                 whole.Save(saves[tick]);
             }
 
@@ -229,7 +229,7 @@ public sealed class PhysicsTests(ITestOutputHelper report) : IDisposable
         }
 
         Assert.Equal(PhysicsSystem.MaxMoving, CountCrates());
-        var save = new byte[world.State.SizeInBytes];
+        var save = new byte[world.SnapshotSize];
         for (int i = 0; i < 30; i++)
         {
             RunTo(world, world.Tick + 10);

@@ -45,7 +45,14 @@ public sealed class WorldClock(World world)
             }
 
             Remember();
+            int reverts = World.Saves.Reverts;
             World.Update(readInput?.Invoke());
+            if (World.Saves.Reverts != reverts)
+            {
+                // Everything is back where it was at the checkpoint, and must not be seen sliding there.
+                Jump();
+            }
+
             Listener.HearEffects(World);
             Speech.Collect(World, Listener);
             _waiting -= SecondsPerTick;

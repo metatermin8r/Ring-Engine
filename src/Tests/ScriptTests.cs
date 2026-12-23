@@ -391,7 +391,7 @@ public class ScriptTests
         for (int i = 0; i < Ticks; i++)
         {
             checksums[i] = whole.Checksum();
-            saves[i] = new byte[whole.State.SizeInBytes];
+            saves[i] = new byte[whole.SnapshotSize];
             whole.Save(saves[i]);
             whole.Update();
         }
@@ -435,7 +435,7 @@ public class ScriptTests
         (World system, _) = Load(Busy);
         RunTicks(system, 20);
         ulong before = system.Checksum();
-        var save = new byte[system.State.SizeInBytes];
+        var save = new byte[system.SnapshotSize];
         system.Save(save);
 
         Assert.False(system.TryRestore(save.AsSpan(1)));
@@ -454,7 +454,7 @@ public class ScriptTests
     {
         var program = Compile(Busy);
         var system = new World(Level.FromScript(program), new SilentOutput(), 3);
-        var save = new byte[system.State.SizeInBytes];
+        var save = new byte[system.SnapshotSize];
         SteadyState.AssertNoAllocation(() =>
         {
             RunTicks(system, 500);

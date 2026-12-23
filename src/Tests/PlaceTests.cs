@@ -298,7 +298,7 @@ public sealed class PlaceTests : IDisposable
             whole.Update();
         }
 
-        var snapshot = new byte[whole.State.SizeInBytes];
+        var snapshot = new byte[whole.SnapshotSize];
         whole.Save(snapshot);
         for (int i = 0; i < 80; i++)
         {

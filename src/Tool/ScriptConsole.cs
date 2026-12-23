@@ -142,7 +142,7 @@ internal sealed class ScriptConsole
             case ":save" when argument.Length > 0:
                 TryFile(() =>
                 {
-                    var data = new byte[_world.State.SizeInBytes];
+                    var data = new byte[_world.SnapshotSize];
                     _world.Save(data);
                     File.WriteAllBytes(argument, data);
                     Console.WriteLine($"Saved tick {_world.Tick}.");

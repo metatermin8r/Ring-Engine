@@ -41,12 +41,12 @@ internal static class DeterminismCommand
         {
             var world = new World(level, new TextScriptOutput(TextWriter.Null));
             RunTo(world, ticks / 2);
-            var data = new byte[world.State.SizeInBytes];
+            var data = new byte[world.SnapshotSize];
             world.Save(data);
             File.WriteAllBytes(snapshot, data);
             RunTo(world, ticks);
             string expected = world.Checksum().ToString("x16");
-            Console.WriteLine($"{path}: {ticks} ticks, {data.Length / 1024} KB of state, checksum {expected}");
+            Console.WriteLine($"{path}: {ticks} ticks, {world.State.SizeInBytes / 1024} KB of state, checksum {expected}");
 
             int wrong = 0;
             var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8) };
@@ -96,11 +96,12 @@ internal static class DeterminismCommand
         return 0;
     }
 
-    private static void RunTo(World world, int tick)
+    /// <summary>Counts ticks played, so that a level which goes back to a checkpoint still comes to an end.</summary>
+    private static void RunTo(World world, int ticks)
     {
-        while (world.Tick < tick)
+        while (world.Saves.Played < ticks)
         {
-            world.Update(MakeInput(world.Tick));
+            world.Update(MakeInput(world.Saves.Played));
         }
     }
 

@@ -42,7 +42,7 @@ public class LevelWindow : EditorWindow
         _world = new World(Level.Load(scenario), output);
         output.World = _world;
         _clock = new WorldClock(_world);
-        _checkpoint = new byte[_world.State.SizeInBytes];
+        _checkpoint = new byte[_world.SnapshotSize];
         Player = new PlayerView(_clock);
         Camera.LookAt(new Vector3(0, 1, 0));
 

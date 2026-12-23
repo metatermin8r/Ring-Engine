@@ -171,6 +171,11 @@ else carries on.
 The Output window runs [RingScript](ringscript.md) commands on the running
 level. They change what is happening now, and are never saved.
 
+The bar at the bottom shows the tick the last [checkpoint](simulation.md) goes back
+to, once the level has one. Type `(game_save_totally_unsafe)` to make one and
+`(game_revert)` to go back to it. Any edit to the level drops its checkpoints, because
+going back would undo the edit in the running level but not in the file.
+
 ## How it fits together
 
 | Class | Job |

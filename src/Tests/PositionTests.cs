@@ -559,7 +559,7 @@ public sealed class PositionTests : IDisposable
             checksums[tick] = whole.Checksum();
             if (tick % 89 == 0)
             {
-                saves.Add((tick, new byte[whole.State.SizeInBytes]));
+                saves.Add((tick, new byte[whole.SnapshotSize]));
                 whole.Save(saves[^1].Data);
             }
 

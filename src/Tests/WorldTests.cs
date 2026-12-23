@@ -122,7 +122,7 @@ public sealed class WorldTests(ITestOutputHelper report) : IDisposable
         Level level = MakeLevel(BusyScript);
         World whole = Start(level, 3);
         RunTo(whole, 500);
-        var snapshot = new byte[whole.State.SizeInBytes];
+        var snapshot = new byte[whole.SnapshotSize];
         whole.Save(snapshot);
         RunTo(whole, 1000);
 
@@ -194,7 +194,7 @@ public sealed class WorldTests(ITestOutputHelper report) : IDisposable
     public void Update_DoesNotAllocate()
     {
         World world = Start(MakeLevel(BusyScript), 3);
-        var snapshot = new byte[world.State.SizeInBytes];
+        var snapshot = new byte[world.SnapshotSize];
         SteadyState.AssertNoAllocation(() =>
         {
             RunTo(world, world.Tick + 500);
@@ -373,7 +373,7 @@ public sealed class WorldTests(ITestOutputHelper report) : IDisposable
         TagSlot scenario = workspace.Library.Load("level.scenario")!;
         World world = Start(Level.Load(scenario));
         RunTo(world, 50);
-        var snapshot = new byte[world.State.SizeInBytes];
+        var snapshot = new byte[world.SnapshotSize];
         world.Save(snapshot);
 
         // Heavier crates could play out differently, so the old save must be refused.
