@@ -57,11 +57,11 @@ public sealed partial class Importer
                 definition, "cutscene_titles", "titles", titles, [.. ((ScenarioTag)scenario).CutsceneTitles]));
         }
 
-        // Read once to learn which sounds it names, so that the level can refer to them and they load with it.
-        ScriptCompileResult result = Level.Compile(source, (ScenarioTag)scenario, collectsSounds: true);
+        // Read once to learn which tags it names, so that the level can refer to them and they load with it.
+        ScriptCompileResult result = Level.Compile(source, (ScenarioTag)scenario, collectsReferences: true);
         if (result.Program is not null)
         {
-            scenario = TagEdits.Set(definition, scenario, "references", ReadSounds(definition, result.Program));
+            scenario = TagEdits.Set(definition, scenario, "references", ReadReferences(definition, result.Program));
             result = Level.Compile(source, (ScenarioTag)scenario);
         }
 
@@ -75,29 +75,37 @@ public sealed partial class Importer
             ("script", source)));
     }
 
-    /// <summary>Makes the list of sounds a script names, in the order it numbered them, after checking that each one exists.</summary>
-    private ITagBlock ReadSounds(TagStructDefinition scenario, ScriptProgram program)
+    /// <summary>
+    /// Makes the list of tags a script names, after checking that each one exists:
+    /// its sounds in the order it numbered them, then its animation graphs.
+    /// </summary>
+    private ITagBlock ReadReferences(TagStructDefinition scenario, ScriptProgram program)
     {
         TagField field = scenario.Fields.First(field => field.Name == "references");
-        TagField sound = field.Element!.Fields.First(part => part.Name == "sound");
         var block = (ITagBlock)field.Get(scenario.Create());
-        foreach (string name in program.SoundNames.OrderBy(pair => pair.Value).Select(pair => pair.Key))
-        {
-            if (block.Count >= field.MaxCount)
-            {
-                throw new ImportException($"The script names more than {field.MaxCount} sounds, which is the most a level can refer to.");
-            }
-
-            if (_workspace.Library.Load(name + ScenarioReference.SoundType) is not { State: TagState.Loaded, Tag: SoundTag } slot)
-            {
-                throw new ImportException(
-                    $"The script names the sound \"{name}\", and there is no sound tag at {name}{ScenarioReference.SoundType}. The level was not changed.");
-            }
-
-            block = TagEdits.Insert(field, block, block.Count, field.Element.With(field.Element.Create(), sound, sound.MakeReference(slot)));
-        }
-
+        Add("sound", "sound", ScenarioReference.SoundType, program.SoundNames, slot => slot.Tag is SoundTag);
+        Add("animation_graph", "animation graph", ScenarioReference.GraphType, program.GraphNames, slot => slot.Tag is AnimationGraphTag);
         return block;
+
+        void Add(string fieldName, string kind, string type, IReadOnlyDictionary<string, int> names, Func<TagSlot, bool> isRight)
+        {
+            TagField reference = field.Element!.Fields.First(part => part.Name == fieldName);
+            foreach (string name in names.OrderBy(pair => pair.Value).Select(pair => pair.Key))
+            {
+                if (block.Count >= field.MaxCount)
+                {
+                    throw new ImportException($"The script names more than {field.MaxCount} sounds and animation graphs, which is the most a level can refer to.");
+                }
+
+                if (_workspace.Library.Load(name + type) is not { State: TagState.Loaded } slot || !isRight(slot))
+                {
+                    throw new ImportException(
+                        $"The script names the {kind} \"{name}\", and there is no {kind} tag at {name}{type}. The level was not changed.");
+                }
+
+                block = TagEdits.Insert(field, block, block.Count, field.Element.With(field.Element.Create(), reference, reference.MakeReference(slot)));
+            }
+        }
     }
 
     /// <summary>

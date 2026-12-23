@@ -161,6 +161,17 @@ var clips = new List<(string Name, int Frames, Func<float, (Dictionary<string, Q
     ("stand rifle surprise-front", 19, part => (new() { ["spine"] = Turn(14 * Swell(part)), ["head"] = Turn(9 * Swell(part)) }, 0)),
     ("stand rifle berserk", 37, part => (new() { ["spine"] = Turn(-14 * Swell(part)), ["head"] = Turn(0, 26 * Wave(part * 3) * Swell(part)) }, 0)),
     ("stand rifle panic", 31, part => (new() { ["spine"] = Turn(-10 * Swell(part)), ["head"] = Turn(0, 32 * Wave(part * 2) * Swell(part)) }, 0)),
+    ("wave", 73, part =>
+    {
+        // Named for no slot, so only a script plays it. The left hand leaves the rifle, goes up
+        // beside the head, waves three times and comes back.
+        float up = Math.Clamp(MathF.Min(part, 1 - part) / 0.2f, 0, 1);
+        up = up * up * (3 - 2 * up);
+        Vector3 hand = Mix(leftHand, new(-0.46f + 0.14f * Wave(part * 3), 1.92f, -0.08f), up);
+        var pose = Whole(Hold(hand, Mix(leftElbow, new(-0.42f, 1.52f, -0.04f), up)));
+        (pose["spine"], pose["head"]) = (Turn(-4 * up), Turn(0, 14 * up));
+        return (pose, 0);
+    }),
 };
 
 // ---- Writing the file ----

@@ -17,7 +17,7 @@ which is shelved along with saved films until the developer brings them back.
   reloaded, a console command, possessing a biped, or an edit in Builder. The change drops
   the snapshots before it, and the ring starts again from just after it. This is ours.
 
-**Cameras and cutscenes.** **Built**, apart from scripted animations: see
+**Cameras and cutscenes.** **Built**: see
 [simulation](simulation.md) and [RingScript](ringscript.md). What was decided:
 
 - Aiming stays in the state block. The view camera is drawing only.
@@ -327,10 +327,9 @@ in this order, by how soon a first level needs them.
    something for them to act on: blinking a part, the motion sensor, navpoints for a
    team, moving the timer, flashing the help text, clearing messages, and the training
    checks for accept, back and zoom.
-5. Cameras and cutscenes. **Partly built**: see [RingScript](ringscript.md). Camera
-   points and titles in the scenario, camera moves, fades, letterbox, turning player
-   input off, and skipping. Left: scripted animations, which need clips outside the
-   fixed slots and a way for a script to name an animation graph.
+5. Cameras and cutscenes. **Built**: see [RingScript](ringscript.md). Camera points
+   and titles in the scenario, camera moves, fades, letterbox, turning player input
+   off, skipping, and clips that scripts play on bipeds.
 6. Vehicle verbs, with Phase 10. Halo: Combat Evolved's command lists are not needed:
    the orders to pilots and actors replace them.
 7. More AI verbs: timers, follow targets, allegiances and conversations.

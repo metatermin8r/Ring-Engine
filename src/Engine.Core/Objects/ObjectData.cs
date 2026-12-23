@@ -139,6 +139,35 @@ public struct BipedData
     public int Overlay;
 
     public int OverlayStart;
+
+    /// <summary>
+    /// A clip that a script is having it play in place of all of those, numbered like
+    /// <see cref="Animation"/>, or 0 for none. Like the one laid over, it is left
+    /// here once it has finished, so that drawing can ease out of it.
+    /// </summary>
+    public int Custom;
+
+    /// <summary>Which of the animation graphs the level's script names that clip is in: one more than its place in <see cref="Simulation.Level.ScriptGraphs"/>.</summary>
+    public int CustomGraph;
+
+    /// <summary>The tick its first frame was, or would have been if it began part way in, and the tick it ends.</summary>
+    public int CustomStart;
+    public int CustomEnd;
+
+    public CustomAnimationFlags CustomFlags;
+}
+
+/// <summary>How a clip that a script started is played.</summary>
+[Flags]
+public enum CustomAnimationFlags
+{
+    None = 0,
+
+    /// <summary>It eases in from whatever was playing, and does not cut to it.</summary>
+    EasesIn = 1 << 0,
+
+    /// <summary>It goes round until it is stopped.</summary>
+    Loops = 1 << 1,
 }
 
 /// <summary>The rest of a weapon.</summary>

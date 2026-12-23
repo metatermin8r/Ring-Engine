@@ -128,7 +128,7 @@ what to do. They change nothing in a level, and a checkpoint does not bring them
 
 The three `sound_impulse` functions are Halo's, and they are part of the level. A sound
 is named by its tag's path in quotes, without `.sound`. `import-script` checks that each
-one exists and lists it in the scenario's `references`, which is what loads it with the
+one exists and lists it in the scenario's `references`, beside any animation graphs it names, which is what loads it with the
 level. The time left comes from the tag, so a script can wait for a line to end:
 
 ```

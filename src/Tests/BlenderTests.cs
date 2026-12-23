@@ -344,7 +344,10 @@ public sealed class BlenderTests : IDisposable
         Assert.Empty(report.RootElement.GetProperty("messages").EnumerateArray());
         Assert.DoesNotContain(follower.ImportAgain(Trooper + ".model"), message => message.IsError);
         List<EditorMessage> imported = follower.ImportAgain(Trooper + ".animation_graph");
-        Assert.Single(imported);
+
+        // Besides saying it was read, it only notes that the trooper's wave is in no slot, which is meant.
+        Assert.Single(imported, message => !message.Text.Contains("only a script can play it", StringComparison.Ordinal));
+        Assert.DoesNotContain(imported, message => message.IsError);
 
         ModelTag second = Get<ModelTag>(Trooper + ".model");
         AnimationGraphTag secondGraph = Get<AnimationGraphTag>(Trooper + ".animation_graph");

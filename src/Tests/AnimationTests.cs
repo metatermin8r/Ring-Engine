@@ -322,6 +322,31 @@ public sealed class AnimationTests : IDisposable
     }
 
     [Fact]
+    public void AClipAScriptStarted_TakesItsBones_FromAnyGraphWithTheSameNames()
+    {
+        (ModelTag model, AnimationGraphTag graph) = ImportRig();
+
+        // A second graph, as a cutscene's clips would be. Its one clip swings the arm the same way.
+        Importer.ImportAnimations(NewLibrary(), WriteRig("cutscene/wave.gltf"), "cutscene", "cutscene");
+        var cutscene = (AnimationGraphTag)NewLibrary().Load("cutscene.animation_graph")!.Tag;
+        Assert.Equal((0, -1), (cutscene.FindNamed("WAVE"), cutscene.FindNamed("salute")));
+
+        var still = new Playing(graph, Animation: 0);
+        Playing waving = still with { CustomGraph = cutscene, Custom = 0, CustomSeconds = 0.5f, CustomShare = 1 };
+        AssertNear(new Vector3(-0.749f, 1.251f, 0), PlaceTop(model, waving));
+
+        // With part of the say, it is part of the way there. With none, or no such clip, nothing changes.
+        Assert.InRange(PlaceTop(model, waving with { CustomShare = 0.5f }).X, -0.6f, -0.2f);
+        AssertNear(new Vector3(0, 2, 0), PlaceTop(model, waving with { CustomShare = 0 }));
+        AssertNear(new Vector3(0, 2, 0), PlaceTop(model, waving with { Custom = 5 }));
+
+        // It stops on its last frame unless it goes round, and a model with no clips of its own can still play it.
+        AssertNear(new Vector3(0, 2, 0), PlaceTop(model, waving with { CustomSeconds = 1.5f }));
+        AssertNear(new Vector3(-0.749f, 1.251f, 0), PlaceTop(model, waving with { CustomSeconds = 1.5f, CustomLoops = true }));
+        AssertNear(new Vector3(-0.749f, 1.251f, 0), PlaceTop(model, new Playing(null, CustomGraph: cutscene, Custom: 0, CustomSeconds: 0.5f, CustomShare: 1)));
+    }
+
+    [Fact]
     public void AClipLaidOver_EasesIn_PlaysOnce_AndGoesAgain()
     {
         (ModelTag model, AnimationGraphTag graph) = ImportRig();

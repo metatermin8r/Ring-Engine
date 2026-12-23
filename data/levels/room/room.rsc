@@ -15,11 +15,19 @@
   (camera_set intro_wide 0)
   (fade_in 0 0 0 45)
   (cinematic_set_title_delayed room_title 0.5)
+  (sleep 45)
+
+  ; The script carries on while the camera moves round to face you and your two friends.
+  (camera_set intro_friends 150)
   (sleep 90)
 
-  ; The script carries on while the camera moves, so it waits out the ticks the move has left.
-  (camera_set intro_player 180)
-  (sleep (camera_time))
+  ; They wave. The clip is one of the trooper's, named for no slot, so only a script plays it.
+  ; A script waits for a clip as it does for a sound: by sleeping for the ticks it has left.
+  (custom_animation_list (ai_actors friends) "objects/characters/trooper/trooper" "wave" true)
+  (sleep (unit_get_custom_animation_time (list_get (ai_actors friends) 0)))
+
+  ; A cut to behind you, and then the view is yours.
+  (camera_set intro_player 0)
   (sleep 30)
   (camera_control false)
   (cinematic_show_letterbox false)

@@ -165,6 +165,16 @@ public sealed class LevelEditor
             return "";
         }
 
+        if (world.Bipeds.IsPlayingCustom(biped) && body.CustomGraph <= world.Level.ScriptGraphs.Length
+            && world.Level.ScriptGraphs[body.CustomGraph - 1] is AnimationGraphTag scripted && body.Custom <= scripted.Animations.Count)
+        {
+            // A script has it playing this in place of everything else.
+            AnimationClip clip = scripted.Animations[body.Custom - 1];
+            int last = clip.FrameCount - 1;
+            int frame = last <= 0 ? 0 : (int)((world.Tick - body.CustomStart) * clip.FramesPerSecond * EngineInfo.SecondsPerTick);
+            return $"script: {clip.Name} {(last <= 0 ? 0 : (body.CustomFlags & CustomAnimationFlags.Loops) != 0 ? frame % last : Math.Min(frame, last))}/{last}";
+        }
+
         string text = Describe(body.Animation - 1, world.Tick - body.AnimationStart, goesRound: true)!;
         return body.Overlay > 0 && body.Overlay <= graph.Animations.Count
             && Describe(body.Overlay - 1, world.Tick - body.OverlayStart, goesRound: false) is string over

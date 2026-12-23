@@ -75,6 +75,7 @@ public sealed class Level
             point.Position, Angles.ToQuaternion(point.Rotation),
             point.FieldOfView > 0 ? point.FieldOfView * (MathF.PI / 180) : CameraView.UsualFieldOfView))];
         ScriptSounds = [.. scenario.References.Select(reference => reference.Sound.Tag)];
+        ScriptGraphs = [.. scenario.References.Select(reference => reference.AnimationGraph.Tag)];
 
         // A fall from a height is judged by how fast it ends, which follows from the level's gravity.
         HarmfulFallSpeed = new TagBounds(
@@ -203,6 +204,9 @@ public sealed class Level
 
     /// <summary>The sounds the script names, in the scenario's order. Null for one whose tag could not be read.</summary>
     public ImmutableArray<SoundTag?> ScriptSounds { get; }
+
+    /// <summary>The animation graphs the script names, in the same order as <see cref="ScriptSounds"/>. Null where the scenario names a sound, or a tag that could not be read.</summary>
+    public ImmutableArray<AnimationGraphTag?> ScriptGraphs { get; }
 
     /// <summary>The color of each kind of navpoint: the one called default, then those in the level's globals.</summary>
     public ImmutableArray<TagColor> Navpoints { get; }
@@ -356,7 +360,8 @@ public sealed class Level
         && AreSame(Program.AiNames, next.Program.AiNames) && AreSame(Program.VolumeNames, next.Program.VolumeNames)
         && AreSame(Program.FlagNames, next.Program.FlagNames) && AreSame(Program.MessageNames, next.Program.MessageNames)
         && AreSame(Program.NavpointNames, next.Program.NavpointNames) && AreSame(Program.SoundNames, next.Program.SoundNames)
-        && AreSame(Program.CameraNames, next.Program.CameraNames) && AreSame(Program.TitleNames, next.Program.TitleNames);
+        && AreSame(Program.CameraNames, next.Program.CameraNames) && AreSame(Program.TitleNames, next.Program.TitleNames)
+        && AreSame(Program.GraphNames, next.Program.GraphNames);
 
     private static bool AreSame(ImmutableDictionary<string, int> names, ImmutableDictionary<string, int> others) =>
         names.Count == others.Count
@@ -366,11 +371,11 @@ public sealed class Level
     internal static ScriptCompileResult CompileScript(ScenarioTag scenario) => Compile(scenario.Script, scenario);
 
     /// <summary>Compiles a script against the object names in a scenario.</summary>
-    /// <param name="collectsSounds">
-    /// True to let the script name any sound, whether or not the scenario refers
-    /// to it yet. The program's sound names then say which it wants.
+    /// <param name="collectsReferences">
+    /// True to let the script name any sound or animation graph, whether or not the
+    /// scenario refers to it yet. The program's names for them then say which it wants.
     /// </param>
-    internal static ScriptCompileResult Compile(string source, ScenarioTag scenario, bool collectsSounds = false)
+    internal static ScriptCompileResult Compile(string source, ScenarioTag scenario, bool collectsReferences = false)
     {
         var names = new Dictionary<string, int>();
         ImmutableArray<Placement> placements = new Level(scenario).Placements;
@@ -386,8 +391,9 @@ public sealed class Level
             source, ScriptVerbs.Engine, names, FindAiNames(scenario), Number(scenario.TriggerVolumes.Select(volume => volume.Name)),
             Number(scenario.CutsceneFlags.Select(flag => flag.Name)), Number(scenario.HudMessages.Select(line => line.Name)),
             Number((scenario.Globals.Tag ?? new GlobalsTag()).Navpoints.Select(kind => kind.Name).Prepend(NavpointType.Default)),
-            collectsSounds ? null : Number(scenario.References.Select(reference => reference.SoundName)), collectsSounds,
-            Number(scenario.CameraPoints.Select(point => point.Name)), Number(scenario.CutsceneTitles.Select(title => title.Name)));
+            collectsReferences ? null : Number(scenario.References.Select(reference => reference.SoundName)), collectsReferences,
+            Number(scenario.CameraPoints.Select(point => point.Name)), Number(scenario.CutsceneTitles.Select(title => title.Name)),
+            collectsReferences ? null : Number(scenario.References.Select(reference => reference.GraphName)));
     }
 
     /// <summary>Each name with its place in its block. Of two with one name, the first is the one scripts get.</summary>

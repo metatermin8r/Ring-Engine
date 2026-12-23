@@ -263,12 +263,26 @@ constitution if it needs it, then delete the entry here.
   settings when it is read again; four titles at once, the oldest making way; bars
   that each cover 12% of the height and slide over half a second; that with input off
   the player's biped is left to whatever else moves it; and that the room now opens
-  with a five-second cutscene, which puts its first checkpoint at tick 301. Not
-  built: scripted animations (`custom_animation` and the rest), which need named clips
-  outside the fixed slots and a tag reference in scripts; `camera_set_dead`;
+  with a five-second cutscene, which puts its first checkpoint just after it. Not
+  built: `camera_set_dead`;
   `camera_set_animation`; screen effects; `cinematic_abort`; and Halo 2's field of
   view and constant-speed moves. Seen in Builder through the test harness, and not by
   a person.
+- **Review of scripted animations.** Five of Halo: Combat Evolved's verbs, one from
+  Halo 2 and one from Halo 3, on bipeds. Made without the developer: that a clip
+  plays on the spot, where Halo moves the unit by what the clip does; that while one
+  plays the biped does not walk, fire or use anything, but still turns, is pushed and
+  is hurt; that `unit_get_custom_animation_time` gives the true ticks left, where
+  Halo's gives two fewer so that a script can act just before the end; that a clip
+  always eases out, holding its last frame, and eases in only if asked; that it takes
+  over only the bones it has keys on; that the scenario's `references` now holds
+  animation graphs as well as sounds, each entry being one or the other; that a clip
+  is found by the name it was imported under, whatever its case; that importing still
+  notes a clip named for no slot, so the trooper's `wave` is noted every time; and
+  that the trooper gained that clip, and the room's opening a third camera point and
+  two waving friends, moving its first checkpoint to tick 310. Not built: clips on
+  scenery, clips measured from another object, `unit_set_emotion`, and holding the
+  last frame for good. Seen in Builder through the test harness, and not by a person.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

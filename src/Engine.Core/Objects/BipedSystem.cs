@@ -154,6 +154,12 @@ public sealed class BipedSystem
             var tag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
             ForgetLostWeapons(ref biped);
             Recharge(ref biped, tag);
+            if (IsPlayingCustom(biped))
+            {
+                // It is busy doing what a script told it to. It can still look, be pushed and be hurt.
+                (biped.Move, biped.Buttons) = (Vector2.Zero, PlayerButtons.None);
+            }
+
             if (!Move(ref biped, tag))
             {
                 // The fall was the end of it.
@@ -251,6 +257,75 @@ public sealed class BipedSystem
             (biped.Overlay, biped.OverlayStart) = clip < 0 ? (biped.Overlay, biped.OverlayStart) : (clip + 1, _world.Tick);
         }
     }
+
+    // ---- Clips that scripts play ----
+
+    private bool IsPlayingCustom(in BipedData biped) =>
+        biped.Custom != 0 && ((biped.CustomFlags & CustomAnimationFlags.Loops) != 0 || _world.Tick < biped.CustomEnd);
+
+    /// <summary>True while a biped is playing a clip that a script started.</summary>
+    public bool IsPlayingCustom(DatumHandle biped) => IsBiped(biped) && IsPlayingCustom(Pool.Get(_world.Objects.Get(biped).Details));
+
+    /// <summary>Ticks until the clip a script started on a biped ends. 0 if there is none, or it goes round until stopped.</summary>
+    public int FindCustomTimeLeft(DatumHandle biped)
+    {
+        if (!IsBiped(biped))
+        {
+            return 0;
+        }
+
+        ref readonly BipedData data = ref Pool.Get(_world.Objects.Get(biped).Details);
+        return IsPlayingCustom(data) && (data.CustomFlags & CustomAnimationFlags.Loops) == 0 ? data.CustomEnd - _world.Tick : 0;
+    }
+
+    /// <summary>
+    /// Has a biped play one clip of an animation graph by name, in place of what it
+    /// would be playing. Until it ends the biped does not walk, fire or use anything.
+    /// As everywhere, only which clip and since when is kept.
+    /// </summary>
+    /// <param name="graph">Which of the graphs the level's script names: a place in <see cref="Level.ScriptGraphs"/>.</param>
+    /// <param name="frame">The frame of the clip to start on.</param>
+    /// <returns>False if that is not a biped, or the graph has no clip of that name.</returns>
+    internal bool PlayCustom(DatumHandle biped, int graph, string name, CustomAnimationFlags flags, int frame = 0)
+    {
+        if (!IsBiped(biped) || (uint)graph >= (uint)_world.Level.ScriptGraphs.Length || _world.Level.ScriptGraphs[graph] is not AnimationGraphTag tag)
+        {
+            return false;
+        }
+
+        int clip = tag.FindNamed(name);
+        if (clip < 0)
+        {
+            return false;
+        }
+
+        // Clips are made at their own rate, and ticks are what is counted here.
+        AnimationClip animation = tag.Animations[clip];
+        int length = Math.Max(EngineInfo.ToTicks(tag.GetDuration(clip)), 1);
+        int skipped = Math.Clamp(EngineInfo.ToTicks(Math.Max(frame, 0) / animation.FramesPerSecond), 0, length - 1);
+        ref BipedData data = ref Pool.Get(_world.Objects.Get(biped).Details);
+        (data.Custom, data.CustomGraph, data.CustomFlags) = (clip + 1, graph + 1, flags);
+        (data.CustomStart, data.CustomEnd) = (_world.Tick - skipped, _world.Tick - skipped + length);
+        _world.Navigation.Halt(biped);
+        return true;
+    }
+
+    /// <summary>Stops the clip a script started on a biped. It goes back to what it would be playing.</summary>
+    internal void StopCustom(DatumHandle biped)
+    {
+        if (IsBiped(biped))
+        {
+            ref BipedData data = ref Pool.Get(_world.Objects.Get(biped).Details);
+            if (IsPlayingCustom(data))
+            {
+                // Ending it now lets drawing ease out of it from where it had got to.
+                data.CustomEnd = _world.Tick;
+                data.CustomFlags &= ~CustomAnimationFlags.Loops;
+            }
+        }
+    }
+
+    private bool IsBiped(DatumHandle handle) => _world.Objects.Exists(handle) && _world.Objects.Get(handle).Type == ObjectType.Biped;
 
     /// <summary>Which of a character's sets of clips goes with what a biped has in hand.</summary>
     private string FindLabel(in BipedData biped) =>

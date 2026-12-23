@@ -317,7 +317,16 @@ public sealed class StructureTests : IDisposable
         Assert.True(world.Cinematics.Letterbox.IsShown);
         Assert.NotNull(world.Cinematics.FindCamera(world.Tick));
         Assert.False(world.Saves.HasCheckpoint);
-        for (int i = 0; i < 200; i++)
+        for (int i = 0; i < 80; i++)
+        {
+            world.Update();
+        }
+
+        // The player's two friends are waving by now, with a clip that only a script plays.
+        Assert.True(world.Evaluate("(unit_is_playing_custom_animation (list_get (ai_actors friends) 0))").Value.AsBoolean);
+        Assert.True(world.Evaluate("(unit_is_playing_custom_animation (list_get (ai_actors friends) 1))").Value.AsBoolean);
+        Assert.False(world.Evaluate("(unit_is_playing_custom_animation (list_get (players) 0))").Value.AsBoolean);
+        for (int i = 0; i < 130; i++)
         {
             world.Update();
         }
@@ -325,7 +334,7 @@ public sealed class StructureTests : IDisposable
         // Once that is over the player has the camera and the controls back, and the level has saved itself.
         Assert.False(world.Cinematics.IsInProgress || world.Cinematics.IsCameraScripted || world.Cinematics.Letterbox.IsShown);
         Assert.True(world.Cinematics.IsInputOn);
-        Assert.Equal(301, world.Saves.CheckpointTick);
+        Assert.Equal(310, world.Saves.CheckpointTick);
         Assert.True(world.Saves.HasCheckpoint);
 
         // Standing at the start, nothing has happened: nobody extra, and no crate on the porch.
@@ -358,7 +367,7 @@ public sealed class StructureTests : IDisposable
         }
 
         Assert.Equal(1, world.Saves.Reverts);
-        Assert.Equal(301, world.Tick);
+        Assert.Equal(310, world.Tick);
         Assert.Equal(0, world.Evaluate("(ai_living_count backup)").Value.AsInteger);
         Assert.Equal(5, world.Evaluate("(ai_living_count room)").Value.AsInteger);
         AssertNear(new Vector3(0, 0.95f, 6), world.Objects.Get(world.Player.Biped).Position, 0.05f);

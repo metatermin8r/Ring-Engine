@@ -88,7 +88,7 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Lines that scripts can put on the screen, as help or as the objective. Importing a script replaces them with the messages file beside it, if there is one.", MaxCount = 256)]
     public TagBlock<HudMessage> HudMessages { get; private set; } = TagBlock<HudMessage>.Empty;
 
-    [TagField("The tags its script names, as in Halo: so far, sounds. Importing a script fills this in.", MaxCount = 256, IsImported = true)]
+    [TagField("The tags its script names, as in Halo: sounds and animation graphs. Importing a script fills this in.", MaxCount = 256, IsImported = true)]
     public TagBlock<ScenarioReference> References { get; private set; } = TagBlock<ScenarioReference>.Empty;
 
     [TagField("The script file it was imported from.", IsImported = true)]
@@ -391,9 +391,20 @@ public sealed class ScenarioReference : TagStruct
     [TagField("A sound the script plays.", IsImported = true)]
     public TagReference<SoundTag> Sound { get; private set; }
 
-    /// <summary>What the script calls it: its path without the type. Empty if there is none.</summary>
+    /// <summary>What an animation graph's path ends in.</summary>
+    public const string GraphType = ".animation_graph";
+
+    [TagField("An animation graph the script plays clips from.", IsImported = true)]
+    public TagReference<AnimationGraphTag> AnimationGraph { get; private set; }
+
+    /// <summary>What the script calls the sound: its path without the type. Empty if there is none.</summary>
     public string SoundName => Sound.Slot?.Path is string path && path.EndsWith(SoundType, StringComparison.Ordinal)
         ? path[..^SoundType.Length]
+        : "";
+
+    /// <summary>What the script calls the animation graph, in the same way. Empty if there is none.</summary>
+    public string GraphName => AnimationGraph.Slot?.Path is string path && path.EndsWith(GraphType, StringComparison.Ordinal)
+        ? path[..^GraphType.Length]
         : "";
 }
 

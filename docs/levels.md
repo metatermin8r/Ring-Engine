@@ -100,9 +100,11 @@ starts, and another on the porch once nobody is after you. What it puts on the s
 an objective at each step and a marker on the crate, is in `room.messages` beside it.
 
 It opens with a short [cutscene](ringscript.md): the screen fades in on a view across
-the room, a title comes up, and the camera moves to behind the player before handing
-back to them. Everyone is told to stand still until it is over. Its two camera points
-are `intro_wide` and `intro_player`, and its title is in `room.titles`.
+the room, a title comes up, the camera comes round to the player and their two friends,
+who wave, and it cuts to behind the player before handing back to them. Everyone is
+told to stand still until it is over. Its camera points are `intro_wide`,
+`intro_friends` and `intro_player`, its title is in `room.titles`, and the wave is a
+clip of the trooper's that only a script plays.
 
 ## Not yet
 

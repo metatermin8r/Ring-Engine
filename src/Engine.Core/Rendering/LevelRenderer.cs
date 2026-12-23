@@ -367,11 +367,43 @@ public sealed class LevelRenderer : IDisposable
         BipedData data = world.Bipeds.Get(handle);
         float now = world.Tick - 1 + clock.Blend;
         string label = world.Objects.Exists(data.Weapon) ? ((WeaponTag)world.Objects.GetDefinition(data.Weapon)).Label : "unarmed";
-        return new Playing(
+        var playing = new Playing(
             graph, data.Animation - 1, (now - data.AnimationStart) / EngineInfo.TicksPerSecond,
             data.LastAnimation - 1, (now - data.LastAnimationStart) / EngineInfo.TicksPerSecond,
             data.Overlay - 1, (now - data.OverlayStart) / EngineInfo.TicksPerSecond,
             graph.FindExactly(AnimationGraphTag.Standing, label, AnimationAction.AimStill), data.Pitch);
+        bool loops = (data.CustomFlags & CustomAnimationFlags.Loops) != 0;
+        return data.CustomGraph <= world.Level.ScriptGraphs.Length && FindCustomShare(data, now) is > 0 and float share
+            ? playing with
+            {
+                CustomGraph = world.Level.ScriptGraphs[data.CustomGraph - 1],
+                Custom = data.Custom - 1,
+                CustomSeconds = ((loops ? now : Math.Min(now, data.CustomEnd)) - data.CustomStart) / EngineInfo.TicksPerSecond,
+                CustomShare = share,
+                CustomLoops = loops,
+            }
+            : playing;
+    }
+
+    /// <summary>
+    /// How much of a biped's pose comes from the clip a script started on it, from 0
+    /// to 1. It eases in if the script asked for that, and always eases out, holding
+    /// its last frame while it does.
+    /// </summary>
+    /// <param name="now">The tick, which may be part way between two.</param>
+    internal static float FindCustomShare(in BipedData data, float now)
+    {
+        if (data.Custom <= 0 || data.CustomGraph <= 0 || now < data.CustomStart)
+        {
+            return 0;
+        }
+
+        const float Ticks = Poser.BlendSeconds * EngineInfo.TicksPerSecond;
+        bool loops = (data.CustomFlags & CustomAnimationFlags.Loops) != 0;
+        float coming = (data.CustomFlags & CustomAnimationFlags.EasesIn) != 0 ? Math.Clamp((now - data.CustomStart) / Ticks, 0, 1) : 1;
+        float going = loops ? 1 : Math.Clamp(1 - (now - data.CustomEnd) / Ticks, 0, 1);
+        float share = Math.Min(coming, going);
+        return share * share * (3 - 2 * share);
     }
 
     /// <summary>

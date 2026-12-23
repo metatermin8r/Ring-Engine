@@ -116,6 +116,20 @@ public sealed class AnimationGraphTag : Tag
         }
     }
 
+    /// <summary>The clip with a name, as it was called where it came from, or -1. This is how a script asks for one.</summary>
+    public int FindNamed(string name)
+    {
+        for (int i = 0; i < Animations.Count; i++)
+        {
+            if (string.Equals(Animations[i].Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     /// <summary>
     /// True if a clip moves a bone. A clip laid over another takes over only the bones
     /// it moves, and leaves the rest to what is underneath. Only valid when <see cref="FindDataProblem"/> returns null.

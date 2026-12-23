@@ -12,7 +12,8 @@ engine's own code decides which one plays. There is no state machine in the data
 **The simulation knows which clips and since when. It never works out a pose.** Each biped
 keeps six numbers in the state block: the clip it is playing and the tick that started,
 the same for the clip before, so that one can ease into the other, and the same for a
-clip laid over them. The renderer turns those into bone positions when it draws.
+clip laid over them. A clip that a script started adds which clip, of which graph, and
+when it began and ends. The renderer turns those into bone positions when it draws.
 
 So a replay, a checkpoint and a rewind show exactly the poses that were seen, and none of
 the bone arithmetic can change how a level plays out.
@@ -73,6 +74,23 @@ The layers are fixed, as in Halo, and the same for every character:
 In a file, Halo's names are used as they are: `stand rifle fire-1`, `stand rifle
 aim-still`. A `melee` clip is laid over when a [melee](sandbox.md) starts, and `land-soft`
 or `land-hard` when a biped comes down. A clip that is laid over should only have keys on the bones it is about.
+
+## Clips that scripts play
+
+A [script](ringscript.md) can have a biped play any clip by name, as Halo's
+`custom_animation` does. That is how a character acts in a cutscene.
+
+- **Any clip will do.** Every clip that is imported is kept under the name it came in
+  with. One named for no slot, such as `wave`, is played only by a script. Importing
+  says so, in case the name was meant to be a slot.
+- **Any graph with the same bones will do.** The script names the graph, so a
+  character's cutscene clips can be kept in a graph of their own, apart from the
+  clips it fights with. Bones are matched by name.
+- **It takes over the bones it moves,** from all three layers, for as long as it plays.
+  A clip for the whole body should have keys on every bone.
+- **It plays once** and holds its last frame while the usual clips ease back in, or it
+  goes round until the script stops it.
+- **The biped stays where it is.** As with every other clip here, it plays on the spot.
 
 ## Markers, and where weapons sit
 
@@ -321,11 +339,12 @@ as the trooper is made. Run it, then import the three files as its first lines s
 
 ## The basic trooper
 
-The repository's own character is made by a script: boxes on sixteen bones, with ten
+The repository's own character is made by a script: boxes on sixteen bones, with eleven
 crude clips worked out from sines and a few hand positions. It is a stand-in, like the
 weapon sounds, so that a clone has something that moves. It has three markers:
 `right hand`, `back` for the rifle and `hip` for the pistol. Its run has a foot frame for
-each foot.
+each foot. One clip, `wave`, is named for no slot: the test room's opening
+[cutscene](levels.md) plays it from a script.
 
 ```
 dotnet run scripts/make-trooper.cs
@@ -405,6 +424,7 @@ different skeletons and runs each through the same level.
 | `BipedSystem.Animate` | Picks the clip for what a biped is doing, each tick |
 | `AnimationGraphTag.Find` | Looks up a slot, with the fallbacks above |
 | `BipedSystem.PlayOver` | Lays a clip over, when something happens to a biped |
+| `BipedSystem.PlayCustom` | Starts a clip that a script named |
 | `Poser` | Works out where the bones and markers are from the clips and their times. Front-ends only. |
 | `LevelRenderer` | Draws models with bones using MonoGame's skinned effect, and held weapons at the hand |
 | `Importer` | Reads skeletons and clips from glTF, in the same bone order for both |
@@ -412,7 +432,10 @@ different skeletons and runs each through the same level.
 ## How this compares with Halo
 
 - Halo's clips can carry the body along, so that feet do not slide. Ours play on the spot
-  and the biped moves as it always did.
+  and the biped moves as it always did. That goes for a clip a script plays too, where
+  Halo moves the unit by what the clip does.
+- Halo's scripts can also play clips on scenery, and from Halo 2 play one measured from
+  another object. Ours play them on bipeds only.
 - Halo tells a base clip from an overlay by the file's extension. Ours goes by the slot.
 - Halo has clips that take bones over and clips that are added on. Ours that are laid
   over all take bones over, and only aiming is added on.

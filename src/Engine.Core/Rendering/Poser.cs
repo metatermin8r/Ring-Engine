@@ -21,9 +21,15 @@ namespace Engine.Core.Rendering;
 /// before it, from 0 for all of that one to 1 for all of this. Less than 0 to ease from
 /// one into the other over time, which is how a character changes clip.
 /// </param>
+/// <param name="CustomGraph">The graph of a clip that a script is having it play in place of all of those, or null.</param>
+/// <param name="Custom">That clip, or -1. It need not be in <paramref name="Graph"/>: its bones are found by name.</param>
+/// <param name="CustomSeconds">How far into that clip it is.</param>
+/// <param name="CustomShare">How much of the pose is that clip's, from 0 to 1, as it eases in and out.</param>
+/// <param name="CustomLoops">True if that clip goes round, false if it stops on its last frame.</param>
 public readonly record struct Playing(
     AnimationGraphTag? Graph, int Animation = -1, float Seconds = 0, int LastAnimation = -1, float LastSeconds = 0,
-    int Overlay = -1, float OverlaySeconds = 0, int Aim = -1, float Pitch = 0, bool Holds = false, float Mix = -1);
+    int Overlay = -1, float OverlaySeconds = 0, int Aim = -1, float Pitch = 0, bool Holds = false, float Mix = -1,
+    AnimationGraphTag? CustomGraph = null, int Custom = -1, float CustomSeconds = 0, float CustomShare = 0, bool CustomLoops = false);
 
 /// <summary>What a player is doing with the weapon in hand, which is all that decides what their arms play.</summary>
 /// <param name="Seconds">How long the level has been running, which keeps the clips underneath going round.</param>
@@ -57,6 +63,7 @@ public sealed class Poser
 
     private readonly NodePose[] _pose = new NodePose[ModelTag.MaxNodes];
     private readonly NodePose[] _other = new NodePose[ModelTag.MaxNodes];
+    private readonly NodePose[] _custom = new NodePose[ModelTag.MaxNodes];
     private readonly Matrix4x4[] _world = new Matrix4x4[ModelTag.MaxNodes];
     private readonly Dictionary<(ModelTag Model, AnimationGraphTag Graph), int[]?> _maps = [];
 
@@ -110,11 +117,30 @@ public sealed class Poser
             Aim(graph!, playing);
         }
 
+        // A clip that a script started takes the bones it moves from all of that. It may be from
+        // another graph, with its bones in another order, so it is matched to the model's by name too.
+        AnimationGraphTag? custom = playing.CustomGraph;
+        int[]? customMap = custom is null || playing.CustomShare <= 0 ? null : FindMap(model, custom);
+        if (customMap is not null && (uint)playing.Custom < (uint)custom!.Animations.Count)
+        {
+            Sample(custom, playing.Custom, playing.CustomSeconds, _custom, playing.CustomLoops);
+        }
+        else
+        {
+            customMap = null;
+        }
+
         ReadOnlySpan<ModelNodeData> nodes = model.NodeData;
         for (int i = 0; i < nodes.Length; i++)
         {
             // A bone the clips say nothing about stays where the model has it.
-            Matrix4x4 local = (isPlaying && map![i] >= 0 ? _pose[map[i]] : nodes[i].Rest).ToMatrix();
+            NodePose pose = isPlaying && map![i] >= 0 ? _pose[map[i]] : nodes[i].Rest;
+            if (customMap is not null && customMap[i] >= 0 && custom!.Moves(playing.Custom, customMap[i]))
+            {
+                pose = NodePose.Blend(pose, _custom[customMap[i]], Math.Min(playing.CustomShare, 1));
+            }
+
+            Matrix4x4 local = pose.ToMatrix();
             int parent = model.Nodes[i].Parent;
             _world[i] = parent < 0 ? local : local * _world[parent];
             bones[i] = nodes[i].InverseBind * _world[i];

@@ -20,9 +20,10 @@ public sealed class ScriptCompiler
     private readonly ImmutableDictionary<string, int> _cameraNames;
     private readonly ImmutableDictionary<string, int> _titleNames;
 
-    // The sounds are the one kind of name that can be added to while compiling: see Compile.
+    // Tags that a script names by path are the one kind of name that can be added to while compiling: see Compile.
     private readonly Dictionary<string, int> _soundNames;
-    private readonly bool _collectsSounds;
+    private readonly Dictionary<string, int> _graphNames;
+    private readonly bool _collectsReferences;
     private readonly List<ScriptNode> _nodes = [];
     private readonly List<string> _strings = [];
     private readonly List<ScriptGlobal> _globals = [];
@@ -35,9 +36,11 @@ public sealed class ScriptCompiler
         ScriptVerbs verbs, ImmutableDictionary<string, int> objectNames, ImmutableDictionary<string, int> aiNames,
         ImmutableDictionary<string, int> volumeNames, ImmutableDictionary<string, int> flagNames,
         ImmutableDictionary<string, int> messageNames, ImmutableDictionary<string, int> navpointNames,
-        ImmutableDictionary<string, int> soundNames, bool collectsSounds,
-        ImmutableDictionary<string, int> cameraNames, ImmutableDictionary<string, int> titleNames)
+        ImmutableDictionary<string, int> soundNames, bool collectsReferences,
+        ImmutableDictionary<string, int> cameraNames, ImmutableDictionary<string, int> titleNames,
+        ImmutableDictionary<string, int> graphNames)
     {
+        _graphNames = new Dictionary<string, int>(graphNames);
         _cameraNames = cameraNames;
         _titleNames = titleNames;
         _verbs = verbs;
@@ -48,7 +51,7 @@ public sealed class ScriptCompiler
         _messageNames = messageNames;
         _navpointNames = navpointNames;
         _soundNames = new Dictionary<string, int>(soundNames);
-        _collectsSounds = collectsSounds;
+        _collectsReferences = collectsReferences;
     }
 
     /// <param name="objectNames">Names scripts can use for objects, and the number each stands for.</param>
@@ -58,27 +61,28 @@ public sealed class ScriptCompiler
     /// <param name="messageNames">The same, for lines of text for the screen.</param>
     /// <param name="navpointNames">The same, for kinds of marker. With none given, there is only <c>default</c>.</param>
     /// <param name="soundNames">The same, for the sounds a script may name, by the paths of their tags without the type.</param>
-    /// <param name="collectsSounds">
-    /// True to let the script name any sound at all, numbering each as it comes
+    /// <param name="collectsReferences">
+    /// True to let the script name any sound or animation graph at all, numbering each as it comes
     /// up. The program then says which it named. This is how a script is read
     /// before it is put into a level, to find out what the level must refer to.
     /// </param>
     /// <param name="cameraNames">Names scripts can use for camera points, and the number each stands for.</param>
     /// <param name="titleNames">The same, for cutscene titles.</param>
+    /// <param name="graphNames">The same, for the animation graphs a script may name, by the paths of their tags without the type.</param>
     public static ScriptCompileResult Compile(
         string source, ScriptVerbs verbs, IReadOnlyDictionary<string, int>? objectNames = null,
         IReadOnlyDictionary<string, int>? aiNames = null, IReadOnlyDictionary<string, int>? volumeNames = null,
         IReadOnlyDictionary<string, int>? flagNames = null, IReadOnlyDictionary<string, int>? messageNames = null,
         IReadOnlyDictionary<string, int>? navpointNames = null, IReadOnlyDictionary<string, int>? soundNames = null,
-        bool collectsSounds = false, IReadOnlyDictionary<string, int>? cameraNames = null,
-        IReadOnlyDictionary<string, int>? titleNames = null)
+        bool collectsReferences = false, IReadOnlyDictionary<string, int>? cameraNames = null,
+        IReadOnlyDictionary<string, int>? titleNames = null, IReadOnlyDictionary<string, int>? graphNames = null)
     {
         var errors = new List<ScriptError>();
         ScriptProgram? program = null;
         var compiler = new ScriptCompiler(
             verbs, Keep(objectNames), Keep(aiNames), Keep(volumeNames), Keep(flagNames), Keep(messageNames),
             navpointNames is null ? ImmutableDictionary<string, int>.Empty.Add(Tags.NavpointType.Default, 0) : Keep(navpointNames),
-            Keep(soundNames), collectsSounds, Keep(cameraNames), Keep(titleNames));
+            Keep(soundNames), collectsReferences, Keep(cameraNames), Keep(titleNames), Keep(graphNames));
         Collect(errors, () => program = compiler.CompileFile(source, errors));
         return new ScriptCompileResult(
             errors.Count == 0 ? program : null, [.. errors.OrderBy(error => error.Line)]);
@@ -105,8 +109,8 @@ public sealed class ScriptCompiler
 
             var compiler = new ScriptCompiler(
                 program.Verbs, program.ObjectNames, program.AiNames, program.VolumeNames, program.FlagNames,
-                program.MessageNames, program.NavpointNames, program.SoundNames, collectsSounds: false,
-                program.CameraNames, program.TitleNames);
+                program.MessageNames, program.NavpointNames, program.SoundNames, collectsReferences: false,
+                program.CameraNames, program.TitleNames, program.GraphNames);
             compiler.LoadFrom(program);
             root = compiler.Expression(items[0]);
             return new ScriptCompileResult(compiler.Build(program.Fingerprint), []);
@@ -119,7 +123,8 @@ public sealed class ScriptCompiler
 
     private ScriptProgram Build(ulong fingerprint) =>
         new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], _verbs, _objectNames, _aiNames, _volumeNames, _flagNames,
-            _messageNames, _navpointNames, _soundNames.ToImmutableDictionary(), _cameraNames, _titleNames, fingerprint);
+            _messageNames, _navpointNames, _soundNames.ToImmutableDictionary(), _cameraNames, _titleNames,
+            _graphNames.ToImmutableDictionary(), fingerprint);
 
     private void LoadFrom(ScriptProgram program)
     {
@@ -229,6 +234,11 @@ public sealed class ScriptCompiler
         foreach ((string name, int number) in _titleNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             identity.Append('\0').Append(name).Append('&').Append(number);
+        }
+
+        foreach ((string name, int number) in _graphNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('$').Append(number);
         }
 
         return Build(StateHash.Compute(Encoding.UTF8.GetBytes(identity.ToString())));
@@ -357,7 +367,8 @@ public sealed class ScriptCompiler
         ScriptType.CutsceneFlag => PlaceName(syntax, _flagNames, type, "cutscene flag"),
         ScriptType.HudMessage => PlaceName(syntax, _messageNames, type, "message"),
         ScriptType.Navpoint => PlaceName(syntax, _navpointNames, type, "kind of navpoint"),
-        ScriptType.Sound => SoundName(syntax),
+        ScriptType.Sound => TagName(syntax, _soundNames, type, "sound", "sound/effects/explosion"),
+        ScriptType.AnimationGraph => TagName(syntax, _graphNames, type, "animation graph", "objects/characters/trooper/trooper"),
         ScriptType.CameraPoint => PlaceName(syntax, _cameraNames, type, "camera point"),
         ScriptType.CutsceneTitle => PlaceName(syntax, _titleNames, type, "cutscene title"),
 
@@ -382,26 +393,30 @@ public sealed class ScriptCompiler
                 ? $"There is no {kind} called '{syntax.Text}' in this level."
                 : $"Expected the name of a {kind}, without quotes.");
 
-    private int SoundName(Syntax syntax)
+    /// <summary>
+    /// A tag named by its path in quotes, without its type. Unlike the level's other
+    /// names, these can be added to while compiling: see <see cref="Compile"/>.
+    /// </summary>
+    private int TagName(Syntax syntax, Dictionary<string, int> names, ScriptType type, string kind, string example)
     {
         if (syntax.Kind != SyntaxKind.String)
         {
-            throw new ScriptErrorException(syntax.Line, "Expected the path of a sound in quotes, such as \"sound/effects/explosion\".");
+            throw new ScriptErrorException(syntax.Line, $"Expected the path of {Describe(type)} in quotes, such as \"{example}\".");
         }
 
-        if (!_soundNames.TryGetValue(syntax.Text, out int number))
+        if (!names.TryGetValue(syntax.Text, out int number))
         {
-            if (!_collectsSounds)
+            if (!_collectsReferences)
             {
                 throw new ScriptErrorException(
-                    syntax.Line, $"'{syntax.Text}' is not one of the sounds this level's script names. Import the script again to add it.");
+                    syntax.Line, $"'{syntax.Text}' is not one of the {kind}s this level's script names. Import the script again to add it.");
             }
 
-            number = _soundNames.Count;
-            _soundNames.Add(syntax.Text, number);
+            number = names.Count;
+            names.Add(syntax.Text, number);
         }
 
-        return Literal(new ScriptValue(number, ScriptType.Sound), syntax.Line);
+        return Literal(new ScriptValue(number, type), syntax.Line);
     }
 
     private int AiName(Syntax syntax) =>
@@ -755,6 +770,7 @@ public sealed class ScriptCompiler
         ScriptType.HudMessage => "a message",
         ScriptType.Navpoint => "a kind of navpoint",
         ScriptType.Sound => "a sound",
+        ScriptType.AnimationGraph => "an animation graph",
         ScriptType.CameraPoint => "a camera point",
         ScriptType.CutsceneTitle => "a cutscene title",
         _ => $"a {type.ToString().ToLowerInvariant()}",

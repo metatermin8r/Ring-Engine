@@ -149,6 +149,14 @@
       "left_foot_frame_index": -1,
       "right_foot_frame_index": -1,
       "key_frame_index": -1
+    },
+    {
+      "name": "wave",
+      "frame_count": 73,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     }
   ],
   "units": [
@@ -208,5 +216,5 @@
   "first_person": [],
   "device_position": -1,
   "device_power": -1,
-  "frames": { "bytes": 164640, "hash": "e1cf9f183eaa3517" }
+  "frames": { "bytes": 211376, "hash": "013644c850468ff1" }
 }

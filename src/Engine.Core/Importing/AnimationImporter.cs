@@ -301,7 +301,7 @@ public sealed partial class Importer
                 }
                 else if (names.Count(other => other.Clip == clip) == 1)
                 {
-                    Warn($"The clip '{name}' is not named for a slot, such as 'stand rifle idle', so nothing will play it. A {RenameFile} can give it another name.");
+                    Warn($"The clip '{name}' is not named for a slot, such as 'stand rifle idle', so only a script can play it, with custom_animation. A {RenameFile} can give it another name.");
                 }
 
                 continue;

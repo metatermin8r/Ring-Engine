@@ -241,6 +241,27 @@ that wants people to stand still must tell them to. The names and meanings are H
   importing again keeps them. Four can be up at once.
 - With the camera taken and not yet sent anywhere, it still sees what the player sees.
 
+**Clips.** A script can have a character play any clip of an animation graph, by the
+name it was imported under. See [animation](animation.md).
+
+| Verb | What it does |
+|---|---|
+| `(custom_animation guard "objects/characters/trooper/trooper" "wave" true)` | Has a biped play a clip once. `true` eases into it, `false` cuts to it. Gives `false` if it could not |
+| `(custom_animation_list (ai_actors friends) "..." "wave" true)` | The same for every biped in a list |
+| `(unit_custom_animation_at_frame guard "..." "wave" false 20)` | Starts on a frame of the clip |
+| `(custom_animation_loop guard "..." "sit" true)` | Goes round until stopped. From Halo 2 |
+| `(unit_stop_custom_animation guard)` | Stops it |
+| `(unit_get_custom_animation_time guard)` | The ticks it has left |
+| `(unit_is_playing_custom_animation guard)` | Whether one is playing. From Halo 3 |
+
+- The graph is named by its tag's path in quotes, without the type, as a sound is.
+  `import-script` checks that it exists and lists it in the level.
+- It need not be the character's own graph: bones are matched by name, so a graph of
+  cutscene clips made for the same skeleton works.
+- A script waits for a clip by sleeping for the ticks it has left, as for a sound.
+- While it plays, the biped does not walk, fire or use anything, whoever controls it.
+  It can still turn, be pushed and be hurt.
+
 ## The basics
 
 Everything is written `(function argument argument ...)`. Comments start with
