@@ -110,6 +110,11 @@ After it, the two friends [follow](encounters.md) the player. Their encounter ha
 for the back of the room, one for the far half and one for the porch, each with its own
 group of firing positions, and they move from one to the next as the player goes.
 
+It has two [conversations](encounters.md#conversations). In `ready`, one friend says they
+will follow and the other agrees, both looking at the player. In `well_done`, a voice on
+the radio speaks when the porch is reached, and the script waits for it. Their voices are
+made on each computer: see [sound](sound.md).
+
 ## Not yet
 
 - **Marking a face** as drawn but not solid, see-through, invisible or stopping only the

@@ -136,6 +136,9 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("What it says. With none, it is silent.", IsMadeLocally = true)]
     public TagReference<DialogueTag> Dialogue { get; private set; }
 
+    [TagField("A number for its voice, as Halo's units have. A conversation line with a sound for this number is said with that sound.", Min = 0, Max = 999)]
+    public int DialogueVariantNumber { get; private set; }
+
     public ObjectShape Shape => ObjectShape.Capsule;
 
     public Vector3 Size => new(Radius * 2, Math.Max(Height, Radius * 2), Radius * 2);

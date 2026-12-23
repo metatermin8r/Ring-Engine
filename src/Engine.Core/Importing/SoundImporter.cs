@@ -27,6 +27,8 @@ public sealed partial class Importer
     /// <summary>
     /// Imports every sound in a folder, and a dialogue tag named after the folder
     /// that uses each sound for the line it is named after, such as <c>flee</c>.
+    /// A folder with no sound named after such a line holds the lines of
+    /// conversations, and gets no dialogue tag.
     /// </summary>
     /// <param name="tagFolder">Where the tags go, such as <c>sound/dialog/trooper</c>.</param>
     /// <param name="sourceFolder">How the tags should record where they came from.</param>
@@ -50,9 +52,22 @@ public sealed partial class Importer
             throw new ImportException("There are no WAV files in that folder.");
         }
 
+        TagDefinition definition = library.Types.All.First(type => type.Name == "dialogue");
+        if (!names.Any(name => definition.Struct.Fields.Any(field => field.Name == CleanName(name))))
+        {
+            foreach (string name in names)
+            {
+                string first = Directory.GetFiles(folder, "*.wav").Order(StringComparer.Ordinal)
+                    .First(file => FindSoundName(Path.GetFileNameWithoutExtension(file)).Equals(name, StringComparison.OrdinalIgnoreCase));
+                importer.WriteSound(first, $"{tagFolder}/{CleanName(name)}.sound", $"{sourceFolder}/{Path.GetFileName(first)}");
+            }
+
+            importer._warnings.Add("None of these is a line that a dialogue has, so no dialogue was made. A conversation's lines can use them.");
+            return new ImportResult(importer._written, importer._warnings);
+        }
+
         string path = $"{tagFolder}/{tagFolder.Split('/')[^1]}.dialogue";
         TagDocument document = importer.OpenOrCreate(path);
-        TagDefinition definition = document.Slot.Definition;
         TagStruct dialogue = fresh ? definition.CreateTag() : document.Slot.Tag;
         foreach (string name in names)
         {

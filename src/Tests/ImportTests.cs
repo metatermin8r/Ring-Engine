@@ -440,6 +440,18 @@ public sealed class ImportTests : IDisposable
     }
 
     [Fact]
+    public void AFolderOfConversationLines_BecomesSounds_AndNoDialogue()
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_folder, "briefing")).FullName;
+        File.WriteAllBytes(Path.Combine(folder, "hello_1.wav"), MakeWave(16000, 1, 16, [1]));
+        File.WriteAllBytes(Path.Combine(folder, "goodbye.wav"), MakeWave(16000, 1, 16, [2]));
+        ImportResult result = Importer.ImportDialogue(NewLibrary(), folder, "sound/briefing", "sound/briefing");
+        Assert.Contains("no dialogue was made", Assert.Single(result.Warnings));
+        Assert.Equal(["sound/briefing/goodbye.sound", "sound/briefing/hello.sound"], NewLibrary().ListFiles().Order());
+        Assert.Empty(NewLibrary().ValidateAll());
+    }
+
+    [Fact]
     public void ASoundWhoseVersionsDoNotFitItsSamples_IsReported()
     {
         Importer.ImportSound(NewLibrary(), Write("a.wav", MakeWave(16000, 1, 16, [1, 2, 3])), "a", "a.wav");

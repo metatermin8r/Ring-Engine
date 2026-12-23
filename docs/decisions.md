@@ -335,8 +335,8 @@ in this order, by how soon a first level needs them.
    off, skipping, and clips that scripts play on bipeds.
 6. Vehicle verbs, with Phase 10. Halo: Combat Evolved's command lists are not needed:
    the orders to pilots and actors replace them.
-7. More AI verbs. **Built**, apart from conversations: see [encounters](encounters.md).
-   Timers, follow targets, allegiances, target preference, and who can be hurt.
+7. More AI verbs. **Built**: see [encounters](encounters.md).
+   Timers, follow targets, allegiances, target preference, who can be hurt, and conversations.
 
 Halo never says what these do, so the rules are Ring's own:
 

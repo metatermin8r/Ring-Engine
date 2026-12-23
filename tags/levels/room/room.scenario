@@ -518,6 +518,88 @@
       "text": "A crate has been left for you"
     }
   ],
+  "ai_conversations": [
+    {
+      "name": "ready",
+      "flags": [],
+      "trigger_distance": 0,
+      "run_to_player_dist": 0,
+      "participants": [
+        {
+          "flags": [],
+          "selection_type": "friendly_actor",
+          "actor_type": -1,
+          "use_this_object": "",
+          "encounter_name": "friends"
+        },
+        {
+          "flags": ["optional"],
+          "selection_type": "friendly_actor",
+          "actor_type": -1,
+          "use_this_object": "",
+          "encounter_name": "friends"
+        }
+      ],
+      "lines": [
+        {
+          "flags": ["everyone_look_at_addressee"],
+          "participant": 0,
+          "addressee": "player",
+          "addressee_participant": 0,
+          "line_delay_time": 0,
+          "variants": [
+            {
+              "variant_number": 0,
+              "sound": "sound/dialog/room/stay_close.sound"
+            }
+          ]
+        },
+        {
+          "flags": ["everyone_look_at_addressee"],
+          "participant": 1,
+          "addressee": "player",
+          "addressee_participant": 0,
+          "line_delay_time": 0.3,
+          "variants": [
+            {
+              "variant_number": 0,
+              "sound": "sound/dialog/room/right_behind.sound"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "well_done",
+      "flags": [],
+      "trigger_distance": 0,
+      "run_to_player_dist": 0,
+      "participants": [
+        {
+          "flags": [],
+          "selection_type": "disembodied",
+          "actor_type": -1,
+          "use_this_object": "",
+          "encounter_name": ""
+        }
+      ],
+      "lines": [
+        {
+          "flags": [],
+          "participant": 0,
+          "addressee": "player",
+          "addressee_participant": 0,
+          "line_delay_time": 0,
+          "variants": [
+            {
+              "variant_number": 0,
+              "sound": "sound/dialog/room/well_done.sound"
+            }
+          ]
+        }
+      ]
+    }
+  ],
   "references": [
     {
       "sound": "sound/effects/door_open.sound",
@@ -529,5 +611,5 @@
     }
   ],
   "script_source": "levels/room/room.rsc",
-  "script": "; Runs the test room. Nothing else in it is scripted.\n; After changing this file, run: Tool import-script data/levels/room/room.rsc\n; What it puts on the screen is in room.messages and room.titles, beside it.\n\n; A short look around before the level starts. Enter skips it.\n; Everyone stands still until it is over, as a cutscene in the live level needs.\n(script static void intro\n  (fade_out 0 0 0 0)\n  (cinematic_start)\n  (cinematic_show_letterbox true)\n  (player_enable_input false)\n  (ai_braindead room true)\n  (ai_braindead friends true)\n  (camera_control true)\n  (camera_set intro_wide 0)\n  (fade_in 0 0 0 45)\n  (cinematic_set_title_delayed room_title 0.5)\n  (sleep 45)\n\n  ; The script carries on while the camera moves round to face you and your two friends.\n  (camera_set intro_friends 150)\n  (sleep 90)\n\n  ; They wave. The clip is one of the trooper's, named for no slot, so only a script plays it.\n  ; A script waits for a clip as it does for a sound: by sleeping for the ticks it has left.\n  (custom_animation_list (ai_actors friends) \"objects/characters/trooper/trooper\" \"wave\" true)\n  (sleep (unit_get_custom_animation_time (list_get (ai_actors friends) 0)))\n\n  ; A cut to behind you, and then the view is yours.\n  (camera_set intro_player 0)\n  (sleep 30)\n  (camera_control false)\n  (cinematic_show_letterbox false)\n  (ai_braindead room false)\n  (ai_braindead friends false)\n  (player_enable_input true)\n  (cinematic_stop))\n\n; The level is saved once the look around is over, whatever is going on, so that dying always has somewhere to go back to.\n; A second lot waits to be placed on the porch until a player crosses the middle of the room.\n(script startup ambush\n  (intro)\n\n  ; Your friends keep up with you from here on: through the room, and out to the porch.\n  ; Their encounter has a squad for each stretch, which they move into as you go.\n  ; The room is small, so they are told to stay closer than the usual six meters.\n  (ai_follow_target_players friends)\n  (ai_follow_distance friends 3)\n  (game_save_totally_unsafe)\n  (hud_set_objective_text clear_room)\n  (sleep_until (volume_test_objects middle (players)) 10)\n  (print \"They heard you. More are coming in from the porch.\")\n  (hud_set_objective_text reach_porch)\n  (ai_place backup))\n\n; A crate that the level does not place by itself appears for whoever gets outside.\n(script startup reward_on_the_porch\n  (sleep_until (volume_test_objects porch (players)) 10)\n  (print \"You reached the porch.\")\n  (object_create reward)\n\n  ; A sound from the crate. The script waits for it to end, as it would for a line of speech.\n  (sound_impulse_start \"sound/effects/door_open\" reward 1)\n  (sleep (sound_impulse_time \"sound/effects/door_open\"))\n\n  ; A marker shows where it is, for as long as it is there.\n  (hud_set_objective_text take_crate)\n  (activate_nav_point_object default (list_get (players) 0) reward 0.8)\n\n  ; Saved again once nobody is after you, however long that takes.\n  (game_save_no_timeout))\n\n; Type (back_to_start) in the console to be put back where you began.\n(script static void back_to_start\n  (object_teleport (list_get (players) 0) room_start)\n  (object_set_facing (list_get (players) 0) room_start))\n"
+  "script": "; Runs the test room. Nothing else in it is scripted.\n; After changing this file, run: Tool import-script data/levels/room/room.rsc\n; What it puts on the screen is in room.messages and room.titles, beside it.\n\n; A short look around before the level starts. Enter skips it.\n; Everyone stands still until it is over, as a cutscene in the live level needs.\n(script static void intro\n  (fade_out 0 0 0 0)\n  (cinematic_start)\n  (cinematic_show_letterbox true)\n  (player_enable_input false)\n  (ai_braindead room true)\n  (ai_braindead friends true)\n  (camera_control true)\n  (camera_set intro_wide 0)\n  (fade_in 0 0 0 45)\n  (cinematic_set_title_delayed room_title 0.5)\n  (sleep 45)\n\n  ; The script carries on while the camera moves round to face you and your two friends.\n  (camera_set intro_friends 150)\n  (sleep 90)\n\n  ; They wave. The clip is one of the trooper's, named for no slot, so only a script plays it.\n  ; A script waits for a clip as it does for a sound: by sleeping for the ticks it has left.\n  (custom_animation_list (ai_actors friends) \"objects/characters/trooper/trooper\" \"wave\" true)\n  (sleep (unit_get_custom_animation_time (list_get (ai_actors friends) 0)))\n\n  ; A cut to behind you, and then the view is yours.\n  (camera_set intro_player 0)\n  (sleep 30)\n  (camera_control false)\n  (cinematic_show_letterbox false)\n  (ai_braindead room false)\n  (ai_braindead friends false)\n  (player_enable_input true)\n  (cinematic_stop))\n\n; The level is saved once the look around is over, whatever is going on, so that dying always has somewhere to go back to.\n; A second lot waits to be placed on the porch until a player crosses the middle of the room.\n(script startup ambush\n  (intro)\n\n  ; Your friends keep up with you from here on: through the room, and out to the porch.\n  ; Their encounter has a squad for each stretch, which they move into as you go.\n  ; The room is small, so they are told to stay closer than the usual six meters.\n  (ai_follow_target_players friends)\n  (ai_follow_distance friends 3)\n\n  ; One of them says so, and the other agrees. The level sets up who says what: see its conversations.\n  ; The script does not wait for them, and whatever starts shooting, they finish what they are saying.\n  (ai_conversation ready)\n  (game_save_totally_unsafe)\n  (hud_set_objective_text clear_room)\n  (sleep_until (volume_test_objects middle (players)) 10)\n  (print \"They heard you. More are coming in from the porch.\")\n  (hud_set_objective_text reach_porch)\n  (ai_place backup))\n\n; A crate that the level does not place by itself appears for whoever gets outside.\n(script startup reward_on_the_porch\n  (sleep_until (volume_test_objects porch (players)) 10)\n  (print \"You reached the porch.\")\n  (object_create reward)\n\n  ; A sound from the crate. The script waits for it to end, as it would for a line of speech.\n  (sound_impulse_start \"sound/effects/door_open\" reward 1)\n  (sleep (sound_impulse_time \"sound/effects/door_open\"))\n\n  ; A voice on the radio, which comes from nowhere. The script waits for it: 6 is finished, and 5 is could not begin.\n  (ai_conversation well_done)\n  (sleep_until (> (ai_conversation_status well_done) 4) 5)\n\n  ; A marker shows where it is, for as long as it is there.\n  (hud_set_objective_text take_crate)\n  (activate_nav_point_object default (list_get (players) 0) reward 0.8)\n\n  ; Saved again once nobody is after you, however long that takes.\n  (game_save_no_timeout))\n\n; Type (back_to_start) in the console to be put back where you began.\n(script static void back_to_start\n  (object_teleport (list_get (players) 0) room_start)\n  (object_set_facing (list_get (players) 0) room_start))\n"
 }

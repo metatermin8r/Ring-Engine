@@ -39,6 +39,7 @@ public sealed class ScriptProgram
         ImmutableDictionary<string, int> cameraNames,
         ImmutableDictionary<string, int> titleNames,
         ImmutableDictionary<string, int> graphNames,
+        ImmutableDictionary<string, int> conversationNames,
         ulong fingerprint)
     {
         Nodes = nodes;
@@ -56,6 +57,7 @@ public sealed class ScriptProgram
         CameraNames = cameraNames;
         TitleNames = titleNames;
         GraphNames = graphNames;
+        ConversationNames = conversationNames;
         Fingerprint = fingerprint;
         Threads = [.. scripts.Where(script => script.Thread >= 0).OrderBy(script => script.Thread)];
     }
@@ -103,6 +105,9 @@ public sealed class ScriptProgram
 
     /// <summary>The animation graphs it names, by their tags' paths without the type, and the number of each. See <see cref="Simulation.Level.ScriptGraphs"/>.</summary>
     public ImmutableDictionary<string, int> GraphNames { get; }
+
+    /// <summary>The level's conversations, and the number of each.</summary>
+    public ImmutableDictionary<string, int> ConversationNames { get; }
 
     /// <summary>Identifies the source, verbs and names.</summary>
     public ulong Fingerprint { get; }

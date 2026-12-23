@@ -43,7 +43,11 @@ public sealed class ActorSystem
         Morale = new Morale(world, this, _senses, Squads, Positions);
         Speech = new Speech(world);
         Allegiances = new Allegiances(world);
+        Conversations = new Conversations(world, _senses);
     }
+
+    /// <summary>The level's conversations, and how each is going.</summary>
+    public Conversations Conversations { get; }
 
     /// <summary>Which sides have agreed not to fight.</summary>
     public Allegiances Allegiances { get; }
@@ -228,6 +232,7 @@ public sealed class ActorSystem
         }
 
         Squads.Renumber(old);
+        Conversations.Renumber(old);
     }
 
     /// <param name="isPlayed">True if someone is at the player's controls, and so thinking for that biped.</param>
@@ -235,6 +240,7 @@ public sealed class ActorSystem
     {
         _turns = TurnsPerTick;
         Allegiances.Update();
+        Conversations.Update();
         Squads.Review();
         foreach (DatumHandle details in _world.State.Bipeds)
         {
@@ -329,7 +335,7 @@ public sealed class ActorSystem
                 Squads.Settle(ref actor, biped, feet);
             }
 
-            StandGuard(ref actor, ref biped, bodyTag, tag, feet, eye);
+            StandGuard(ref actor, ref biped, bodyTag, tag, feet, eye, slot);
             return;
         }
 
@@ -544,7 +550,7 @@ public sealed class ActorSystem
     // ---- Nothing to look for ----
 
     private void StandGuard(
-        ref ActorData actor, ref BipedData biped, BipedTag bodyTag, ActorTag tag, Vector3 feet, Vector3 eye)
+        ref ActorData actor, ref BipedData biped, BipedTag bodyTag, ActorTag tag, Vector3 feet, Vector3 eye, int slot)
     {
         WalkState walk = _world.Navigation.Get(biped.Object).State;
         if (_world.Tick < actor.InterestEnd)
@@ -556,6 +562,12 @@ public sealed class ActorSystem
             }
 
             Face(ref biped, bodyTag, eye, actor.Interest);
+            return;
+        }
+
+        // A conversation may have it come nearer, stand still, or look at whoever is speaking.
+        if (Conversations.Direct(ref actor, ref biped, bodyTag, eye, slot))
+        {
             return;
         }
 

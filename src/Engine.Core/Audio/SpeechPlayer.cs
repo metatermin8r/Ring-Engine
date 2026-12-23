@@ -58,5 +58,23 @@ public sealed class SpeechPlayer
                 _recent.Add(new SpokenLine(line.Speaker, line.Position, text, tick + EngineInfo.ToTicks(SecondsShown)));
             }
         }
+
+        // The lines of conversations are heard through the listener, and only written here.
+        ReadOnlySpan<ConversationData> states = world.Actors.Conversations.States;
+        for (int i = 0; i < states.Length; i++)
+        {
+            ConversationData now = states[i];
+            DatumHandle speaker = world.Actors.Conversations.FindSpeaker(i);
+            if (now.Status != ConversationStatus.Playing || now.IsSaid == 0 || now.LineStart != tick - 1
+                || _recent.Count == _recent.Capacity || !world.Objects.Exists(speaker))
+            {
+                continue;
+            }
+
+            string text = world.Actors.Conversations.FindSound(i) is { Permutations.Count: > 0 } sound
+                ? sound.Permutations[Math.Clamp(now.Version, 0, sound.Permutations.Count - 1)].Name
+                : $"({world.Level.Conversations[i].Source.Name} {now.Line})";
+            _recent.Add(new SpokenLine(speaker, world.Objects.Get(speaker).Position, text, tick + EngineInfo.ToTicks(SecondsShown)));
+        }
     }
 }

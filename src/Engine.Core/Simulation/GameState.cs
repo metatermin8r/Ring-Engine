@@ -46,6 +46,10 @@ public sealed class GameState
 
     /// <summary>The most agreements between sides at once, as in Halo.</summary>
     public const int MaxAllegiances = 8;
+
+    /// <summary>The most conversations in a level, and participants in one, as in Halo.</summary>
+    public const int MaxConversations = 128;
+    public const int MaxConversationParticipants = 8;
     internal const int MaxProjectiles = 256;
     internal const int MaxEffects = 256;
 
@@ -56,7 +60,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 22;
+    private const int CurrentVersion = 23;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -74,7 +78,7 @@ public sealed class GameState
         _sections =
         [
             _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, ScriptSounds, _cinematic, Titles,
-            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Conversations, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Devices.Sections,
             .. Scripts.Sections,
             physics,
@@ -144,6 +148,9 @@ public sealed class GameState
 
     /// <summary>Which sides have agreed not to fight.</summary>
     internal StateArray<AllegianceData> Allegiances { get; } = new(MaxAllegiances);
+
+    /// <summary>How each conversation is going. The same order as the scenario's.</summary>
+    internal StateArray<ConversationData> Conversations { get; } = new(MaxConversations);
 
     /// <summary>What there is to hear this tick.</summary>
     internal StateArray<Noise> Noises { get; } = new(MaxNoises);

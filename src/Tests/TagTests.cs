@@ -442,9 +442,9 @@ public sealed class TagTests : IDisposable
     [Fact]
     public void EveryTagInTheRepository_IsValid()
     {
-        // Speech is not kept in the repository, so a biped's dialogue may not have been made here yet.
+        // Speech is not kept in the repository, so a biped's dialogue and a conversation's lines may not have been made here yet.
         var library = new TagLibrary(Path.Combine(Repository.Root, "tags"), TagTypes.Engine);
-        Assert.DoesNotContain(library.ValidateAll(), issue => issue.IsError || issue.Field != "dialogue");
+        Assert.DoesNotContain(library.ValidateAll(), issue => issue.IsError || !issue.Message.Contains("made on this computer"));
         Assert.NotEmpty(library.ListFiles());
     }
 

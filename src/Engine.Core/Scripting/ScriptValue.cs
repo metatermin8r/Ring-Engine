@@ -40,6 +40,8 @@ public enum ScriptType
     AnimationGraph,
     /// <summary>A side: player, ally, enemy, outsider or guardian, written as a bare word.</summary>
     Team,
+    /// <summary>One of the level's conversations, as an index. Written as a bare name.</summary>
+    Conversation,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
 }

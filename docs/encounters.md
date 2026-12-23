@@ -140,6 +140,70 @@ its actors neither see nor hear, so they stand where they are with enemies in pl
 - `magic_sight_after_timer` tells the squad where the player is as it is let go.
 - Being hurt lets a squad go, whatever its timer says.
 
+## Conversations
+
+A conversation is talk that the level sets up and a script starts: who takes part, and
+what each says in turn. They are in the scenario's `ai_conversations`, as in Halo, and are
+edited in Lifeworker. A level has up to 128, each with up to 8 participants and 32 lines.
+
+```
+(ai_conversation briefing)
+(sleep_until (> (ai_conversation_status briefing) 4) 5)
+```
+
+**Participants.** When a script asks for a conversation, someone is found for each:
+
+| Field | Meaning |
+|---|---|
+| `selection_type` | `friendly_actor`: the actor nearest the player who is not the player's enemy. `any_actor`: on any side. `disembodied`: nobody, a voice from nowhere. `radio_unit`: a friendly actor anywhere in the level, heard over a radio |
+| `actor_type` | Only this entry of the actor palette will do. -1 for any |
+| `encounter_name` | Only an actor of this encounter will do |
+| `use_this_object` | The name of something placed in the level, which takes the part whoever else is about. It need not be a biped |
+| `flags` | `optional`: the conversation goes ahead without it, and its lines are left out. `has_alternate`: if nobody is found, the next participant takes its place. `is_alternate`: only takes part when nobody was found for the one before |
+
+Nobody is in two conversations at once, and the player's own biped is never picked.
+
+**Lines** are said in order. A line whose participant is not taking part, or has died,
+is left out.
+
+| Field | Meaning |
+|---|---|
+| `participant` | Who says it, counting the participants from 0 |
+| `line_delay_time` | How long to wait after the line before |
+| `variants` | Up to six recordings, each with the `variant_number` of the voice it is in. The speaker gets the one that matches its biped's `dialogue_variant_number`, or else the first |
+| `addressee`, `addressee_participant` | Whom it is said to: nobody, the player or a participant |
+| `flags` | `addressee_look_at_speaker`, `everyone_look_at_speaker`, `everyone_look_at_addressee`: who turns to whom while it is said. `wait_after_until_told_to_advance`: it then waits for `ai_conversation_advance`. `wait_until_speaker_nearby`, `wait_until_everyone_nearby`: see below |
+
+A line lasts as long as its sound, [read from the tag](sound.md), and one with no sound
+is over at once. While it is said, nobody taking part says anything of their own.
+
+**The conversation's own settings:**
+
+| Field | Meaning |
+|---|---|
+| `trigger_distance` | It only begins while those taking part are this near the player. 0 for any distance. Voices from nowhere and radio units do not count |
+| `run_to_player_dist` | A line that waits for its speaker, or everyone, to be nearby has them run to within this distance of the player first. They stay there until the conversation is over, then go back to where they belong |
+| `flags` | `stop_if_death`, `stop_if_damaged`, `stop_if_visible_enemy`, `stop_if_alerted_to_enemy`: what ends it early, if it happens to anyone taking part. `player_must_be_visible`, `player_must_be_looking`: what it needs to begin. `keep_trying_to_play`: if it cannot begin, it goes on trying. `stop_other_actions`: those taking part stand still for it |
+
+An actor only turns to look, comes nearer or stands still while it has nobody to fight. In
+a fight it goes on fighting and says its lines anyway, unless a flag stops the conversation.
+
+`ai_conversation_status` gives Halo's numbers:
+
+| Value | Meaning |
+|---|---|
+| 0 | Not asked for |
+| 1 | Trying to begin |
+| 2 | Waiting for someone to come near |
+| 3 | Playing |
+| 4 | Waiting to be told to go on |
+| 5 | Could not begin |
+| 6 | Finished |
+| 7 | Stopped part way |
+
+In Builder, the *Speech* checkbox writes each line above whoever says it, while you are
+not playing.
+
 ## Topping up
 
 With `respawn_enabled` on its encounter, a squad that has fewer than `respawn_min_actors`
@@ -210,6 +274,11 @@ Scripts name a whole encounter, `yard`, or one squad or platoon of it, `yard/gat
 | `ai_is_attacking` | Whether any squad named is attacking, and not defending |
 | `object_cannot_take_damage`, `object_can_take_damage` | Stop anything hurting the bipeds in a list, or let them be hurt again |
 | `ai_cannot_die`, `object_cannot_die` | Make actors, or one biped, able to be hurt but not killed, except by a script. From Halo 2 and 3 |
+| `ai_conversation` | Starts a [conversation](#conversations). False if it could not begin, unless it keeps trying |
+| `ai_conversation_stop` | Stops one that is going or trying to begin |
+| `ai_conversation_advance` | Lets one go on past a line that waits to be told |
+| `ai_conversation_line` | The line it is on, counting from 0, or 999 if it is not going |
+| `ai_conversation_status` | How far it has got: see Conversations |
 
 A side is written as a bare word: `player`, `ally`, `enemy`, `outsider` or `guardian`.
 
@@ -253,6 +322,8 @@ window colors each firing position by how much the selected actor likes it. See
 | `ActorData` | Which squad an actor is in, its state, and where it is on its patrol |
 | `SquadData` | How many each squad has placed, and whether it is defending, in the state block |
 | `PlatoonData` | Which of a platoon's conditions have come true |
+| `Conversations` | Finds who takes part, says the lines in turn, and tells actors where to look |
+| `ConversationData` | How far each conversation has got and who is in it, in the state block |
 
 Limits: 64 encounters, each with up to 32 squads, 32 platoons and 256 firing positions; 32
 starting locations in a squad; and 64 actors and bipeds alive at once. Each encounter
@@ -298,13 +369,24 @@ Evolved. Much of what they mean in detail is our reading:
 - **Betrayal.** Halo keeps a broken state for each allegiance, and players have measured
   how long forgiveness takes. That every kill counts the same, the limit of 2, and that
   a lone kill is forgotten are ours.
+- **Conversations.** The block, its fields and the five functions are Halo's. The
+  documentation names them and explains almost none, so these are our reading: that of
+  several who suit a participant the nearest to the player is taken; that the trigger
+  distance is measured from each one taking part; that a line's "nearby" is the
+  run-to-player distance; that a dead speaker's lines are left out; what an alternate
+  is; and that a radio unit is a friend anywhere, heard as if beside you.
+- **Voices.** Halo's line has six sounds and picks one by tables built from the names
+  of its own characters. Ours has up to six, each marked with the number of the voice it
+  is in, and a biped says which number it is.
 - **Sides.** Halo's are named for its own factions. Ours are `player`, `ally`, `enemy`,
   `outsider` and `guardian`, and start with players and allies joined.
 
 | Not here yet | Waiting for |
 |---|---|
 | The `sleeping` state: woken only by a sound or a touch, not by sight | To do, next time encounters are worked on |
-| Conversations between actors, set up in the level | A need for them: a script can play a line on a unit and wait for it |
+| Conversation participants picked for being in the player's vehicle, or a sergeant | Vehicles, and ranks |
+| A participant's `set_new_name`, which gives whoever is picked a name for scripts | A way to name an object while the level runs |
+| Listing and editing conversations in Builder | A need for it: Lifeworker edits them |
 | Allies and vehicles: who may get in, and gunners | Vehicles |
 | Command lists | A need for them |
 | `major_upgrade` | Ranks worth upgrading to |

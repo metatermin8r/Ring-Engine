@@ -90,6 +90,7 @@ public sealed class WorldClock(World world)
 
             Listener.HearEffects(World);
             Listener.HearScriptSounds(World);
+            Listener.HearConversations(World);
             Speech.Collect(World, Listener);
             _waiting -= SecondsPerTick;
         }
@@ -108,6 +109,11 @@ public sealed class WorldClock(World world)
             }
         }
 
+        // What starts in the tick that ends the cutscene is heard, such as a line said as soon as it is over.
+        Listener.HearEffects(World);
+        Listener.HearScriptSounds(World);
+        Listener.HearConversations(World);
+        Speech.Collect(World, Listener);
         (IsSkipping, SecondsSinceSkip, _waiting) = (false, 0, 0);
         Jump();
     }

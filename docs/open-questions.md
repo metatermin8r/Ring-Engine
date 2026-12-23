@@ -304,6 +304,29 @@ constitution if it needs it, then delete the entry here.
   built: conversations, `ai_kill_silent`, `ai_look_at_object`, `ai_playfight`,
   `ai_attach` and its relatives, anything for vehicles, crouching out of a line of
   fire, and lines for betrayal and forgiveness. Nobody has played it by hand.
+- **Review of conversations.** Halo: Combat Evolved's `ai_conversations` block and its
+  five functions. Made without the developer: three new pieces of tag schema, which are
+  the block itself, a `dialogue_variant_number` on `biped`, and a `variant_number`
+  beside each of a line's sounds, standing in for the tables Halo builds from its own
+  characters' names; a pool of 128 conversations of 8 participants, Halo's limits,
+  which adds 10 KB to the state block; that of several who suit a participant, the
+  nearest to the player is taken, and never the player's own biped; that
+  `use_this_object` may name anything placed, not only a biped; that the trigger
+  distance is measured from everyone taking part with a body; that "nearby" means the
+  run-to-player distance, that those who ran up stay until it is over, and that they
+  then go back to their posts; that a dead speaker is cut off and its later lines
+  left out, unless the conversation stops on a death; that one which would stop at
+  once does not begin; that asking for one that is going changes nothing, and that it
+  can be played again once over; that `ai_conversation_advance` said during a line is
+  remembered until the line ends; that stopping one which is only trying to begin puts
+  it back to "not asked for"; that a line with no sound lasts no time; that a player
+  counts as looking within 30° of someone; that actors only look, come nearer or stand
+  still while they have nobody to fight; that an alternate is the participant after
+  the one it stands in for; that a radio unit is a friendly actor anywhere, heard
+  beside the listener; that a skipped cutscene's last tick is now heard, so a line
+  that starts as it ends is not lost; and the room's two conversations and their
+  words. Not built: the vehicle and sergeant selection types, `set_new_name`, and any
+  Builder editing. Seen in Builder through the test harness, and not by a person.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

@@ -198,6 +198,17 @@ The script reads `lines.txt` and writes a WAV file for each line. The file's `# 
 tags made from them (see `.gitignore`). To keep recordings of your own in the repository,
 take those lines out.
 
+The test room's [conversations](encounters.md#conversations) have their lines in
+`data/sound/dialog/room`, made the same way:
+
+```
+powershell -File scripts/make-speech.ps1 data/sound/dialog/room
+dotnet run --project src/Tool -- import-dialogue data/sound/dialog/room
+```
+
+None of those is a line that a dialogue has, so the folder gets sounds and no dialogue
+tag. Until they are made the room's conversations are silent and over at once.
+
 Set `RING_SILENT=1` in the environment to keep Builder and the game quiet.
 
 ## How it works
@@ -207,11 +218,12 @@ when something happens. The lines of one tick sit in the state block until the n
 starts.
 
 `ScriptSoundSystem` in `Engine.Core/Simulation` keeps which sounds scripts have started
-and until when.
+and until when. `Conversations` in `Engine.Core/Actors` keeps which line each
+conversation is on, in the same way.
 
 After each tick, `WorldClock` has its `SoundListener` start the sound of every effect that
-appeared in that tick and every sound a script asked for, and hands the tick's lines to
-a `SpeechPlayer`. The listener works
+appeared in that tick, every sound a script asked for and every line a conversation
+began, and hands the tick's lines to a `SpeechPlayer`. The listener works
 out volume and side from where the camera is, and passes each sound to `SoundPlayer`: the
 only code that touches MonoGame's sound.
 
@@ -221,7 +233,9 @@ only code that touches MonoGame's sound.
   kind of enemy. Ours speak alone.
 - Halo's scripts can also start, stop and change looping sounds, which is how its music
   plays. Ours cannot yet: there is no looping sound tag.
-- Halo's units can have several dialogues, picked by a number. Ours have one.
+- Halo's units can have several dialogues, picked by a number. Ours have one, and a
+  `dialogue_variant_number` on the biped that says which voice it is. A
+  [conversation](encounters.md#conversations) line uses it to pick its recording.
 - Halo's effects are lists of events with several parts each, and a weapon may name a
   bare sound. Ours have one sound each, and a weapon always names an effect.
 - Halo has a sound for a shot passing close by, and for each kind of surface it hits.

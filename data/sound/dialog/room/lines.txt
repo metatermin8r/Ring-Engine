@@ -1,0 +1,11 @@
+# What is said in the test room's conversations. See the trooper's file for how this works.
+# These are not a character's lines, so importing the folder makes sounds and no dialogue.
+# voice: Microsoft David Desktop
+# rate: 2
+
+stay_close: Stay close. We will follow you.
+right_behind: Right behind you.
+
+# The voice on the radio is the sergeant's.
+# voice: Microsoft Zira Desktop
+well_done: Good work. That crate is yours.

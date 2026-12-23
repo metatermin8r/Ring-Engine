@@ -1,4 +1,5 @@
 using System.Numerics;
+using Engine.Core.Actors;
 using Engine.Core.Objects;
 using Engine.Core.Simulation;
 using Engine.Core.Tags;
@@ -24,7 +25,13 @@ public sealed class SoundListener
     /// <summary>Marks the voice of a script's sound, so that it never matches a speaker's.</summary>
     private const uint ScriptVoice = 0xFFFF0000;
 
+    /// <summary>Marks the voice of a conversation's line, in the same way.</summary>
+    private const uint ConversationVoice = 0xFFFE0000;
+
     private readonly List<HeardSound> _heard = new(64);
+
+    // Which line each of the level's conversations was saying when it was last looked at, and since when.
+    private readonly (int Line, int Start)[] _talking = new (int, int)[GameState.MaxConversations];
 
     // Which sound each of the level's slots for scripts held when it was last looked at, and since when.
     private readonly (int Sound, int Start)[] _scripted = new (int, int)[GameState.MaxScriptSounds];
@@ -106,6 +113,48 @@ public sealed class SoundListener
             if (_heard.Count < _heard.Capacity)
             {
                 _heard.Add(new HeardSound(world.Level.Scenario.References[now.Sound - 1].Sound.Slot!.Path, position, version, volume));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Starts every line a conversation began in the tick just run, and cuts off
+    /// any that was stopped. Call after <see cref="HearEffects"/>. Like a script's
+    /// sound, a line found part way through is not joined.
+    /// </summary>
+    public void HearConversations(World world)
+    {
+        ReadOnlySpan<ConversationData> states = world.Actors.Conversations.States;
+        for (int i = 0; i < _talking.Length; i++)
+        {
+            ConversationData now = i < states.Length ? states[i] : default;
+            bool isOn = now.Status == ConversationStatus.Playing && now.IsSaid != 0 && now.LineEnd > world.Tick - 1;
+            (int Line, int Start) wanted = isOn ? (now.Line + 1, now.LineStart) : default;
+            if (wanted == _talking[i])
+            {
+                continue;
+            }
+
+            uint voice = ConversationVoice | (uint)i;
+            if (_talking[i].Line != 0)
+            {
+                Sounds?.Stop(voice);
+            }
+
+            _talking[i] = wanted;
+            if (!isOn || now.LineStart < world.Tick - 1 || world.Actors.Conversations.FindSound(i) is not { Permutations.Count: > 0 } sound)
+            {
+                continue;
+            }
+
+            // A voice from nowhere, or over a radio, is heard right where the listener is.
+            DatumHandle speaker = world.Actors.Conversations.FindSpeaker(i);
+            Vector3 position = world.Objects.Exists(speaker) ? world.Objects.Get(speaker).Position : Position;
+            (int version, float volume) = Play(sound, position, now.LineStart, voice, voice, now.Version);
+            if (_heard.Count < _heard.Capacity)
+            {
+                string path = world.Level.Conversations[i].Source.Lines[now.Line].Variants[now.Variant].Sound.Slot!.Path;
+                _heard.Add(new HeardSound(path, position, version, volume));
             }
         }
     }

@@ -294,8 +294,14 @@ internal sealed partial class Squads
                 continue;
             }
 
-            // Judged by where it is going, so that it is not sent again on the way.
+            // A conversation that has it stand still, or come up to the player, comes first.
             ref BipedData biped = ref world.State.Bipeds.Get(details);
+            if (system.Conversations.Holds(biped.Object))
+            {
+                continue;
+            }
+
+            // Judged by where it is going, so that it is not sent again on the way.
             bool hasMovedUp = actor.FollowPosition != 0 && actor.FollowPosition <= positions.Count;
             Vector3 place = hasMovedUp
                 ? positions[actor.FollowPosition - 1].Position

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Engine.Core;
+using Engine.Core.Actors;
 using Engine.Core.Importing;
 using Engine.Core.Navigation;
 using Engine.Core.Objects;
@@ -333,6 +334,32 @@ public sealed class StructureTests : IDisposable
 
         Assert.Equal(2, world.Evaluate("(ai_living_count friends/outside)").Value.AsInteger);
         Assert.True(world.Evaluate("(volume_test_objects_all porch (ai_actors friends))").Value.AsBoolean);
+    }
+
+    [Fact]
+    public void TheRoomsFriends_SayAWord_OnceTheLookAroundIsOver()
+    {
+        using var world = new World(Level.Load(_library.Load(Room + ".scenario")!), new ScriptLog());
+        Assert.Equal(0, world.Evaluate("(ai_conversation_status ready)").Value.AsInteger);
+        for (int i = 0; i < 311; i++)
+        {
+            world.Update();
+        }
+
+        // Both friends take part. With no voices on this computer the lines last no time, and it is soon over.
+        ConversationData talk = world.Actors.Conversations.States[0];
+        Assert.Equal(0b11, talk.Present);
+        Assert.NotEqual(ConversationStatus.CouldNotBegin, talk.Status);
+        for (int i = 0; i < 600 && world.Evaluate("(ai_conversation_status ready)").Value.AsInteger != 6; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Equal(6, world.Evaluate("(ai_conversation_status ready)").Value.AsInteger);
+
+        // The voice on the radio needs nobody, so it can always be played.
+        Assert.True(world.Evaluate("(ai_conversation well_done)").Value.AsBoolean);
+        Assert.True(world.Actors.Conversations.FindSpeaker(1).IsNone);
     }
 
     [Fact]

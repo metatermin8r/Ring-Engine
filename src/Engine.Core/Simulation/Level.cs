@@ -35,6 +35,20 @@ public readonly record struct VolumeInfo(Vector3 Corner, Quaternion Unturn, Vect
 
 public sealed record EncounterInfo(Encounter Source, ImmutableArray<SquadInfo> Squads);
 
+/// <summary>A conversation's participant, with what it names looked up.</summary>
+/// <param name="Placement">The placed object that fills it: an index into <see cref="Level.Placements"/>, <see cref="Unnamed"/> if it names none, or <see cref="Missing"/> if nothing has that name.</param>
+/// <param name="Encounter">The encounter its actor must be in: an index into <see cref="Level.Encounters"/>, <see cref="Any"/>, or <see cref="Missing"/>.</param>
+/// <param name="Actor">The kind of actor it must be: an index into <see cref="Level.Actors"/>, <see cref="Any"/>, or <see cref="Missing"/> for a kind nobody in the level is.</param>
+public readonly record struct ParticipantInfo(ConversationParticipant Source, int Placement, int Encounter, int Actor)
+{
+    public const int Unnamed = -1;
+    public const int Any = -1;
+    public const int Missing = -2;
+}
+
+/// <param name="Index">Its place in the scenario's conversations.</param>
+public sealed record ConversationInfo(int Index, Conversation Source, ImmutableArray<ParticipantInfo> Participants);
+
 /// <summary>
 /// A scenario tag made ready to run: names looked up, rotations worked out, the
 /// script compiled. Like a tag it never changes, so a world can be reset from it
@@ -75,6 +89,8 @@ public sealed class Level
             point.Position, Angles.ToQuaternion(point.Rotation),
             point.FieldOfView > 0 ? point.FieldOfView * (MathF.PI / 180) : CameraView.UsualFieldOfView))];
         ScriptSounds = [.. scenario.References.Select(reference => reference.Sound.Tag)];
+        Conversations = [.. scenario.AiConversations.Select((conversation, number) => new ConversationInfo(
+            number, conversation, [.. conversation.Participants.Select(FindParticipant)]))];
         ScriptGraphs = [.. scenario.References.Select(reference => reference.AnimationGraph.Tag)];
 
         // A fall from a height is judged by how fast it ends, which follows from the level's gravity.
@@ -131,6 +147,22 @@ public sealed class Level
             }
 
             return new SquadInfo(squad, [.. members]);
+        }
+
+        ParticipantInfo FindParticipant(ConversationParticipant participant)
+        {
+            int placed = participant.UseThisObject.Length == 0 ? ParticipantInfo.Unnamed
+                : placements.FindIndex(placement => placement.Name == participant.UseThisObject);
+            int encounter = participant.EncounterName.Length == 0 ? ParticipantInfo.Any
+                : scenario.Encounters.ToList().FindIndex(item => item.Name == participant.EncounterName);
+            int actor = participant.ActorType < 0 ? ParticipantInfo.Any
+                : participant.ActorType < scenario.ActorPalette.Count && scenario.ActorPalette[participant.ActorType].Actor.Slot is TagSlot slot
+                    ? actors.IndexOf(slot)
+                    : ParticipantInfo.Missing;
+            return new ParticipantInfo(
+                participant, placed < 0 && participant.UseThisObject.Length > 0 ? ParticipantInfo.Missing : placed,
+                encounter < 0 && participant.EncounterName.Length > 0 ? ParticipantInfo.Missing : encounter,
+                actor < 0 && participant.ActorType >= 0 ? ParticipantInfo.Missing : actor);
         }
 
         int FindActor(TagSlot slot)
@@ -204,6 +236,9 @@ public sealed class Level
 
     /// <summary>The sounds the script names, in the scenario's order. Null for one whose tag could not be read.</summary>
     public ImmutableArray<SoundTag?> ScriptSounds { get; }
+
+    /// <summary>The level's conversations, in the scenario's order, with what their participants name looked up.</summary>
+    public ImmutableArray<ConversationInfo> Conversations { get; }
 
     /// <summary>The animation graphs the script names, in the same order as <see cref="ScriptSounds"/>. Null where the scenario names a sound, or a tag that could not be read.</summary>
     public ImmutableArray<AnimationGraphTag?> ScriptGraphs { get; }
@@ -361,7 +396,8 @@ public sealed class Level
         && AreSame(Program.FlagNames, next.Program.FlagNames) && AreSame(Program.MessageNames, next.Program.MessageNames)
         && AreSame(Program.NavpointNames, next.Program.NavpointNames) && AreSame(Program.SoundNames, next.Program.SoundNames)
         && AreSame(Program.CameraNames, next.Program.CameraNames) && AreSame(Program.TitleNames, next.Program.TitleNames)
-        && AreSame(Program.GraphNames, next.Program.GraphNames);
+        && AreSame(Program.GraphNames, next.Program.GraphNames)
+        && AreSame(Program.ConversationNames, next.Program.ConversationNames);
 
     private static bool AreSame(ImmutableDictionary<string, int> names, ImmutableDictionary<string, int> others) =>
         names.Count == others.Count
@@ -393,7 +429,8 @@ public sealed class Level
             Number((scenario.Globals.Tag ?? new GlobalsTag()).Navpoints.Select(kind => kind.Name).Prepend(NavpointType.Default)),
             collectsReferences ? null : Number(scenario.References.Select(reference => reference.SoundName)), collectsReferences,
             Number(scenario.CameraPoints.Select(point => point.Name)), Number(scenario.CutsceneTitles.Select(title => title.Name)),
-            collectsReferences ? null : Number(scenario.References.Select(reference => reference.GraphName)));
+            collectsReferences ? null : Number(scenario.References.Select(reference => reference.GraphName)),
+            Number(scenario.AiConversations.Select(conversation => conversation.Name)));
     }
 
     /// <summary>Each name with its place in its block. Of two with one name, the first is the one scripts get.</summary>

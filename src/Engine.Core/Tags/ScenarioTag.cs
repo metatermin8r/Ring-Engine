@@ -88,6 +88,10 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Lines that scripts can put on the screen, as help or as the objective. Importing a script replaces them with the messages file beside it, if there is one.", MaxCount = 256)]
     public TagBlock<HudMessage> HudMessages { get; private set; } = TagBlock<HudMessage>.Empty;
 
+    [TagField("Talk between characters that a script starts by name, as in Halo: who takes part, and what each says in turn.",
+        MaxCount = GameState.MaxConversations)]
+    public TagBlock<Conversation> AiConversations { get; private set; } = TagBlock<Conversation>.Empty;
+
     [TagField("The tags its script names, as in Halo: sounds and animation graphs. Importing a script fills this in.", MaxCount = 256, IsImported = true)]
     public TagBlock<ScenarioReference> References { get; private set; } = TagBlock<ScenarioReference>.Empty;
 
@@ -166,6 +170,46 @@ public sealed partial class ScenarioTag : Tag
             "cutscene_titles", "title", CutsceneTitles.Select(title => title.Name)))
         {
             yield return (field, message);
+        }
+
+        foreach ((string field, string message) in FindNameProblems(
+            "ai_conversations", "conversation", AiConversations.Select(conversation => conversation.Name)))
+        {
+            yield return (field, message);
+        }
+
+        for (int i = 0; i < AiConversations.Count; i++)
+        {
+            Conversation conversation = AiConversations[i];
+            for (int j = 0; j < conversation.Participants.Count; j++)
+            {
+                ConversationParticipant participant = conversation.Participants[j];
+                string field = $"ai_conversations[{i}].participants[{j}]";
+                if (participant.UseThisObject.Length > 0 && !Names().Any(item => item.Name == participant.UseThisObject))
+                {
+                    yield return ($"{field}.use_this_object", $"Nothing placed in this level is called '{participant.UseThisObject}'.");
+                }
+
+                if (participant.EncounterName.Length > 0 && !Encounters.Any(encounter => encounter.Name == participant.EncounterName))
+                {
+                    yield return ($"{field}.encounter_name", $"This level has no encounter called '{participant.EncounterName}'.");
+                }
+            }
+
+            for (int j = 0; j < conversation.Lines.Count; j++)
+            {
+                ConversationLine line = conversation.Lines[j];
+                string field = $"ai_conversations[{i}].lines[{j}]";
+                if (line.Participant >= conversation.Participants.Count)
+                {
+                    yield return ($"{field}.participant", $"This conversation only has {conversation.Participants.Count} participants.");
+                }
+
+                if (line.Addressee == ConversationAddressee.Participant && line.AddresseeParticipant >= conversation.Participants.Count)
+                {
+                    yield return ($"{field}.addressee_participant", $"This conversation only has {conversation.Participants.Count} participants.");
+                }
+            }
         }
 
         // Scripts write "yard" for an encounter and "yard/gate" for a squad, so those need names of their own.
@@ -406,6 +450,152 @@ public sealed class ScenarioReference : TagStruct
     public string GraphName => AnimationGraph.Slot?.Path is string path && path.EndsWith(GraphType, StringComparison.Ordinal)
         ? path[..^GraphType.Length]
         : "";
+}
+
+/// <summary>When a conversation gives up, and what it needs to begin. The names are Halo's.</summary>
+[Flags]
+public enum ConversationFlags
+{
+    None = 0,
+    /// <summary>It stops if anyone taking part dies.</summary>
+    StopIfDeath = 1 << 0,
+    /// <summary>It stops if anyone taking part is hurt.</summary>
+    StopIfDamaged = 1 << 1,
+    /// <summary>It stops if anyone taking part can see an enemy.</summary>
+    StopIfVisibleEnemy = 1 << 2,
+    /// <summary>It stops if anyone taking part knows of an enemy, seen or not.</summary>
+    StopIfAlertedToEnemy = 1 << 3,
+    /// <summary>It does not begin until someone taking part has a clear view of a player.</summary>
+    PlayerMustBeVisible = 1 << 4,
+    /// <summary>Those taking part stand still for it, and do not patrol or follow anyone.</summary>
+    StopOtherActions = 1 << 5,
+    /// <summary>If it cannot begin when a script asks, it goes on trying until it can or a script stops it.</summary>
+    KeepTryingToPlay = 1 << 6,
+    /// <summary>It does not begin until a player is looking towards someone taking part.</summary>
+    PlayerMustBeLooking = 1 << 7,
+}
+
+/// <summary>The names are Halo's.</summary>
+[Flags]
+public enum ConversationParticipantFlags
+{
+    None = 0,
+    /// <summary>The conversation goes ahead without this one, and leaves out its lines.</summary>
+    Optional = 1 << 0,
+    /// <summary>If nobody can be found for this one, the next participant takes its place.</summary>
+    HasAlternate = 1 << 1,
+    /// <summary>It only takes part when nobody could be found for the participant before it.</summary>
+    IsAlternate = 1 << 2,
+}
+
+/// <summary>Who may fill a participant's place. The names are Halo's. Its vehicle and sergeant kinds are not here yet.</summary>
+public enum ConversationSelection
+{
+    /// <summary>An actor near a player who is not the player's enemy.</summary>
+    FriendlyActor,
+    /// <summary>Nobody: a voice from nowhere, heard as if beside whoever listens.</summary>
+    Disembodied,
+    /// <summary>An actor near a player, on any side.</summary>
+    AnyActor,
+    /// <summary>A friendly actor anywhere in the level, heard as if beside whoever listens.</summary>
+    RadioUnit,
+}
+
+/// <summary>Someone who takes part in a conversation. The fields are Halo's.</summary>
+public sealed class ConversationParticipant : TagStruct
+{
+    [TagField("What happens if nobody can be found for it.")]
+    public ConversationParticipantFlags Flags { get; private set; }
+
+    [TagField("Who may fill it, when no object is named below.")]
+    public ConversationSelection SelectionType { get; private set; }
+
+    [TagField("Only this kind of actor may fill it. -1 for any.", IndexOf = nameof(ScenarioTag.ActorPalette))]
+    public int ActorType { get; private set; } = -1;
+
+    [TagField("The name of a biped placed in the level, which fills it whoever else is about. Empty to pick someone.")]
+    public string UseThisObject { get; private set; } = "";
+
+    [TagField("Only an actor of this encounter may fill it. Empty for any.")]
+    public string EncounterName { get; private set; } = "";
+}
+
+/// <summary>Who looks at whom during a line, and what it waits for. The names are Halo's.</summary>
+[Flags]
+public enum ConversationLineFlags
+{
+    None = 0,
+    AddresseeLookAtSpeaker = 1 << 0,
+    EveryoneLookAtSpeaker = 1 << 1,
+    EveryoneLookAtAddressee = 1 << 2,
+    /// <summary>After this line the conversation waits for a script to call ai_conversation_advance.</summary>
+    WaitAfterUntilToldToAdvance = 1 << 3,
+    /// <summary>The speaker first comes within the conversation's run-to-player distance of a player.</summary>
+    WaitUntilSpeakerNearby = 1 << 4,
+    /// <summary>Everyone taking part first comes that near.</summary>
+    WaitUntilEveryoneNearby = 1 << 5,
+}
+
+/// <summary>Whom a line is said to. The names are Halo's.</summary>
+public enum ConversationAddressee
+{
+    None,
+    Player,
+    Participant,
+}
+
+/// <summary>One voice's recording of a line.</summary>
+public sealed class ConversationVariant : TagStruct
+{
+    [TagField("The voice it is in: the dialogue variant number of the bipeds that speak it.", Min = 0, Max = 999)]
+    public int VariantNumber { get; private set; }
+
+    [TagField("The sound. How long the line lasts is read from it.", IsMadeLocally = true)]
+    public TagReference<SoundTag> Sound { get; private set; }
+}
+
+/// <summary>One thing said in a conversation. The fields are Halo's, except that each variant says which voice it is in.</summary>
+public sealed class ConversationLine : TagStruct
+{
+    [TagField("Who looks at whom while it is said, and what it waits for.")]
+    public ConversationLineFlags Flags { get; private set; }
+
+    [TagField("Who says it, counting this conversation's participants from 0.", Min = 0, Max = GameState.MaxConversationParticipants - 1)]
+    public int Participant { get; private set; }
+
+    [TagField("Whom it is said to.")]
+    public ConversationAddressee Addressee { get; private set; }
+
+    [TagField("Which participant that is, when it is said to one.", Min = 0, Max = GameState.MaxConversationParticipants - 1)]
+    public int AddresseeParticipant { get; private set; }
+
+    [TagField("How long to wait before saying it, after the line before.", Unit = "s", Min = 0, Max = 600)]
+    public float LineDelayTime { get; private set; }
+
+    [TagField("The line as each voice says it. The speaker gets the one for its biped's dialogue variant number, or else the first.", MaxCount = 6)]
+    public TagBlock<ConversationVariant> Variants { get; private set; } = TagBlock<ConversationVariant>.Empty;
+}
+
+/// <summary>Talk between characters, which a script starts by name. The fields are Halo's.</summary>
+public sealed class Conversation : TagStruct
+{
+    [TagField("What scripts call it.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("When it gives up, and what it needs to begin.")]
+    public ConversationFlags Flags { get; private set; }
+
+    [TagField("It only begins while those taking part are this near a player. 0 for any distance. Voices from nowhere and radio units do not count.", Unit = "m", Min = 0, Max = 1_000)]
+    public float TriggerDistance { get; private set; }
+
+    [TagField("How near a player speakers come for a line that waits for them to be nearby. They run there. 0 for wherever they are.", Unit = "m", Min = 0, Max = 1_000)]
+    public float RunToPlayerDist { get; private set; }
+
+    [TagField("Who takes part.", MaxCount = GameState.MaxConversationParticipants)]
+    public TagBlock<ConversationParticipant> Participants { get; private set; } = TagBlock<ConversationParticipant>.Empty;
+
+    [TagField("What is said, in order.", MaxCount = 32)]
+    public TagBlock<ConversationLine> Lines { get; private set; } = TagBlock<ConversationLine>.Empty;
 }
 
 /// <summary>A line of text that scripts can show by name.</summary>

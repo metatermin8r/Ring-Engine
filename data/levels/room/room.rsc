@@ -46,6 +46,10 @@
   ; The room is small, so they are told to stay closer than the usual six meters.
   (ai_follow_target_players friends)
   (ai_follow_distance friends 3)
+
+  ; One of them says so, and the other agrees. The level sets up who says what: see its conversations.
+  ; The script does not wait for them, and whatever starts shooting, they finish what they are saying.
+  (ai_conversation ready)
   (game_save_totally_unsafe)
   (hud_set_objective_text clear_room)
   (sleep_until (volume_test_objects middle (players)) 10)
@@ -62,6 +66,10 @@
   ; A sound from the crate. The script waits for it to end, as it would for a line of speech.
   (sound_impulse_start "sound/effects/door_open" reward 1)
   (sleep (sound_impulse_time "sound/effects/door_open"))
+
+  ; A voice on the radio, which comes from nowhere. The script waits for it: 6 is finished, and 5 is could not begin.
+  (ai_conversation well_done)
+  (sleep_until (> (ai_conversation_status well_done) 4) 5)
 
   ; A marker shows where it is, for as long as it is there.
   (hud_set_objective_text take_crate)
