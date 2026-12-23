@@ -81,7 +81,11 @@ public sealed class FirstPersonTests : IDisposable
         AnimationGraphTag graph = Get<AnimationGraphTag>(RifleClips);
         Assert.Equal(
             ["first-person idle", "first-person moving", "first-person fire-1", "first-person reload-full", "first-person throw-grenade", "first-person ready"],
-            Enum.GetValues<FirstPersonAction>().Select(action => graph.Animations[graph.FindFirstPerson(action)].Name));
+            Enum.GetValues<FirstPersonAction>().Where(action => action != FirstPersonAction.Melee)
+                .Select(action => graph.Animations[graph.FindFirstPerson(action)].Name));
+
+        // This rifle has no clip for a melee, which is allowed: the arms are swung without one.
+        Assert.Equal(-1, graph.FindFirstPerson(FirstPersonAction.Melee));
         Assert.Equal("first-person reload-full", AnimationGraphTag.GetName(FirstPersonAction.ReloadFull));
 
         // They are not a character's clips, so they fill none of a character's slots, and the other way round.
@@ -90,9 +94,9 @@ public sealed class FirstPersonTests : IDisposable
 
         // A name that starts the right way and is no slot is reported, whether it is a clip's own or from the rename file.
         string data = Path.Combine(_folder, "data", "objects", "weapons", "rifle");
-        File.WriteAllText(Path.Combine(data, "rename.txt"), "first-person melee = first-person ready\n");
+        File.WriteAllText(Path.Combine(data, "rename.txt"), "first-person put-away = first-person ready\n");
         ImportResult result = Importer.ImportAgain(Library, RifleClips);
-        Assert.Contains(result.Warnings, warning => warning.Contains("'first-person melee' is not named for a first-person slot", StringComparison.Ordinal));
+        Assert.Contains(result.Warnings, warning => warning.Contains("'first-person put-away' is not named for a first-person slot", StringComparison.Ordinal));
         Assert.DoesNotContain(result.Warnings, warning => warning.Contains("stand rifle idle", StringComparison.Ordinal));
         Assert.Equal(6, Get<AnimationGraphTag>(RifleClips).FirstPerson.Count);
         Assert.DoesNotContain(Library.ValidateAll(), issue => issue.IsError);
@@ -397,7 +401,7 @@ public sealed class FirstPersonTests : IDisposable
         Assert.DoesNotContain(new TagFollower(_workspace).ImportAgain(RifleClips), message => message.IsError);
         AnimationGraphTag after = Get<AnimationGraphTag>(RifleClips);
         Assert.NotSame(before, after);
-        foreach (FirstPersonAction action in Enum.GetValues<FirstPersonAction>())
+        foreach (FirstPersonAction action in Enum.GetValues<FirstPersonAction>().Where(action => action != FirstPersonAction.Melee))
         {
             AnimationClip was = before.Animations[before.FindFirstPerson(action)];
             AnimationClip now = after.Animations[after.FindFirstPerson(action)];

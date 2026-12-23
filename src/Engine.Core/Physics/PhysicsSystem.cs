@@ -263,6 +263,10 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         return FromJolt(JoltPhysics.CharacterVirtual_GetGroundVelocity(character));
     }
 
+    /// <summary>Which way the ground under a biped faces. Only means anything while it is standing on something.</summary>
+    public Vector3 GetGroundNormal(DatumHandle handle) =>
+        FromJolt(JoltPhysics.CharacterVirtual_GetGroundNormal(_entries[handle.Index].Character));
+
     /// <summary>
     /// Walks a biped for one tick, sliding along walls and climbing small steps.
     /// Its body follows during <see cref="Update"/>, and pushes loose objects.

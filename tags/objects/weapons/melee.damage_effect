@@ -1,0 +1,12 @@
+{
+  "tag": "damage_effect",
+  "version": 2,
+  "damage_lower_bound": 45,
+  "damage_upper_bound": [70, 80],
+  "push": 160,
+  "radius": 0,
+  "category": "melee",
+  "flags": [],
+  "side_effect": "lethal_to_the_unsuspecting",
+  "modifiers": []
+}

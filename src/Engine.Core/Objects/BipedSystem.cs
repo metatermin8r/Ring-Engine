@@ -29,6 +29,20 @@ public sealed class BipedSystem
     /// <summary>How far to each side of its middle a biped's feet come down, as a share of its radius.</summary>
     private const float FootSpread = 0.4f;
 
+    /// <summary>When a melee's blow lands and when the hands are free again, for a weapon with no clip to say.</summary>
+    private const float MeleeHitSeconds = 0.15f;
+    private const float MeleeBusySeconds = 0.75f;
+
+    /// <summary>After this long in the air a melee is as hard as it gets: this many times a running one's share of the damage.</summary>
+    private const float MeleeJumpSeconds = 0.5f;
+    private const float MeleeJumpStrength = 1.5f;
+
+    /// <summary>A lunge stops pulling once the target is within this share of the weapon's reach.</summary>
+    private const float LungeStopsAt = 0.6f;
+
+    /// <summary>How far a melee reaches with nothing in hand: what a weapon's tag says when nobody has changed it.</summary>
+    private static readonly WeaponTag BareHands = new();
+
     private readonly World _world;
 
     internal BipedSystem(World world) => _world = world;
@@ -140,7 +154,12 @@ public sealed class BipedSystem
             var tag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
             ForgetLostWeapons(ref biped);
             Recharge(ref biped, tag);
-            Move(ref biped, tag);
+            if (!Move(ref biped, tag))
+            {
+                // The fall was the end of it.
+                continue;
+            }
+
             MakeRunningNoise(biped, tag, details.Index);
             UseWeapons(ref biped, tag);
             CarryWeapons(biped, tag);
@@ -383,15 +402,20 @@ public sealed class BipedSystem
         }
     }
 
-    private void Move(ref BipedData biped, BipedTag tag)
+    /// <returns>False if it died of a fall.</returns>
+    private bool Move(ref BipedData biped, BipedTag tag)
     {
         const float Tick = EngineInfo.SecondsPerTick;
         float gravity = _world.Level.Physics.Gravity;
-        Vector3 ground = biped.IsOnGround != 0 ? _world.Physics.GetGroundVelocity(biped.Object) : Vector3.Zero;
+        bool wasOnGround = biped.IsOnGround != 0;
+        Vector3 ground = wasOnGround ? _world.Physics.GetGroundVelocity(biped.Object) : Vector3.Zero;
 
-        // Speed up, slow down or turn towards where it wants to go.
-        Vector2 move = biped.Move * tag.RunSpeed;
-        Vector3 wanted = Vector3.Transform(
+        // After a hard landing it stays put until it has recovered.
+        bool isRecovering = biped.Landing == Landing.Hard && _world.Tick < biped.LandingEnd;
+
+        // Speed up, slow down or turn towards where it wants to go. A melee can pull it towards someone.
+        Vector2 move = (isRecovering ? Vector2.Zero : biped.Move) * tag.RunSpeed;
+        Vector3 wanted = isRecovering ? Vector3.Zero : FindLunge(biped, tag) ?? Vector3.Transform(
             new Vector3(move.X, 0, -move.Y), Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0));
         Vector3 walking = biped.Velocity - ground;
         walking.Y = 0;
@@ -409,7 +433,7 @@ public sealed class BipedSystem
         }
 
         walking += change;
-        bool jumps = biped.IsOnGround != 0 && IsPressed(biped, PlayerButtons.Jump);
+        bool jumps = biped.IsOnGround != 0 && !isRecovering && IsPressed(biped, PlayerButtons.Jump);
         bool isRising = biped.Velocity.Y - ground.Y > 0.1f;
         float up = jumps ? ground.Y + MathF.Sqrt(2 * gravity * tag.JumpHeight)
             : biped.IsOnGround != 0 && !isRising ? ground.Y
@@ -434,10 +458,77 @@ public sealed class BipedSystem
             isOnGround && !jumps && !isRising ? ground.Y : Slowest(velocity.Y, moved.Y),
             Slowest(velocity.Z, moved.Z));
         biped.IsOnGround = isOnGround && !jumps ? 1 : 0;
+        if (biped.IsOnGround != 0)
+        {
+            return wasOnGround || Land(ref biped, tag, velocity);
+        }
+
+        biped.AirStart = wasOnGround ? _world.Tick : biped.AirStart;
+        return FallTooFast(ref biped, tag);
 
         // Never faster than it meant to go, or being nudged out of a wall would fling it.
         static float Slowest(float meant, float went) =>
             meant * went <= 0 ? 0 : MathF.Abs(went) < MathF.Abs(meant) ? went : meant;
+    }
+
+    /// <summary>
+    /// What coming down does to a biped, as in Halo: Combat Evolved. It is judged
+    /// by how fast it met the ground head on, so a glancing landing on a slope is
+    /// gentler than one on the flat. Ground too steep to stand on is not ground,
+    /// so nothing lands on it.
+    /// </summary>
+    /// <param name="velocity">How fast it was going as it landed.</param>
+    /// <returns>False if the landing killed it.</returns>
+    private bool Land(ref BipedData biped, BipedTag tag, Vector3 velocity)
+    {
+        Vector3 ground = _world.Physics.GetGroundVelocity(biped.Object);
+        float impact = -Vector3.Dot(velocity - ground, _world.Physics.GetGroundNormal(biped.Object));
+        if (tag.MinimumHardLandingVelocity > 0 && impact >= tag.MinimumHardLandingVelocity)
+        {
+            (biped.Landing, biped.LandingEnd) = (Landing.Hard, _world.Tick + EngineInfo.ToTicks(tag.MaximumHardLandingTime));
+            PlayOver(ref biped, tag, AnimationAction.LandHard);
+        }
+        else if (tag.MinimumSoftLandingVelocity > 0 && impact >= tag.MinimumSoftLandingVelocity)
+        {
+            // The nearer to a hard landing, the longer it lasts.
+            float range = tag.MinimumHardLandingVelocity - tag.MinimumSoftLandingVelocity;
+            float share = range > 0 ? Math.Clamp((impact - tag.MinimumSoftLandingVelocity) / range, 0, 1) : 1;
+            (biped.Landing, biped.LandingEnd) = (Landing.Soft, _world.Tick + EngineInfo.ToTicks(tag.MaximumSoftLandingTime * share));
+            PlayOver(ref biped, tag, AnimationAction.LandSoft);
+        }
+        else
+        {
+            biped.Landing = Landing.None;
+        }
+
+        TagBounds harmful = _world.Level.HarmfulFallSpeed;
+        if (harmful.Max <= 0 || impact <= harmful.Min || (tag.Flags & BipedFlags.ImmuneToFallingDamage) != 0
+            || _world.Level.Globals.FallingDamage.Tag is not DamageEffectTag damage)
+        {
+            return true;
+        }
+
+        // Nobody did this, so nobody is blamed. The shield takes it first, like any other hit.
+        float strength = harmful.Max > harmful.Min ? Math.Clamp((impact - harmful.Min) / (harmful.Max - harmful.Min), 0, 1) : 1;
+        DatumHandle handle = biped.Object;
+        Hurt(handle, new DamageHit { Effect = damage, Amount = Damage.Pick(_world, damage, strength) });
+        return _world.Objects.Exists(handle);
+    }
+
+    /// <summary>Hurts a biped every tick that it falls faster than anything should, so that it dies before it lands.</summary>
+    /// <returns>False if that killed it.</returns>
+    private bool FallTooFast(ref BipedData biped, BipedTag tag)
+    {
+        float most = _world.Level.MaximumFallSpeed;
+        if (most <= 0 || -biped.Velocity.Y <= most || (tag.Flags & BipedFlags.ImmuneToFallingDamage) != 0
+            || _world.Level.Globals.DistanceDamage.Tag is not DamageEffectTag damage)
+        {
+            return true;
+        }
+
+        DatumHandle handle = biped.Object;
+        Hurt(handle, new DamageHit { Effect = damage, Amount = Damage.Pick(_world, damage, 1) });
+        return _world.Objects.Exists(handle);
     }
 
     /// <summary>
@@ -460,6 +551,17 @@ public sealed class BipedSystem
 
     private void UseWeapons(ref BipedData biped, BipedTag tag)
     {
+        if (Melee(ref biped, tag))
+        {
+            // Its hands are busy, so nothing else can be done with them, and there is nothing to offer the player.
+            if (biped.Object == _world.State.Player.Biped)
+            {
+                _world.State.Hud.ActionWeapon = DatumHandle.None;
+            }
+
+            return;
+        }
+
         if (IsPressed(biped, PlayerButtons.SwapWeapon) && !biped.SpareWeapon.IsNone)
         {
             StopReloading(biped.Weapon);
@@ -584,6 +686,219 @@ public sealed class BipedSystem
             weaponTag.FiringEffect.Slot,
             eye + Vector3.Transform(FindBarrel(weaponTag), aim),
             Vector3.Transform(-Vector3.UnitZ, aim));
+    }
+
+    // ---- Melee ----
+
+    /// <summary>
+    /// Starts a melee when the button is held and the last one is over, and lands
+    /// its blow when the time comes. The times come from the first-person clip of
+    /// the weapon in hand, as in Halo: Combat Evolved.
+    /// </summary>
+    /// <returns>True while its hands are busy with one.</returns>
+    private bool Melee(ref BipedData biped, BipedTag tag)
+    {
+        int tick = _world.Tick;
+        if (biped.MeleeHit != 0 && tick >= biped.MeleeHit)
+        {
+            biped.MeleeHit = 0;
+            Strike(ref biped, tag);
+        }
+
+        if (tick < biped.MeleeEnd)
+        {
+            return true;
+        }
+
+        if ((biped.Buttons & PlayerButtons.Melee) == 0 || FindMeleeDamage(biped, tag) is null)
+        {
+            return false;
+        }
+
+        WeaponTag weapon = FindWeaponTag(biped) ?? BareHands;
+        (int hit, int busy) = FindMeleeTimes(weapon);
+        (biped.MeleeStart, biped.MeleeHit, biped.MeleeEnd) = (tick, tick + hit, tick + busy);
+        biped.MeleeTarget = FindLungeTarget(biped, tag, weapon);
+        if (!biped.Weapon.IsNone)
+        {
+            StopReloading(biped.Weapon);
+        }
+
+        PlayOver(ref biped, tag, AnimationAction.Melee);
+        return true;
+    }
+
+    private WeaponTag? FindWeaponTag(in BipedData biped) =>
+        biped.Weapon.IsNone ? null : (WeaponTag)_world.Objects.GetDefinition(biped.Weapon);
+
+    /// <summary>What a biped's melee does: its weapon's, or its own if it has no weapon or the weapon has none.</summary>
+    private DamageEffectTag? FindMeleeDamage(in BipedData biped, BipedTag tag) =>
+        FindWeaponTag(biped)?.MeleeDamage.Tag ?? tag.MeleeDamage.Tag;
+
+    /// <summary>
+    /// How many ticks after the button a melee's blow lands, and how many until the
+    /// hands are free: the clip's key frame and one more, and three quarters of its
+    /// length, as in Halo: Combat Evolved. A weapon with no such clip gets fixed times.
+    /// </summary>
+    private static (int Hit, int Busy) FindMeleeTimes(WeaponTag weapon)
+    {
+        if (weapon.FirstPersonAnimations.Tag is not AnimationGraphTag graph
+            || graph.FindFirstPerson(FirstPersonAction.Melee) is not (>= 0 and int index))
+        {
+            return (EngineInfo.ToTicks(MeleeHitSeconds), EngineInfo.ToTicks(MeleeBusySeconds));
+        }
+
+        AnimationClip clip = graph.Animations[index];
+        float ticksPerFrame = EngineInfo.TicksPerSecond / clip.FramesPerSecond;
+        int key = clip.KeyFrameIndex >= 0 ? Math.Min(clip.KeyFrameIndex, clip.FrameCount - 1) : clip.FrameCount / 3;
+        int hit = Math.Max((int)MathF.Round((key + 1) * ticksPerFrame), 1);
+        return (hit, Math.Max((int)MathF.Round((clip.FrameCount - clip.FrameCount / 4) * ticksPerFrame), hit + 1));
+    }
+
+    /// <summary>
+    /// The nearest enemy within the weapon's lunge range that is close to where the
+    /// biped is aiming and not behind a wall, or none. This is Halo 2's addition.
+    /// </summary>
+    private DatumHandle FindLungeTarget(in BipedData biped, BipedTag tag, WeaponTag weapon)
+    {
+        Vector3 eye = FindEye(biped, tag);
+        Vector3 forward = Vector3.Transform(-Vector3.UnitZ, AimRotation(biped));
+        float cosine = MathF.Cos(weapon.MeleeLungeAngle * (MathF.PI / 180));
+        DatumHandle nearest = DatumHandle.None;
+        float nearestDistance = weapon.MeleeLungeRange;
+        foreach (DatumHandle details in Pool)
+        {
+            ref readonly BipedData other = ref Pool.Get(details);
+            if (other.Object == biped.Object || !Senses.AreEnemies(biped.Team, other.Team))
+            {
+                continue;
+            }
+
+            // Measured to the part of them nearest the height of the eyes, so that a level aim counts close up.
+            Vector3 place = _world.Objects.Get(other.Object).Position;
+            float half = ((BipedTag)_world.Objects.GetDefinition(other.Object)).Size.Y / 2;
+            Vector3 to = place with { Y = Math.Clamp(eye.Y, place.Y - half, place.Y + half) } - eye;
+            float distance = to.Length();
+            if (distance > 0.01f && distance < nearestDistance && Vector3.Dot(to / distance, forward) >= cosine
+                && RayCaster.Cast(_world, eye, to / distance, distance, RayTarget.Scenery) is null)
+            {
+                (nearest, nearestDistance) = (other.Object, distance);
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>
+    /// Which way a biped is pulled while its melee swings at someone, at a run, or
+    /// null if it is not. It is steered like any other movement and never jumps
+    /// there. It stops once it is near enough for the blow to reach.
+    /// </summary>
+    private Vector3? FindLunge(in BipedData biped, BipedTag tag)
+    {
+        if (biped.MeleeHit == 0 || !_world.Objects.Exists(biped.MeleeTarget))
+        {
+            return null;
+        }
+
+        Vector3 to = _world.Objects.Get(biped.MeleeTarget).Position - _world.Objects.Get(biped.Object).Position;
+        to.Y = 0;
+        float distance = to.Length();
+        float reach = (FindWeaponTag(biped) ?? BareHands).DamagePyramidDepth * LungeStopsAt;
+        return distance > reach ? to / distance * tag.RunSpeed : null;
+    }
+
+    /// <summary>
+    /// Lands a melee. Lines fan out from the eyes across the space the weapon can
+    /// reach, as Halo: Combat Evolved's do, shaped by Halo 2's pyramid. The nearest
+    /// biped any of them meets takes it. Failing that the nearest other thing is
+    /// shoved, and a wall is only struck.
+    /// </summary>
+    private void Strike(ref BipedData biped, BipedTag tag)
+    {
+        if (FindMeleeDamage(biped, tag) is not DamageEffectTag damage)
+        {
+            return;
+        }
+
+        const int Lines = 5;
+        WeaponTag weapon = FindWeaponTag(biped) ?? BareHands;
+        Vector3 eye = FindEye(biped, tag);
+        Quaternion aim = AimRotation(biped);
+        float width = weapon.DamagePyramidWidth * (MathF.PI / 180);
+        float height = weapon.DamagePyramidHeight * (MathF.PI / 180);
+        RayHit? nearest = null;
+        bool isBiped = false;
+        for (int i = 0; i < Lines * Lines; i++)
+        {
+            float yaw = (i % Lines / (Lines - 1f) - 0.5f) * width;
+            float pitch = (i / Lines / (Lines - 1f) - 0.5f) * height;
+            Vector3 direction = Vector3.Transform(-Vector3.UnitZ, aim * Quaternion.CreateFromYawPitchRoll(yaw, pitch, 0));
+            if (RayCaster.Cast(_world, eye, direction, weapon.DamagePyramidDepth, RayTarget.Solid, 0, biped.Object) is not RayHit hit)
+            {
+                continue;
+            }
+
+            bool hitBiped = !hit.Handle.IsNone && _world.Objects.Get(hit.Handle).Type == ObjectType.Biped;
+            if (nearest is null || (hitBiped && !isBiped) || (hitBiped == isBiped && hit.Distance < nearest.Value.Distance))
+            {
+                (nearest, isBiped) = (hit, hitBiped);
+            }
+        }
+
+        if (nearest is not RayHit struck)
+        {
+            return;
+        }
+
+        _world.Effects.Create(_world.Level.Globals.MeleeHitEffect.Slot, struck.Point, struck.Normal);
+        _world.Actors.MakeNoise(NoiseVolume.Medium, struck.Point, biped.Object, isAtSource: false);
+        if (struck.Handle.IsNone)
+        {
+            return;
+        }
+
+        Vector3 position = _world.Objects.Get(biped.Object).Position;
+        if (isBiped && damage.SideEffect == DamageSideEffect.LethalToTheUnsuspecting && IsUnsuspecting(struck.Handle, position))
+        {
+            Die(struck.Handle, biped.Object, isViolent: true);
+            return;
+        }
+
+        // Harder the faster it is going forward, and hardest after a while in the air.
+        var forward = new Vector3(-MathF.Sin(biped.Yaw), 0, -MathF.Cos(biped.Yaw));
+        float strength = Math.Clamp(Vector3.Dot(biped.Velocity, forward) / Math.Max(tag.RunSpeed, 0.01f), 0, 1);
+        if (biped.IsOnGround == 0 && _world.Tick - biped.AirStart > EngineInfo.ToTicks(MeleeJumpSeconds))
+        {
+            strength = MeleeJumpStrength;
+        }
+
+        // It lands on no part in particular, as an explosion does, so it is never a headshot.
+        Damage.Apply(_world, struck.Handle, new DamageHit
+        {
+            Effect = damage,
+            Amount = Damage.Pick(_world, damage, strength),
+            Push = Vector3.Transform(-Vector3.UnitZ, aim) * damage.Push,
+            Point = struck.Point,
+            Attacker = biped.Object,
+            Team = biped.Team,
+        });
+    }
+
+    /// <summary>
+    /// True for someone a melee kills outright: the attacker is behind them, going
+    /// by which way they are looking, up or down included, and they are not of a
+    /// kind that this never happens to.
+    /// </summary>
+    private bool IsUnsuspecting(DatumHandle victim, Vector3 attacker)
+    {
+        if ((((BipedTag)_world.Objects.GetDefinition(victim)).Flags & BipedFlags.NotInstantlyKilledByMelee) != 0)
+        {
+            return false;
+        }
+
+        Vector3 looking = Vector3.Transform(-Vector3.UnitZ, AimRotation(Get(victim)));
+        return Vector3.Dot(attacker - _world.Objects.Get(victim).Position, looking) < 0;
     }
 
     /// <summary>Makes one of a weapon's effects where the biped holds it.</summary>

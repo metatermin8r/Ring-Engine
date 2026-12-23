@@ -12,6 +12,7 @@ public enum PlayerButtons : ushort
     SwapWeapon = 1 << 3,
     PickUp = 1 << 4,
     Jump = 1 << 5,
+    Melee = 1 << 6,
 }
 
 /// <summary>

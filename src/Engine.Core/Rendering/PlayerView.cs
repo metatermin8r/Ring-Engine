@@ -25,6 +25,7 @@ public sealed class PlayerView(WorldClock clock)
         (ImGuiKey.G, PlayerButtons.Grenade),
         (ImGuiKey.Q, PlayerButtons.SwapWeapon),
         (ImGuiKey.E, PlayerButtons.PickUp),
+        (ImGuiKey.F, PlayerButtons.Melee),
     ];
 
     private DatumHandle _biped;
@@ -43,7 +44,7 @@ public sealed class PlayerView(WorldClock clock)
     private float _readyAt;
 
     public const string Help =
-        "WASD move, Space jumps, left mouse fires, right mouse or G throws a grenade, R reloads, Q swaps weapon, E picks one up.";
+        "WASD move, Space jumps, left mouse fires, F is a melee, right mouse or G throws a grenade, R reloads, Q swaps weapon, E picks one up.";
 
     /// <summary>True while someone is playing.</summary>
     public bool IsActive { get; private set; }
@@ -161,8 +162,9 @@ public sealed class PlayerView(WorldClock clock)
         float sinceShot = data.NextShot == 0 ? -1 : (now - (data.NextShot - Math.Max(EngineInfo.ToTicks(1 / tag.ShotsPerSecond), 1))) / PerSecond;
         float reloaded = data.ReloadDone == 0 ? -1 : Math.Clamp(1 - (data.ReloadDone - now) / Math.Max(EngineInfo.ToTicks(tag.ReloadTime), 1), 0, 1);
         float sinceThrow = biped.NextGrenade == 0 ? -1 : (now - (biped.NextGrenade - EngineInfo.ToTicks(BipedSystem.SecondsBetweenGrenades))) / PerSecond;
+        float sinceMelee = biped.MeleeStart == 0 || now >= biped.MeleeEnd ? -1 : (now - biped.MeleeStart) / PerSecond;
         Playing playing = Poser.FindFirstPersonPlaying(
-            graph, new FirstPersonState(now / PerSecond, speed, sinceShot, reloaded, sinceThrow, (now - _readyAt) / PerSecond));
+            graph, new FirstPersonState(now / PerSecond, speed, sinceShot, reloaded, sinceThrow, (now - _readyAt) / PerSecond, sinceMelee));
         return playing.Graph is null ? null : (hands, playing);
     }
 
@@ -188,9 +190,35 @@ public sealed class PlayerView(WorldClock clock)
             }
         }
 
+        (Vector3 shove, Quaternion turn) = FindMeleeSwing();
         return (
-            FindEye() + Vector3.Transform(hand, Aim),
-            Aim * Quaternion.CreateFromAxisAngle(Vector3.UnitX, tilt));
+            FindEye() + Vector3.Transform(hand + shove, Aim),
+            Aim * turn * Quaternion.CreateFromAxisAngle(Vector3.UnitX, tilt));
+    }
+
+    /// <summary>
+    /// How far a melee has thrown whatever is in the player's hands, seen from the
+    /// eyes: out and across as the blow lands, then back. This stands in for a
+    /// first-person melee clip on weapons that have none.
+    /// </summary>
+    internal (Vector3 Shove, Quaternion Turn) FindMeleeSwing()
+    {
+        if (Biped.IsNone)
+        {
+            return (Vector3.Zero, Quaternion.Identity);
+        }
+
+        BipedData biped = clock.World.Bipeds.Get(Biped);
+        float now = clock.World.Tick + clock.Blend;
+        if (biped.MeleeStart == 0 || now >= biped.MeleeEnd || biped.MeleeEnd <= biped.MeleeStart)
+        {
+            return (Vector3.Zero, Quaternion.Identity);
+        }
+
+        // Quickly out, and slowly back.
+        float done = (now - biped.MeleeStart) / (biped.MeleeEnd - biped.MeleeStart);
+        float swing = done < 0.25f ? MathF.Sin(done / 0.25f * MathF.PI / 2) : MathF.Cos((done - 0.25f) / 0.75f * MathF.PI / 2);
+        return (new Vector3(-0.22f, 0.04f, -0.28f) * swing, Quaternion.CreateFromYawPitchRoll(0.9f * swing, -0.25f * swing, 0.5f * swing));
     }
 
     // ---- The display ----

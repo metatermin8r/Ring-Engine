@@ -7,5 +7,6 @@
   "radius": 6,
   "category": "grenade",
   "flags": [],
+  "side_effect": "none",
   "modifiers": []
 }

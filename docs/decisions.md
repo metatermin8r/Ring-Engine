@@ -142,27 +142,20 @@ in. What is left:
 - Choosing it anywhere but the console.
 - Tune at Heroic first, as Bungie did.
 
-**Melee.** Goes in [sandbox](sandbox.md).
+**Melee.** **Built**: see [sandbox](sandbox.md). The pyramid, the lunge, timing from the
+first-person clip, damage by speed and the kill from behind are in. What is left:
 
-- A short pyramid in front of the camera finds the target, with its angles and depth on
-  the weapon tag, as in Halo 2. A target in it gets a lunge: extra movement toward it
-  while the swing plays, never a jump in position.
-- Timing comes from the first-person clip's length and key frame, as in Halo: Combat
-  Evolved.
-- Damage grows with forward speed, with more after a jump. The kill from behind is a
-  property of the damage effect, and a unit can opt out.
-- Hits are traced with Ring's own ray caster, not Jolt.
+- Actors do not melee. Halo: Combat Evolved tunes that on the actor and its rank.
+- The effect on whoever swings, which shakes their view, as Halo's weapons have.
+- A sound for what was hit by its material. One effect in `globals` stands in.
+- A reload more than half done finishing when a melee starts. It is always lost.
 
-**Falls, as in Halo: Combat Evolved.** Goes in [sandbox](sandbox.md).
+**Falls, as in Halo: Combat Evolved.** **Built**: see [sandbox](sandbox.md). Landing
+speed along the ground's normal, the two damage effects, heights in `globals`, the
+immunity flag and soft and hard landings are in. What is left:
 
-- A fall is judged by the speed of the landing along the ground's normal. Ground steeper
-  than 45° does not count as ground.
-- Two damage effects: one scaled across a harmful band, and one dealt every tick past a
-  deadly speed, so the faller dies in the air.
-- Shields take it first, and a recent attacker gets the kill.
-- The heights go in `globals` and become speeds when it loads. A biped can be immune.
-- Soft and hard landings are states in the block. A hard landing stops the biped for a
-  moment and it cannot jump.
+- A recent attacker getting the kill. Nothing keeps who last hurt a biped yet.
+- A script flag that makes a unit immune.
 
 **Aim assist.** Goes in [sandbox](sandbox.md).
 

@@ -33,5 +33,10 @@
   "normal_friend_recharge": 1,
   "hard_friend_recharge": 1,
   "impossible_friend_recharge": 1,
+  "harmful_falling_distance": [6, 14],
+  "falling_damage": "globals/falling.damage_effect",
+  "maximum_falling_distance": 40,
+  "distance_damage": "globals/falling_too_far.damage_effect",
+  "melee_hit_effect": "effects/melee_hit.effect",
   "navpoints": []
 }

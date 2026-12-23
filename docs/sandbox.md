@@ -11,6 +11,7 @@ dotnet run --project src/Game
 |---|---|
 | W A S D, Space | Move, jump |
 | Left mouse | Fire |
+| F | Melee |
 | Right mouse, or G | Throw a grenade |
 | R | Reload |
 | Q, or the mouse wheel | Swap weapon |
@@ -37,7 +38,7 @@ biped ── weapon ── projectile ──┬── damage_effect   what it do
 | `damage_effect` | How much it hurts, what it does more or less to, how hard it pushes, and how far an explosion reaches |
 | `effect` | Bursts of particles, a [sound](sound.md), or both |
 | `device_machine` | A door: how fast it opens, when it opens by itself, and what it sounds like |
-| `globals` | Values for the whole game: so far, what each difficulty changes, and kinds of marker |
+| `globals` | Values for the whole game: so far, what each difficulty changes, how far a fall hurts, and kinds of marker |
 
 A level needs a `player` and at least one player start. [Builder](builder.md) places
 starts, bipeds and weapons.
@@ -164,6 +165,54 @@ surfaces of a collision model instead.
 
 The trooper has a head above 1.55 m, and the pistol can cause headshots.
 
+### Melee
+
+Hold F to swing. It works with any weapon that has `melee_damage`, and with nothing in
+hand if the biped has its own.
+
+- **When it lands** comes from the weapon's `first-person melee` clip, as in Halo:
+  Combat Evolved: the blow lands the frame after the clip's `key_frame_index`, and the
+  hands are busy for three quarters of the clip. A weapon with no such clip takes 0.15 s
+  to land and 0.75 s in all, and the arms are swung for it.
+- **What it reaches** is the weapon's damage pyramid, Halo 2's: a space in front of the
+  eyes so many degrees wide and tall and so many meters deep. Lines fan out across it.
+  The nearest biped any of them meets takes the blow. Failing that the nearest crate or
+  loose weapon is shoved.
+- **The lunge,** also Halo 2's: an enemy within `melee_lunge_range`, and within
+  `melee_lunge_angle` of the aim, is run at until the blow lands. It is steered like
+  any other movement and never jumps there.
+- **How hard** depends on speed, as in Halo: Combat Evolved. Standing still it does the
+  effect's lower bound, at a full run forward its upper, and after half a second in
+  the air half as much again of the difference.
+- **From behind** it kills outright, shield and all, if the damage effect's
+  `side_effect` is `lethal_to_the_unsuspecting`. Behind means behind the way they are
+  looking. A biped flagged `not_instantly_killed_by_melee` is only hurt.
+- It lands on no part in particular, like an explosion, so it is never a headshot.
+- While the hands are busy nothing else can be done with them: no firing, reloading,
+  throwing, swapping or picking up. Starting one stops a reload.
+
+Actors do not melee yet.
+
+### Falling
+
+Landing is judged by how fast a biped meets the ground head on, as in Halo: Combat
+Evolved, so a glancing landing on a slope is gentler. Ground too steep to stand on is
+not ground, and nothing lands on it.
+
+- **A soft landing,** at `minimum_soft_landing_velocity` or more, only shows in a
+  character's `land-soft` clip.
+- **A hard landing,** at `minimum_hard_landing_velocity` or more, stops the biped where
+  it lands for `maximum_hard_landing_time`. It cannot jump until then.
+- **Fall damage** is set in `globals` by height. A fall from the first height of
+  `harmful_falling_distance` starts to hurt, and from the second does all of
+  `falling_damage`. The shield takes it first.
+- **Falling too far:** anyone falling as fast as a fall from `maximum_falling_distance`
+  takes `distance_damage` every tick, and dies in the air.
+- A biped flagged `immune_to_falling_damage` takes neither.
+
+The heights become speeds when the level loads, from its gravity. The game's own
+`globals` starts to hurt from 6 m, does all it can from 14 m, and kills from 40 m.
+
 ### Difficulty
 
 A level is easy, normal, hard or impossible from its start to its end. The `globals`
@@ -225,7 +274,7 @@ win a tie with any object.
 
 Characters [fight back](actors.md) and take cover, and [move their limbs](animation.md) to run, fire, reload
 and aim. Nobody leaves a body behind.
-There is no melee, crouching or falling damage. Of Halo's damage rules, shields that
+There is no crouching, and actors do not melee. Of Halo's damage rules, shields that
 fail as they weaken, stun, parts that can be shot off and the screen's response to a hit
 are not built, and difficulty does not yet change how actors shoot or how many there are. Of Halo's devices there are only doors:
 no platforms, switches or lights.

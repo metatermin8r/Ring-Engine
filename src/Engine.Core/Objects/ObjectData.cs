@@ -54,6 +54,16 @@ public struct ObjectData
     public Quaternion Rotation;
 }
 
+/// <summary>How hard a biped came down, as in Halo.</summary>
+public enum Landing
+{
+    None,
+    /// <summary>Enough to show in its clips, and nothing more.</summary>
+    Soft,
+    /// <summary>It stops where it lands and cannot jump until it has recovered.</summary>
+    Hard,
+}
+
 /// <summary>The rest of a biped. All times are ticks.</summary>
 public struct BipedData
 {
@@ -93,6 +103,22 @@ public struct BipedData
 
     /// <summary>1 when standing on something.</summary>
     public int IsOnGround;
+
+    /// <summary>The tick it last left the ground.</summary>
+    public int AirStart;
+
+    /// <summary>How it last landed, and the tick it has got over it.</summary>
+    public Landing Landing;
+    public int LandingEnd;
+
+    /// <summary>
+    /// A melee: the tick the swing began, the tick the blow lands, or 0 once it has,
+    /// and the tick its hands are free again. And whoever it runs at meanwhile, or none.
+    /// </summary>
+    public int MeleeStart;
+    public int MeleeHit;
+    public int MeleeEnd;
+    public DatumHandle MeleeTarget;
 
     /// <summary>The clip its model is playing: one more than its place in the animation graph, or 0 for none.</summary>
     public int Animation;

@@ -127,7 +127,8 @@ public sealed partial class Importer
     /// <summary>Gives a clip the frames its feet come down on, if the graph had a clip of that name before. They are set by hand.</summary>
     private static TagStruct KeepFeet(TagStructDefinition definition, AnimationGraphTag existing, TagStruct clip, string name) =>
         existing.Animations.FirstOrDefault(before => before.Name == name) is AnimationClip before
-            ? Set(definition, clip, ("left_foot_frame_index", before.LeftFootFrameIndex), ("right_foot_frame_index", before.RightFootFrameIndex))
+            ? Set(definition, clip, ("left_foot_frame_index", before.LeftFootFrameIndex), ("right_foot_frame_index", before.RightFootFrameIndex),
+                ("key_frame_index", before.KeyFrameIndex))
             : clip;
 
     /// <summary>Works out every frame of a clip and adds them to the list. Returns how many, and how many a second.</summary>

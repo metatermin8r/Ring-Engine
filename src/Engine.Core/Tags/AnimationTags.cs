@@ -22,6 +22,9 @@ public enum AnimationAction
     Panic,
     Fire1,
     Reload1,
+    Melee,
+    LandSoft,
+    LandHard,
 
     /// <summary>Not played but looked up: one pose for each step from looking straight down to straight up.</summary>
     AimStill,
@@ -44,6 +47,7 @@ public enum FirstPersonAction
     ReloadFull,
     ThrowGrenade,
     Ready,
+    Melee,
 }
 
 /// <summary>
@@ -315,6 +319,9 @@ public sealed class AnimationClip : TagStruct
 
     [TagField("The frame on which the right foot comes down, or -1 if it never does. Importing again keeps what you put here.", Min = -1, Max = 100_000)]
     public int RightFootFrameIndex { get; private set; } = -1;
+
+    [TagField("The frame on which what it shows takes effect, such as the blow of a melee, as in Halo. -1 for a third of the way through. Importing again keeps what you put here.", Min = -1, Max = 100_000)]
+    public int KeyFrameIndex { get; private set; } = -1;
 }
 
 public sealed class AnimationUnit : TagStruct

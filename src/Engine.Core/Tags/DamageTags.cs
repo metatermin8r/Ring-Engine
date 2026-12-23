@@ -38,6 +38,13 @@ public enum DamageCategory
     Shotgun,
 }
 
+public enum DamageSideEffect
+{
+    None,
+    /// <summary>As a melee, kills outright anyone it reaches from behind, whatever their shield.</summary>
+    LethalToTheUnsuspecting,
+}
+
 [Flags]
 public enum DamageFlags
 {
@@ -213,6 +220,21 @@ public sealed class GlobalsTag : Tag
 
     [TagField("The same on impossible.", Min = 0, Max = Most)]
     public float ImpossibleFriendRecharge { get; private set; } = 1;
+
+    [TagField("A fall onto the ground from the first of these heights starts to hurt, and from the second hurts as much as it can. 0 and 0 for falls that never hurt.", Unit = "m", Min = 0, Max = 10_000)]
+    public TagBounds HarmfulFallingDistance { get; private set; }
+
+    [TagField("Done to whoever lands that hard: its lower bound at the first height, its upper at the second.")]
+    public TagReference<DamageEffectTag> FallingDamage { get; private set; }
+
+    [TagField("Anyone falling as fast as a fall from this height takes the damage below every tick, so they die in the air. 0 for never.", Unit = "m", Min = 0, Max = 100_000)]
+    public float MaximumFallingDistance { get; private set; }
+
+    [TagField("Done every tick to whoever is falling that fast.")]
+    public TagReference<DamageEffectTag> DistanceDamage { get; private set; }
+
+    [TagField("Appears where a melee lands on something.")]
+    public TagReference<EffectTag> MeleeHitEffect { get; private set; }
 
     [TagField("Kinds of marker that scripts can point the player to a place with, besides the one called default that is always there.", MaxCount = 16)]
     public TagBlock<NavpointType> Navpoints { get; private set; } = TagBlock<NavpointType>.Empty;

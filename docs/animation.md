@@ -71,7 +71,8 @@ The layers are fixed, as in Halo, and the same for every character:
    of the other two layers. So a character aims up while it runs, fires and reloads.
 
 In a file, Halo's names are used as they are: `stand rifle fire-1`, `stand rifle
-aim-still`. A clip that is laid over should only have keys on the bones it is about.
+aim-still`. A `melee` clip is laid over when a [melee](sandbox.md) starts, and `land-soft`
+or `land-hard` when a biped comes down. A clip that is laid over should only have keys on the bones it is about.
 
 ## Markers, and where weapons sit
 
@@ -288,6 +289,7 @@ exactly as in third person.
 | `first-person reload-full` | Laid over, stretched to take as long as reloading does |
 | `first-person throw-grenade` | Laid over, when a grenade is thrown |
 | `first-person ready` | Laid over, when the weapon comes to hand |
+| `first-person melee` | Laid over, for a melee. Its length and `key_frame_index` set when the blow lands. Without it, the arms are swung in code |
 
 Only `idle` is needed. Reloading comes before the others, and of the rest whichever
 started last is the one that shows. A clip laid over takes only the bones it moves.

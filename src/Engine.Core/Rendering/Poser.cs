@@ -32,8 +32,10 @@ public readonly record struct Playing(
 /// <param name="Reloaded">How far through reloading, from 0 to 1, or less than 0 when not reloading.</param>
 /// <param name="SinceThrow">Seconds since a grenade was thrown, or less than 0.</param>
 /// <param name="SinceReady">Seconds since this weapon came to hand, or less than 0.</param>
+/// <param name="SinceMelee">Seconds since a melee began, or less than 0 once the hands are free.</param>
 public readonly record struct FirstPersonState(
-    float Seconds, float Speed = 0, float SinceShot = -1, float Reloaded = -1, float SinceThrow = -1, float SinceReady = -1);
+    float Seconds, float Speed = 0, float SinceShot = -1, float Reloaded = -1, float SinceThrow = -1, float SinceReady = -1,
+    float SinceMelee = -1);
 
 /// <summary>
 /// Works out where a model's bones are from what it is playing. Only front-ends
@@ -155,6 +157,7 @@ public sealed class Poser
             Consider(graph, FirstPersonAction.Fire1, state.SinceShot, ref over, ref overSeconds);
             Consider(graph, FirstPersonAction.Ready, state.SinceReady, ref over, ref overSeconds);
             Consider(graph, FirstPersonAction.ThrowGrenade, state.SinceThrow, ref over, ref overSeconds);
+            Consider(graph, FirstPersonAction.Melee, state.SinceMelee, ref over, ref overSeconds);
         }
 
         return moving >= 0

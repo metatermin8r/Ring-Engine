@@ -207,6 +207,13 @@ public sealed class LevelRenderer : IDisposable
 
         // They move with the view, not a tick behind it.
         Matrix eye = Matrix.CreateFromQuaternion(player.Aim) * Matrix.CreateTranslation(player.FindEye());
+        if (playing.Graph?.FindFirstPerson(FirstPersonAction.Melee) is not >= 0)
+        {
+            // With no clip for a melee, the arms and the weapon are thrown forward together.
+            (System.Numerics.Vector3 shove, System.Numerics.Quaternion turn) = player.FindMeleeSwing();
+            eye = Matrix.CreateFromQuaternion(turn) * Matrix.CreateTranslation(shove) * eye;
+        }
+
         var tag = (WeaponTag)clock.World.Objects.GetDefinition(weapon);
         ModelTag? ownModel = tag.FirstPersonModel is { Slot.State: TagState.Loaded, Tag: ModelTag seen } && !GetModelMesh(seen).IsEmpty ? seen : null;
         ModelTag? held = ownModel ?? (tag.Model.Slot?.State == TagState.Loaded && tag.Model.Tag?.FindDataProblem() is null ? tag.Model.Tag : null);

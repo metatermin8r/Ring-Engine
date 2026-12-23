@@ -23,7 +23,8 @@
       "frame_count": 11,
       "frames_per_second": 30,
       "left_foot_frame_index": -1,
-      "right_foot_frame_index": -1
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     }
   ],
   "units": [],

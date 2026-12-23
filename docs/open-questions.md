@@ -195,6 +195,26 @@ constitution if it needs it, then delete the entry here.
   Not built: blinking, the motion sensor, damage arrows, team navpoints, moving the
   timer, flashing help text, pick-up messages, the training checks for accept, back
   and zoom, and editing messages in Builder. Nobody has played the room with it by hand.
+- **Review of melee and falls.** Built to the designs in [decisions](decisions.md). Made
+  without the developer: F as the key; that holding it swings again, as in Halo; the
+  times for a weapon with no melee clip, 0.15 s to land and 0.75 s in all, and that the
+  arms are swung in code for one; a key frame of a third of the way through when a clip
+  gives none; the pyramid as two angles and a depth, 40° by 30° by 2 m unless a weapon
+  says otherwise, searched with 25 lines as Halo: Combat Evolved's melee is; a lunge of
+  3.5 m within 20° of the aim, at enemies only, that ends 0.6 of the reach away;
+  half a second in the air for the hardest blow, which is Halo's 15 ticks; that a
+  melee makes a medium noise and one effect from `globals` wherever it lands; that the
+  kill from behind is done by the melee and not by damage in general; that a biped
+  with nothing in hand reaches as far as an unchanged weapon; that starting a melee
+  always loses a reload; four landing fields on the biped with Halo's names, at 4 and
+  12 m/s, 0.3 and 0.75 s; that a hard landing always lasts its whole time; that falling
+  too fast is judged by downward speed alone; that a scenario with no `globals` has no
+  fall damage; and the game's own numbers: 6, 14 and 40 m, 15 to 160 for a landing, 100
+  a tick past the limit, and a melee of 45 standing and 70 to 80 running. Not built:
+  actors' melee, the swinger's own view shake, sounds by material, kill credit for a
+  fall, and a clip for any of it, since no character has melee or landing clips yet.
+  The Sentinel and Raider, kept out of git, have no melee damage set. Nobody has swung
+  or fallen by hand.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

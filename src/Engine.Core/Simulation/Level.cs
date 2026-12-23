@@ -71,8 +71,14 @@ public sealed class Level
         Flags = [.. scenario.CutsceneFlags.Select(flag => (flag.Position, Angles.ToQuaternion(flag.Rotation)))];
         Navpoints = [new NavpointType().Color, .. Globals.Navpoints.Select(kind => kind.Color)];
 
+        // A fall from a height is judged by how fast it ends, which follows from the level's gravity.
+        HarmfulFallSpeed = new TagBounds(
+            FindFallSpeed(Globals.HarmfulFallingDistance.Min), FindFallSpeed(Globals.HarmfulFallingDistance.Max));
+        MaximumFallSpeed = FindFallSpeed(Globals.MaximumFallingDistance);
+
         // Things in the level can make other things: bipeds have weapons, which have projectiles, and so on.
         Define(scenario.Player.Slot);
+        Define(Globals.MeleeHitEffect.Slot);
         for (int i = 0; i < definitions.Count; i++)
         {
             foreach (TagSlot made in definitions[i].Definition.Struct.FindReferences(definitions[i].Tag))
@@ -178,6 +184,14 @@ public sealed class Level
 
     /// <summary>The level's cutscene flags, in the scenario's order.</summary>
     public ImmutableArray<(Vector3 Position, Quaternion Rotation)> Flags { get; }
+
+    /// <summary>How fast a landing must be to start to hurt, and to hurt as much as it can, in meters a second. 0 and 0 for never.</summary>
+    public TagBounds HarmfulFallSpeed { get; }
+
+    /// <summary>Falling faster than this hurts every tick, in meters a second. 0 for never.</summary>
+    public float MaximumFallSpeed { get; }
+
+    private float FindFallSpeed(float height) => MathF.Sqrt(2 * Physics.Gravity * Math.Max(height, 0));
 
     /// <summary>The color of each kind of navpoint: the one called default, then those in the level's globals.</summary>
     public ImmutableArray<TagColor> Navpoints { get; }

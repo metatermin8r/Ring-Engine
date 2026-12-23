@@ -75,70 +75,80 @@
       "frame_count": 61,
       "frames_per_second": 30,
       "left_foot_frame_index": -1,
-      "right_foot_frame_index": -1
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     },
     {
       "name": "stand rifle move-front",
       "frame_count": 19,
       "frames_per_second": 30,
       "left_foot_frame_index": 13,
-      "right_foot_frame_index": 4
+      "right_foot_frame_index": 4,
+      "key_frame_index": -1
     },
     {
       "name": "stand rifle airborne",
       "frame_count": 1,
       "frames_per_second": 30,
       "left_foot_frame_index": -1,
-      "right_foot_frame_index": -1
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     },
     {
       "name": "stand rifle aim-still",
       "frame_count": 7,
       "frames_per_second": 30,
       "left_foot_frame_index": -1,
-      "right_foot_frame_index": -1
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     },
     {
       "name": "stand rifle fire-1",
       "frame_count": 5,
       "frames_per_second": 30,
       "left_foot_frame_index": -1,
-      "right_foot_frame_index": -1
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     },
     {
       "name": "stand rifle reload-1",
       "frame_count": 52,
       "frames_per_second": 30,
       "left_foot_frame_index": -1,
-      "right_foot_frame_index": -1
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     },
     {
       "name": "stand rifle throw-grenade",
       "frame_count": 25,
       "frames_per_second": 30,
       "left_foot_frame_index": -1,
-      "right_foot_frame_index": -1
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     },
     {
       "name": "stand rifle surprise-front",
       "frame_count": 19,
       "frames_per_second": 30,
       "left_foot_frame_index": -1,
-      "right_foot_frame_index": -1
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     },
     {
       "name": "stand rifle berserk",
       "frame_count": 37,
       "frames_per_second": 30,
       "left_foot_frame_index": -1,
-      "right_foot_frame_index": -1
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     },
     {
       "name": "stand rifle panic",
       "frame_count": 31,
       "frames_per_second": 30,
       "left_foot_frame_index": -1,
-      "right_foot_frame_index": -1
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     }
   ],
   "units": [

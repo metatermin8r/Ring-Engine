@@ -7,5 +7,6 @@
   "radius": 0,
   "category": "bullet",
   "flags": ["can_cause_headshots"],
+  "side_effect": "none",
   "modifiers": []
 }

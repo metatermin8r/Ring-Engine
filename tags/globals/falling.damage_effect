@@ -1,0 +1,12 @@
+{
+  "tag": "damage_effect",
+  "version": 2,
+  "damage_lower_bound": 15,
+  "damage_upper_bound": [160, 160],
+  "push": 0,
+  "radius": 0,
+  "category": "falling",
+  "flags": [],
+  "side_effect": "none",
+  "modifiers": []
+}

@@ -2,6 +2,16 @@ using System.Numerics;
 
 namespace Engine.Core.Tags;
 
+[Flags]
+public enum BipedFlags
+{
+    None = 0,
+    /// <summary>However far it falls, landing does it no harm.</summary>
+    ImmuneToFallingDamage = 1 << 0,
+    /// <summary>A melee from behind hurts it like any other, and does not kill it outright.</summary>
+    NotInstantlyKilledByMelee = 1 << 1,
+}
+
 /// <summary>Something that walks: the player, and later everyone else.</summary>
 [Tag("biped", 1)]
 public sealed class BipedTag : Tag, IAppearance
@@ -20,6 +30,9 @@ public sealed class BipedTag : Tag, IAppearance
 
     [TagField("Whose side it is on. A player's biped is always on the player's side.")]
     public Team DefaultTeam { get; private set; }
+
+    [TagField("Things to turn on.")]
+    public BipedFlags Flags { get; private set; }
 
     [TagField("How loudly it moves when it runs.")]
     public NoiseVolume ConstantSoundVolume { get; private set; } = NoiseVolume.Quiet;
@@ -54,6 +67,18 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("The steepest slope it can walk up.", Unit = "°", Min = 0, Max = 89)]
     public float SteepestSlope { get; private set; } = 45;
 
+    [TagField("Hitting the ground at least this fast is a soft landing, which only shows in its clips. 0 for never.", Unit = "m/s", Min = 0, Max = 1_000)]
+    public float MinimumSoftLandingVelocity { get; private set; } = 4;
+
+    [TagField("Hitting the ground at least this fast is a hard landing: it stops where it lands and cannot jump until it has recovered. 0 for never.", Unit = "m/s", Min = 0, Max = 1_000)]
+    public float MinimumHardLandingVelocity { get; private set; } = 12;
+
+    [TagField("How long the hardest soft landing lasts. Gentler ones are shorter.", Unit = "s", Min = 0, Max = 10)]
+    public float MaximumSoftLandingTime { get; private set; } = 0.3f;
+
+    [TagField("How long it takes to recover from a hard landing.", Unit = "s", Min = 0, Max = 10)]
+    public float MaximumHardLandingTime { get; private set; } = 0.75f;
+
     [TagField("Damage it can take once its shield is gone.", Min = 1, Max = 100_000)]
     public float Health { get; private set; } = 60;
 
@@ -86,6 +111,9 @@ public sealed class BipedTag : Tag, IAppearance
 
     [TagField("The weapon it starts with on its back.")]
     public TagReference<WeaponTag> SecondWeapon { get; private set; }
+
+    [TagField("Done to what it hits in a melee with nothing in hand, or with a weapon that has no melee damage of its own. With none, it cannot melee then.")]
+    public TagReference<DamageEffectTag> MeleeDamage { get; private set; }
 
     [TagField("What it throws as a grenade.")]
     public TagReference<ProjectileTag> Grenade { get; private set; }
@@ -198,6 +226,24 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("How loud each shot is.")]
     public NoiseVolume FiringNoise { get; private set; } = NoiseVolume.Loud;
 
+    [TagField("Done to what a melee with this weapon hits. With none, whoever holds it uses their own.")]
+    public TagReference<DamageEffectTag> MeleeDamage { get; private set; }
+
+    [TagField("How wide the space in front of the eyes is that a melee can land in.", Unit = "°", Min = 1, Max = 170)]
+    public float DamagePyramidWidth { get; private set; } = 40;
+
+    [TagField("How tall that space is.", Unit = "°", Min = 1, Max = 170)]
+    public float DamagePyramidHeight { get; private set; } = 30;
+
+    [TagField("How far that space reaches.", Unit = "m", Min = 0.1f, Max = 20)]
+    public float DamagePyramidDepth { get; private set; } = 2;
+
+    [TagField("An enemy this near, and close to where it is aimed, is run at while the melee swings. 0 for never.", Unit = "m", Min = 0, Max = 50)]
+    public float MeleeLungeRange { get; private set; } = 3.5f;
+
+    [TagField("How close to where it is aimed that enemy must be.", Unit = "°", Min = 0, Max = 90)]
+    public float MeleeLungeAngle { get; private set; } = 20;
+
     [TagField("Appears at the end of the barrel with each shot.", OldNames = ["fire_effect"])]
     public TagReference<EffectTag> FiringEffect { get; private set; }
 
@@ -304,6 +350,9 @@ public sealed class DamageEffectTag : Tag
 
     [TagField("Things to turn on.")]
     public DamageFlags Flags { get; private set; }
+
+    [TagField("Something more that it does.")]
+    public DamageSideEffect SideEffect { get; private set; }
 
     [TagField("Materials it does more or less to. Any material not listed takes it as it is.", MaxCount = 32)]
     public TagBlock<DamageModifier> Modifiers { get; private set; } = TagBlock<DamageModifier>.Empty;
