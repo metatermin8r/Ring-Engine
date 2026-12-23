@@ -50,6 +50,7 @@ public sealed class Level
     {
         Scenario = scenario;
         Physics = scenario.Physics.Tag ?? new PhysicsSettingsTag();
+        Globals = scenario.Globals.Tag ?? new GlobalsTag();
         Structure = scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag structure } ? structure.Grid : null;
         var definitions = new List<TagSlot>();
         var placements = new List<Placement>();
@@ -155,6 +156,9 @@ public sealed class Level
     public ScenarioTag Scenario { get; }
 
     public PhysicsSettingsTag Physics { get; }
+
+    /// <summary>Values for the whole game. A scenario that names none gets one that changes nothing.</summary>
+    public GlobalsTag Globals { get; }
 
     /// <summary>The level's walls and floors, ready for lines to be tested against. Null if it has none.</summary>
     public Engine.Core.Objects.StructureGrid? Structure { get; }

@@ -66,6 +66,21 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("How fast its shield comes back.", Unit = "per s", Min = 0, Max = 100_000)]
     public float ShieldRecharge { get; private set; } = 50;
 
+    [TagField("What its shield is made of, which picks the damage effect's modifier for whatever the shield takes.")]
+    public MaterialType ShieldMaterial { get; private set; } = MaterialType.EnergyShield;
+
+    [TagField("A hit must send at least this much at the shield to hold up its return. A hit on an empty shield always does.", Min = 0, Max = 100_000)]
+    public float MinimumStunDamage { get; private set; }
+
+    [TagField("How much of a hit from its own side its body shrugs off. 1 is all of it.", Min = 0, Max = 1)]
+    public float FriendlyDamageResistance { get; private set; }
+
+    [TagField("Its parts, and how each takes damage. A hit lands on the first part that covers that height. With none, it is flesh all over.", MaxCount = 32)]
+    public TagBlock<BipedMaterial> Materials { get; private set; } = TagBlock<BipedMaterial>.Empty;
+
+    [TagField("The part that takes explosions and anything else that does not land in one place. -1 for flesh, as if it had no parts.", IndexOf = nameof(Materials))]
+    public int IndirectDamageMaterial { get; private set; } = -1;
+
     [TagField("The weapon it starts with in its hands.")]
     public TagReference<WeaponTag> Weapon { get; private set; }
 
@@ -96,6 +111,26 @@ public sealed class BipedTag : Tag, IAppearance
     public ObjectShape Shape => ObjectShape.Capsule;
 
     public Vector3 Size => new(Radius * 2, Math.Max(Height, Radius * 2), Radius * 2);
+
+    /// <summary>The part a hit lands on, or null if no part covers that height.</summary>
+    /// <param name="height">How far above its feet, in meters.</param>
+    public BipedMaterial? FindMaterial(float height)
+    {
+        for (int i = 0; i < Materials.Count; i++)
+        {
+            TagBounds heights = Materials[i].Heights;
+            if (height >= heights.Min && height <= heights.Max)
+            {
+                return Materials[i];
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The part that takes a hit which lands nowhere in particular, or null.</summary>
+    public BipedMaterial? FindIndirectMaterial() =>
+        IndirectDamageMaterial >= 0 && IndirectDamageMaterial < Materials.Count ? Materials[IndirectDamageMaterial] : null;
 }
 
 /// <summary>Something that can be held and fired.</summary>
@@ -263,6 +298,45 @@ public sealed class DamageEffectTag : Tag
 
     [TagField("For explosions: how far it reaches, fading towards the edge.", Unit = "m", Min = 0, Max = 100)]
     public float Radius { get; private set; }
+
+    [TagField("The kind of thing that did it.")]
+    public DamageCategory Category { get; private set; }
+
+    [TagField("Things to turn on.")]
+    public DamageFlags Flags { get; private set; }
+
+    [TagField("Materials it does more or less to. Any material not listed takes it as it is.", MaxCount = 32)]
+    public TagBlock<DamageModifier> Modifiers { get; private set; } = TagBlock<DamageModifier>.Empty;
+
+    public bool Has(DamageFlags flag) => (Flags & flag) != 0;
+
+    /// <summary>What damage to a material is multiplied by. 1 if the material is not listed.</summary>
+    public float FindModifier(MaterialType material)
+    {
+        for (int i = 0; i < Modifiers.Count; i++)
+        {
+            if (Modifiers[i].Material == material)
+            {
+                return Modifiers[i].Scale;
+            }
+        }
+
+        return 1;
+    }
+
+    public override IEnumerable<(string Field, string Message)> FindProblems()
+    {
+        for (int i = 0; i < Modifiers.Count; i++)
+        {
+            for (int j = 0; j < i; j++)
+            {
+                if (Modifiers[j].Material == Modifiers[i].Material)
+                {
+                    yield return ($"modifiers[{i}].material", "This material is already listed. Only the first one counts.");
+                }
+            }
+        }
+    }
 }
 
 /// <summary>Something brief that is seen and heard, such as sparks or an explosion: bursts of particles, a sound, or both.</summary>

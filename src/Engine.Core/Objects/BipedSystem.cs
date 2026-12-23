@@ -68,10 +68,41 @@ public sealed class BipedSystem
         var tag = (BipedTag)_world.Objects.GetDefinition(handle);
         ref readonly ActorData actor = ref _world.Actors.Get(handle);
         ActorVariantTag? variant = actor.IsActive ? _world.Actors.GetTags(actor).Variant : null;
-        return (
-            variant?.BodyVitality > 0 ? variant.BodyVitality : tag.Health,
-            variant?.ShieldVitality > 0 ? variant.ShieldVitality : tag.Shield);
+        float health = variant?.BodyVitality > 0 ? variant.BodyVitality : tag.Health;
+        float shield = variant?.ShieldVitality > 0 ? variant.ShieldVitality : tag.Shield;
+        if (IsScaled(handle, out bool isFriend))
+        {
+            health *= _world.Level.Globals.FindVitality(_world.Difficulty, isFriend);
+            shield *= _world.Level.Globals.FindShield(_world.Difficulty, isFriend);
+        }
+
+        return (health, shield);
     }
+
+    /// <summary>
+    /// True for a biped that the difficulty changes: only actors, never a player
+    /// and never a biped placed by itself, as in Halo.
+    /// </summary>
+    /// <param name="isFriend">True if it is on the player's side.</param>
+    private bool IsScaled(DatumHandle handle, out bool isFriend)
+    {
+        isFriend = false;
+        if (!_world.Objects.Exists(handle) || _world.Objects.Get(handle).Type != ObjectType.Biped || !_world.Actors.Get(handle).IsActive)
+        {
+            return false;
+        }
+
+        isFriend = !Senses.AreEnemies(Get(handle).Team, Team.Player);
+        return true;
+    }
+
+    /// <summary>How many times as much a biped's shots hurt because of the difficulty.</summary>
+    internal float FindDamageScale(DatumHandle handle) =>
+        IsScaled(handle, out bool isFriend) ? _world.Level.Globals.FindDamage(_world.Difficulty, isFriend) : 1;
+
+    /// <summary>The side a biped is on, or none if it is gone or is not a biped.</summary>
+    internal Team FindTeam(DatumHandle handle) =>
+        _world.Objects.Exists(handle) && _world.Objects.Get(handle).Type == ObjectType.Biped ? Get(handle).Team : Team.None;
 
     /// <summary>Gives a new biped the weapons its tag says it starts with.</summary>
     /// <param name="instead">A weapon to have in its hands instead of that one, or null.</param>
@@ -216,33 +247,110 @@ public sealed class BipedSystem
         biped.Pitch += Math.Clamp(pitch - biped.Pitch, -most, most);
     }
 
-    /// <summary>Hurts a biped, and removes it if that was too much.</summary>
+    /// <summary>Hurts a biped by a plain amount, with nothing known about what did it.</summary>
     /// <param name="attacker">Whoever did it, or none if that is not clear.</param>
-    internal void Hurt(DatumHandle handle, float damage, Vector3 push, DatumHandle attacker)
+    internal void Hurt(DatumHandle handle, float damage, Vector3 push, DatumHandle attacker) =>
+        Hurt(handle, new DamageHit { Amount = damage, Push = push, Attacker = attacker, Team = FindTeam(attacker) });
+
+    /// <summary>
+    /// Hurts a biped, and removes it if that was too much. The steps and their
+    /// order are Halo: Combat Evolved's: the part that was hit, then the shield,
+    /// then the body. Two things differ from it. What breaks through a shield is
+    /// counted as it was before the shield's own multipliers, so those are not
+    /// applied to the body as well. And a biped dies when its health reaches 0,
+    /// not only when it goes below.
+    /// </summary>
+    internal void Hurt(DatumHandle handle, in DamageHit hit)
     {
         ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
         var tag = (BipedTag)_world.Objects.GetDefinition(handle);
-        biped.Velocity += push / tag.Mass;
-        if (damage <= 0)
+        biped.Velocity += hit.Push / tag.Mass;
+        if (hit.Amount <= 0)
         {
             return;
         }
 
-        float absorbed = Math.Min(biped.Shield, damage);
-        biped.Shield -= absorbed;
-        biped.Health -= damage - absorbed;
-        biped.LastHurt = _world.Tick;
+        // The part that was hit. An explosion, or anything else that lands nowhere in particular, has a part of its own.
+        float feet = _world.Objects.Get(handle).Position.Y - tag.Size.Y / 2;
+        BipedMaterial? part = hit.IsDirect ? tag.FindMaterial(hit.Point.Y - feet) : tag.FindIndirectMaterial();
+        DamageEffectTag? effect = hit.Effect;
+        bool isFriendly = hit.Team != Team.None && !Senses.AreEnemies(hit.Team, biped.Team);
+        (float mostHealth, float mostShield) = FindVitality(handle);
+
+        // The shield. A part can let some of a hit past it, but not a hit from a friend.
+        float shieldBefore = biped.Shield;
+        float left = hit.Amount;
+        if (mostShield > 0 && effect?.Has(DamageFlags.SkipsShields) != true)
+        {
+            float atShield = isFriendly ? hit.Amount : (1 - (part?.ShieldLeak ?? 0)) * hit.Amount;
+            if (biped.Shield > 0)
+            {
+                float scale = (part?.ShieldDamageMultiplier ?? 1) * (effect?.FindModifier(tag.ShieldMaterial) ?? 1);
+                float points = atShield * scale;
+                left -= atShield;
+                if (points <= biped.Shield)
+                {
+                    biped.Shield -= points;
+                }
+                else
+                {
+                    // The shield is gone, and what it could not take goes on to the body.
+                    left += (points - biped.Shield) / scale;
+                    biped.Shield = 0;
+                }
+            }
+
+            if (atShield >= tag.MinimumStunDamage || biped.Shield <= 0)
+            {
+                biped.LastShieldHit = _world.Tick;
+            }
+        }
+
+        // The body.
+        float hurt = 0;
+        if (effect?.Has(DamageFlags.OnlyHurtsShields) != true)
+        {
+            hurt = (part?.BodyDamageMultiplier ?? 1) * left * (effect?.FindModifier(part?.MaterialType ?? MaterialType.Flesh) ?? 1);
+            hurt *= isFriendly ? 1 - tag.FriendlyDamageResistance : 1;
+
+            // A headshot kills if anything at all got through. Never a player, as in Halo's campaign.
+            if (hurt > 0 && part is { IsHead: true } && effect?.Has(DamageFlags.CanCauseHeadshots) == true
+                && handle != _world.State.Player.Biped)
+            {
+                hurt = Math.Max(hurt, biped.Health);
+            }
+
+            biped.Health -= hurt;
+        }
+
+        bool wasFelt = biped.Shield < shieldBefore || hurt > 0;
+        biped.LastHurt = wasFelt ? _world.Tick : biped.LastHurt;
         if (biped.Health > 0)
         {
-            // A hit that takes a quarter of its health at once is a bad one.
-            _world.Actors.Speech.Say(handle, absorbed >= damage ? DialogueSlot.PainShield
-                : damage - absorbed >= FindVitality(handle).Health / 4 ? DialogueSlot.PainBodyMajor : DialogueSlot.PainBodyMinor);
-            _world.Actors.NoticePain(handle, attacker);
+            if (wasFelt)
+            {
+                // A hit that takes a quarter of its health at once is a bad one.
+                _world.Actors.Speech.Say(handle, hurt <= 0 ? DialogueSlot.PainShield
+                    : hurt >= mostHealth / 4 ? DialogueSlot.PainBodyMajor : DialogueSlot.PainBodyMinor);
+            }
+
+            _world.Actors.NoticePain(handle, hit.Attacker);
             return;
         }
 
-        // One blow that would take half its health by itself makes for a louder end than the last of many small ones.
-        _world.Actors.Speech.Say(handle, damage >= FindVitality(handle).Health / 2 ? DialogueSlot.DeathViolent : DialogueSlot.DeathQuiet);
+        // One blow that takes half its health by itself makes for a louder end than the last of many small ones.
+        Die(handle, hit.Attacker, isViolent: hurt >= mostHealth / 2);
+    }
+
+    /// <summary>Removes a biped as if it had died, whatever it is made of.</summary>
+    internal void Kill(DatumHandle handle) => Die(handle, DatumHandle.None, isViolent: true);
+
+    private void Die(DatumHandle handle, DatumHandle attacker, bool isViolent)
+    {
+        ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
+        var tag = (BipedTag)_world.Objects.GetDefinition(handle);
+        biped.Health = 0;
+        _world.Actors.Speech.Say(handle, isViolent ? DialogueSlot.DeathViolent : DialogueSlot.DeathQuiet);
         if (attacker != handle && _world.Objects.Exists(attacker) && _world.Objects.Get(attacker).Type == ObjectType.Biped
             && Senses.AreEnemies(biped.Team, Get(attacker).Team))
         {
@@ -267,9 +375,11 @@ public sealed class BipedSystem
     private void Recharge(ref BipedData biped, BipedTag tag)
     {
         float most = FindVitality(biped.Object).Shield;
-        if (biped.Shield < most && _world.Tick >= biped.LastHurt + EngineInfo.ToTicks(tag.ShieldDelay))
+        if (biped.Shield < most && _world.Tick >= biped.LastShieldHit + EngineInfo.ToTicks(tag.ShieldDelay))
         {
-            biped.Shield = Math.Min(biped.Shield + tag.ShieldRecharge * EngineInfo.SecondsPerTick, most);
+            float rate = tag.ShieldRecharge
+                * (IsScaled(biped.Object, out bool isFriend) ? _world.Level.Globals.FindRecharge(_world.Difficulty, isFriend) : 1);
+            biped.Shield = Math.Min(biped.Shield + rate * EngineInfo.SecondsPerTick, most);
         }
     }
 

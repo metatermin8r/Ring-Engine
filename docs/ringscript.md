@@ -101,10 +101,15 @@ safe.
 | `(game_revert)` | The same, for testing |
 | `(game_reverted)` | True during the first tick after going back |
 | `(game_won)` | Marks the level as won |
+| `(game_difficulty_get)` | How hard the level is: `easy`, `normal`, `hard` or `impossible` |
+| `(game_difficulty_set hard)` | Sets it for the next time the level starts |
 
 Asking for a save while one is waiting replaces the one that was waiting. Use the
 unsafe kind at the start of a level, so that dying always has somewhere to go back to.
 Call a save off when the situation is already lost.
+
+The four difficulties are words of the language, so `(= (game_difficulty_get) hard)`
+needs no quotes. What each one changes is in [the sandbox](sandbox.md).
 
 ```
 (script startup landing

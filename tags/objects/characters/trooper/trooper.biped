@@ -21,6 +21,30 @@
   "shield": 100,
   "shield_delay": 4,
   "shield_recharge": 50,
+  "shield_material": "energy_shield",
+  "minimum_stun_damage": 0,
+  "friendly_damage_resistance": 0,
+  "materials": [
+    {
+      "name": "head",
+      "flags": ["head"],
+      "material_type": "armor",
+      "heights": [1.55, 10],
+      "shield_leak": 0,
+      "shield_damage_multiplier": 1,
+      "body_damage_multiplier": 1
+    },
+    {
+      "name": "body",
+      "flags": [],
+      "material_type": "armor",
+      "heights": [0, 10],
+      "shield_leak": 0,
+      "shield_damage_multiplier": 1,
+      "body_damage_multiplier": 1
+    }
+  ],
+  "indirect_damage_material": 1,
   "weapon": "objects/weapons/rifle/rifle.weapon",
   "second_weapon": "objects/weapons/pistol/pistol.weapon",
   "grenade": "objects/weapons/grenade/frag.projectile",

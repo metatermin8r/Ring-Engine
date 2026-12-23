@@ -52,6 +52,15 @@ internal static class SaveVerbs
                 context.World.Saves.Win();
                 return ScriptValue.Void;
             }),
+        new("game_difficulty_get", ScriptType.Difficulty, [], "How hard the level is: easy, normal, hard or impossible.",
+            (context, arguments) => new ScriptValue((int)context.World.Difficulty, ScriptType.Difficulty)),
+        new("game_difficulty_set", ScriptType.Void, [ScriptType.Difficulty],
+            "Sets how hard the level will be the next time it starts. It does not change the level that is running.",
+            (context, arguments) =>
+            {
+                context.World.State.WantedDifficulty = arguments[0].Bits;
+                return ScriptValue.Void;
+            }),
     ];
 
     private static ScriptVerb Ask(string name, SaveKind kind, string help) => new(name, ScriptType.Void, [], help,

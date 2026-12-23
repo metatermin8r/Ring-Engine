@@ -84,7 +84,12 @@ public struct BipedData
 
     public int Grenades;
     public int NextGrenade;
+
+    /// <summary>The last tick it lost any shield or health.</summary>
     public int LastHurt;
+
+    /// <summary>The last tick a hit held up its shield's return.</summary>
+    public int LastShieldHit;
 
     /// <summary>1 when standing on something.</summary>
     public int IsOnGround;
@@ -147,6 +152,9 @@ public struct ProjectileData
 
     /// <summary>How many times as much it hurts, because of who fired it.</summary>
     public float DamageScale;
+
+    /// <summary>The side of whoever fired it. None if nobody did.</summary>
+    public Team Team;
 }
 
 /// <summary>The rest of an effect. Where each particle is follows from these, so particles are never stored.</summary>

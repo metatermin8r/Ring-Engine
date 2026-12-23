@@ -4,5 +4,8 @@
   "damage_lower_bound": 0,
   "damage_upper_bound": [9, 9],
   "push": 14,
-  "radius": 0
+  "radius": 0,
+  "category": "bullet",
+  "flags": [],
+  "modifiers": []
 }

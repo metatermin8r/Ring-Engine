@@ -28,7 +28,10 @@ public sealed class ProjectileSystem
             ref ProjectileData projectile = ref Pool.Get(_world.Objects.Get(handle).Details);
             projectile.Owner = owner;
             projectile.Velocity = direction * (speed > 0 ? speed : ((ProjectileTag)what.Tag).Speed);
-            projectile.DamageScale = damageScale;
+
+            // Who fired it may be gone by the time it lands, so what matters about them is kept with it.
+            projectile.DamageScale = damageScale * _world.Bipeds.FindDamageScale(owner);
+            projectile.Team = _world.Bipeds.FindTeam(owner);
         }
     }
 
@@ -107,7 +110,16 @@ public sealed class ProjectileSystem
         _world.Effects.Create(tag.ImpactEffect.Slot, point, surface.Normal);
         if (tag.ImpactDamage.Tag is DamageEffectTag damage)
         {
-            Damage.Apply(_world, surface.Handle, Damage.Pick(_world, damage, 1) * projectile.DamageScale, direction * damage.Push, point, projectile.Owner);
+            Damage.Apply(_world, surface.Handle, new DamageHit
+            {
+                Effect = damage,
+                Amount = Damage.Pick(_world, damage, 1) * projectile.DamageScale,
+                Push = direction * damage.Push,
+                Point = point,
+                IsDirect = true,
+                Attacker = projectile.Owner,
+                Team = projectile.Team,
+            });
         }
 
         _world.Actors.MakeNoise(tag.ImpactNoise, point, projectile.Owner, isAtSource: false);
@@ -142,7 +154,7 @@ public sealed class ProjectileSystem
         _world.Effects.Create(tag.DetonationEffect.Slot, center, normal);
         if (tag.DetonationDamage.Tag is DamageEffectTag damage)
         {
-            Damage.Explode(_world, damage, center + normal * 0.05f, projectile.DamageScale);
+            Damage.Explode(_world, damage, center + normal * 0.05f, projectile.DamageScale, projectile.Owner, projectile.Team);
         }
     }
 
@@ -150,82 +162,6 @@ public sealed class ProjectileSystem
     {
         float yaw = MathF.Atan2(-direction.X, -direction.Z);
         return Quaternion.CreateFromYawPitchRoll(yaw, MathF.Asin(Math.Clamp(direction.Y, -1, 1)), 0);
-    }
-}
-
-/// <summary>Works out who gets hurt and what gets pushed.</summary>
-internal static class Damage
-{
-    /// <summary>Hurts and pushes one object.</summary>
-    /// <param name="attacker">Whoever did it, or none if the victim could not tell.</param>
-    public static void Apply(World world, DatumHandle target, float damage, Vector3 push, Vector3 point, DatumHandle attacker)
-    {
-        if (!world.Objects.Exists(target))
-        {
-            return;
-        }
-
-        if (world.Objects.Get(target).Type == ObjectType.Biped)
-        {
-            world.Bipeds.Hurt(target, damage, push, attacker);
-        }
-        else
-        {
-            world.Physics.Push(target, push, point);
-        }
-    }
-
-    /// <summary>Works out how much something hurts this time.</summary>
-    /// <param name="strength">1 for a direct hit, down to 0 at the edge of an explosion.</param>
-    public static float Pick(World world, DamageEffectTag damage, float strength)
-    {
-        TagBounds most = damage.DamageUpperBound;
-
-        // With nothing to choose between, leave the random numbers alone.
-        float upper = most.Min == most.Max ? most.Min : most.Min + (most.Max - most.Min) * world.State.Random.NextUnit();
-        return damage.DamageLowerBound + (upper - damage.DamageLowerBound) * strength;
-    }
-
-    /// <summary>Hurts and pushes everything in reach that is not behind a wall.</summary>
-    /// <param name="scale">How many times as much it hurts.</param>
-    public static void Explode(World world, DamageEffectTag damage, Vector3 center, float scale)
-    {
-        if (damage.Radius <= 0)
-        {
-            return;
-        }
-
-        foreach (DatumHandle handle in world.Objects)
-        {
-            ObjectData data = world.Objects.Get(handle);
-            bool canBeHit = data.Type is ObjectType.Crate or ObjectType.Biped
-                || (data.Type == ObjectType.Weapon && world.State.Weapons.Get(data.Details).Owner.IsNone);
-            if (!canBeHit)
-            {
-                continue;
-            }
-
-            // Measure to its nearest side, roughly, so that big things are not hard to hit.
-            Vector3 size = ((IAppearance)world.Objects.GetDefinition(handle)).Size;
-            Vector3 away = data.Position - center;
-            float toCenter = away.Length();
-            float distance = Math.Max(toCenter - Math.Min(size.X, Math.Min(size.Y, size.Z)) / 2, 0);
-            if (distance >= damage.Radius)
-            {
-                continue;
-            }
-
-            Vector3 direction = toCenter > 0.01f ? away / toCenter : Vector3.UnitY;
-            if (RayCaster.Cast(world, center, direction, toCenter, RayTarget.Scenery) is not null)
-            {
-                continue;
-            }
-
-            // Lift things a little, which looks better than sliding them along the ground.
-            float strength = 1 - distance / damage.Radius;
-            Vector3 push = Vector3.Normalize(direction + new Vector3(0, 0.4f, 0)) * damage.Push * strength;
-            Apply(world, handle, Pick(world, damage, strength) * scale, push, data.Position - direction * 0.1f, DatumHandle.None);
-        }
     }
 }
 

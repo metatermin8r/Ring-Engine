@@ -271,10 +271,10 @@ internal sealed class TestLevel : IDisposable
     }
 
     /// <summary>Starts the level. The world lasts as long as this does.</summary>
-    public World Start(Level? level = null, ulong seed = 0)
+    public World Start(Level? level = null, ulong seed = 0, Difficulty difficulty = Difficulty.Normal)
     {
         var output = new TextScriptOutput(Log);
-        var world = new World(level ?? Load(), output, seed);
+        var world = new World(level ?? Load(), output, seed, difficulty);
         output.World = world;
         _worlds.Add(world);
         return world;

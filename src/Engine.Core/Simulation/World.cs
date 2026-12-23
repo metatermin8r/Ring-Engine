@@ -3,6 +3,7 @@ using Engine.Core.Navigation;
 using Engine.Core.Objects;
 using Engine.Core.Physics;
 using Engine.Core.Scripting;
+using Engine.Core.Tags;
 
 namespace Engine.Core.Simulation;
 
@@ -13,7 +14,8 @@ namespace Engine.Core.Simulation;
 /// </summary>
 public sealed class World : IDisposable
 {
-    public World(Level level, IScriptOutput output, ulong seed = 0)
+    /// <param name="difficulty">How hard it is. It stays that way until the level is started again at another.</param>
+    public World(Level level, IScriptOutput output, ulong seed = 0, Difficulty difficulty = Difficulty.Normal)
     {
         Level = level;
         Output = output;
@@ -29,7 +31,7 @@ public sealed class World : IDisposable
         Player = new PlayerSystem(this);
         Scripts = new ScriptSystem(this);
         Saves = new SaveSystem(this);
-        Reset(seed);
+        Reset(seed, difficulty);
     }
 
     /// <summary>What the state was built from.</summary>
@@ -74,10 +76,19 @@ public sealed class World : IDisposable
     /// <summary>Frees the physics library's memory straight away. Otherwise it goes whenever .NET gets to it.</summary>
     public void Dispose() => Physics.Dispose();
 
-    /// <summary>Starts the level again from the beginning.</summary>
-    public void Reset(ulong seed)
+    /// <summary>How hard the level is.</summary>
+    public Difficulty Difficulty => State.Difficulty;
+
+    /// <summary>
+    /// Starts the level again from the beginning. It is as hard as before, unless
+    /// a script has asked for another difficulty with <c>game_difficulty_set</c>.
+    /// </summary>
+    public void Reset(ulong seed) => Reset(seed, (Difficulty)State.WantedDifficulty);
+
+    /// <summary>Starts the level again from the beginning, at a chosen difficulty.</summary>
+    public void Reset(ulong seed, Difficulty difficulty)
     {
-        State.Clear(Level.Fingerprint, seed);
+        State.Clear(Level.Fingerprint, seed, difficulty);
         Navigation.UseLevel();
         Actors.StartLevel();
         Objects.CreateLevel();

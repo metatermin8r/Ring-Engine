@@ -524,7 +524,7 @@ public sealed class StructureTests : IDisposable
         Assert.True(RayCaster.Cast(world, new Vector3(-4, 1, -6), Vector3.UnitZ, 100, RayTarget.Solid)!.Value.IsStructure);
 
         // A hit on the level does no harm to anything and stops the shot: nothing here can be damaged by it.
-        Damage.Apply(world, DatumHandle.None, 100, Vector3.Zero, eye, world.Player.Biped);
+        Damage.Apply(world, DatumHandle.None, new DamageHit { Amount = 100, Point = eye, Attacker = world.Player.Biped });
         Assert.True(world.Objects.Exists(world.Player.Biped));
     }
 

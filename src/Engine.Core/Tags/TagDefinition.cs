@@ -317,7 +317,8 @@ public sealed class TagTypes
         typeof(BitmapTag),
         typeof(SoundTag),
         typeof(DialogueTag),
-        typeof(PhysicsSettingsTag));
+        typeof(PhysicsSettingsTag),
+        typeof(GlobalsTag));
 
     public ImmutableArray<TagDefinition> All { get; }
 

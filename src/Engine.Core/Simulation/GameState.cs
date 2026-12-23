@@ -5,6 +5,7 @@ using Engine.Core.Navigation;
 using Engine.Core.Objects;
 using Engine.Core.Physics;
 using Engine.Core.Scripting;
+using Engine.Core.Tags;
 
 namespace Engine.Core.Simulation;
 
@@ -43,7 +44,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 14;
+    private const int CurrentVersion = 15;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -76,6 +77,12 @@ public sealed class GameState
         get => _header.Items[0].Tick;
         internal set => _header.Items[0].Tick = value;
     }
+
+    /// <summary>How hard the level is. The same from its start to its end.</summary>
+    public Difficulty Difficulty => (Difficulty)_header.Items[0].Difficulty;
+
+    /// <summary>What a script has asked for the next time the level starts. Until one asks, the same as now.</summary>
+    internal ref int WantedDifficulty => ref _header.Items[0].WantedDifficulty;
 
     internal ref SimulationRandom Random => ref _header.Items[0].Random;
 
@@ -132,7 +139,7 @@ public sealed class GameState
 
     internal ScriptState Scripts { get; } = new();
 
-    internal void Clear(ulong fingerprint, ulong seed)
+    internal void Clear(ulong fingerprint, ulong seed, Difficulty difficulty)
     {
         foreach (IStateSection section in _sections)
         {
@@ -140,7 +147,13 @@ public sealed class GameState
         }
 
         _identity.Items[0] = new Identity { Fingerprint = fingerprint, Version = CurrentVersion };
-        _header.Items[0] = new Header { Random = new SimulationRandom(seed), Spare = 0 };
+        _header.Items[0] = new Header
+        {
+            Random = new SimulationRandom(seed),
+            Difficulty = (int)difficulty,
+            WantedDifficulty = (int)difficulty,
+            Spare = 0,
+        };
     }
 
     /// <summary>Makes the state belong to an edited version of its level. Earlier saves no longer load.</summary>
@@ -231,6 +244,10 @@ public sealed class GameState
         public int SpeechCount;
 
         public int IsSpeechOff;
+
+        public int Difficulty;
+
+        public int WantedDifficulty;
 
         /// <summary>Fills the gap that would otherwise be left at the end.</summary>
         public int Spare;

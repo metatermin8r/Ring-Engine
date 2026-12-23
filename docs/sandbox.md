@@ -34,9 +34,10 @@ biped ── weapon ── projectile ──┬── damage_effect   what it do
 | `biped` | Something that walks: size, speed, jump, health, shield, and what it carries |
 | `weapon` | What it fires, how fast, how accurately, and how much it holds |
 | `projectile` | How it flies, and whether it goes off on impact or on a timer |
-| `damage_effect` | How much it hurts, how hard it pushes, and how far an explosion reaches |
+| `damage_effect` | How much it hurts, what it does more or less to, how hard it pushes, and how far an explosion reaches |
 | `effect` | Bursts of particles, a [sound](sound.md), or both |
 | `device_machine` | A door: how fast it opens, when it opens by itself, and what it sounds like |
+| `globals` | Values for the whole game: so far, what each difficulty changes |
 
 A level needs a `player` and at least one player start. [Builder](builder.md) places
 starts, bipeds and weapons.
@@ -117,6 +118,61 @@ none, it stays where it is.
 
 A level can hold 32 machines.
 
+## Damage
+
+A hit on a biped goes through three steps, in Halo: Combat Evolved's order.
+
+1. **The part.** A biped's `materials` are its parts. Each covers a band of its height,
+   and a hit lands on the first part that covers where it struck. An explosion lands on
+   the `indirect_damage_material`. A biped with no parts is flesh all over.
+2. **The shield.** The part's `shield_leak` is the share that goes past the shield. The
+   shield loses the rest, times the part's `shield_damage_multiplier` and the effect's
+   modifier for the biped's `shield_material`. What the shield cannot take goes on to
+   the body.
+3. **The body.** What reaches it is multiplied by the part's `body_damage_multiplier`
+   and the effect's modifier for the part's material.
+
+A `damage_effect` lists the materials it does more or less to in `modifiers`. A material
+it does not list takes the hit as it is, and a scale of 0 does nothing at all. The
+materials are a fixed list in code: flesh, armor, heavy armor, machine, energy shield
+and hand shield.
+
+| Flag on a damage effect | What it does |
+|---|---|
+| `can_cause_headshots` | A hit on a part marked `head` kills, if any of it reaches the body. Never a player. |
+| `skips_shields` | Goes straight to the body, and does not hold up the shield's return |
+| `only_hurts_shields` | Whatever the shield does not take is lost |
+| `does_not_hurt_owner` | An explosion leaves whoever set it off alone |
+| `does_not_hurt_friends` | An explosion leaves their friends alone as well |
+
+- A hit from a friend never leaks past the shield, and the body shrugs off its
+  `friendly_damage_resistance`.
+- The shield starts to come back `shield_delay` after the last hit that sent at least
+  `minimum_stun_damage` at it. A hit on an empty shield always counts.
+- `category` says what kind of thing did the damage. Nothing reads it yet.
+
+**Two things differ from Halo: Combat Evolved,** so hits to kill worked out from its
+numbers can be wrong here. What breaks through a shield is multiplied by the body's
+numbers only, where Halo multiplies it by the shield's as well. And a biped dies when
+its health reaches 0, where in Halo it must go below.
+
+**A part is a band of height** because bipeds here are capsules. Halo marks the
+surfaces of a collision model instead.
+
+The trooper has a head above 1.55 m, and the pistol can cause headshots.
+
+### Difficulty
+
+A level is easy, normal, hard or impossible from its start to its end. The `globals`
+tag that its scenario names has a value for each, for the player's enemies and for
+their friends: damage done, most health, most shield, and how fast a shield comes
+back. Only actors are changed. A player is not, and neither is a biped placed by
+itself, as in Halo.
+
+`(game_difficulty_set hard)` in the console sets it for the next time the level
+starts, and Builder's bar shows it when it is not normal. A scenario with no `globals`
+is the same at every difficulty.
+
 ## Scripts
 
 Scripts can use `object_health`, `object_damage` and `object_push` on named objects.
@@ -165,5 +221,7 @@ win a tie with any object.
 
 Characters [fight back](actors.md) and take cover, and [move their limbs](animation.md) to run, fire, reload
 and aim. Nobody leaves a body behind.
-There is no melee, crouching or falling damage. Of Halo's devices there are only doors:
+There is no melee, crouching or falling damage. Of Halo's damage rules, shields that
+fail as they weaken, stun, parts that can be shot off and the screen's response to a hit
+are not built, and difficulty does not yet change how actors shoot or how many there are. Of Halo's devices there are only doors:
 no platforms, switches or lights.

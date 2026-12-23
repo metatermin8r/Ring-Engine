@@ -24,6 +24,8 @@ public enum ScriptType
     TriggerVolume,
     /// <summary>A cutscene flag of the level, as an index. Written as a bare name.</summary>
     CutsceneFlag,
+    /// <summary>How hard the game is: easy, normal, hard or impossible, written as a bare word.</summary>
+    Difficulty,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
 }

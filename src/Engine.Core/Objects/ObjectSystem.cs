@@ -150,7 +150,7 @@ public sealed class ObjectSystem
 
             if (data.Type == ObjectType.Biped)
             {
-                _world.Bipeds.Hurt(handle, float.MaxValue, Vector3.Zero, DatumHandle.None);
+                _world.Bipeds.Kill(handle);
             }
             else if (data.Type != ObjectType.Weapon || _world.State.Weapons.Get(data.Details).Owner.IsNone)
             {

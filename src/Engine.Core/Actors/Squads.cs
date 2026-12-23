@@ -417,7 +417,7 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
         {
             if (IsIn(Actors[details.Index], ai))
             {
-                world.Bipeds.Hurt(world.State.Bipeds.Get(details).Object, float.MaxValue, Vector3.Zero, DatumHandle.None);
+                world.Bipeds.Kill(world.State.Bipeds.Get(details).Object);
             }
         }
     }

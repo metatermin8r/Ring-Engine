@@ -174,6 +174,8 @@ public sealed class ScriptSystem
                 return name.Length > 0 ? $"{name} ({kind})" : $"{kind} {value.AsHandle}";
             case ScriptType.Object:
                 return "none";
+            case ScriptType.Difficulty:
+                return ((Tags.Difficulty)value.Bits).ToString().ToLowerInvariant();
             case ScriptType.ObjectList:
                 Span<DatumHandle> items = stackalloc DatumHandle[ScriptLimits.ObjectListItems];
                 int count = ReadList(value, items);

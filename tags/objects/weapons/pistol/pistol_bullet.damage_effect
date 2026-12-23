@@ -4,5 +4,8 @@
   "damage_lower_bound": 0,
   "damage_upper_bound": [28, 28],
   "push": 45,
-  "radius": 0
+  "radius": 0,
+  "category": "bullet",
+  "flags": ["can_cause_headshots"],
+  "modifiers": []
 }

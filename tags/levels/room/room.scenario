@@ -3,6 +3,7 @@
   "version": 2,
   "description": "A room of plain brushes, for trying level geometry. Its walls and floors are made by scripts/make-room.cs.",
   "physics": "globals/default.physics_settings",
+  "globals": "globals/globals.globals",
   "structure": "levels/room/room.structure",
   "player": "objects/characters/trooper/trooper.biped",
   "player_starts": [

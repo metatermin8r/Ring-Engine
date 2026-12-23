@@ -1,0 +1,244 @@
+namespace Engine.Core.Tags;
+
+/// <summary>
+/// What something is made of, as far as getting hurt goes. The list is fixed here,
+/// as in Halo: Combat Evolved. A damage effect has a modifier for each, and a new
+/// kind of character with its own weaknesses needs a new entry.
+/// </summary>
+public enum MaterialType
+{
+    /// <summary>A living body with nothing over it. What a biped is made of if it does not say.</summary>
+    Flesh,
+    /// <summary>A body in armor.</summary>
+    Armor,
+    /// <summary>Armor that most weapons can hardly mark.</summary>
+    HeavyArmor,
+    /// <summary>A robot or other machine.</summary>
+    Machine,
+    /// <summary>The shield around a whole body. What a biped's shield is made of if it does not say.</summary>
+    EnergyShield,
+    /// <summary>A shield that is carried and only covers what is behind it.</summary>
+    HandShield,
+}
+
+/// <summary>The kind of thing that did the damage. Nothing reads it yet: it is for what characters say.</summary>
+public enum DamageCategory
+{
+    None,
+    Falling,
+    Bullet,
+    Grenade,
+    HighExplosive,
+    Sniper,
+    Melee,
+    Flame,
+    MountedWeapon,
+    Vehicle,
+    Energy,
+    Shotgun,
+}
+
+[Flags]
+public enum DamageFlags
+{
+    None = 0,
+    /// <summary>An explosion leaves whoever set it off alone.</summary>
+    DoesNotHurtOwner = 1 << 0,
+    /// <summary>A hit on the head kills at once, if any of it gets past the shield. Never works on a player.</summary>
+    CanCauseHeadshots = 1 << 1,
+    /// <summary>An explosion leaves alone everyone who is not an enemy of whoever set it off.</summary>
+    DoesNotHurtFriends = 1 << 2,
+    /// <summary>Whatever the shield does not take is lost.</summary>
+    OnlyHurtsShields = 1 << 3,
+    /// <summary>Goes straight to the body, and does not hold up the shield's return.</summary>
+    SkipsShields = 1 << 4,
+}
+
+/// <summary>How much more or less a damage effect does to one material.</summary>
+public sealed class DamageModifier : TagStruct
+{
+    [TagField("The material.")]
+    public MaterialType Material { get; private set; }
+
+    [TagField("Damage to it is multiplied by this. 0 does nothing at all to it.", Min = 0, Max = 1_000)]
+    public float Scale { get; private set; } = 1;
+}
+
+[Flags]
+public enum BipedMaterialFlags
+{
+    None = 0,
+    /// <summary>A hit here can be a headshot.</summary>
+    Head = 1 << 0,
+}
+
+/// <summary>One part of a biped, and how it takes damage.</summary>
+public sealed class BipedMaterial : TagStruct
+{
+    [TagField("What to call it, such as head or legs.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("Things to turn on.")]
+    public BipedMaterialFlags Flags { get; private set; }
+
+    [TagField("What it is made of, which picks the damage effect's modifier.")]
+    public MaterialType MaterialType { get; private set; }
+
+    [TagField("The part of the biped it covers: from this far above its feet, to this far.", Unit = "m", Min = 0, Max = 10)]
+    public TagBounds Heights { get; private set; } = new(0, 10);
+
+    [TagField("How much of a hit here goes past the shield to the body. 1 means the shield does not cover it.", Min = 0, Max = 1)]
+    public float ShieldLeak { get; private set; }
+
+    [TagField("Damage to the shield from a hit here is multiplied by this.", Min = 0, Max = 1_000)]
+    public float ShieldDamageMultiplier { get; private set; } = 1;
+
+    [TagField("Damage to the body from a hit here is multiplied by this.", Min = 0, Max = 1_000)]
+    public float BodyDamageMultiplier { get; private set; } = 1;
+
+    public bool IsHead => (Flags & BipedMaterialFlags.Head) != 0;
+}
+
+/// <summary>How hard the game is. Chosen when a level starts, and the same until it ends.</summary>
+public enum Difficulty
+{
+    Easy,
+    Normal,
+    Hard,
+    Impossible,
+}
+
+/// <summary>
+/// Values for the whole game, as in Halo: Combat Evolved. A scenario names the one
+/// it uses. So far it holds the part of the difficulty table that damage needs:
+/// each row has a value for every difficulty, and 1 changes nothing.
+/// </summary>
+[Tag("globals", 1)]
+public sealed class GlobalsTag : Tag
+{
+    private const float Most = 100;
+
+    [TagField("Damage done by actors who are the player's enemies is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasyEnemyDamage { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalEnemyDamage { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardEnemyDamage { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleEnemyDamage { get; private set; } = 1;
+
+    [TagField("The most health an enemy actor can have is multiplied by this on easy.", Min = 0.01f, Max = Most)]
+    public float EasyEnemyVitality { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0.01f, Max = Most)]
+    public float NormalEnemyVitality { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0.01f, Max = Most)]
+    public float HardEnemyVitality { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0.01f, Max = Most)]
+    public float ImpossibleEnemyVitality { get; private set; } = 1;
+
+    [TagField("The most shield an enemy actor can have is multiplied by this on easy.", Min = 0.01f, Max = Most)]
+    public float EasyEnemyShield { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0.01f, Max = Most)]
+    public float NormalEnemyShield { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0.01f, Max = Most)]
+    public float HardEnemyShield { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0.01f, Max = Most)]
+    public float ImpossibleEnemyShield { get; private set; } = 1;
+
+    [TagField("How fast an enemy actor's shield comes back is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasyEnemyRecharge { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalEnemyRecharge { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardEnemyRecharge { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleEnemyRecharge { get; private set; } = 1;
+
+    [TagField("Damage done by actors who are on the player's side is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasyFriendDamage { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalFriendDamage { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardFriendDamage { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleFriendDamage { get; private set; } = 1;
+
+    [TagField("The most health a friendly actor can have is multiplied by this on easy.", Min = 0.01f, Max = Most)]
+    public float EasyFriendVitality { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0.01f, Max = Most)]
+    public float NormalFriendVitality { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0.01f, Max = Most)]
+    public float HardFriendVitality { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0.01f, Max = Most)]
+    public float ImpossibleFriendVitality { get; private set; } = 1;
+
+    [TagField("The most shield a friendly actor can have is multiplied by this on easy.", Min = 0.01f, Max = Most)]
+    public float EasyFriendShield { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0.01f, Max = Most)]
+    public float NormalFriendShield { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0.01f, Max = Most)]
+    public float HardFriendShield { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0.01f, Max = Most)]
+    public float ImpossibleFriendShield { get; private set; } = 1;
+
+    [TagField("How fast a friendly actor's shield comes back is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasyFriendRecharge { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalFriendRecharge { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardFriendRecharge { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleFriendRecharge { get; private set; } = 1;
+
+    /// <param name="isFriend">True for an actor on the player's side, false for one of the player's enemies.</param>
+    public float FindDamage(Difficulty difficulty, bool isFriend) => isFriend
+        ? Pick(difficulty, EasyFriendDamage, NormalFriendDamage, HardFriendDamage, ImpossibleFriendDamage)
+        : Pick(difficulty, EasyEnemyDamage, NormalEnemyDamage, HardEnemyDamage, ImpossibleEnemyDamage);
+
+    /// <inheritdoc cref="FindDamage"/>
+    public float FindVitality(Difficulty difficulty, bool isFriend) => isFriend
+        ? Pick(difficulty, EasyFriendVitality, NormalFriendVitality, HardFriendVitality, ImpossibleFriendVitality)
+        : Pick(difficulty, EasyEnemyVitality, NormalEnemyVitality, HardEnemyVitality, ImpossibleEnemyVitality);
+
+    /// <inheritdoc cref="FindDamage"/>
+    public float FindShield(Difficulty difficulty, bool isFriend) => isFriend
+        ? Pick(difficulty, EasyFriendShield, NormalFriendShield, HardFriendShield, ImpossibleFriendShield)
+        : Pick(difficulty, EasyEnemyShield, NormalEnemyShield, HardEnemyShield, ImpossibleEnemyShield);
+
+    /// <inheritdoc cref="FindDamage"/>
+    public float FindRecharge(Difficulty difficulty, bool isFriend) => isFriend
+        ? Pick(difficulty, EasyFriendRecharge, NormalFriendRecharge, HardFriendRecharge, ImpossibleFriendRecharge)
+        : Pick(difficulty, EasyEnemyRecharge, NormalEnemyRecharge, HardEnemyRecharge, ImpossibleEnemyRecharge);
+
+    private static float Pick(Difficulty difficulty, float easy, float normal, float hard, float impossible) => difficulty switch
+    {
+        Difficulty.Easy => easy,
+        Difficulty.Hard => hard,
+        Difficulty.Impossible => impossible,
+        _ => normal,
+    };
+}

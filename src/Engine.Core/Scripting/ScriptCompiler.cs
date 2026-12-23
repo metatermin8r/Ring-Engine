@@ -345,6 +345,10 @@ public sealed class ScriptCompiler
                 return Literal(ScriptValue.FromBoolean(syntax.Text == "true"), syntax.Line);
             case SyntaxKind.Symbol when IsNone(syntax):
                 return Literal(ScriptValue.FromObject(default), syntax.Line);
+            case SyntaxKind.Symbol when !_globalIndex.ContainsKey(syntax.Text)
+                && Enum.TryParse(syntax.Text, ignoreCase: true, out Tags.Difficulty difficulty)
+                && syntax.Text == difficulty.ToString().ToLowerInvariant():
+                return Literal(new ScriptValue((int)difficulty, ScriptType.Difficulty), syntax.Line);
             case SyntaxKind.Symbol:
                 int global = FindGlobal(syntax);
                 return Add(NodeKind.Global, _globals[global].Type, global, syntax.Line);
@@ -660,6 +664,7 @@ public sealed class ScriptCompiler
         ScriptType.ObjectList => "a list of objects",
         ScriptType.TriggerVolume => "a trigger volume",
         ScriptType.CutsceneFlag => "a cutscene flag",
+        ScriptType.Difficulty => "a difficulty",
         _ => $"a {type.ToString().ToLowerInvariant()}",
     };
 

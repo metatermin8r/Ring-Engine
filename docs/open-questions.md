@@ -158,6 +158,27 @@ constitution if it needs it, then delete the entry here.
   ticks played, so a level that keeps going back still ends. Not built: the view is not
   put back, nothing shows on screen, and Halo's projectiles-in-the-air test and
   `game_all_quiet` are left out. Nobody has died in the room by hand.
+- **Review of the damage model.** Built to the design in [decisions](decisions.md), with
+  a first `globals` tag. Made without the developer: the six materials and their names,
+  since Halo's are named after its own creatures; that a part of a biped is a band of
+  its height, since there are no collision models; that modifiers are a list of
+  material and scale, not a field for every material; the categories, which are Halo's
+  without needle and with plasma called energy; which five of Halo's flags were taken,
+  and that none of its side effects were; that a headshot never kills a player
+  outright, which is Halo's campaign rule; that `shield_recharge` stays a rate, where
+  Halo stores a time from empty; that health and shield are kept as points, where Halo
+  keeps fractions; that a rank's health and shield each replace the biped's alone,
+  where Halo replaces both when either is set; that a death is loud by what reached the
+  body, not by the size of the hit; that the scenario names its `globals`, where Halo
+  loads one by a fixed name; the four difficulty names, which are the ones Halo's
+  scripts use; that `game_difficulty_set` waits for the next start, as in Halo, and is
+  kept in the state block until then; that the difficulty's damage is worked out when
+  a shot is fired, and the shooter's side is kept with the shot; the numbers in the
+  `globals` tag, which leave friends alone; and the trooper's head above 1.55 m with
+  headshots on the pistol. Not built: failing shields, stun, regions, the damage
+  response tag, the other difficulty rows, squad counts by difficulty, and any way to
+  choose a difficulty but the console. `Replay.Run` always runs at normal. Nobody has
+  shot a trooper in the head by hand.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

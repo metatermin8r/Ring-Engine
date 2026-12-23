@@ -223,8 +223,8 @@ Evolved. Much of what they mean in detail is our reading:
   those. What the five moving ones do differently, it does not say.
 - **Platoon conditions** are written `strength75` and `dead25` here. Halo writes
   `75_strength` and `25_dead`.
-- **`count`.** Halo has separate numbers for easy and hard. We have no difficulty levels
-  yet, so there is one.
+- **`count`.** Halo has separate numbers for easy and hard. Difficulty does not change
+  how many are placed yet, so there is one.
 - **`ai_strength` and `ai_living_fraction`** count everyone placed so far, so they fall as
   members die.
 - **`tenacious`** searching is three times as long. Halo does not say how much.

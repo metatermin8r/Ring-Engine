@@ -133,13 +133,13 @@ with an AI pilot stays possible later, so nothing built for it should rule that 
 
 ## Combat
 
-**Difficulty.** Goes in [sandbox](sandbox.md) and [tags](tags.md).
+**Difficulty.** **Partly built**: see [sandbox](sandbox.md). The `globals` tag, the
+difficulty in the state block, and the rows for damage, health, shields and recharge are
+in. What is left:
 
-- Chosen when a level starts, kept in the state block, and changing it restarts the
-  level.
-- One table of scales by difficulty, as in Halo: Combat Evolved, in a new game-wide
-  `globals` tag: enemy damage, health, shields, recharge, rate of fire, accuracy,
-  grenades and homing. Squad counts by difficulty go on the squads.
+- The rows for rate of fire, accuracy, grenades and homing.
+- Squad counts by difficulty, which go on the squads.
+- Choosing it anywhere but the console.
 - Tune at Heroic first, as Bungie did.
 
 **Melee.** Goes in [sandbox](sandbox.md).
@@ -232,24 +232,18 @@ A `collision_damage` tag maps how hard something is hit to damage, with a lowest
 that hurts and a smaller scale against allies, as Reach added. `globals` names the
 default, any object can name its own, and an object can be marked to cause none.
 
-**Damage, as in Halo: Combat Evolved.** Goes in [sandbox](sandbox.md) and
-[tags](tags.md).
+**Damage, as in Halo: Combat Evolved.** **Built**: see [sandbox](sandbox.md). Materials,
+modifiers on `damage_effect`, parts on a biped, and a hit applied in Halo: Combat
+Evolved's order without its two quirks are in. What is left:
 
-- A fixed list of material types is in code. `damage_effect` gets a modifier for each,
-  where a blank means 1, and a category, used for dialogue, death lines and flame.
-- Each material on a biped sets its type, whether it is the head, how much shield damage
-  bleeds through, and shield and body multipliers. One more material takes explosions,
-  melee and falls. Jackal shields, leaky Marine shields and Hunter weak spots then need
-  no special code.
-- A hit is applied in Halo: Combat Evolved's order, in single-precision floats. Shield,
-  body, shield delay, stun and region damage are in the state block.
-- Two of Halo: Combat Evolved's quirks are left out, so hits to kill can differ from its
-  published numbers: damage past the shield is multiplied once, by the body's
-  modifiers, not twice; and a unit dies at zero health, not only below it.
-- Screen flashes, rumble and shaking go in a separate damage response tag, as in Halo 3,
+- Shields that fail as they weaken, as a Marine's do. The sources read do not give the
+  rule well enough to build it.
+- Stun and region damage, which wait for something to use them: models have no regions.
+- Screen flashes, rumble and shaking, in a separate damage response tag, as in Halo 3,
   with one for shielded and one for unshielded hits. `globals` names a default and one
   for friendly fire, as Reach does. The jolt to aim from a big hit stays on the damage
   effect.
+- The category choosing what characters say and how they die.
 - Halo 2's shared table of damage types can come later, as an option.
 
 **Pickups, as in Halo: Combat Evolved.** Goes in [sandbox](sandbox.md). Overshields,

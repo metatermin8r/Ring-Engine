@@ -16,6 +16,7 @@ public sealed class TextScriptOutput(TextWriter writer) : IScriptOutput
         ScriptType.Real => value.AsReal.ToString(CultureInfo.InvariantCulture),
         ScriptType.String => $"\"{text}\"",
         ScriptType.Object or ScriptType.ObjectList => text ?? "none",
+        ScriptType.Difficulty when text is not null => text,
         _ => value.AsInteger.ToString(CultureInfo.InvariantCulture),
     };
 
