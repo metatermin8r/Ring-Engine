@@ -15,6 +15,8 @@ public sealed class ScriptCompiler
     private readonly ImmutableDictionary<string, int> _aiNames;
     private readonly ImmutableDictionary<string, int> _volumeNames;
     private readonly ImmutableDictionary<string, int> _flagNames;
+    private readonly ImmutableDictionary<string, int> _messageNames;
+    private readonly ImmutableDictionary<string, int> _navpointNames;
     private readonly List<ScriptNode> _nodes = [];
     private readonly List<string> _strings = [];
     private readonly List<ScriptGlobal> _globals = [];
@@ -25,27 +27,35 @@ public sealed class ScriptCompiler
 
     private ScriptCompiler(
         ScriptVerbs verbs, ImmutableDictionary<string, int> objectNames, ImmutableDictionary<string, int> aiNames,
-        ImmutableDictionary<string, int> volumeNames, ImmutableDictionary<string, int> flagNames)
+        ImmutableDictionary<string, int> volumeNames, ImmutableDictionary<string, int> flagNames,
+        ImmutableDictionary<string, int> messageNames, ImmutableDictionary<string, int> navpointNames)
     {
         _verbs = verbs;
         _objectNames = objectNames;
         _aiNames = aiNames;
         _volumeNames = volumeNames;
         _flagNames = flagNames;
+        _messageNames = messageNames;
+        _navpointNames = navpointNames;
     }
 
     /// <param name="objectNames">Names scripts can use for objects, and the number each stands for.</param>
     /// <param name="aiNames">The same, for encounters and squads.</param>
     /// <param name="volumeNames">The same, for trigger volumes.</param>
     /// <param name="flagNames">The same, for cutscene flags.</param>
+    /// <param name="messageNames">The same, for lines of text for the screen.</param>
+    /// <param name="navpointNames">The same, for kinds of marker. With none given, there is only <c>default</c>.</param>
     public static ScriptCompileResult Compile(
         string source, ScriptVerbs verbs, IReadOnlyDictionary<string, int>? objectNames = null,
         IReadOnlyDictionary<string, int>? aiNames = null, IReadOnlyDictionary<string, int>? volumeNames = null,
-        IReadOnlyDictionary<string, int>? flagNames = null)
+        IReadOnlyDictionary<string, int>? flagNames = null, IReadOnlyDictionary<string, int>? messageNames = null,
+        IReadOnlyDictionary<string, int>? navpointNames = null)
     {
         var errors = new List<ScriptError>();
         ScriptProgram? program = null;
-        var compiler = new ScriptCompiler(verbs, Keep(objectNames), Keep(aiNames), Keep(volumeNames), Keep(flagNames));
+        var compiler = new ScriptCompiler(
+            verbs, Keep(objectNames), Keep(aiNames), Keep(volumeNames), Keep(flagNames), Keep(messageNames),
+            navpointNames is null ? ImmutableDictionary<string, int>.Empty.Add(Tags.NavpointType.Default, 0) : Keep(navpointNames));
         Collect(errors, () => program = compiler.CompileFile(source, errors));
         return new ScriptCompileResult(
             errors.Count == 0 ? program : null, [.. errors.OrderBy(error => error.Line)]);
@@ -71,7 +81,8 @@ public sealed class ScriptCompiler
             }
 
             var compiler = new ScriptCompiler(
-                program.Verbs, program.ObjectNames, program.AiNames, program.VolumeNames, program.FlagNames);
+                program.Verbs, program.ObjectNames, program.AiNames, program.VolumeNames, program.FlagNames,
+                program.MessageNames, program.NavpointNames);
             compiler.LoadFrom(program);
             root = compiler.Expression(items[0]);
             return new ScriptCompileResult(compiler.Build(program.Fingerprint), []);
@@ -84,7 +95,7 @@ public sealed class ScriptCompiler
 
     private ScriptProgram Build(ulong fingerprint) =>
         new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], _verbs, _objectNames, _aiNames, _volumeNames, _flagNames,
-            fingerprint);
+            _messageNames, _navpointNames, fingerprint);
 
     private void LoadFrom(ScriptProgram program)
     {
@@ -169,6 +180,16 @@ public sealed class ScriptCompiler
         foreach ((string name, int number) in _flagNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             identity.Append('\0').Append(name).Append('@').Append(number);
+        }
+
+        foreach ((string name, int number) in _messageNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('"').Append(number);
+        }
+
+        foreach ((string name, int number) in _navpointNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('^').Append(number);
         }
 
         return Build(StateHash.Compute(Encoding.UTF8.GetBytes(identity.ToString())));
@@ -295,6 +316,8 @@ public sealed class ScriptCompiler
         ScriptType.Ai => AiName(syntax),
         ScriptType.TriggerVolume => PlaceName(syntax, _volumeNames, type, "trigger volume"),
         ScriptType.CutsceneFlag => PlaceName(syntax, _flagNames, type, "cutscene flag"),
+        ScriptType.HudMessage => PlaceName(syntax, _messageNames, type, "message"),
+        ScriptType.Navpoint => PlaceName(syntax, _navpointNames, type, "kind of navpoint"),
 
         // The empty list needs no list, so it is written straight in.
         ScriptType.ObjectList when IsNone(syntax) => Literal(ScriptValue.FromList(default), syntax.Line),
@@ -665,6 +688,8 @@ public sealed class ScriptCompiler
         ScriptType.TriggerVolume => "a trigger volume",
         ScriptType.CutsceneFlag => "a cutscene flag",
         ScriptType.Difficulty => "a difficulty",
+        ScriptType.HudMessage => "a message",
+        ScriptType.Navpoint => "a kind of navpoint",
         _ => $"a {type.ToString().ToLowerInvariant()}",
     };
 

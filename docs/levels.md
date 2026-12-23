@@ -96,7 +96,8 @@ Its script, `data/levels/room/room.rsc`, shows [trigger volumes, flags and
 lists](ringscript.md): crossing the middle of the room brings two more enemies to the
 porch, reaching the porch makes a crate appear there, and `(back_to_start)` in the
 console puts you back where you began. It saves a [checkpoint](simulation.md) as it
-starts, and another on the porch once nobody is after you.
+starts, and another on the porch once nobody is after you. What it puts on the screen,
+an objective at each step and a marker on the crate, is in `room.messages` beside it.
 
 ## Not yet
 

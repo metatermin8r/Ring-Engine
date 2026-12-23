@@ -69,6 +69,7 @@ public sealed class Level
         Volumes = [.. scenario.TriggerVolumes.Select(volume => new VolumeInfo(
             volume.Position, Quaternion.Conjugate(Angles.ToQuaternion(volume.Rotation)), volume.Size))];
         Flags = [.. scenario.CutsceneFlags.Select(flag => (flag.Position, Angles.ToQuaternion(flag.Rotation)))];
+        Navpoints = [new NavpointType().Color, .. Globals.Navpoints.Select(kind => kind.Color)];
 
         // Things in the level can make other things: bipeds have weapons, which have projectiles, and so on.
         Define(scenario.Player.Slot);
@@ -177,6 +178,9 @@ public sealed class Level
 
     /// <summary>The level's cutscene flags, in the scenario's order.</summary>
     public ImmutableArray<(Vector3 Position, Quaternion Rotation)> Flags { get; }
+
+    /// <summary>The color of each kind of navpoint: the one called default, then those in the level's globals.</summary>
+    public ImmutableArray<TagColor> Navpoints { get; }
 
     /// <summary>Every tag that objects in this level can be made from.</summary>
     public ImmutableArray<TagSlot> Definitions { get; }
@@ -325,7 +329,8 @@ public sealed class Level
     internal bool HasSameScript(Level next) =>
         ScriptText == next.ScriptText && ScriptErrors.IsEmpty == next.ScriptErrors.IsEmpty
         && AreSame(Program.AiNames, next.Program.AiNames) && AreSame(Program.VolumeNames, next.Program.VolumeNames)
-        && AreSame(Program.FlagNames, next.Program.FlagNames);
+        && AreSame(Program.FlagNames, next.Program.FlagNames) && AreSame(Program.MessageNames, next.Program.MessageNames)
+        && AreSame(Program.NavpointNames, next.Program.NavpointNames);
 
     private static bool AreSame(ImmutableDictionary<string, int> names, ImmutableDictionary<string, int> others) =>
         names.Count == others.Count
@@ -349,7 +354,8 @@ public sealed class Level
 
         return ScriptCompiler.Compile(
             source, ScriptVerbs.Engine, names, FindAiNames(scenario), Number(scenario.TriggerVolumes.Select(volume => volume.Name)),
-            Number(scenario.CutsceneFlags.Select(flag => flag.Name)));
+            Number(scenario.CutsceneFlags.Select(flag => flag.Name)), Number(scenario.HudMessages.Select(line => line.Name)),
+            Number((scenario.Globals.Tag ?? new GlobalsTag()).Navpoints.Select(kind => kind.Name).Prepend(NavpointType.Default)));
     }
 
     /// <summary>Each name with its place in its block. Of two with one name, the first is the one scripts get.</summary>

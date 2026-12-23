@@ -29,6 +29,7 @@ public sealed class World : IDisposable
         Effects = new EffectSystem(this);
         Devices = new DeviceSystem(this);
         Player = new PlayerSystem(this);
+        Hud = new HudSystem(this);
         Scripts = new ScriptSystem(this);
         Saves = new SaveSystem(this);
         Reset(seed, difficulty);
@@ -54,6 +55,8 @@ public sealed class World : IDisposable
     public DeviceSystem Devices { get; }
 
     public PlayerSystem Player { get; }
+
+    public HudSystem Hud { get; }
 
     public ScriptSystem Scripts { get; }
 
@@ -144,6 +147,7 @@ public sealed class World : IDisposable
         Actors.StartTick();
         Scripts.Update();
         Player.Update(input);
+        Hud.Update();
         Actors.Update(isPlayed: input is not null);
         Navigation.Update();
         Devices.Update();

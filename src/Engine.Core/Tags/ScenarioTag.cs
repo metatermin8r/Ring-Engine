@@ -79,6 +79,9 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Named places that scripts can move things to and turn them towards.", MaxCount = 512)]
     public TagBlock<CutsceneFlag> CutsceneFlags { get; private set; } = TagBlock<CutsceneFlag>.Empty;
 
+    [TagField("Lines that scripts can put on the screen, as help or as the objective. Importing a script replaces them with the messages file beside it, if there is one.", MaxCount = 256)]
+    public TagBlock<HudMessage> HudMessages { get; private set; } = TagBlock<HudMessage>.Empty;
+
     [TagField("The script file it was imported from.", IsImported = true)]
     public string ScriptSource { get; private set; } = "";
 
@@ -134,6 +137,12 @@ public sealed partial class ScenarioTag : Tag
 
         foreach ((string field, string message) in FindNameProblems(
             "cutscene_flags", "cutscene flag", CutsceneFlags.Select(flag => flag.Name)))
+        {
+            yield return (field, message);
+        }
+
+        foreach ((string field, string message) in FindNameProblems(
+            "hud_messages", "message", HudMessages.Select(line => line.Name)))
         {
             yield return (field, message);
         }
@@ -350,6 +359,16 @@ public sealed class TriggerVolume : TagStruct, IPlacement
     public Vector3 Rotation { get; private set; }
 
     int IPlacement.Palette => -1;
+}
+
+/// <summary>A line of text that scripts can show by name.</summary>
+public sealed class HudMessage : TagStruct
+{
+    [TagField("What scripts call it.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("What the player reads.")]
+    public string Text { get; private set; } = "";
 }
 
 /// <summary>A named place and direction, for scripts.</summary>

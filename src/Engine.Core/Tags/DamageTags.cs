@@ -214,6 +214,27 @@ public sealed class GlobalsTag : Tag
     [TagField("The same on impossible.", Min = 0, Max = Most)]
     public float ImpossibleFriendRecharge { get; private set; } = 1;
 
+    [TagField("Kinds of marker that scripts can point the player to a place with, besides the one called default that is always there.", MaxCount = 16)]
+    public TagBlock<NavpointType> Navpoints { get; private set; } = TagBlock<NavpointType>.Empty;
+
+    public override IEnumerable<(string Field, string Message)> FindProblems()
+    {
+        for (int i = 0; i < Navpoints.Count; i++)
+        {
+            string name = Navpoints[i].Name;
+            if (name == NavpointType.Default || name.Length == 0 || name.Any(letter => letter is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '_')))
+            {
+                yield return ($"navpoints[{i}].name", name == NavpointType.Default
+                    ? "The marker called default is always there. Give this one another name."
+                    : "Use lower case letters, digits and underscores.");
+            }
+            else if (Navpoints.Take(i).Any(other => other.Name == name))
+            {
+                yield return ($"navpoints[{i}].name", $"Another marker is already called '{name}'.");
+            }
+        }
+    }
+
     /// <param name="isFriend">True for an actor on the player's side, false for one of the player's enemies.</param>
     public float FindDamage(Difficulty difficulty, bool isFriend) => isFriend
         ? Pick(difficulty, EasyFriendDamage, NormalFriendDamage, HardFriendDamage, ImpossibleFriendDamage)
@@ -241,4 +262,17 @@ public sealed class GlobalsTag : Tag
         Difficulty.Impossible => impossible,
         _ => normal,
     };
+}
+
+/// <summary>A kind of marker that points the player to a place, as Halo's waypoint arrows do.</summary>
+public sealed class NavpointType : TagStruct
+{
+    /// <summary>The marker every level has, whatever its globals say.</summary>
+    public const string Default = "default";
+
+    [TagField("What scripts call it.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("The color it is drawn in.")]
+    public TagColor Color { get; private set; } = new(1, 0.75f, 0.2f);
 }

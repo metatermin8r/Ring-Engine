@@ -1,0 +1,5 @@
+; What the test room puts on the screen: a name, an equals sign, and what the player reads.
+; It is read whenever room.rsc is imported.
+clear_room = Clear the room
+reach_porch = More are coming. Get out to the porch
+take_crate = A crate has been left for you

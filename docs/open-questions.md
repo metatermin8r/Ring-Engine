@@ -179,6 +179,22 @@ constitution if it needs it, then delete the entry here.
   response tag, the other difficulty rows, squad counts by difficulty, and any way to
   choose a difficulty but the console. `Replay.Run` always runs at normal. Nobody has
   shot a trooper in the head by hand.
+- **Review of the HUD.** A crosshair, bars and counts were drawn already; this added what
+  scripts control, with 27 of Halo's verbs. Made without the developer: that messages
+  are a list in the scenario, filled from a `.messages` file beside the script, where
+  Halo compiles a separate tag from its own text file; at most 256 messages and 16
+  markers; that `default` is a kind of marker every level has, with more in `globals`;
+  that a marker is only shown for a unit that is the player, since there is one player;
+  that `hud_get_timer_ticks` gives a long, where Halo gives a short, because ten
+  minutes of 60 ticks a second do not fit in one; that `show_hud` gives back what it
+  was told, since Halo documents a result but not what it is; that looking counts after
+  a turn of 0.1 radians from where the tests were cleared, and moving after half
+  strength; that the objective shows for 7 seconds and a new checkpoint for 3, each
+  fading over its last second; where everything is drawn, and that it is all drawn in
+  code with no HUD tags; and that the prompt names a weapon by its tag's file name.
+  Not built: blinking, the motion sensor, damage arrows, team navpoints, moving the
+  timer, flashing help text, pick-up messages, the training checks for accept, back
+  and zoom, and editing messages in Builder. Nobody has played the room with it by hand.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

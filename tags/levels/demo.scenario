@@ -776,6 +776,7 @@
   ],
   "trigger_volumes": [],
   "cutscene_flags": [],
+  "hud_messages": [],
   "script_source": "levels/demo.rsc",
   "script": "; Runs the demo level: a lift that never stops. The fighting needs no script.\n; After changing this file, run: Tool import-script data/levels/demo.rsc\n\n(global real lift_height 0.5)\n(global real lift_speed 0.02)\n\n; The lift goes up and down between 0.5 and 4 meters.\n(script continuous run_lift\n  (set lift_height (+ lift_height lift_speed))\n  (if (or (> lift_height 4) (< lift_height 0.5))\n    (set lift_speed (- lift_speed)))\n  (object_set_position lift 5.4 lift_height -2.2))\n\n(script static void restack\n  (object_create_anew stack_left)\n  (object_create_anew stack_right)\n  (object_create_anew stack_top))\n\n(script startup demo\n  (print \"Two sides fight over the yard. Yours starts in the south, and nobody here is scripted.\"))\n"
 }

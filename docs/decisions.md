@@ -176,7 +176,9 @@ in. What is left:
 - Pulling the view needs controller input given as turning speed, with the simulation
   holding where the view points. It comes with controller support.
 
-**The HUD.**
+**The HUD.** **Partly built**: see [RingScript](ringscript.md). The prompt, text,
+navpoints, the timer and the training checks are in the state block. The flashlight,
+camouflage, the motion tracker and damage arrows are not built.
 
 - In the state block: what the action button would do, which the prompt shows; the
   flashlight and its charge; camouflage; what scripts set, such as text, navpoints and
@@ -327,8 +329,10 @@ in this order, by how soon a first level needs them.
 3. Sound. A one-shot line reports its time left from the length stored in its tag, so a
    script can sleep for it. Looping sounds fill the music request. Scripts name sound
    tags through a table in the compiled script, checked when it is imported.
-4. The HUD: objective and help text, the timer counted in ticks, navpoints, showing and
-   hiding parts, and the 13 training checks.
+4. The HUD. **Built**: see [RingScript](ringscript.md). Left out until there is
+   something for them to act on: blinking a part, the motion sensor, navpoints for a
+   team, moving the timer, flashing the help text, clearing messages, and the training
+   checks for accept, back and zoom.
 5. Cameras and cutscenes: camera points and titles in the scenario, fades, letterbox,
    turning player input off, and scripted animations.
 6. Vehicle verbs, with Phase 10. Halo: Combat Evolved's command lists are not needed:

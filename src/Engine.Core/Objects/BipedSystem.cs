@@ -467,9 +467,21 @@ public sealed class BipedSystem
             MakeWeaponEffect(biped, tag, ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).ReadyEffect);
         }
 
-        if (IsPressed(biped, PlayerButtons.PickUp))
+        // The player is shown what the button would do, so that is worked out whether it is pressed or not.
+        bool isPlayer = biped.Object == _world.State.Player.Biped;
+        if (isPlayer || IsPressed(biped, PlayerButtons.PickUp))
         {
-            PickUp(ref biped, tag);
+            DatumHandle inReach = FindWeaponInReach(biped);
+            if (IsPressed(biped, PlayerButtons.PickUp))
+            {
+                PickUp(ref biped, tag, inReach);
+                inReach = DatumHandle.None;
+            }
+
+            if (isPlayer)
+            {
+                _world.State.Hud.ActionWeapon = inReach;
+            }
         }
 
         ActorVariantTag? mind = _world.Actors.FindMind(biped.Object);
@@ -599,7 +611,8 @@ public sealed class BipedSystem
     }
 
     /// <summary>Takes the nearest weapon lying around, dropping the one in hand if both places are full.</summary>
-    private void PickUp(ref BipedData biped, BipedTag tag)
+    /// <summary>The nearest loose weapon a biped could pick up from where it stands, or none.</summary>
+    private DatumHandle FindWeaponInReach(in BipedData biped)
     {
         Vector3 position = _world.Objects.Get(biped.Object).Position;
         DatumHandle nearest = DatumHandle.None;
@@ -614,6 +627,12 @@ public sealed class BipedSystem
             }
         }
 
+        return nearest;
+    }
+
+    /// <param name="nearest">What <see cref="FindWeaponInReach"/> found.</param>
+    private void PickUp(ref BipedData biped, BipedTag tag, DatumHandle nearest)
+    {
         if (nearest.IsNone)
         {
             return;

@@ -1,0 +1,283 @@
+using System.Numerics;
+using Engine.Core.Simulation;
+
+namespace Engine.Core.Objects;
+
+/// <summary>What the player has done since a script last asked, for teaching them the controls.</summary>
+[Flags]
+public enum PlayerActions
+{
+    None = 0,
+    Jump = 1 << 0,
+    PrimaryTrigger = 1 << 1,
+    GrenadeTrigger = 1 << 2,
+    Action = 1 << 3,
+    LookUp = 1 << 4,
+    LookDown = 1 << 5,
+    LookLeft = 1 << 6,
+    LookRight = 1 << 7,
+    MoveForward = 1 << 8,
+    MoveBack = 1 << 9,
+    MoveLeft = 1 << 10,
+    MoveRight = 1 << 11,
+    LookEveryWay = LookUp | LookDown | LookLeft | LookRight,
+    MoveEveryWay = MoveForward | MoveBack | MoveLeft | MoveRight,
+}
+
+/// <summary>
+/// The part of what is on the screen that scripts set or read, so it is saved
+/// with everything else. All times are ticks. How any of it is drawn, and anything
+/// that only makes it look better, is not here.
+/// </summary>
+public struct HudData
+{
+    /// <summary>1 while a script has the whole display off, or one part of it.</summary>
+    public int IsHidden;
+    public int IsHealthHidden;
+    public int IsShieldHidden;
+    public int IsCrosshairHidden;
+
+    /// <summary>The help text: one more than the message's place in the scenario, or 0 for none. And whether it is showing.</summary>
+    public int HelpText;
+    public int IsHelpShown;
+
+    /// <summary>The objective, numbered the same way, and the tick it was set.</summary>
+    public int Objective;
+    public int ObjectiveStart;
+
+    /// <summary>What is left on the timer, and below what it counts as nearly out.</summary>
+    public int TimerTicks;
+    public int TimerWarningTicks;
+    public int IsTimerShown;
+    public int IsTimerPaused;
+
+    public PlayerActions Actions;
+
+    /// <summary>Which way the player was looking when the actions were last cleared, in radians, and whether that is known yet.</summary>
+    public float StartYaw;
+    public float StartPitch;
+    public int HasStart;
+
+    /// <summary>The weapon the player would pick up by pressing the button now, or none.</summary>
+    public DatumHandle ActionWeapon;
+}
+
+/// <summary>A marker that points the player to a place.</summary>
+public struct NavpointData
+{
+    public int IsUsed;
+
+    /// <summary>Which kind of marker: a place in <see cref="Level.Navpoints"/>.</summary>
+    public int Kind;
+
+    /// <summary>The cutscene flag it is on, or -1 if it is on an object.</summary>
+    public int Flag;
+
+    public DatumHandle Object;
+
+    /// <summary>How far above the flag or the middle of the object it floats.</summary>
+    public float Offset;
+}
+
+/// <summary>
+/// Keeps the part of the display that scripts control: what is hidden, the help
+/// and objective text, the timer, the markers that point to places, and what the
+/// player has done with the controls. Drawing it is for whoever shows the level.
+/// </summary>
+public sealed class HudSystem
+{
+    /// <summary>How far the player must turn for it to count as having looked that way, in radians.</summary>
+    private const float LookAngle = 0.1f;
+
+    /// <summary>How hard the player must push for it to count as having moved that way.</summary>
+    private const float MoveAmount = 0.5f;
+
+    private readonly World _world;
+
+    internal HudSystem(World world) => _world = world;
+
+    private ref HudData Data => ref _world.State.Hud;
+
+    /// <summary>False while a script has the whole display off. Text still shows.</summary>
+    public bool IsShown => Data.IsHidden == 0;
+
+    public bool IsHealthShown => Data.IsHealthHidden == 0;
+
+    public bool IsShieldShown => Data.IsShieldHidden == 0;
+
+    public bool IsCrosshairShown => Data.IsCrosshairHidden == 0;
+
+    /// <summary>The help text to show now, or null.</summary>
+    public string? HelpText => Data.IsHelpShown != 0 ? FindText(Data.HelpText) : null;
+
+    /// <summary>The objective, or null if none has been set. It is shown for a while from <see cref="ObjectiveStart"/>.</summary>
+    public string? Objective => FindText(Data.Objective);
+
+    /// <summary>The tick the objective was set.</summary>
+    public int ObjectiveStart => Data.ObjectiveStart;
+
+    public bool IsTimerShown => Data.IsTimerShown != 0;
+
+    /// <summary>Ticks left on the timer.</summary>
+    public int TimerTicks => Data.TimerTicks;
+
+    /// <summary>True once the timer is below the time a script called nearly out.</summary>
+    public bool IsTimerLow => Data.TimerTicks < Data.TimerWarningTicks;
+
+    /// <summary>The weapon the player would pick up by pressing the button now, or none.</summary>
+    public DatumHandle ActionWeapon => _world.Objects.Exists(Data.ActionWeapon) ? Data.ActionWeapon : DatumHandle.None;
+
+    /// <summary>The markers, used or not.</summary>
+    public ReadOnlySpan<NavpointData> Navpoints => _world.State.Navpoints.Items;
+
+    /// <summary>Where a marker is now, or null if the object it was on is gone.</summary>
+    public Vector3? FindPlace(in NavpointData navpoint)
+    {
+        if (navpoint.Flag >= 0)
+        {
+            return navpoint.Flag < _world.Level.Flags.Length
+                ? _world.Level.Flags[navpoint.Flag].Position + new Vector3(0, navpoint.Offset, 0)
+                : null;
+        }
+
+        return _world.Objects.Exists(navpoint.Object)
+            ? _world.Objects.Get(navpoint.Object).Position + new Vector3(0, navpoint.Offset, 0)
+            : null;
+    }
+
+    internal void Update()
+    {
+        ref HudData hud = ref Data;
+        if (hud.TimerTicks > 0 && hud.IsTimerPaused == 0)
+        {
+            hud.TimerTicks--;
+        }
+
+        // A marker on something that is gone points nowhere.
+        foreach (ref NavpointData navpoint in _world.State.Navpoints.Items)
+        {
+            if (navpoint.IsUsed != 0 && navpoint.Flag < 0 && !_world.Objects.Exists(navpoint.Object))
+            {
+                navpoint = default;
+            }
+        }
+
+        DatumHandle player = _world.Player.Biped;
+        if (player.IsNone)
+        {
+            hud.ActionWeapon = DatumHandle.None;
+            return;
+        }
+
+        ref readonly BipedData biped = ref _world.State.Bipeds.Get(_world.Objects.Get(player).Details);
+        if (hud.HasStart == 0)
+        {
+            (hud.StartYaw, hud.StartPitch, hud.HasStart) = (biped.Yaw, biped.Pitch, 1);
+        }
+
+        float turn = MathF.IEEERemainder(biped.Yaw - hud.StartYaw, MathF.Tau);
+        float lift = biped.Pitch - hud.StartPitch;
+        hud.Actions |=
+            ((biped.Buttons & PlayerButtons.Jump) != 0 ? PlayerActions.Jump : 0)
+            | ((biped.Buttons & PlayerButtons.Fire) != 0 ? PlayerActions.PrimaryTrigger : 0)
+            | ((biped.Buttons & PlayerButtons.Grenade) != 0 ? PlayerActions.GrenadeTrigger : 0)
+            | ((biped.Buttons & PlayerButtons.PickUp) != 0 ? PlayerActions.Action : 0)
+            | (lift >= LookAngle ? PlayerActions.LookUp : 0)
+            | (lift <= -LookAngle ? PlayerActions.LookDown : 0)
+            | (turn >= LookAngle ? PlayerActions.LookLeft : 0)
+            | (turn <= -LookAngle ? PlayerActions.LookRight : 0)
+            | (biped.Move.Y >= MoveAmount ? PlayerActions.MoveForward : 0)
+            | (biped.Move.Y <= -MoveAmount ? PlayerActions.MoveBack : 0)
+            | (biped.Move.X <= -MoveAmount ? PlayerActions.MoveLeft : 0)
+            | (biped.Move.X >= MoveAmount ? PlayerActions.MoveRight : 0);
+    }
+
+    // ---- What scripts ask for ----
+
+    internal void Show(bool isShown) => Data.IsHidden = isShown ? 0 : 1;
+
+    internal void SetHelpText(int message) => Data.HelpText = message + 1;
+
+    internal void ShowHelpText(bool isShown) => Data.IsHelpShown = isShown ? 1 : 0;
+
+    internal void SetObjective(int message) => (Data.Objective, Data.ObjectiveStart) = (message + 1, _world.Tick);
+
+    /// <summary>Sets the timer going from a time, and shows it.</summary>
+    internal void StartTimer(int ticks) =>
+        (Data.TimerTicks, Data.IsTimerShown, Data.IsTimerPaused) = (Math.Max(ticks, 0), 1, 0);
+
+    internal void SetTimerWarning(int ticks) => Data.TimerWarningTicks = Math.Max(ticks, 0);
+
+    internal void ShowTimer(bool isShown) => Data.IsTimerShown = isShown ? 1 : 0;
+
+    internal void PauseTimer(bool isPaused) => Data.IsTimerPaused = isPaused ? 1 : 0;
+
+    /// <summary>True if the player has done all of these since the actions were last cleared.</summary>
+    internal bool HasDone(PlayerActions actions) => (Data.Actions & actions) == actions;
+
+    /// <summary>Forgets what the player has done. Looking is measured from wherever they look next.</summary>
+    internal void ClearActions() => (Data.Actions, Data.HasStart) = (PlayerActions.None, 0);
+
+    /// <summary>
+    /// Puts a marker on a flag or an object. One that is already there changes to
+    /// the new kind and height. Returns false if every marker is in use.
+    /// </summary>
+    /// <param name="flag">The flag, or -1 for an object.</param>
+    internal bool AddNavpoint(int kind, int flag, DatumHandle target, float offset)
+    {
+        Span<NavpointData> navpoints = _world.State.Navpoints.Items;
+        int slot = Find(flag, target);
+        for (int i = 0; slot < 0 && i < navpoints.Length; i++)
+        {
+            slot = navpoints[i].IsUsed == 0 ? i : -1;
+        }
+
+        if (slot < 0)
+        {
+            return false;
+        }
+
+        navpoints[slot] = new NavpointData
+        {
+            IsUsed = 1,
+            Kind = kind,
+            Flag = flag,
+            Object = flag >= 0 ? DatumHandle.None : target,
+            Offset = offset,
+        };
+        return true;
+    }
+
+    /// <inheritdoc cref="AddNavpoint"/>
+    internal void RemoveNavpoint(int flag, DatumHandle target)
+    {
+        if (Find(flag, target) is >= 0 and int slot)
+        {
+            _world.State.Navpoints.Items[slot] = default;
+        }
+    }
+
+    private int Find(int flag, DatumHandle target)
+    {
+        Span<NavpointData> navpoints = _world.State.Navpoints.Items;
+        for (int i = 0; i < navpoints.Length; i++)
+        {
+            if (navpoints[i].IsUsed != 0 && navpoints[i].Flag == flag && (flag >= 0 || navpoints[i].Object == target))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    internal void ShowHealth(bool isShown) => Data.IsHealthHidden = isShown ? 0 : 1;
+
+    internal void ShowShield(bool isShown) => Data.IsShieldHidden = isShown ? 0 : 1;
+
+    internal void ShowCrosshair(bool isShown) => Data.IsCrosshairHidden = isShown ? 0 : 1;
+
+    /// <param name="message">One more than the message's place in the scenario.</param>
+    private string? FindText(int message) =>
+        message > 0 && message <= _world.Level.Scenario.HudMessages.Count ? _world.Level.Scenario.HudMessages[message - 1].Text : null;
+}

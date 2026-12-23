@@ -37,7 +37,7 @@ they use.
 | `actor`, `actor_variant` | How a character thinks, and its rank. See [actors](actors.md). |
 | `navmesh` | Where characters can walk in a level. [Generated](navigation.md), never edited by hand. |
 | `physics_settings` | Gravity, friction and similar values for a level |
-| `globals` | Values for the whole game: so far, what each difficulty changes. See [the sandbox](sandbox.md). |
+| `globals` | Values for the whole game: so far, what each difficulty changes, and the kinds of marker scripts can show. See [the sandbox](sandbox.md). |
 | `model` | A 3D shape and how its surfaces look, with its bones if it has any, made by importing |
 | `animation_graph` | A character's clips, slotted by what it is doing. See [animation](animation.md). |
 | `bitmap` | An image, made by importing |

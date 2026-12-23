@@ -33,6 +33,8 @@ public sealed class ScriptProgram
         ImmutableDictionary<string, int> aiNames,
         ImmutableDictionary<string, int> volumeNames,
         ImmutableDictionary<string, int> flagNames,
+        ImmutableDictionary<string, int> messageNames,
+        ImmutableDictionary<string, int> navpointNames,
         ulong fingerprint)
     {
         Nodes = nodes;
@@ -44,6 +46,8 @@ public sealed class ScriptProgram
         AiNames = aiNames;
         VolumeNames = volumeNames;
         FlagNames = flagNames;
+        MessageNames = messageNames;
+        NavpointNames = navpointNames;
         Fingerprint = fingerprint;
         Threads = [.. scripts.Where(script => script.Thread >= 0).OrderBy(script => script.Thread)];
     }
@@ -73,6 +77,12 @@ public sealed class ScriptProgram
 
     /// <summary>The level's cutscene flags, and the number of each.</summary>
     public ImmutableDictionary<string, int> FlagNames { get; }
+
+    /// <summary>The level's lines of text for the screen, and the number of each.</summary>
+    public ImmutableDictionary<string, int> MessageNames { get; }
+
+    /// <summary>The kinds of marker scripts can point to a place with, and the number of each. See <see cref="Simulation.Level.Navpoints"/>.</summary>
+    public ImmutableDictionary<string, int> NavpointNames { get; }
 
     /// <summary>Identifies the source, verbs and names.</summary>
     public ulong Fingerprint { get; }

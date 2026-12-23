@@ -34,6 +34,9 @@ public sealed class GameState
 
     /// <summary>The most doors and other machines in a level.</summary>
     public const int MaxDevices = 32;
+
+    /// <summary>The most markers that can point the player to places at once.</summary>
+    public const int MaxNavpoints = 16;
     internal const int MaxProjectiles = 256;
     internal const int MaxEffects = 256;
 
@@ -44,13 +47,14 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 15;
+    private const int CurrentVersion = 16;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
     private readonly StateArray<PlayerData> _player = new(1);
     private readonly StateArray<SaveRequest> _saveRequest = new(1);
     private readonly StateArray<SaveData> _saves = new(1);
+    private readonly StateArray<HudData> _hud = new(1);
     private readonly ImmutableArray<IStateSection> _sections;
     private readonly int _contentSize;
 
@@ -59,7 +63,7 @@ public sealed class GameState
         // Physics comes last, because restoring it needs every object to be back already.
         _sections =
         [
-            _identity, _header, _player, _saveRequest, _saves,
+            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints,
             .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Devices.Sections,
             .. Scripts.Sections,
@@ -93,6 +97,12 @@ public sealed class GameState
 
     /// <summary>What is known about the checkpoints. Going back to one leaves this alone: see <see cref="SaveSystem"/>.</summary>
     internal ref SaveData Saves => ref _saves.Items[0];
+
+    /// <summary>The part of the display that scripts control.</summary>
+    internal ref HudData Hud => ref _hud.Items[0];
+
+    /// <summary>Markers that point the player to places.</summary>
+    internal StateArray<NavpointData> Navpoints { get; } = new(MaxNavpoints);
 
     internal DatumPool<ObjectData> Objects { get; } = new(MaxObjects);
 

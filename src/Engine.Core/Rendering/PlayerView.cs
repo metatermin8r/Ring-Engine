@@ -59,6 +59,10 @@ public sealed class PlayerView(WorldClock clock)
     {
         IsActive = !clock.World.Player.Biped.IsNone;
         _biped = DatumHandle.None;
+
+        // A checkpoint that was there already is not news.
+        SaveSystem saves = clock.World.Saves;
+        (_checkpointSeen, _revertsSeen, _savedAt) = (saves.HasCheckpoint ? saves.CheckpointTick : -1, saves.Reverts, float.NegativeInfinity);
         FollowBiped();
         return IsActive;
     }
@@ -191,11 +195,25 @@ public sealed class PlayerView(WorldClock clock)
 
     // ---- The display ----
 
-    /// <summary>Draws the crosshair, health, shield and ammunition over the view.</summary>
+    private const uint White = 0xE0FFFFFF;
+    private const uint Shadow = 0x90000000;
+
+    /// <summary>How long a line such as "Checkpoint saved" stays, and how long the objective does, in seconds. Each fades over its last second.</summary>
+    private const float SecondsOfMessage = 3;
+    private const float SecondsOfObjective = 7;
+
+    // What the display last saw of the checkpoints, to notice a new one. Its own memory, like the arms'.
+    private int _checkpointSeen = -1;
+    private int _revertsSeen;
+    private float _savedAt = float.NegativeInfinity;
+
+    /// <summary>
+    /// Draws the crosshair, health, shield and ammunition over the view, and what
+    /// scripts have put there: markers, the timer, and help and objective text.
+    /// Text is drawn even while a script has the display off, as in Halo.
+    /// </summary>
     public void DrawDisplay(ImDrawListPtr lines, Vector2 position, Vector2 size)
     {
-        const uint White = 0xE0FFFFFF;
-        const uint Shadow = 0x90000000;
         if (!IsActive)
         {
             return;
@@ -203,14 +221,15 @@ public sealed class PlayerView(WorldClock clock)
 
         Vector2 middle = position + size / 2;
         World world = clock.World;
+        HudSystem hud = world.Hud;
+        DrawText(lines, position, size);
         if (Biped.IsNone)
         {
-            Write("You died", middle - Ui.Size(0, 20), centered: true);
+            Write(lines, "You died", middle - Ui.Size(0, 20), 0);
             return;
         }
 
         BipedData biped = world.Bipeds.Get(Biped);
-        var tag = (BipedTag)world.Objects.GetDefinition(Biped);
 
         // A red edge for a moment after being hurt.
         float hurt = biped.LastHurt == 0 ? 0 : Math.Clamp(1 - (world.Tick + clock.Blend - biped.LastHurt) / 25, 0, 1);
@@ -224,44 +243,172 @@ public sealed class PlayerView(WorldClock clock)
             lines.AddRectFilledMultiColor(new Vector2(position.X, end.Y - edge), end, Clear, Clear, red, red);
         }
 
-        lines.AddCircle(middle, Ui.Size(14), Shadow, 32, Ui.Size(3));
-        lines.AddCircle(middle, Ui.Size(14), White, 32, Ui.Size(1.5f));
-        lines.AddCircleFilled(middle, Ui.Size(2), White);
+        if (!hud.IsShown)
+        {
+            return;
+        }
+
+        DrawNavpoints(lines, position, size);
+        if (hud.IsCrosshairShown)
+        {
+            lines.AddCircle(middle, Ui.Size(14), Shadow, 32, Ui.Size(3));
+            lines.AddCircle(middle, Ui.Size(14), White, 32, Ui.Size(1.5f));
+            lines.AddCircleFilled(middle, Ui.Size(2), White);
+        }
 
         var bar = new Vector2(Math.Min(Ui.Size(260), size.X * 0.5f), Ui.Size(12));
         Vector2 top = new(middle.X - bar.X / 2, position.Y + Ui.Size(18));
         (float mostHealth, float mostShield) = clock.World.Bipeds.FindVitality(Biped);
-        if (mostShield > 0)
+        if (mostShield > 0 && hud.IsShieldShown)
         {
             DrawBar(top, bar, biped.Shield / mostShield, 0xFFFFC860);
             top.Y += bar.Y + Ui.Size(5);
         }
 
-        DrawBar(top, bar with { Y = Ui.Size(7) }, biped.Health / mostHealth, biped.Health < mostHealth * 0.35f ? 0xFF4040FF : 0xFF80E080);
+        if (hud.IsHealthShown)
+        {
+            DrawBar(top, bar with { Y = Ui.Size(7) }, biped.Health / mostHealth, biped.Health < mostHealth * 0.35f ? 0xFF4040FF : 0xFF80E080);
+        }
 
         Vector2 corner = position + size - Ui.Size(24, 30);
         if (world.Bipeds.GetWeapon(Biped) is var (weapon, _))
         {
-            Write(weapon.ReloadDone != 0
+            Write(lines, weapon.ReloadDone != 0
                 ? "Reloading"
-                : string.Create(CultureInfo.InvariantCulture, $"{weapon.Rounds} / {weapon.SpareRounds}"), corner, alignRight: true);
+                : string.Create(CultureInfo.InvariantCulture, $"{weapon.Rounds} / {weapon.SpareRounds}"), corner, 1);
         }
 
-        Write(string.Create(CultureInfo.InvariantCulture, $"Grenades {biped.Grenades}"), corner - Ui.Size(0, 26), alignRight: true);
+        Write(lines, string.Create(CultureInfo.InvariantCulture, $"Grenades {biped.Grenades}"), corner - Ui.Size(0, 26), 1);
+        if (hud.IsTimerShown)
+        {
+            int seconds = (hud.TimerTicks + EngineInfo.TicksPerSecond - 1) / EngineInfo.TicksPerSecond;
+            Write(lines, string.Create(CultureInfo.InvariantCulture, $"{seconds / 60}:{seconds % 60:00}"),
+                position + new Vector2(size.X - Ui.Size(24), Ui.Size(18)), 1, hud.IsTimerLow ? 0xFF4040FF : White, 1.6f);
+        }
+
+        // What the pick-up button would do, worked out by the level itself so that the two always agree.
+        if (!hud.ActionWeapon.IsNone)
+        {
+            string found = FindName(hud.ActionWeapon);
+            bool isSwap = !biped.Weapon.IsNone && !biped.SpareWeapon.IsNone;
+            Write(lines, isSwap ? $"E: swap the {FindName(biped.Weapon)} for the {found}" : $"E: pick up the {found}",
+                middle + Ui.Size(0, 70), 0);
+        }
 
         void DrawBar(Vector2 start, Vector2 barSize, float full, uint color)
         {
             lines.AddRectFilled(start - Ui.Size(1, 1), start + barSize + Ui.Size(1, 1), Shadow, Ui.Size(3));
             lines.AddRectFilled(start, start + barSize with { X = barSize.X * Math.Clamp(full, 0, 1) }, color, Ui.Size(3));
         }
+    }
 
-        void Write(string text, Vector2 at, bool centered = false, bool alignRight = false)
+    /// <summary>The lines down the left, and the help text: a new checkpoint, the objective, and whatever a script is showing.</summary>
+    private void DrawText(ImDrawListPtr lines, Vector2 position, Vector2 size)
+    {
+        World world = clock.World;
+        HudSystem hud = world.Hud;
+        float played = (world.Saves.Played + clock.Blend) / EngineInfo.TicksPerSecond;
+
+        // A checkpoint with another tick is a new one, unless the level just went back to the one before.
+        int checkpoint = world.Saves.HasCheckpoint ? world.Saves.CheckpointTick : -1;
+        if (checkpoint != _checkpointSeen)
         {
-            float width = ImGui.CalcTextSize(text).X;
-            at.X -= centered ? width / 2 : alignRight ? width : 0;
-            lines.AddText(at + Vector2.One, Shadow | 0xF0000000, text);
-            lines.AddText(at, White, text);
+            _savedAt = checkpoint >= 0 && world.Saves.Reverts == _revertsSeen ? played : float.NegativeInfinity;
+            _checkpointSeen = checkpoint;
         }
+
+        _revertsSeen = world.Saves.Reverts;
+        Vector2 left = position + Ui.Size(24, 60);
+        float sinceSave = played - _savedAt;
+        if (sinceSave >= 0 && sinceSave < SecondsOfMessage)
+        {
+            Write(lines, "Checkpoint saved", left, -1, Fade(White, SecondsOfMessage - sinceSave));
+        }
+
+        float sinceObjective = (world.Tick + clock.Blend - hud.ObjectiveStart) / EngineInfo.TicksPerSecond;
+        if (hud.Objective is string objective && sinceObjective < SecondsOfObjective)
+        {
+            Write(lines, objective, left + Ui.Size(0, 26), -1, Fade(0xFF80E0FF, SecondsOfObjective - sinceObjective), 1.3f);
+        }
+
+        if (hud.HelpText is string help)
+        {
+            Write(lines, help, position + new Vector2(size.X / 2, size.Y * 0.72f), 0, White, 1.2f);
+        }
+    }
+
+    /// <summary>
+    /// Draws each marker over the place it points to, with how far away that is.
+    /// One that is off the screen, or behind, sits at the edge and points the way to turn.
+    /// </summary>
+    private void DrawNavpoints(ImDrawListPtr lines, Vector2 position, Vector2 size)
+    {
+        World world = clock.World;
+        Matrix4x4 view = FindViewMatrix();
+        Matrix4x4 projection = FlyCamera.GetProjection(size.X / size.Y).ToNumerics();
+        Vector2 middle = position + size / 2;
+        foreach (ref readonly NavpointData navpoint in world.Hud.Navpoints)
+        {
+            if (navpoint.IsUsed == 0 || world.Hud.FindPlace(navpoint) is not Vector3 place)
+            {
+                continue;
+            }
+
+            if (navpoint.Flag < 0)
+            {
+                // Follow the object smoothly between ticks, as everything else that is drawn does.
+                place = clock.GetTransform(navpoint.Object).Position + new Vector3(0, navpoint.Offset, 0);
+            }
+
+            TagColor tint = world.Level.Navpoints[Math.Clamp(navpoint.Kind, 0, world.Level.Navpoints.Length - 1)];
+            uint color = 0xF0000000 | (uint)(tint.Blue * 255) << 16 | (uint)(tint.Green * 255) << 8 | (uint)(tint.Red * 255);
+            Vector3 seen = Vector3.Transform(place, view);
+            Vector4 clip = Vector4.Transform(new Vector4(seen, 1), projection);
+            Vector2 onScreen = clip.W > 0.01f ? new Vector2(clip.X, -clip.Y) / clip.W : new Vector2(2, 2);
+            if (MathF.Abs(onScreen.X) < 0.85f && MathF.Abs(onScreen.Y) < 0.85f)
+            {
+                Vector2 tip = middle + onScreen * size / 2 - Ui.Size(0, 6);
+                DrawArrow(tip, Vector2.UnitY);
+                Write(lines, string.Create(CultureInfo.InvariantCulture, $"{seen.Length():F0} m"), tip - Ui.Size(0, 40), 0, color);
+            }
+            else
+            {
+                // Straight behind gives no way to turn, so it points down.
+                var way = new Vector2(seen.X, -seen.Y);
+                way = way.LengthSquared() > 1e-6f ? Vector2.Normalize(way) : Vector2.UnitY;
+                DrawArrow(middle + way * size * 0.43f, way);
+            }
+
+            void DrawArrow(Vector2 tip, Vector2 pointing)
+            {
+                var across = new Vector2(-pointing.Y, pointing.X);
+                Vector2 back = tip - pointing * Ui.Size(18);
+                lines.AddTriangleFilled(back + across * Ui.Size(11), back - across * Ui.Size(11), tip + pointing * Ui.Size(2), Shadow);
+                lines.AddTriangleFilled(back + across * Ui.Size(9), back - across * Ui.Size(9), tip, color);
+            }
+        }
+    }
+
+    /// <summary>What to call an object on the screen: the name of its tag's file.</summary>
+    private string FindName(DatumHandle handle)
+    {
+        World world = clock.World;
+        string path = world.Level.Definitions[world.Objects.Get(handle).Definition].Path;
+        return Path.GetFileNameWithoutExtension(path).Replace('_', ' ');
+    }
+
+    /// <summary>A color with its opacity scaled down over the last second it has left.</summary>
+    private static uint Fade(uint color, float secondsLeft) =>
+        (color & 0x00FFFFFF) | (uint)((color >> 24) * Math.Clamp(secondsLeft, 0, 1)) << 24;
+
+    /// <param name="align">-1 to start at the point, 0 to center on it, 1 to end at it.</param>
+    private static unsafe void Write(ImDrawListPtr lines, string text, Vector2 at, int align, uint color = White, float scale = 1)
+    {
+        float size = ImGui.GetFontSize() * scale;
+        float width = ImGui.CalcTextSize(text).X * scale;
+        at.X -= align == 0 ? width / 2 : align > 0 ? width : 0;
+        lines.AddText(ImGui.GetFont(), size, at + Vector2.One, (color & 0xFF000000) >> 1 & 0xFF000000, text);
+        lines.AddText(ImGui.GetFont(), size, at, color, text);
     }
 
     /// <summary>Looks where the biped is looking whenever it is a different one, such as after coming back.</summary>

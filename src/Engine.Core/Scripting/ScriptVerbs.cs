@@ -25,6 +25,7 @@ public sealed record ScriptVerb(
         ScriptType.ObjectList => "<object list>",
         ScriptType.TriggerVolume => "<trigger volume>",
         ScriptType.CutsceneFlag => "<cutscene flag>",
+        ScriptType.HudMessage => "<message>",
         _ => $"<{type.ToString().ToLowerInvariant()}>",
     };
 }
@@ -179,7 +180,7 @@ public sealed class ScriptVerbs
     ];
 
     /// <summary>Every verb in the engine. Systems add theirs here.</summary>
-    public static ScriptVerbs Engine { get; } = new([.. Core, .. ObjectVerbs.All, .. PlaceVerbs.All, .. DeviceVerbs.All, .. NavigationVerbs.All, .. ActorVerbs.All, .. SaveVerbs.All]);
+    public static ScriptVerbs Engine { get; } = new([.. Core, .. ObjectVerbs.All, .. PlaceVerbs.All, .. DeviceVerbs.All, .. NavigationVerbs.All, .. ActorVerbs.All, .. SaveVerbs.All, .. HudVerbs.All]);
 
     public bool TryFind(string name, out int index) => _byName.TryGetValue(name, out index);
 }

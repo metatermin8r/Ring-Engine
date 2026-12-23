@@ -32,5 +32,6 @@
   "easy_friend_recharge": 1,
   "normal_friend_recharge": 1,
   "hard_friend_recharge": 1,
-  "impossible_friend_recharge": 1
+  "impossible_friend_recharge": 1,
+  "navpoints": []
 }

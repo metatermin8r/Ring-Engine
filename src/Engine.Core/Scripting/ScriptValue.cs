@@ -26,6 +26,10 @@ public enum ScriptType
     CutsceneFlag,
     /// <summary>How hard the game is: easy, normal, hard or impossible, written as a bare word.</summary>
     Difficulty,
+    /// <summary>One of the level's lines of text for the screen, as an index. Written as a bare name.</summary>
+    HudMessage,
+    /// <summary>A kind of marker that points to a place: 0 for <c>default</c>, then the ones in the level's globals. Written as a bare name.</summary>
+    Navpoint,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
 }

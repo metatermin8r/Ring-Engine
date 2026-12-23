@@ -37,7 +37,7 @@ biped ── weapon ── projectile ──┬── damage_effect   what it do
 | `damage_effect` | How much it hurts, what it does more or less to, how hard it pushes, and how far an explosion reaches |
 | `effect` | Bursts of particles, a [sound](sound.md), or both |
 | `device_machine` | A door: how fast it opens, when it opens by itself, and what it sounds like |
-| `globals` | Values for the whole game: so far, what each difficulty changes |
+| `globals` | Values for the whole game: so far, what each difficulty changes, and kinds of marker |
 
 A level needs a `player` and at least one player start. [Builder](builder.md) places
 starts, bipeds and weapons.
@@ -80,6 +80,9 @@ is a slow projectile with `detonation_damage` and an explosion.
   hit more.
 - Nothing can hit whoever fired it, until it has bounced.
 - Explosions fade with distance and are stopped by solid scenery, but not by crates.
+- Standing by a loose weapon shows what E would do: pick it up, or swap the one in
+  hand for it. The level works that out, so the words and the button always agree.
+- A new checkpoint shows as a line on the screen for a few seconds.
 - A biped drops its weapons when it dies. The player comes back after three seconds.
 - Anything that falls 60 m below the lowest scenery is removed.
 
@@ -195,11 +198,12 @@ For a door, by the name it has in the level, with Halo's names and meanings:
 |---|---|
 | `PlayerSystem` | Passes the player's input to their biped, and brings them back |
 | `BipedSystem` | Walking, aiming, weapons, shields |
+| `HudSystem` | The part of the display that [scripts](ringscript.md) control: text, the timer, markers, and what the player has done |
 | `ProjectileSystem` | Flying, bouncing, hitting, exploding |
 | `DeviceSystem` | Doors: moving, blocking, and opening by themselves |
 | `PhysicsSystem` | Loose objects, and what bipeds walk into. The only code that uses Jolt. |
 | `RayCaster` | What a line through the world hits first |
-| `PlayerView` | Mouse and keyboard, first-person view, crosshair, and which clips the player's arms play. Shared by Game and Builder. |
+| `PlayerView` | Mouse and keyboard, first-person view, everything drawn over it, and which clips the player's arms play. Shared by Game and Builder. |
 
 **A biped does whatever its controls say,** whoever set them. [Navigation](navigation.md)
 fills in the same controls that the player does, and the rest of AI will too.

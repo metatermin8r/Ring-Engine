@@ -124,6 +124,67 @@ Going back to a checkpoint takes the scripts back with everything else. A script
 was asleep at the save is asleep again, with the same time left, and globals have the
 values they had. `(game_time)` goes back too.
 
+## The display
+
+These are Halo's too. They change what the player sees, and all of it is saved with a
+checkpoint.
+
+| Function | Does |
+|---|---|
+| `(show_hud false)` | Hides the whole display, except for text |
+| `(hud_show_health false)`, `hud_show_shield`, `hud_show_crosshair` | Hides one part |
+| `(hud_set_objective_text clear_room)` | Makes a message the objective, and shows it for a few seconds |
+| `(hud_set_help_text hint)` | Makes a message the help text |
+| `(show_hud_help_text true)` | Shows the help text, or hides it |
+| `(hud_set_timer_time 1 30)` | Sets the timer to minutes and seconds, starts it and shows it |
+| `(hud_set_timer_warning_time 0 10)` | Below this, the timer turns red |
+| `(show_hud_timer false)`, `(pause_hud_timer true)` | Hides the timer, or stops it where it is |
+| `(hud_get_timer_ticks)` | The ticks left on the timer |
+| `(activate_nav_point_flag default (list_get (players) 0) door 1)` | Shows that player a marker on a cutscene flag, 1 m above it |
+| `(activate_nav_point_object default (list_get (players) 0) crate 1)` | The same on an object. It goes when the object does |
+| `(deactivate_nav_point_flag (list_get (players) 0) door)`, `deactivate_nav_point_object` | Takes a marker off |
+
+**Messages** are named lines of text that belong to the level. Write them in a file
+beside the script with the same name, ending in `.messages`, one to a line:
+
+```
+; data/levels/demo.messages
+clear_room = Clear the room
+hint = Press E to pick up a weapon
+```
+
+`import-script` reads it along with the script, and the level's messages become what
+it holds. Scripts name a message without quotes. With no such file, the level keeps
+the messages it has, which can also be changed in [Lifeworker](tags.md).
+
+**Markers** come in kinds. `default` is always there, and the level's `globals` tag can
+add up to 16 more, each with a name and a color. At most 16 markers show at once.
+
+**What the player has done** with the controls is remembered until a script clears it,
+which is how a level teaches them:
+
+| Function | True once the player has |
+|---|---|
+| `(player_action_test_jump)` | Pressed jump |
+| `(player_action_test_primary_trigger)` | Pressed fire |
+| `(player_action_test_grenade_trigger)` | Pressed the grenade button |
+| `(player_action_test_action)` | Pressed the pick-up button |
+| `(player_action_test_look_relative_up)`, `_down`, `_left`, `_right` | Looked that way |
+| `(player_action_test_look_relative_all_directions)` | Looked all four ways |
+| `(player_action_test_move_relative_all_directions)` | Moved forward, back, left and right |
+| `(player_action_test_reset)` | Clears them all |
+
+Looking is measured from where the player was looking when the tests were last cleared.
+
+```
+(script startup lesson
+  (hud_set_help_text hint)
+  (show_hud_help_text true)
+  (player_action_test_reset)
+  (sleep_until (player_action_test_action) 5)
+  (show_hud_help_text false))
+```
+
 ## The basics
 
 Everything is written `(function argument argument ...)`. Comments start with

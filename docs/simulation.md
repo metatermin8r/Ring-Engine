@@ -27,14 +27,15 @@ dotnet run --project src/Game -- levels/demo.scenario
 
 1. Scripts
 2. The player's input is passed to their biped
-3. Actors look, listen and decide what to do
-4. Navigation works the controls of bipeds that are going somewhere
-5. Bipeds walk, aim and fire
-6. Projectiles fly, hit and explode
-7. Physics moves everything loose
-8. Effects that have finished are removed
-9. Anything that has fallen out of the level is removed
-10. The tick counter goes up
+3. The display's timer counts down, and what the player did with the controls is noted
+4. Actors look, listen and decide what to do
+5. Navigation works the controls of bipeds that are going somewhere
+6. Bipeds walk, aim and fire
+7. Projectiles fly, hit and explode
+8. Physics moves everything loose
+9. Effects that have finished are removed
+10. Anything that has fallen out of the level is removed
+11. The tick counter goes up
 
 **The order affects the result**, so
 changing it means raising `CurrentVersion` in `GameState`, which makes old saves
@@ -42,7 +43,7 @@ unusable.
 
 ## The state block
 
-It is 1,089 KB, always, however busy the level is:
+It is 1,090 KB, always, however busy the level is:
 
 | Part | Holds | Size |
 |---|---|---|
@@ -52,6 +53,11 @@ It is 1,089 KB, always, however busy the level is:
 | Actors | What each of the 64 bipeds thinks and remembers, what there is to hear, what was just said, and how each squad, platoon and encounter is doing | 102 KB |
 | Scripts | See [RingScript](ringscript.md) | 210 KB |
 | Physics | Up to 512 crates and dropped weapons moving at once | 640 KB |
+
+It also holds the part of the display that scripts control: what is hidden, the help
+and objective text, the timer, up to 16 markers, what the player has done with the
+controls, and which weapon the pick-up button would take. How any of it is drawn is
+never stored.
 
 It also holds how hard the level is. That is set when the level starts and never
 changes after, so a checkpoint or a snapshot is always of one difficulty.

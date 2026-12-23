@@ -37,6 +37,9 @@ internal sealed class TestLevel : IDisposable
 
     public StringWriter Log { get; } = new();
 
+    /// <summary>Where its tag files are.</summary>
+    public string Folder => _folder;
+
     public TagDocument Document => _document;
 
     public void Dispose()
