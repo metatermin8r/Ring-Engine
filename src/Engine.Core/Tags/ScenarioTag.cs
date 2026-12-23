@@ -92,7 +92,7 @@ public sealed partial class ScenarioTag : Tag
     {
         // Encounters that are placed later only need room when that happens.
         int actors = Encounters.Where(encounter => (encounter.Flags & EncounterFlags.NotInitiallyCreated) == 0)
-            .Sum(encounter => encounter.Squads.Sum(squad => squad.FindSize()));
+            .Sum(encounter => encounter.Squads.Sum(squad => squad.FindMostSize()));
         int total = Scenery.Count + Crates.Count + Bipeds.Count + actors + Weapons.Count + Machines.Count;
         if (total > GameState.MaxObjects)
         {
@@ -768,6 +768,9 @@ public sealed class Squad : TagStruct
     [TagField("How many to place. They take the starting locations in order, and share them if there are too few.", Min = 0, Max = GameState.MaxSquadSize)]
     public int Count { get; private set; }
 
+    [TagField("How many to place on impossible, as in Halo. Hard places halfway between this and the count above. -1 for the same at every difficulty.", Min = -1, Max = GameState.MaxSquadSize)]
+    public int InsaneCount { get; private set; } = -1;
+
     [TagField("What they do when they are placed.")]
     public SquadState InitialState { get; private set; }
 
@@ -819,8 +822,23 @@ public sealed class Squad : TagStruct
     [TagField("Places to walk between while their state is one of the moving ones.", MaxCount = 32)]
     public TagBlock<MovePosition> MovePositions { get; private set; } = TagBlock<MovePosition>.Empty;
 
-    /// <summary>How many are placed. With nowhere to put them, that is nobody.</summary>
-    public int FindSize() => StartingLocations.Count == 0 ? 0 : Math.Clamp(Count, 0, GameState.MaxSquadSize);
+    /// <summary>How many are placed at a difficulty. With nowhere to put them, that is nobody.</summary>
+    public int FindSize(Difficulty difficulty)
+    {
+        int insane = InsaneCount < 0 ? Count : InsaneCount;
+        int count = difficulty switch
+        {
+            Difficulty.Impossible => insane,
+
+            // Halfway, and up to the next whole one.
+            Difficulty.Hard => (Count + insane + 1) / 2,
+            _ => Count,
+        };
+        return StartingLocations.Count == 0 ? 0 : Math.Clamp(count, 0, GameState.MaxSquadSize);
+    }
+
+    /// <summary>The most that are placed at any difficulty.</summary>
+    public int FindMostSize() => Math.Max(FindSize(Difficulty.Normal), FindSize(Difficulty.Impossible));
 }
 
 public sealed class StartingLocation : TagStruct, IPlacement

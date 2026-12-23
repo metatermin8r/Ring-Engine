@@ -223,8 +223,10 @@ Evolved. Much of what they mean in detail is our reading:
   those. What the five moving ones do differently, it does not say.
 - **Platoon conditions** are written `strength75` and `dead25` here. Halo writes
   `75_strength` and `25_dead`.
-- **`count`.** Halo has separate numbers for easy and hard. Difficulty does not change
-  how many are placed yet, so there is one.
+- **`count` and `insane_count`.** As in Halo, a squad has one number for easy and normal
+  and one for impossible, and hard places halfway between, rounded up. Halo calls them
+  the normal and insane counts. Ours leaves `insane_count` at -1 to mean the same at
+  every difficulty. The extra ones share the starting locations, a step to the side.
 - **`ai_strength` and `ai_living_fraction`** count everyone placed so far, so they fall as
   members die.
 - **`tenacious`** searching is three times as long. Halo does not say how much.

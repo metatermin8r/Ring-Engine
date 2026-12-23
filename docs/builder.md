@@ -59,6 +59,7 @@ by a stand-in. A level with unsaved changes here is never overwritten by its fil
 |---|---|
 | Tab | Play, and go back to editing |
 | F5, F6, F7 | Run or pause, run one tick, reset |
+| Scenario > Difficulty | Start the level again as easy, normal, hard or impossible |
 | W, E | Move, rotate |
 | F | Look at the selected object |
 | Ctrl+click | Send the selected biped there |

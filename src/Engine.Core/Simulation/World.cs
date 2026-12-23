@@ -82,6 +82,13 @@ public sealed class World : IDisposable
     /// <summary>How hard the level is.</summary>
     public Difficulty Difficulty => State.Difficulty;
 
+    /// <summary>How hard the level will be the next time it starts. Until someone changes this, the same as now.</summary>
+    public Difficulty NextDifficulty
+    {
+        get => (Difficulty)State.WantedDifficulty;
+        set => State.WantedDifficulty = (int)value;
+    }
+
     /// <summary>
     /// Starts the level again from the beginning. It is as hard as before, unless
     /// a script has asked for another difficulty with <c>game_difficulty_set</c>.

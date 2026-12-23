@@ -33,13 +33,15 @@ public class LevelWindow : EditorWindow
     private bool _wantsMouse = true;
     private float _seconds;
 
-    public LevelWindow(TagLibrary library, TagSlot scenario) : base($"{EngineInfo.Name} - {scenario.Path}")
+    /// <param name="difficulty">How hard the level is. Starting it again keeps this.</param>
+    public LevelWindow(TagLibrary library, TagSlot scenario, Difficulty difficulty = Difficulty.Normal)
+        : base($"{EngineInfo.Name} - {scenario.Path}")
     {
         _library = library;
         _scenario = scenario;
         var output = new TextScriptOutput(Console.Out);
         _sound = output.Sound;
-        _world = new World(Level.Load(scenario), output);
+        _world = new World(Level.Load(scenario), output, difficulty: difficulty);
         output.World = _world;
         _clock = new WorldClock(_world);
         _checkpoint = new byte[_world.SnapshotSize];

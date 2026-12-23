@@ -133,14 +133,15 @@ with an AI pilot stays possible later, so nothing built for it should rule that 
 
 ## Combat
 
-**Difficulty.** **Partly built**: see [sandbox](sandbox.md). The `globals` tag, the
-difficulty in the state block, and the rows for damage, health, shields and recharge are
-in. What is left:
+**Difficulty.** **Built**: see [sandbox](sandbox.md). The `globals` tag, the difficulty
+in the state block, sixteen rows, squad counts and a way to choose it are in. What is
+left:
 
-- The rows for rate of fire, accuracy, grenades and homing.
-- Squad counts by difficulty, which go on the squads.
-- Choosing it anywhere but the console.
-- Tune at Heroic first, as Bungie did.
+- Halo's rows with nothing here to act on yet: burst error, overcharge chance, special
+  fire delay, guidance against the player, the two melee delays, and the three upgrade
+  mixes that make more of a squad its higher rank.
+- Tuning. The numbers in the game's `globals` are a first guess. Tune at hard first, as
+  Bungie did at Heroic.
 
 **Melee.** **Built**: see [sandbox](sandbox.md). The pyramid, the lunge, timing from the
 first-person clip, damage by speed and the kill from behind are in. What is left:

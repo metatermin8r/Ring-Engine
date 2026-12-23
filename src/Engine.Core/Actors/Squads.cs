@@ -390,9 +390,11 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
                 continue;
             }
 
-            foreach (int placement in squads[i].Members)
+            // Only as many as this difficulty places.
+            int count = squads[i].Source.FindSize(world.Difficulty);
+            for (int j = 0; j < count; j++)
             {
-                world.Objects.CreateAnother(placement);
+                world.Objects.CreateAnother(squads[i].Members[j]);
             }
         }
     }
@@ -791,8 +793,9 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     {
         ref SquadData data = ref world.State.Squads.Items[Level.FindSquadNumber(encounter, index)];
         ImmutableArray<int> members = world.Level.Encounters[encounter].Squads[index].Members;
+        int count = squad.FindSize(world.Difficulty);
         int left = squad.RespawnTotal > 0 ? squad.RespawnTotal - data.Respawned : int.MaxValue;
-        if (_living[index] >= squad.RespawnMinActors || left <= 0 || members.IsEmpty)
+        if (_living[index] >= squad.RespawnMinActors || left <= 0 || count == 0)
         {
             data.NextRespawn = 0;
             return;
@@ -814,7 +817,7 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
         for (int i = 0; i < wanted; i++)
         {
             // A full level places nobody, and then there is no point in going on.
-            if (world.Objects.CreateAnother(members[(data.Respawned + i) % members.Length]).IsNone)
+            if (world.Objects.CreateAnother(members[(data.Respawned + i) % count]).IsNone)
             {
                 wanted = i;
             }

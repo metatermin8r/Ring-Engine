@@ -216,14 +216,33 @@ The heights become speeds when the level loads, from its gravity. The game's own
 ### Difficulty
 
 A level is easy, normal, hard or impossible from its start to its end. The `globals`
-tag that its scenario names has a value for each, for the player's enemies and for
-their friends: damage done, most health, most shield, and how fast a shield comes
-back. Only actors are changed. A player is not, and neither is a biped placed by
+tag that its scenario names has a row of four values, one for each, as in Halo: Combat
+Evolved. Only actors are changed. A player is not, and neither is a biped placed by
 itself, as in Halo.
 
-`(game_difficulty_set hard)` in the console sets it for the next time the level
-starts, and Builder's bar shows it when it is not normal. A scenario with no `globals`
-is the same at every difficulty.
+| Rows | What they change |
+|---|---|
+| `enemy_damage`, `enemy_vitality`, `enemy_shield`, `enemy_recharge` | For the player's enemies: damage done, most health, most shield, and how fast a shield comes back |
+| `friend_damage` and the same three | The same for actors on the player's side |
+| `rate_of_fire` | How often an enemy taps the trigger |
+| `projectile_error` | How far its shots stray |
+| `new_target_delay` | How long it waits before its first burst at someone new |
+| `burst_separation` | How long it waits between bursts |
+| `target_tracking`, `target_leading` | Added to how closely its bursts follow someone who moves, and how well it aims ahead |
+| `grenade_chance_scale` | Its chance of throwing a grenade |
+| `grenade_timer_scale` | How long an encounter waits after one of its actors throws |
+
+Each is written with the difficulty in front, such as `hard_rate_of_fire`. A row is
+multiplied in, so 1 changes nothing, except the two that are added, where 0 does.
+The rows from `rate_of_fire` down change only the player's enemies.
+
+A squad can also place more on harder difficulties: see [encounters](encounters.md).
+
+To choose one, pick it from **Scenario > Difficulty** in Builder, which starts the level
+again, or give it to Game: `dotnet run --project src/Game -- levels/demo.scenario hard`.
+`(game_difficulty_set hard)` in the console sets it for the next time the level starts.
+Builder's bar shows it when it is not normal. A scenario with no `globals` is the same
+at every difficulty, but for its squads.
 
 ## Scripts
 
@@ -276,5 +295,5 @@ Characters [fight back](actors.md) and take cover, and [move their limbs](animat
 and aim. Nobody leaves a body behind.
 There is no crouching, and actors do not melee. Of Halo's damage rules, shields that
 fail as they weaken, stun, parts that can be shot off and the screen's response to a hit
-are not built, and difficulty does not yet change how actors shoot or how many there are. Of Halo's devices there are only doors:
+are not built. Of Halo's devices there are only doors:
 no platforms, switches or lights.

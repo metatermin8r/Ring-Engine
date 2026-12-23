@@ -215,6 +215,21 @@ constitution if it needs it, then delete the entry here.
   fall, and a clip for any of it, since no character has melee or landing clips yet.
   The Sentinel and Raider, kept out of git, have no melee damage set. Nobody has swung
   or fallen by hand.
+- **Review of the rest of difficulty.** Eight more of Halo's rows, a second count on
+  squads, and two ways to choose a difficulty. Made without the developer: that the
+  shooting and grenade rows change only the player's enemies, where Halo does not say
+  who they change; that tracking and leading are added and the rest multiplied, after
+  Microsoft's notes on Halo 3; that burst error is left out, because what was read
+  does not say clearly what it does; that the grenade timer row scales the wait after
+  another actor of the encounter throws; that a squad keeps `count` and gains
+  `insane_count`, with -1 for no change, where Halo has a normal and an insane count;
+  that hard rounds the halfway number up; that the extra actors share the starting
+  locations; that a level always holds placements for the most any difficulty places;
+  that Game takes the difficulty as a second word on its command line and Builder from
+  its Scenario menu; the first-guess numbers in the game's `globals`; and that the
+  room's `inside` squad goes from 3 to 5 on impossible and `door` from 2 to 3. Not
+  built: the upgrade mixes, since ranks have no higher rank to become, and the rows
+  for things actors cannot do yet. Nobody has played a level above normal by hand.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

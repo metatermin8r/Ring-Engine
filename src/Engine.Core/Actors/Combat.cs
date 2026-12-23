@@ -42,13 +42,14 @@ internal sealed class Combat
         Vector3 eye, in Prop prop, bool isMoving, bool isBlind)
     {
         ref AttackData attack = ref actor.Attack;
+        Hardness hardness = FindHardness(biped);
         if (attack.Target != prop.Unit)
         {
             attack = new AttackData
             {
                 Target = prop.Unit,
                 NewTargetEnd = _world.Tick + EngineInfo.ToTicks(variant.NewTargetFiringPatternTime),
-                NextBurst = _world.Tick + _actors.Pick(variant.FirstBurstDelayTime),
+                NextBurst = _world.Tick + Scale(_actors.Pick(variant.FirstBurstDelayTime), hardness.NewTargetDelay),
                 NextGrenadeCheck = attack.NextGrenadeCheck,
                 Danger = attack.Danger,
                 IsRunning = attack.IsRunning,
@@ -56,8 +57,8 @@ internal sealed class Combat
         }
 
         Pattern pattern = FindPattern(attack, variant, isMoving);
-        attack.Error = variant.ProjectileError * pattern.Error;
-        if (!isBlind && TryThrow(ref actor, ref biped, body, variant, eye, prop))
+        attack.Error = variant.ProjectileError * pattern.Error * hardness.ProjectileError;
+        if (!isBlind && TryThrow(ref actor, ref biped, body, variant, eye, prop, hardness))
         {
             return;
         }
@@ -70,7 +71,7 @@ internal sealed class Combat
         }
 
         bool isInBurst = _world.Tick < attack.BurstEnd;
-        Vector3 aim = isInBurst ? FindAim(attack, variant, shot, eye, prop) : prop.Position;
+        Vector3 aim = isInBurst ? FindAim(attack, variant, shot, eye, prop, hardness) : prop.Position;
         ActorSystem.Face(ref biped, body, eye, aim);
         bool canShoot = weapon.ReloadDone == 0
             && Vector3.Distance(eye, prop.Position) <= variant.MaximumFiringDistance
@@ -80,7 +81,7 @@ internal sealed class Combat
         {
             if (canShoot)
             {
-                PullTrigger(ref attack, ref biped, weaponTag, variant.RateOfFire * pattern.Rate);
+                PullTrigger(ref attack, ref biped, weaponTag, variant.RateOfFire * pattern.Rate * hardness.RateOfFire);
             }
 
             return;
@@ -93,7 +94,7 @@ internal sealed class Combat
         }
         else if (canShoot && _world.Tick >= attack.NextBurst && IsFacing(biped, eye, prop.Position))
         {
-            StartBurst(ref attack, variant, pattern, prop.Position);
+            StartBurst(ref attack, variant, pattern, prop.Position, hardness);
             attack.BlindBursts -= isBlind ? 1 : 0;
         }
     }
@@ -113,7 +114,7 @@ internal sealed class Combat
         }
     }
 
-    private void StartBurst(ref AttackData attack, ActorVariantTag variant, Pattern pattern, Vector3 target)
+    private void StartBurst(ref AttackData attack, ActorVariantTag variant, Pattern pattern, Vector3 target, in Hardness hardness)
     {
         ref SimulationRandom random = ref _world.State.Random;
         float side = random.NextUnit() < 0.5f ? -1 : 1;
@@ -130,17 +131,41 @@ internal sealed class Combat
         attack.Place = target;
         attack.BurstStart = _world.Tick;
         attack.BurstEnd = _world.Tick + Scale(_actors.Pick(variant.BurstDuration), pattern.Duration);
-        attack.NextBurst = attack.BurstEnd + Scale(_actors.Pick(variant.BurstSeparation), pattern.Separation);
+        attack.NextBurst = attack.BurstEnd + Scale(_actors.Pick(variant.BurstSeparation), pattern.Separation * hardness.BurstSeparation);
+    }
 
-        static int Scale(int ticks, float by) => Math.Max((int)Math.Min(ticks * (double)by, int.MaxValue / 4), 1);
+    private static int Scale(int ticks, float by) => Math.Max((int)Math.Min(ticks * (double)by, int.MaxValue / 4), 1);
+
+    /// <summary>
+    /// What the difficulty does to how an actor shoots and throws. Only the
+    /// player's enemies are changed: for anyone else every value changes nothing.
+    /// </summary>
+    private readonly record struct Hardness(
+        float RateOfFire, float ProjectileError, float NewTargetDelay, float BurstSeparation, float TargetTracking,
+        float TargetLeading, float GrenadeChance, float GrenadeTimer);
+
+    private Hardness FindHardness(in BipedData biped)
+    {
+        if (!Senses.AreEnemies(biped.Team, Team.Player))
+        {
+            return new Hardness(1, 1, 1, 1, 0, 0, 1, 1);
+        }
+
+        GlobalsTag globals = _world.Level.Globals;
+        Difficulty difficulty = _world.Difficulty;
+        return new Hardness(
+            globals.FindRateOfFire(difficulty), globals.FindProjectileError(difficulty), globals.FindNewTargetDelay(difficulty),
+            globals.FindBurstSeparation(difficulty), globals.FindTargetTracking(difficulty), globals.FindTargetLeading(difficulty),
+            globals.FindGrenadeChanceScale(difficulty), globals.FindGrenadeTimerScale(difficulty));
     }
 
     /// <summary>Where a burst is pointing now.</summary>
-    private Vector3 FindAim(in AttackData attack, ActorVariantTag variant, ProjectileTag shot, Vector3 eye, in Prop prop)
+    private Vector3 FindAim(
+        in AttackData attack, ActorVariantTag variant, ProjectileTag shot, Vector3 eye, in Prop prop, in Hardness hardness)
     {
         // Follows the target only as well as it is able to, then aims ahead of it and above it.
-        Vector3 aim = attack.Place + (prop.Position - attack.Place) * variant.TargetTracking;
-        Vector3 lead = prop.Velocity * variant.TargetLeading;
+        Vector3 aim = attack.Place + (prop.Position - attack.Place) * Math.Clamp(variant.TargetTracking + hardness.TargetTracking, 0, 1);
+        Vector3 lead = prop.Velocity * Math.Clamp(variant.TargetLeading + hardness.TargetLeading, 0, 1);
         float distance = Vector3.Distance(eye, aim);
         float time = distance / shot.Speed;
         for (int i = 0; i < 2; i++)
@@ -233,7 +258,7 @@ internal sealed class Combat
 
     /// <summary>Now and then, throws a grenade at an enemy if that looks worth it.</summary>
     private bool TryThrow(
-        ref ActorData actor, ref BipedData biped, BipedTag body, ActorVariantTag variant, Vector3 eye, in Prop prop)
+        ref ActorData actor, ref BipedData biped, BipedTag body, ActorVariantTag variant, Vector3 eye, in Prop prop, in Hardness hardness)
     {
         ref AttackData attack = ref actor.Attack;
         if (variant.GrenadeStimulus == GrenadeStimulus.Never || biped.Grenades <= 0 || _world.State.AreGrenadesOff != 0
@@ -254,14 +279,14 @@ internal sealed class Combat
 
         // They take turns: nobody throws just after someone else in the same encounter has.
         int thrown = actor.Encounter == 0 ? 0 : _world.State.Encounters.Items[actor.Encounter - 1].GrenadeThrown;
-        if (thrown != 0 && _world.Tick < thrown - 1 + EngineInfo.ToTicks(variant.EncounterGrenadeTimeout))
+        if (thrown != 0 && _world.Tick < thrown - 1 + EngineInfo.ToTicks(variant.EncounterGrenadeTimeout * hardness.GrenadeTimer))
         {
             return false;
         }
 
         attack.NextGrenadeCheck = _world.Tick + Math.Max(EngineInfo.ToTicks(variant.GrenadeCheckTime), 1);
         float distance = Vector3.Distance(eye, prop.Position);
-        if (_world.State.Random.NextUnit() >= variant.GrenadeChance
+        if (_world.State.Random.NextUnit() >= variant.GrenadeChance * hardness.GrenadeChance
             || distance < variant.GrenadeRanges.Min || distance > variant.GrenadeRanges.Max
             || CountEnemies(actor, eye, prop.Position, grenade, variant) < variant.MinimumEnemyCount
             || IsFriendNear(biped, prop.Position, variant.CollateralDamageRadius))

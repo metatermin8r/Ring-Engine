@@ -172,10 +172,21 @@ public sealed class ObjectSystem
         }
     }
 
-    /// <summary>False for what waits for a script: an object marked so, or the actors of an encounter marked so.</summary>
-    private bool IsCreatedAtStart(Placement placement) => placement.Encounter < 0
-        ? placement.Source is not IObjectPlacement { NotPlaced: not NotPlaced.None }
-        : (_world.Level.Encounters[placement.Encounter].Source.Flags & EncounterFlags.NotInitiallyCreated) == 0;
+    /// <summary>
+    /// False for what waits for a script: an object marked so, or the actors of an
+    /// encounter marked so. And for the members of a squad that this difficulty leaves out.
+    /// </summary>
+    private bool IsCreatedAtStart(Placement placement)
+    {
+        if (placement.Encounter < 0)
+        {
+            return placement.Source is not IObjectPlacement { NotPlaced: not NotPlaced.None };
+        }
+
+        EncounterInfo encounter = _world.Level.Encounters[placement.Encounter];
+        return (encounter.Source.Flags & EncounterFlags.NotInitiallyCreated) == 0
+            && placement.Member < encounter.Squads[placement.Squad].Source.FindSize(_world.Difficulty);
+    }
 
     /// <summary>Brings live objects in line with an edited level. The world has already switched to it.</summary>
     /// <param name="old">The level as it was.</param>

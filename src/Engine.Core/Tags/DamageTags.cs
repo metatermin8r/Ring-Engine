@@ -117,8 +117,8 @@ public enum Difficulty
 
 /// <summary>
 /// Values for the whole game, as in Halo: Combat Evolved. A scenario names the one
-/// it uses. So far it holds the part of the difficulty table that damage needs:
-/// each row has a value for every difficulty, and 1 changes nothing.
+/// it uses. Each row of its difficulty table has a value for every difficulty.
+/// For most rows 1 changes nothing; for the two that are added, 0 does.
 /// </summary>
 [Tag("globals", 1)]
 public sealed class GlobalsTag : Tag
@@ -221,6 +221,102 @@ public sealed class GlobalsTag : Tag
     [TagField("The same on impossible.", Min = 0, Max = Most)]
     public float ImpossibleFriendRecharge { get; private set; } = 1;
 
+    [TagField("How often an enemy actor taps the trigger is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasyRateOfFire { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalRateOfFire { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardRateOfFire { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleRateOfFire { get; private set; } = 1;
+
+    [TagField("How far an enemy actor's shots stray is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasyProjectileError { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalProjectileError { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardProjectileError { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleProjectileError { get; private set; } = 1;
+
+    [TagField("How long an enemy actor waits before its first burst at someone new is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasyNewTargetDelay { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalNewTargetDelay { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardNewTargetDelay { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleNewTargetDelay { get; private set; } = 1;
+
+    [TagField("How long an enemy actor waits between bursts is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasyBurstSeparation { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalBurstSeparation { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardBurstSeparation { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleBurstSeparation { get; private set; } = 1;
+
+    [TagField("This is added to how closely an enemy actor's bursts follow someone who moves, which runs from 0 to 1 on easy.", Min = -1, Max = 1)]
+    public float EasyTargetTracking { get; private set; }
+
+    [TagField("The same on normal.", Min = -1, Max = 1)]
+    public float NormalTargetTracking { get; private set; }
+
+    [TagField("The same on hard.", Min = -1, Max = 1)]
+    public float HardTargetTracking { get; private set; }
+
+    [TagField("The same on impossible.", Min = -1, Max = 1)]
+    public float ImpossibleTargetTracking { get; private set; }
+
+    [TagField("This is added to how well an enemy actor aims ahead of someone who moves, which runs from 0 to 1 on easy.", Min = -1, Max = 1)]
+    public float EasyTargetLeading { get; private set; }
+
+    [TagField("The same on normal.", Min = -1, Max = 1)]
+    public float NormalTargetLeading { get; private set; }
+
+    [TagField("The same on hard.", Min = -1, Max = 1)]
+    public float HardTargetLeading { get; private set; }
+
+    [TagField("The same on impossible.", Min = -1, Max = 1)]
+    public float ImpossibleTargetLeading { get; private set; }
+
+    [TagField("An enemy actor's chance of throwing a grenade is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasyGrenadeChanceScale { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalGrenadeChanceScale { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardGrenadeChanceScale { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleGrenadeChanceScale { get; private set; } = 1;
+
+    [TagField("How long an encounter's enemy actors wait after one of them throws a grenade is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasyGrenadeTimerScale { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalGrenadeTimerScale { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardGrenadeTimerScale { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleGrenadeTimerScale { get; private set; } = 1;
+
     [TagField("A fall onto the ground from the first of these heights starts to hurt, and from the second hurts as much as it can. 0 and 0 for falls that never hurt.", Unit = "m", Min = 0, Max = 10_000)]
     public TagBounds HarmfulFallingDistance { get; private set; }
 
@@ -276,6 +372,30 @@ public sealed class GlobalsTag : Tag
     public float FindRecharge(Difficulty difficulty, bool isFriend) => isFriend
         ? Pick(difficulty, EasyFriendRecharge, NormalFriendRecharge, HardFriendRecharge, ImpossibleFriendRecharge)
         : Pick(difficulty, EasyEnemyRecharge, NormalEnemyRecharge, HardEnemyRecharge, ImpossibleEnemyRecharge);
+
+    public float FindRateOfFire(Difficulty difficulty) =>
+        Pick(difficulty, EasyRateOfFire, NormalRateOfFire, HardRateOfFire, ImpossibleRateOfFire);
+
+    public float FindProjectileError(Difficulty difficulty) =>
+        Pick(difficulty, EasyProjectileError, NormalProjectileError, HardProjectileError, ImpossibleProjectileError);
+
+    public float FindNewTargetDelay(Difficulty difficulty) =>
+        Pick(difficulty, EasyNewTargetDelay, NormalNewTargetDelay, HardNewTargetDelay, ImpossibleNewTargetDelay);
+
+    public float FindBurstSeparation(Difficulty difficulty) =>
+        Pick(difficulty, EasyBurstSeparation, NormalBurstSeparation, HardBurstSeparation, ImpossibleBurstSeparation);
+
+    public float FindTargetTracking(Difficulty difficulty) =>
+        Pick(difficulty, EasyTargetTracking, NormalTargetTracking, HardTargetTracking, ImpossibleTargetTracking);
+
+    public float FindTargetLeading(Difficulty difficulty) =>
+        Pick(difficulty, EasyTargetLeading, NormalTargetLeading, HardTargetLeading, ImpossibleTargetLeading);
+
+    public float FindGrenadeChanceScale(Difficulty difficulty) =>
+        Pick(difficulty, EasyGrenadeChanceScale, NormalGrenadeChanceScale, HardGrenadeChanceScale, ImpossibleGrenadeChanceScale);
+
+    public float FindGrenadeTimerScale(Difficulty difficulty) =>
+        Pick(difficulty, EasyGrenadeTimerScale, NormalGrenadeTimerScale, HardGrenadeTimerScale, ImpossibleGrenadeTimerScale);
 
     private static float Pick(Difficulty difficulty, float easy, float normal, float hard, float impossible) => difficulty switch
     {

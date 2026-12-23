@@ -11,11 +11,12 @@ namespace Engine.Core.Simulation;
 /// <param name="Actor">Who controls it: an index into <see cref="Level.Actors"/>, or -1 for nobody.</param>
 /// <param name="Encounter">The encounter it is placed by: an index into <see cref="Level.Encounters"/>, or -1.</param>
 /// <param name="Squad">Its squad: an index into the encounter's squads.</param>
+/// <param name="Member">Which of its squad it is, counting from 0. Easier difficulties place only the first few.</param>
 public readonly record struct Placement(
     TagStruct Source, int Definition, string Name, Vector3 Position, Quaternion Rotation, int Actor = -1,
-    int Encounter = -1, int Squad = 0);
+    int Encounter = -1, int Squad = 0, int Member = 0);
 
-/// <param name="Members">The placements of its actors, in the order of their starting locations.</param>
+/// <param name="Members">The placements of its actors, in the order of their starting locations: as many as the hardest difficulty places.</param>
 public sealed record SquadInfo(Squad Source, ImmutableArray<int> Members);
 
 /// <summary>A trigger volume, ready to be tested.</summary>
@@ -107,7 +108,7 @@ public sealed class Level
         SquadInfo PlaceSquad(Squad squad, int encounter, int number)
         {
             var members = new List<int>();
-            for (int i = 0; i < squad.FindSize(); i++)
+            for (int i = 0; i < squad.FindMostSize(); i++)
             {
                 // What an actor puts in the level is its body. With nothing chosen yet, there is nothing to create.
                 StartingLocation start = squad.StartingLocations[i % squad.StartingLocations.Count];
@@ -120,7 +121,7 @@ public sealed class Level
                     Vector3 aside = Vector3.Transform(Vector3.UnitX, facing) * (StepAside * (i / squad.StartingLocations.Count));
                     members.Add(placements.Count);
                     placements.Add(new Placement(
-                        start, Define(body), "", start.Position + aside, facing, FindActor(slot), encounter, number));
+                        start, Define(body), "", start.Position + aside, facing, FindActor(slot), encounter, number, i));
                 }
             }
 

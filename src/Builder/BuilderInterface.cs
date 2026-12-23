@@ -486,6 +486,21 @@ public sealed class BuilderInterface
                 SwitchPlaying();
             }
 
+            if (ImGui.BeginMenu("Difficulty"))
+            {
+                // Choosing one starts the level again, since a level is one difficulty from start to end.
+                foreach (Difficulty difficulty in Enum.GetValues<Difficulty>())
+                {
+                    if (ImGui.MenuItem(difficulty.ToString(), "", _editor.World.Difficulty == difficulty))
+                    {
+                        _editor.World.NextDifficulty = difficulty;
+                        _editor.Reset();
+                    }
+                }
+
+                ImGui.EndMenu();
+            }
+
             ImGui.Separator();
             if (ImGui.MenuItem("Generate Pathfinding", _editor.NeedsPathfinding ? "out of date" : ""))
             {
