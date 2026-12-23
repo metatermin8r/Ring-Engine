@@ -42,7 +42,11 @@ public sealed class ActorSystem
         Positions = new Positions(world, this, _senses, Squads, _combat);
         Morale = new Morale(world, this, _senses, Squads, Positions);
         Speech = new Speech(world);
+        Allegiances = new Allegiances(world);
     }
+
+    /// <summary>Which sides have agreed not to fight.</summary>
+    public Allegiances Allegiances { get; }
 
     /// <summary>What scripts can ask of encounters and squads.</summary>
     internal Squads Squads { get; }
@@ -60,7 +64,11 @@ public sealed class ActorSystem
     internal void StartTick() => Speech.StartTick();
 
     /// <summary>Sets up what encounters start out doing. Call when a level starts, before anyone is placed.</summary>
-    internal void StartLevel() => Squads.StartLevel();
+    internal void StartLevel()
+    {
+        Allegiances.StartLevel();
+        Squads.StartLevel();
+    }
 
     /// <summary>Tells whoever could see a biped that it has died. Call just before it is removed.</summary>
     internal void NoticeDeath(DatumHandle biped) => Morale.NoticeDeath(biped);
@@ -202,6 +210,8 @@ public sealed class ActorSystem
         ref ActorData actor = ref Actors[_world.Objects.Get(biped).Details.Index];
         if (actor.IsActive)
         {
+            // Being hurt lets a squad that is held back go.
+            Squads.Rouse(actor);
             _senses.NoticePain(ref actor, biped, attacker);
         }
     }
@@ -224,6 +234,7 @@ public sealed class ActorSystem
     internal void Update(bool isPlayed)
     {
         _turns = TurnsPerTick;
+        Allegiances.Update();
         Squads.Review();
         foreach (DatumHandle details in _world.State.Bipeds)
         {
@@ -411,8 +422,11 @@ public sealed class ActorSystem
         Search(ref actor, ref biped, ref prop, bodyTag, variant, tag, feet);
     }
 
+    /// <summary>How much nearer than it is someone counts as, when a script has said to go for them first.</summary>
+    private const float PreferredNearness = 0.0001f;
+
     /// <summary>The enemy it cares about most: the nearest it can see, or else the one it sensed last. -1 for none.</summary>
-    private static int FindTarget(in ActorData actor, Vector3 from)
+    private int FindTarget(in ActorData actor, Vector3 from)
     {
         int best = -1;
         float nearest = float.MaxValue;
@@ -426,7 +440,8 @@ public sealed class ActorSystem
 
             if (prop.IsVisible != 0)
             {
-                float distance = Vector3.DistanceSquared(from, prop.Position);
+                // One that a script has said to go for first counts as far nearer than it is.
+                float distance = Vector3.DistanceSquared(from, prop.Position) * (Squads.Prefers(actor, prop.Unit) ? PreferredNearness : 1);
                 if (distance < nearest)
                 {
                     (best, nearest) = (i, distance);

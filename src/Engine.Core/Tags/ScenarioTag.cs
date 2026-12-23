@@ -775,6 +775,14 @@ public enum SquadFlags
     None = 0,
     /// <summary>They watch where they lost someone, but never go to look.</summary>
     NeverSearch = 1 << 0,
+    /// <summary>Their delay starts counting as soon as they are placed, without waiting for a script.</summary>
+    StartTimerImmediately = 1 << 1,
+    /// <summary>They are held until a script releases them, however long the delay is.</summary>
+    NoTimerDelayForever = 1 << 2,
+    /// <summary>When they are released, they know where every player is.</summary>
+    MagicSightAfterTimer = 1 << 3,
+    /// <summary>Actors of an encounter that is following someone move into this squad when its firing positions are the ones near whoever they follow.</summary>
+    AutomaticMigration = 1 << 4,
 }
 
 /// <summary>One fight in one place: the squads that take part in it.</summary>
@@ -890,8 +898,11 @@ public sealed class Squad : TagStruct
     [TagField("What they do once they have lost track of every enemy.")]
     public SquadState ReturnState { get; private set; }
 
-    [TagField("Things they never do.")]
+    [TagField("Things they never do, and how they are held back and moved on. The names are Halo's.")]
     public SquadFlags Flags { get; private set; }
+
+    [TagField("How long they are held out of the fight once their timer starts: they neither see nor hear. 0 for not at all. A script starts the timer, unless a flag does.", Unit = "s", Min = 0, Max = 3600)]
+    public float SquadDelayTime { get; private set; }
 
     [TagField("The platoon it is in, counting this encounter's platoons from 0. -1 for none.", Min = -1, Max = GameState.MaxPlatoons - 1)]
     public int Platoon { get; private set; } = -1;

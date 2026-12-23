@@ -45,7 +45,8 @@ or back is then a matter of switching sets.
 | `count` | How many to place. They take the starting locations in order, and share them if there are too few. |
 | `initial_state` | What they do when placed |
 | `return_state` | What they do once they have lost track of every enemy |
-| `flags` | `never_search` |
+| `flags` | `never_search`. `start_timer_immediately`, `no_timer_delay_forever` and `magic_sight_after_timer`: see Held back. `automatic_migration`: see Following. |
+| `squad_delay_time` | How long the squad is held back once its timer starts. See Held back. |
 | `platoon`, `maneuver_to_squad` | The platoon it is in, and the squad its actors move into when that platoon maneuvers |
 | `respawn_min_actors`, `respawn_max_actors`, `respawn_total`, `respawn_delay` | Topping it up. See below. |
 | `attacking`, `attacking_search`, `attacking_guard` | The groups of firing positions to fight from, look from and guard at |
@@ -105,6 +106,40 @@ With `flee_when_maneuvering`, the actors run to their new squad without stopping
 fight. In the demo level, the guards' `front` platoon switches to defending when a quarter
 of it is dead, and runs to the `rear` squad behind the north wall at half.
 
+## Following
+
+An encounter can keep up with someone: the player, one unit, or other actors. A
+[script](#scripts) says whom, with `ai_follow_target_players` and its relatives. As in
+Halo, they follow from one firing position to another:
+
+- The firing position nearest whoever they follow says which **group** of positions is
+  near them.
+- An actor with nobody to fight, further away than the follow distance, walks to the
+  nearest position of that group that nobody else has.
+- If its own squad does not use that group, it first moves into a squad of the encounter
+  that does, and that is flagged `automatic_migration`. So an encounter of friends has a
+  squad for each stretch of the level, each with the groups of positions there, and the
+  friends move from squad to squad as the player goes.
+- With no such squad, it goes as far as its own squad's positions reach, and waits.
+
+The follow distance is 6 m until `ai_follow_distance` says otherwise. One who has moved
+up does not move again until its target is 2 m further off than that, which stops it
+going back and forth when the target stands at the edge.
+
+An actor that is following does not walk its squad's move positions. In a fight it
+fights from its squad's positions as usual, and catches up afterwards.
+
+## Held back
+
+A squad with a `squad_delay_time`, or flagged `no_timer_delay_forever`, starts out held:
+its actors neither see nor hear, so they stand where they are with enemies in plain view.
+
+- `ai_timer_start` starts the delay, and the squad is let go when it runs out.
+- `start_timer_immediately` starts it as the squad is placed.
+- `no_timer_delay_forever` waits for `ai_timer_expire`, which lets any held squad go at once.
+- `magic_sight_after_timer` tells the squad where the player is as it is let go.
+- Being hurt lets a squad go, whatever its timer says.
+
 ## Topping up
 
 With `respawn_enabled` on its encounter, a squad that has fewer than `respawn_min_actors`
@@ -160,6 +195,23 @@ Scripts name a whole encounter, `yard`, or one squad or platoon of it, `yard/gat
 | `ai_magically_see_players`, `ai_magically_see_encounter` | Tell them where an enemy is |
 | `ai_renew` | Gives back health, shields and grenades |
 | `ai_teleport_to_starting_location` | Puts them back where their squad starts |
+| `ai_allegiance`, `ai_allegiance_remove` | Join two [sides](actors.md), or part them: `(ai_allegiance enemy outsider)` |
+| `ai_allegiance_broken` | Whether a player's kills have set two joined sides fighting |
+| `ai_allegiance_break` | Sets them fighting as if by such kills. They forgive in time. From Halo 3 |
+| `ai_set_team` | Puts an encounter on another side: `(ai_set_team yard ally)` |
+| `ai_follow_target_players`, `ai_follow_target_unit`, `ai_follow_target_ai`, `ai_follow_target_disable` | Whom an encounter keeps up with. See Following |
+| `ai_follow_distance` | How far away they may be before they move up, in meters |
+| `ai_automatic_migration_target` | Lets followers move into a squad, or stops them |
+| `ai_timer_start`, `ai_timer_expire` | Start a held squad's delay, or let it go at once |
+| `ai_try_to_fight`, `ai_try_to_fight_player`, `ai_try_to_fight_nothing` | Whom actors go for first, of the enemies they can see: other actors, the player, or whoever is nearest |
+| `ai_prefer_target` | Has every enemy of the units in a list go for them first: `(ai_prefer_target (players) true)` |
+| `ai_disregard` | Has every actor take no notice of the units in a list |
+| `ai_magically_see_unit` | Tells them where one unit is |
+| `ai_is_attacking` | Whether any squad named is attacking, and not defending |
+| `object_cannot_take_damage`, `object_can_take_damage` | Stop anything hurting the bipeds in a list, or let them be hurt again |
+| `ai_cannot_die`, `object_cannot_die` | Make actors, or one biped, able to be hurt but not killed, except by a script. From Halo 2 and 3 |
+
+A side is written as a bare word: `player`, `ally`, `enemy`, `outsider` or `guardian`.
 
 `ai_status` gives the highest of these among the actors asked about:
 
@@ -237,11 +289,22 @@ Evolved. Much of what they mean in detail is our reading:
   hides at a firing position, and decides once each time it gets into trouble, is ours.
 - **`ai_retreat`** is `ai_maneuver` at a run. The documentation gives both the same line.
 - **Topping up.** The documentation names the four settings and nothing more.
+- **Following.** The documentation says followers use firing positions with the same
+  letter as those near their target, and that squads can be marked as places to migrate
+  to. How the two fit together, the 6 m distance and the 2 m margin are ours; the margin
+  is after a setting in Halo: Reach.
+- **Held squads.** The documentation names the delay and its three flags. That a held
+  squad neither sees nor hears, and that being hurt lets it go, is our reading.
+- **Betrayal.** Halo keeps a broken state for each allegiance, and players have measured
+  how long forgiveness takes. That every kill counts the same, the limit of 2, and that
+  a lone kill is forgotten are ours.
+- **Sides.** Halo's are named for its own factions. Ours are `player`, `ally`, `enemy`,
+  `outsider` and `guardian`, and start with players and allies joined.
 
 | Not here yet | Waiting for |
 |---|---|
-| Following the player from position to position | Allies worth following |
 | The `sleeping` state: woken only by a sound or a touch, not by sight | To do, next time encounters are worked on |
-| `squad_delay_time`, and Halo's squad timer flags: start the timer at once, wait for a script to release the squad, or see the player when it runs out | To do, next time encounters are worked on. What a held squad does is our reading. |
+| Conversations between actors, set up in the level | A need for them: a script can play a line on a unit and wait for it |
+| Allies and vehicles: who may get in, and gunners | Vehicles |
 | Command lists | A need for them |
 | `major_upgrade` | Ranks worth upgrading to |

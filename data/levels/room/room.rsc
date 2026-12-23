@@ -40,6 +40,12 @@
 ; A second lot waits to be placed on the porch until a player crosses the middle of the room.
 (script startup ambush
   (intro)
+
+  ; Your friends keep up with you from here on: through the room, and out to the porch.
+  ; Their encounter has a squad for each stretch, which they move into as you go.
+  ; The room is small, so they are told to stay closer than the usual six meters.
+  (ai_follow_target_players friends)
+  (ai_follow_distance friends 3)
   (game_save_totally_unsafe)
   (hud_set_objective_text clear_room)
   (sleep_until (volume_test_objects middle (players)) 10)

@@ -302,6 +302,40 @@ public sealed class StructureTests : IDisposable
     }
 
     [Fact]
+    public void TheRoomsFriends_FollowThePlayer_FromSquadToSquad()
+    {
+        using var world = new World(Level.Load(_library.Load(Room + ".scenario")!), new ScriptLog());
+        for (int i = 0; i < 330; i++)
+        {
+            world.Update();
+        }
+
+        // With nobody left to fight, they are free to keep up.
+        Assert.Equal(2, world.Evaluate("(ai_living_count friends/team)").Value.AsInteger);
+        Assert.Null(world.Evaluate("(ai_erase room)").Error);
+        world.Objects.SetTransform(world.Player.Biped, new Vector3(0, 0.95f, -4), Quaternion.Identity);
+        for (int i = 0; i < 900 && world.Evaluate("(ai_living_count friends/forward)").Value.AsInteger < 2; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Equal(2, world.Evaluate("(ai_living_count friends/forward)").Value.AsInteger);
+
+        // Out on the porch, they come through the door after the player.
+        world.Objects.SetTransform(world.Player.Biped, new Vector3(0, 0.95f, -11.5f), Quaternion.Identity);
+        Assert.Null(world.Evaluate("(ai_disregard (players) true)").Error);
+        Assert.Null(world.Evaluate("(ai_erase backup)").Error);
+        for (int i = 0; i < 1500 && !world.Evaluate("(volume_test_objects_all porch (ai_actors friends))").Value.AsBoolean; i++)
+        {
+            world.Update();
+            world.Evaluate("(ai_erase backup)");
+        }
+
+        Assert.Equal(2, world.Evaluate("(ai_living_count friends/outside)").Value.AsInteger);
+        Assert.True(world.Evaluate("(volume_test_objects_all porch (ai_actors friends))").Value.AsBoolean);
+    }
+
+    [Fact]
     public void TheRoomsScript_PlacesMoreOfThem_WhenThePlayerCrossesTheMiddle()
     {
         var log = new ScriptLog();

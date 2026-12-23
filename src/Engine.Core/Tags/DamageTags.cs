@@ -59,6 +59,8 @@ public enum DamageFlags
     OnlyHurtsShields = 1 << 3,
     /// <summary>Goes straight to the body, and does not hold up the shield's return.</summary>
     SkipsShields = 1 << 4,
+    /// <summary>A player who hurts or kills a friend with it is not blamed. For accidents, as in Halo 3.</summary>
+    CannotCauseBetrayals = 1 << 5,
 }
 
 /// <summary>How much more or less a damage effect does to one material.</summary>
@@ -317,6 +319,21 @@ public sealed class GlobalsTag : Tag
     [TagField("The same on impossible.", Min = 0, Max = Most)]
     public float ImpossibleGrenadeTimerScale { get; private set; } = 1;
 
+    [TagField("How long friends take to forgive a player for each friend that player has killed, on easy.", Unit = "s", Min = 0, Max = 3600)]
+    public float EasyForgivenessTime { get; private set; } = 40;
+
+    [TagField("The same on normal.", Unit = "s", Min = 0, Max = 3600)]
+    public float NormalForgivenessTime { get; private set; } = 60;
+
+    [TagField("The same on hard.", Unit = "s", Min = 0, Max = 3600)]
+    public float HardForgivenessTime { get; private set; } = 150;
+
+    [TagField("The same on impossible.", Unit = "s", Min = 0, Max = 3600)]
+    public float ImpossibleForgivenessTime { get; private set; } = 300;
+
+    [TagField("How many friends a player can kill before the rest turn on them. 0 for never.", Min = 0, Max = 100)]
+    public int BetrayalKills { get; private set; } = 2;
+
     [TagField("A fall onto the ground from the first of these heights starts to hurt, and from the second hurts as much as it can. 0 and 0 for falls that never hurt.", Unit = "m", Min = 0, Max = 10_000)]
     public TagBounds HarmfulFallingDistance { get; private set; }
 
@@ -396,6 +413,10 @@ public sealed class GlobalsTag : Tag
 
     public float FindGrenadeTimerScale(Difficulty difficulty) =>
         Pick(difficulty, EasyGrenadeTimerScale, NormalGrenadeTimerScale, HardGrenadeTimerScale, ImpossibleGrenadeTimerScale);
+
+    /// <summary>How long friends take to forgive a player for each friend killed, in seconds.</summary>
+    public float FindForgivenessTime(Difficulty difficulty) =>
+        Pick(difficulty, EasyForgivenessTime, NormalForgivenessTime, HardForgivenessTime, ImpossibleForgivenessTime);
 
     private static float Pick(Difficulty difficulty, float easy, float normal, float hard, float impossible) => difficulty switch
     {

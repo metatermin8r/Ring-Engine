@@ -484,7 +484,7 @@ internal sealed class Positions
         foreach (DatumHandle details in _world.State.Bipeds)
         {
             ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
-            if (other.Object == biped.Object || Senses.AreEnemies(biped.Team, other.Team))
+            if (other.Object == biped.Object || _world.Actors.Allegiances.AreEnemies(biped.Team, other.Team))
             {
                 continue;
             }

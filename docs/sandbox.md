@@ -148,6 +148,7 @@ and hand shield.
 | `only_hurts_shields` | Whatever the shield does not take is lost |
 | `does_not_hurt_owner` | An explosion leaves whoever set it off alone |
 | `does_not_hurt_friends` | An explosion leaves their friends alone as well |
+| `cannot_cause_betrayals` | A player who hurts a friend with it is not [blamed](actors.md). For accidents |
 
 - A hit from a friend never leaks past the shield, and the body shrugs off its
   `friendly_damage_resistance`.
@@ -231,9 +232,11 @@ itself, as in Halo.
 | `target_tracking`, `target_leading` | Added to how closely its bursts follow someone who moves, and how well it aims ahead |
 | `grenade_chance_scale` | Its chance of throwing a grenade |
 | `grenade_timer_scale` | How long an encounter waits after one of its actors throws |
+| `forgiveness_time` | How long friends take to [forgive](actors.md) a player, for each friend killed, in seconds |
 
 Each is written with the difficulty in front, such as `hard_rate_of_fire`. A row is
-multiplied in, so 1 changes nothing, except the two that are added, where 0 does.
+multiplied in, so 1 changes nothing, except the two that are added, where 0 does, and
+the forgiveness time, which is a time.
 The rows from `rate_of_fire` down change only the player's enemies.
 
 A squad can also place more on harder difficulties: see [encounters](encounters.md).

@@ -155,6 +155,28 @@ public struct BipedData
     public int CustomEnd;
 
     public CustomAnimationFlags CustomFlags;
+
+    /// <summary>What scripts have said about it.</summary>
+    public BipedOrders Orders;
+}
+
+/// <summary>What scripts have said about one biped.</summary>
+[Flags]
+public enum BipedOrders
+{
+    None = 0,
+
+    /// <summary>No actor takes any notice of it.</summary>
+    Disregarded = 1 << 0,
+
+    /// <summary>Every enemy that can see it goes for it first.</summary>
+    PreferredTarget = 1 << 1,
+
+    /// <summary>Nothing hurts it.</summary>
+    CannotTakeDamage = 1 << 2,
+
+    /// <summary>It can be hurt, but only a script can kill it.</summary>
+    CannotDie = 1 << 3,
 }
 
 /// <summary>How a clip that a script started is played.</summary>

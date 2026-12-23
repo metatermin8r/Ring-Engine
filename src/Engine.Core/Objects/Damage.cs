@@ -122,6 +122,6 @@ internal static class Damage
 
         return (damage.Has(DamageFlags.DoesNotHurtOwner) && handle == owner)
             || (damage.Has(DamageFlags.DoesNotHurtFriends) && team != Team.None
-                && !Senses.AreEnemies(team, world.State.Bipeds.Get(data.Details).Team));
+                && !world.Actors.Allegiances.AreEnemies(team, world.State.Bipeds.Get(data.Details).Team));
     }
 }

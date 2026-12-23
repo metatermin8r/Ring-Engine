@@ -12,7 +12,7 @@ namespace Engine.Core.Actors;
 /// nobody to fight, and everything a script can ask of them. Scripts name an
 /// encounter or a squad with one number: see <see cref="Level.FindAiNames"/>.
 /// </summary>
-internal sealed class Squads(World world, ActorSystem system, Senses senses)
+internal sealed partial class Squads(World world, ActorSystem system, Senses senses)
 {
     /// <summary>How near a move position counts as being there.</summary>
     private const float Reach = 1;
@@ -173,6 +173,14 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
             world.State.Encounters.Items[i].IsRespawning = (encounter.Flags & EncounterFlags.RespawnEnabled) != 0 ? 1 : 0;
             for (int j = 0; j < encounter.Squads.Count; j++)
             {
+                FindData(i, j).IsMigrationTarget = (encounter.Squads[j].Flags & SquadFlags.AutomaticMigration) != 0 ? 1 : 0;
+                HoldBack(i, j, isPlaced: false);
+                if ((encounter.Flags & EncounterFlags.NotInitiallyCreated) == 0)
+                {
+                    // Its actors are about to be placed with the level.
+                    HoldBack(i, j, isPlaced: true);
+                }
+
                 int platoon = encounter.Squads[j].Platoon;
                 if (platoon >= 0 && platoon < encounter.Platoons.Count
                     && (encounter.Platoons[platoon].Flags & PlatoonFlags.StartInDefendingState) != 0)
@@ -187,9 +195,12 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     {
         EncounterInfo info = world.Level.Encounters[encounter];
         (actor.Encounter, actor.Squad) = (encounter + 1, squad);
-        if (info.Source.TeamIndex != Team.None)
+
+        // A side that a script gave the encounter comes before the one in its tag.
+        Team team = world.State.Encounters.Items[encounter].Team is not Team.None and Team given ? given : info.Source.TeamIndex;
+        if (team != Team.None)
         {
-            biped.Team = info.Source.TeamIndex;
+            biped.Team = team;
         }
 
         SetState(ref actor, info.Squads[squad].Source.InitialState);
@@ -200,7 +211,7 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     {
         actor.State = state;
         (actor.MovePosition, actor.MoveStep, actor.MoveEnd) = (0, 1, 0);
-        (actor.Position, actor.PositionEnd) = (0, 0);
+        (actor.Position, actor.PositionEnd, actor.FollowPosition) = (0, 0, 0);
         if (state is SquadState.Alert or SquadState.Guarding)
         {
             // Both mean being on guard, and so quicker to notice things.
@@ -248,6 +259,12 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
     /// </summary>
     internal bool Patrol(ref ActorData actor, in BipedData biped, ActorTag tag, Vector3 feet)
     {
+        if (IsFollowing(actor))
+        {
+            // It has gone where it is to keep up with someone, and stays until they move on.
+            return false;
+        }
+
         if (actor.State >= SquadState.Guarding)
         {
             return system.Positions.Guard(ref actor, biped, tag, feet);
@@ -359,7 +376,7 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
 
     // ---- What scripts ask for ----
 
-    private bool IsIn(in ActorData actor, int ai) =>
+    internal bool IsIn(in ActorData actor, int ai) =>
         actor.IsActive && actor.Encounter != 0 && Covers(ai, actor.Encounter - 1, actor.Squad);
 
     /// <summary>True if the number a script gave covers a squad: its encounter, its platoon, or the squad itself.</summary>
@@ -396,6 +413,8 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
             {
                 world.Objects.CreateAnother(squads[i].Members[j]);
             }
+
+            HoldBack(encounter, i, isPlaced: true);
         }
     }
 
@@ -689,6 +708,8 @@ internal sealed class Squads(World world, ActorSystem system, Senses senses)
         {
             Encounter encounter = world.Level.Encounters[i].Source;
             bool isRespawning = world.State.Encounters.Items[i].IsRespawning != 0;
+            ReviewTimers(i);
+            Follow(i);
             if (encounter.Platoons.Count == 0 && !isRespawning)
             {
                 continue;

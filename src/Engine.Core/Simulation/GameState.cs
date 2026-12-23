@@ -43,6 +43,9 @@ public sealed class GameState
 
     /// <summary>The most cutscene titles that can be on the screen at once.</summary>
     public const int MaxTitles = 4;
+
+    /// <summary>The most agreements between sides at once, as in Halo.</summary>
+    public const int MaxAllegiances = 8;
     internal const int MaxProjectiles = 256;
     internal const int MaxEffects = 256;
 
@@ -53,7 +56,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 21;
+    private const int CurrentVersion = 22;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -71,7 +74,7 @@ public sealed class GameState
         _sections =
         [
             _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, ScriptSounds, _cinematic, Titles,
-            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Devices.Sections,
             .. Scripts.Sections,
             physics,
@@ -138,6 +141,9 @@ public sealed class GameState
 
     /// <summary>How each platoon is doing. Numbered like squads.</summary>
     internal StateArray<PlatoonData> Platoons { get; } = new(MaxEncounters * MaxPlatoons);
+
+    /// <summary>Which sides have agreed not to fight.</summary>
+    internal StateArray<AllegianceData> Allegiances { get; } = new(MaxAllegiances);
 
     /// <summary>What there is to hear this tick.</summary>
     internal StateArray<Noise> Noises { get; } = new(MaxNoises);

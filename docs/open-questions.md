@@ -283,6 +283,27 @@ constitution if it needs it, then delete the entry here.
   two waving friends, moving its first checkpoint to tick 310. Not built: clips on
   scenery, clips measured from another object, `unit_set_emotion`, and holding the
   last frame for good. Seen in Builder through the test harness, and not by a person.
+- **Review of allies and the AI verbs.** Allegiances, betrayal, following, held squads,
+  target preference and who can be hurt: 24 verbs. Made without the developer: that a
+  level starts with players and allies joined, so a level with no script plays as
+  before; that every kill of a friend counts the same, and only a player's; that a
+  kill short of the limit is forgotten after the same wait; forgiveness of 40, 60,
+  150 and 300 s a kill, rounded from the player's measurements the decision named, and
+  a limit of 2 kills, both in `globals`; that a script's break lasts as long as the
+  limit's kills would; that followers go by the group of the firing position nearest
+  their target, move squad only into one flagged for it that uses that group, and
+  only when they have nobody to fight; a follow distance of 6 m and a margin of 2 m;
+  that of several actors followed, the first is the one meant; that a held squad
+  neither sees nor hears, and being hurt lets it go; that a preferred target counts
+  as far nearer than it is, among enemies in sight, and is never chased out of
+  sight; that sides are written `player`, `ally`, `enemy`, `outsider` and
+  `guardian`; that `ai_set_team` moves the whole encounter; that
+  `object_cannot_take_damage` and the cannot-die verbs act on bipeds only, and one
+  that cannot die is left with a hundredth of its health; and that the room's friends
+  now follow the player, with two more squads and eight more firing positions. Not
+  built: conversations, `ai_kill_silent`, `ai_look_at_object`, `ai_playfight`,
+  `ai_attach` and its relatives, anything for vehicles, crouching out of a line of
+  fire, and lines for betrayal and forgiveness. Nobody has played it by hand.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

@@ -241,8 +241,10 @@ public sealed class ActorTests : IDisposable
     [InlineData(Team.Player, Team.None, false)]
     public void Teams_DecideWhoIsAnEnemy(Team a, Team b, bool expected)
     {
-        Assert.Equal(expected, Senses.AreEnemies(a, b));
-        Assert.Equal(expected, Senses.AreEnemies(b, a));
+        // With no script, the one allegiance is between players and allies.
+        World world = Start(new Vector3(0, 0, -40), pathfinding: false);
+        Assert.Equal(expected, world.Actors.Allegiances.AreEnemies(a, b));
+        Assert.Equal(expected, world.Actors.Allegiances.AreEnemies(b, a));
     }
 
     // ---- Hearing ----

@@ -106,7 +106,7 @@ public sealed class BipedSystem
             return false;
         }
 
-        isFriend = !Senses.AreEnemies(Get(handle).Team, Team.Player);
+        isFriend = !_world.Actors.Allegiances.AreEnemies(Get(handle).Team, Team.Player);
         return true;
     }
 
@@ -325,6 +325,16 @@ public sealed class BipedSystem
         }
     }
 
+    /// <summary>Gives a biped one of the things scripts can say about it, or takes it back. Anything but a biped is left alone.</summary>
+    internal void SetOrder(DatumHandle biped, BipedOrders order, bool isOn)
+    {
+        if (IsBiped(biped))
+        {
+            ref BipedData data = ref Pool.Get(_world.Objects.Get(biped).Details);
+            data.Orders = isOn ? data.Orders | order : data.Orders & ~order;
+        }
+    }
+
     private bool IsBiped(DatumHandle handle) => _world.Objects.Exists(handle) && _world.Objects.Get(handle).Type == ObjectType.Biped;
 
     /// <summary>Which of a character's sets of clips goes with what a biped has in hand.</summary>
@@ -359,7 +369,7 @@ public sealed class BipedSystem
         ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
         var tag = (BipedTag)_world.Objects.GetDefinition(handle);
         biped.Velocity += hit.Push / tag.Mass;
-        if (hit.Amount <= 0)
+        if (hit.Amount <= 0 || (biped.Orders & BipedOrders.CannotTakeDamage) != 0)
         {
             return;
         }
@@ -368,7 +378,7 @@ public sealed class BipedSystem
         float feet = _world.Objects.Get(handle).Position.Y - tag.Size.Y / 2;
         BipedMaterial? part = hit.IsDirect ? tag.FindMaterial(hit.Point.Y - feet) : tag.FindIndirectMaterial();
         DamageEffectTag? effect = hit.Effect;
-        bool isFriendly = hit.Team != Team.None && !Senses.AreEnemies(hit.Team, biped.Team);
+        bool isFriendly = hit.Team != Team.None && !_world.Actors.Allegiances.AreEnemies(hit.Team, biped.Team);
         (float mostHealth, float mostShield) = FindVitality(handle);
 
         // The shield. A part can let some of a hit past it, but not a hit from a friend.
@@ -415,10 +425,20 @@ public sealed class BipedSystem
             }
 
             biped.Health -= hurt;
+            if (biped.Health <= 0 && (biped.Orders & BipedOrders.CannotDie) != 0)
+            {
+                // It is brought as low as it can go, and no lower. Only a script can finish it.
+                biped.Health = mostHealth * LeastHealthOfTheUndying;
+            }
         }
 
         bool wasFelt = biped.Shield < shieldBefore || hurt > 0;
         biped.LastHurt = wasFelt ? _world.Tick : biped.LastHurt;
+        if (wasFelt)
+        {
+            _world.Actors.Allegiances.NoticeHarm(hit.Attacker, biped.Team, biped.Health <= 0, effect);
+        }
+
         if (biped.Health > 0)
         {
             if (wasFelt)
@@ -436,6 +456,9 @@ public sealed class BipedSystem
         Die(handle, hit.Attacker, isViolent: hurt >= mostHealth / 2);
     }
 
+    /// <summary>How much of its health is left to one that cannot die, however hard it is hit.</summary>
+    private const float LeastHealthOfTheUndying = 0.01f;
+
     /// <summary>Removes a biped as if it had died, whatever it is made of.</summary>
     internal void Kill(DatumHandle handle) => Die(handle, DatumHandle.None, isViolent: true);
 
@@ -446,7 +469,7 @@ public sealed class BipedSystem
         biped.Health = 0;
         _world.Actors.Speech.Say(handle, isViolent ? DialogueSlot.DeathViolent : DialogueSlot.DeathQuiet);
         if (attacker != handle && _world.Objects.Exists(attacker) && _world.Objects.Get(attacker).Type == ObjectType.Biped
-            && Senses.AreEnemies(biped.Team, Get(attacker).Team))
+            && _world.Actors.Allegiances.AreEnemies(biped.Team, Get(attacker).Team))
         {
             _world.Actors.Speech.Say(attacker, DialogueSlot.KilledEnemy);
         }
@@ -844,7 +867,7 @@ public sealed class BipedSystem
         foreach (DatumHandle details in Pool)
         {
             ref readonly BipedData other = ref Pool.Get(details);
-            if (other.Object == biped.Object || !Senses.AreEnemies(biped.Team, other.Team))
+            if (other.Object == biped.Object || !_world.Actors.Allegiances.AreEnemies(biped.Team, other.Team))
             {
                 continue;
             }

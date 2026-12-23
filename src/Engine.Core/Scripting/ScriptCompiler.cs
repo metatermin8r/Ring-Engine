@@ -369,6 +369,7 @@ public sealed class ScriptCompiler
         ScriptType.Navpoint => PlaceName(syntax, _navpointNames, type, "kind of navpoint"),
         ScriptType.Sound => TagName(syntax, _soundNames, type, "sound", "sound/effects/explosion"),
         ScriptType.AnimationGraph => TagName(syntax, _graphNames, type, "animation graph", "objects/characters/trooper/trooper"),
+        ScriptType.Team => TeamName(syntax),
         ScriptType.CameraPoint => PlaceName(syntax, _cameraNames, type, "camera point"),
         ScriptType.CutsceneTitle => PlaceName(syntax, _titleNames, type, "cutscene title"),
 
@@ -383,6 +384,13 @@ public sealed class ScriptCompiler
             Convert(ObjectName(syntax), type, syntax.Line),
         _ => Convert(Expression(syntax), type, syntax.Line),
     };
+
+    /// <summary>A side is only a side where one is expected, so that its words stay free for names everywhere else.</summary>
+    private int TeamName(Syntax syntax) =>
+        syntax.Kind == SyntaxKind.Symbol && Enum.TryParse(syntax.Text, ignoreCase: true, out Tags.Team team) && team != Tags.Team.None
+            && syntax.Text == team.ToString().ToLowerInvariant()
+            ? Literal(new ScriptValue((int)team, ScriptType.Team), syntax.Line)
+            : throw new ScriptErrorException(syntax.Line, "Expected a side: player, ally, enemy, outsider or guardian.");
 
     private static bool IsNone(Syntax syntax) => syntax is { Kind: SyntaxKind.Symbol, Text: "none" };
 
@@ -771,6 +779,7 @@ public sealed class ScriptCompiler
         ScriptType.Navpoint => "a kind of navpoint",
         ScriptType.Sound => "a sound",
         ScriptType.AnimationGraph => "an animation graph",
+        ScriptType.Team => "a side",
         ScriptType.CameraPoint => "a camera point",
         ScriptType.CutsceneTitle => "a cutscene title",
         _ => $"a {type.ToString().ToLowerInvariant()}",

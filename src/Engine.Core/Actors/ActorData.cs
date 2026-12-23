@@ -168,6 +168,15 @@ public struct ActorData
     /// <summary>1 while it decides what its biped does. 0 while a player does.</summary>
     internal int IsThinking;
 
+    /// <summary>
+    /// Whom a script has told it to go for first: 0 for nobody in particular, -1 for
+    /// players, or one more than an encounter, squad or platoon as scripts number them.
+    /// </summary>
+    internal int Prefers;
+
+    /// <summary>The firing position it has gone to, to keep up with whoever its encounter follows: an index into its encounter's, plus 1. 0 for none.</summary>
+    internal int FollowPosition;
+
     internal AttackData Attack;
 
     /// <summary>Everyone it is keeping track of.</summary>
@@ -263,6 +272,17 @@ internal struct SquadData
     /// <summary>How many actors have been placed to make up for ones that died, and when the next lot is due. 0 for not yet.</summary>
     public int Respawned;
     public int NextRespawn;
+
+    /// <summary>1 while actors that follow someone may be moved into it.</summary>
+    public int IsMigrationTarget;
+
+    /// <summary>
+    /// Until when its actors are held out of the fight, neither seeing nor hearing.
+    /// 0 for not held, and <see cref="Held"/> for until a script starts its timer or lets it go.
+    /// </summary>
+    public int HeldUntil;
+
+    public const int Held = int.MaxValue;
 }
 
 /// <summary>How one platoon is doing.</summary>
@@ -287,6 +307,52 @@ internal struct EncounterData
 
     /// <summary>Until when the rest of it keeps quiet, because one of its actors has just spoken.</summary>
     public int NextSpeech;
+
+    /// <summary>Whom its actors follow from one firing position to another.</summary>
+    public FollowKind Follow;
+
+    /// <summary>The unit they follow, or the encounter, squad or platoon, numbered as scripts number them.</summary>
+    public DatumHandle FollowUnit;
+    public int FollowAi;
+
+    /// <summary>How far from whoever they follow they may be before they move up, in meters. 0 for the usual.</summary>
+    public float FollowDistance;
+
+    /// <summary>The side a script has put it on, or none for the side its tag gives.</summary>
+    public Team Team;
+}
+
+/// <summary>Whom an encounter follows.</summary>
+internal enum FollowKind
+{
+    Nobody,
+
+    /// <summary>Whichever player is nearest.</summary>
+    Players,
+    Unit,
+
+    /// <summary>The nearest living actor of an encounter, squad or platoon.</summary>
+    Actors,
+}
+
+/// <summary>
+/// An agreement between two sides not to fight, and how a player has strained it.
+/// The sides are friends while it is here and not broken. All times are ticks.
+/// </summary>
+public struct AllegianceData
+{
+    public int IsUsed;
+    public Team First;
+    public Team Second;
+
+    /// <summary>1 while enough friends have been killed that the two sides fight.</summary>
+    public int IsBroken;
+
+    /// <summary>How many friends players have killed since they were last forgiven.</summary>
+    public int Kills;
+
+    /// <summary>When a broken one mends.</summary>
+    public int ForgivenAt;
 }
 
 /// <summary>A sound that actors will hear on the next tick.</summary>

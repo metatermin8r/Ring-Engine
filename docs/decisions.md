@@ -285,7 +285,10 @@ smash or trample. Today's bake for the biggest biped changes when they arrive.
 line lasts, going by the length in the sound's tag, and sound tags are part of the level
 like weapon tags. The simulation still never reads audio.
 
-**Allies.** Goes in [encounters](encounters.md) and [actors](actors.md).
+**Allies.** Following, betrayal and bipeds that cannot die are **built**: see
+[encounters](encounters.md) and [actors](actors.md). Left: the vehicle parts, which wait
+for vehicles; crouching when in a friend's line of fire, which waits for crouching; and
+lines of speech for betrayal and forgiveness. What was decided:
 
 - Following, as in Halo: Combat Evolved: an encounter follows a target, the nearest
   player, a unit or a squad, within a distance. Past it, squads move to positions whose
@@ -332,7 +335,8 @@ in this order, by how soon a first level needs them.
    off, skipping, and clips that scripts play on bipeds.
 6. Vehicle verbs, with Phase 10. Halo: Combat Evolved's command lists are not needed:
    the orders to pilots and actors replace them.
-7. More AI verbs: timers, follow targets, allegiances and conversations.
+7. More AI verbs. **Built**, apart from conversations: see [encounters](encounters.md).
+   Timers, follow targets, allegiances, target preference, and who can be hurt.
 
 Halo never says what these do, so the rules are Ring's own:
 

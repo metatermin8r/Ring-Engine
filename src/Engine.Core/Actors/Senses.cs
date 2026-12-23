@@ -42,10 +42,8 @@ public sealed class Senses
 
     private ref int NoiseCount => ref _world.State.NoiseCount;
 
-    /// <summary>Whether two sides would fight.</summary>
-    public static bool AreEnemies(Team a, Team b) =>
-        a != b && a != Team.None && b != Team.None
-        && !(a is Team.Player or Team.Ally && b is Team.Player or Team.Ally);
+    /// <summary>Whether two sides would fight right now.</summary>
+    private bool AreEnemies(Team a, Team b) => _actors.Allegiances.AreEnemies(a, b);
 
     /// <summary>
     /// How well a place could be seen, if nothing were in the way: 0 for not at all,
@@ -90,12 +88,14 @@ public sealed class Senses
 
     internal void Update(ref ActorData actor, in BipedData biped, ActorVariantTag variant, ActorTag tag)
     {
-        if (actor.IsDeaf == 0)
+        // A squad that is held back neither sees nor hears, until its timer or a script lets it go.
+        bool isHeld = _actors.Squads.IsHeld(actor);
+        if (actor.IsDeaf == 0 && !isHeld)
         {
             Hear(ref actor, biped, tag);
         }
 
-        if (actor.IsBlind != 0)
+        if (actor.IsBlind != 0 || isHeld)
         {
             foreach (ref Prop prop in (Span<Prop>)actor.Props)
             {
@@ -105,7 +105,7 @@ public sealed class Senses
             return;
         }
 
-        KeepTrack(ref actor);
+        KeepTrack(ref actor, biped);
         if ((_world.Tick + _world.Objects.Get(biped.Object).Details.Index) % TicksPerLook == 0)
         {
             Look(ref actor, biped, variant, tag);
@@ -228,10 +228,16 @@ public sealed class Senses
     // ---- Seeing ----
 
     /// <summary>Follows whoever it can see between one look and the next, and notices when they die.</summary>
-    private void KeepTrack(ref ActorData actor)
+    private void KeepTrack(ref ActorData actor, in BipedData biped)
     {
         foreach (ref Prop prop in (Span<Prop>)actor.Props)
         {
+            if (!prop.Unit.IsNone && _world.Objects.Exists(prop.Unit) && !IsEnemy(biped, prop.Unit))
+            {
+                // They have made peace, or a script has said to leave this one alone.
+                prop = default;
+            }
+
             if (prop.Unit.IsNone || prop.IsVisible == 0)
             {
                 continue;
@@ -265,7 +271,7 @@ public sealed class Senses
         foreach (DatumHandle details in _world.State.Bipeds)
         {
             ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
-            if (other.Object == biped.Object || !AreEnemies(biped.Team, other.Team))
+            if (other.Object == biped.Object || !IsEnemy(biped, other))
             {
                 continue;
             }
@@ -417,9 +423,13 @@ public sealed class Senses
 
     // ---- What it remembers ----
 
+    /// <summary>True for someone to fight: on a side that its own would fight, and not someone a script has said to take no notice of.</summary>
     private bool IsEnemy(in BipedData biped, DatumHandle other) =>
         _world.Objects.Exists(other) && _world.Objects.Get(other).Type == ObjectType.Biped
-        && AreEnemies(biped.Team, _world.Bipeds.Get(other).Team);
+        && IsEnemy(biped, _world.Bipeds.Get(other));
+
+    private bool IsEnemy(in BipedData biped, in BipedData other) =>
+        AreEnemies(biped.Team, other.Team) && (other.Orders & BipedOrders.Disregarded) == 0;
 
     /// <summary>Makes an actor think that an enemy is somewhere, without having seen them.</summary>
     /// <param name="isCertain">False if this is only something they caused, and they may be elsewhere.</param>

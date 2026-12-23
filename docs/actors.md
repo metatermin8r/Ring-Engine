@@ -145,9 +145,25 @@ to kill a player who stands still, and 12 to 17 against one who keeps moving.
 
 ## Sides
 
-Each biped has a `default_team`. Every side fights every other, except that `player` and
-`ally` are friends, and `none` is nobody's enemy. The player's own biped is always on the
-player's side, whatever its tag says.
+Each biped has a `default_team`: `player`, `ally`, `enemy`, `outsider` or `guardian`.
+`none` is nobody's enemy. The player's own biped is always on the player's side, whatever
+its tag says.
+
+As in Halo: Combat Evolved, every side fights every other unless an **allegiance** joins
+the two. A level starts with one, between `player` and `ally`, and
+[scripts](encounters.md) make and remove others, up to 8 at once. Joining is not passed
+on: if allies make peace with outsiders, the player has not.
+
+**Betrayal.** A player who kills friends is forgiven for a while and then not:
+
+- Each kill counts against the player. At `betrayal_kills` in the level's `globals`, 2 to
+  begin with, the allegiance breaks: everyone on both sides fights, not just who saw it.
+- They forgive after the forgiveness time for each kill, which the `globals` give for
+  each difficulty: 40, 60, 150 and 300 seconds to begin with.
+- Hurting them while they are hostile starts the wait again.
+- A kill that never reaches the limit is forgotten after the same wait.
+- Only a player is blamed, and never for a damage effect flagged
+  `cannot_cause_betrayals`. Friends who shoot each other by accident stay friends.
 
 ## Seeing what they think
 

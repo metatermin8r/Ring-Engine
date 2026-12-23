@@ -106,6 +106,10 @@ told to stand still until it is over. Its camera points are `intro_wide`,
 `intro_friends` and `intro_player`, its title is in `room.titles`, and the wave is a
 clip of the trooper's that only a script plays.
 
+After it, the two friends [follow](encounters.md) the player. Their encounter has a squad
+for the back of the room, one for the far half and one for the porch, each with its own
+group of firing positions, and they move from one to the next as the player goes.
+
 ## Not yet
 
 - **Marking a face** as drawn but not solid, see-through, invisible or stopping only the

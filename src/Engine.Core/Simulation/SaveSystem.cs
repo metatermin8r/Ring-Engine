@@ -148,7 +148,7 @@ public sealed class SaveSystem
         {
             ref readonly ActorData actor = ref _world.State.Actors.Items[details.Index];
             if (!actor.IsActive || actor.IsBraindead != 0
-                || !Senses.AreEnemies(_world.State.Bipeds.Get(details).Team, body.Team))
+                || !_world.Actors.Allegiances.AreEnemies(_world.State.Bipeds.Get(details).Team, body.Team))
             {
                 continue;
             }

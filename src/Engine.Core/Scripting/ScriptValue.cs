@@ -38,6 +38,8 @@ public enum ScriptType
     CutsceneTitle,
     /// <summary>One of the animation graphs the level's script names, as an index into them. Written as its tag's path, in quotes.</summary>
     AnimationGraph,
+    /// <summary>A side: player, ally, enemy, outsider or guardian, written as a bare word.</summary>
+    Team,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
 }
