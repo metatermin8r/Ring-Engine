@@ -20,7 +20,12 @@ public enum SoundClass
 /// which is where the variety in what characters say comes from. Made by Tool from
 /// WAV files.
 /// </summary>
-[Tag("sound", 1, IsArt = true)]
+/// <remarks>
+/// Not art: how long each version lasts decides how long whoever says it is
+/// busy speaking, and how long a script waits for it, as in Halo. So bringing a
+/// sound in again at another length makes old checkpoints unusable.
+/// </remarks>
+[Tag("sound", 1)]
 public sealed class SoundTag : Tag
 {
     public const int LowestRate = 8_000;
@@ -55,6 +60,31 @@ public sealed class SoundTag : Tag
 
     [TagField("Every version one after another, as 16-bit samples.", IsImported = true)]
     public TagData Samples { get; private set; } = TagData.Empty;
+
+    /// <summary>
+    /// How long one version lasts at the pitch it was recorded at, in seconds. It
+    /// is worked out from what the tag says about the samples, never from the samples.
+    /// </summary>
+    public float GetSeconds(int version) =>
+        (uint)version < (uint)Permutations.Count
+            ? Permutations[version].Length / (float)(Math.Max(SampleRate, 1) * Math.Max(Channels, 1) * sizeof(short))
+            : 0;
+
+    /// <summary>
+    /// Which version is heard. The same tick and source always give the same one,
+    /// so the simulation and whoever plays the sound agree without asking each other.
+    /// </summary>
+    /// <param name="source">A number for whatever made it, so that two things in one tick do not sound alike.</param>
+    public static int PickVersion(int count, int tick, uint source) => count <= 0 ? 0 : (int)(Mix(tick, source) % (uint)count);
+
+    /// <summary>Scrambles a tick and a source into a number that looks random but is always the same.</summary>
+    public static uint Mix(int tick, uint source)
+    {
+        uint mixed = (uint)tick * 2654435761 ^ source * 2246822519;
+        mixed ^= mixed >> 15;
+        mixed *= 2246822519;
+        return mixed ^ mixed >> 13;
+    }
 
     /// <summary>The samples of one version. Only valid when <see cref="FindDataProblem"/> returns null.</summary>
     public ReadOnlySpan<byte> GetSamples(int permutation) =>
@@ -124,7 +154,7 @@ public enum DialogueSlot
 }
 
 /// <summary>What a character says in each situation. A biped names the one it speaks with.</summary>
-[Tag("dialogue", 1, IsArt = true)]
+[Tag("dialogue", 1)]
 public sealed class DialogueTag : Tag
 {
     [TagField("Said now and then while it suspects nothing.")]

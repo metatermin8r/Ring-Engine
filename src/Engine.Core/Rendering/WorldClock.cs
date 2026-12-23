@@ -54,6 +54,7 @@ public sealed class WorldClock(World world)
             }
 
             Listener.HearEffects(World);
+            Listener.HearScriptSounds(World);
             Speech.Collect(World, Listener);
             _waiting -= SecondsPerTick;
         }

@@ -230,6 +230,23 @@ constitution if it needs it, then delete the entry here.
   room's `inside` squad goes from 3 to 5 on impossible and `door` from 2 to 3. Not
   built: the upgrade mixes, since ranks have no higher rank to become, and the rows
   for things actors cannot do yet. Nobody has played a level above normal by hand.
+- **Review of sound verbs and line lengths.** Three of Halo's verbs, and speech that
+  lasts as long as its sound. Made without the developer: that a sound's length is
+  worked out from the sample count and rate already in its tag, with no new field;
+  that it is the length at the recorded pitch, though playback varies it by a few
+  percent; that the level and the player of sounds pick a version by the same rule, and
+  the pick for speech is kept in the state block; that `sound` and `dialogue` stop
+  being art, so changing any sound, an effect's included, makes old checkpoints
+  unusable; that scripts name a sound by its path in quotes without the type; that the
+  scenario's list is called `references`, as Halo's is, and holds only sounds so far;
+  that `sound_impulse_time` gives ticks; sixteen sounds at once, with one more refused;
+  that a sound from an actor keeps it quiet, short of dying; that a sound is heard
+  where its object was when it started and does not follow it; and that a sound part
+  way through at a checkpoint is not heard again after going back. One consequence
+  to weigh: the voices are kept out of git, so a level whose characters speak now plays
+  out differently on the developer's machine than in CI. Not built: looping sounds and
+  music, `sound_class_set_gain`, and a line's own pitch in its length. Nobody has
+  listened to any of it.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

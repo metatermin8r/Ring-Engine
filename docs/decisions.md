@@ -281,10 +281,9 @@ smash or trample. Today's bake for the biggest biped changes when they arrive.
   and target are in the block.
 - Reach's flight, built for dogfights, is kept in mind for vehicles later.
 
-**Speaking.** Goes in [sound](sound.md). Tool stores each sound's length in its tag when
-it is imported, and actors wait that long, as in Halo, instead of today's fixed 1¼ s.
-Sound tags then affect the simulation like weapon tags: bringing in a line again at a new
-length changes replays and makes old saves stale. The simulation still never reads audio.
+**Speaking.** **Built**: see [sound](sound.md). A speaker is busy for as long as its
+line lasts, going by the length in the sound's tag, and sound tags are part of the level
+like weapon tags. The simulation still never reads audio.
 
 **Allies.** Goes in [encounters](encounters.md) and [actors](actors.md).
 
@@ -320,9 +319,10 @@ in this order, by how soon a first level needs them.
 1. Trigger volumes, cutscene flags, players and lists of objects. **Built**: see
    [RingScript](ringscript.md).
 2. Saving and game flow. **Built**: see [RingScript](ringscript.md).
-3. Sound. A one-shot line reports its time left from the length stored in its tag, so a
-   script can sleep for it. Looping sounds fill the music request. Scripts name sound
-   tags through a table in the compiled script, checked when it is imported.
+3. Sound. **Partly built**: see [sound](sound.md). A script starts a sound, reads its
+   time left from the length in its tag, and stops it, and the scenario lists the sounds
+   its script names. Left: looping sounds, which fill the music request and need a
+   looping sound tag first.
 4. The HUD. **Built**: see [RingScript](ringscript.md). Left out until there is
    something for them to act on: blinking a part, the motion sensor, navpoints for a
    team, moving the timer, flashing the help text, clearing messages, and the training

@@ -21,7 +21,13 @@ public sealed class SoundListener
     /// <summary>How far to one side something beside the listener is heard.</summary>
     private const float MostPan = 0.8f;
 
+    /// <summary>Marks the voice of a script's sound, so that it never matches a speaker's.</summary>
+    private const uint ScriptVoice = 0xFFFF0000;
+
     private readonly List<HeardSound> _heard = new(64);
+
+    // Which sound each of the level's slots for scripts held when it was last looked at, and since when.
+    private readonly (int Sound, int Start)[] _scripted = new (int, int)[GameState.MaxScriptSounds];
 
     /// <summary>What plays the sounds, or null to play nothing and only keep track.</summary>
     public SoundPlayer? Sounds { get; set; }
@@ -31,7 +37,7 @@ public sealed class SoundListener
     /// <summary>Which way is to the listener's right.</summary>
     public Vector3 Right { get; set; } = Vector3.UnitX;
 
-    /// <summary>The sounds of effects that started in the last tick, whether or not anything played them.</summary>
+    /// <summary>The sounds of effects, and those scripts asked for, that started in the last tick, whether or not anything played them.</summary>
     public IReadOnlyList<HeardSound> Heard => _heard;
 
     /// <summary>Puts the listener where a camera is.</summary>
@@ -63,21 +69,65 @@ public sealed class SoundListener
         }
     }
 
+    /// <summary>
+    /// Starts every sound a script asked for in the tick just run, and stops any
+    /// that a script stopped. Call after <see cref="HearEffects"/>. A sound found
+    /// part way through, as after going back to a checkpoint, is not joined.
+    /// </summary>
+    public void HearScriptSounds(World world)
+    {
+        ReadOnlySpan<ScriptSoundData> slots = world.ScriptSounds.Slots;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            ScriptSoundData now = slots[i];
+            bool isOn = now.Sound != 0 && now.End > world.Tick - 1;
+            (int Sound, int Start) wanted = isOn ? (now.Sound, now.Start) : default;
+            if (wanted == _scripted[i])
+            {
+                continue;
+            }
+
+            uint voice = ScriptVoice | (uint)i;
+            if (_scripted[i].Sound != 0)
+            {
+                Sounds?.Stop(voice);
+            }
+
+            _scripted[i] = wanted;
+            if (!isOn || now.Start < world.Tick - 1 || now.Sound > world.Level.ScriptSounds.Length
+                || world.Level.ScriptSounds[now.Sound - 1] is not { Permutations.Count: > 0 } sound)
+            {
+                continue;
+            }
+
+            // With nothing to come from, it is heard right where the listener is.
+            Vector3 position = world.Objects.Exists(now.Object) ? world.Objects.Get(now.Object).Position : Position;
+            (int version, float volume) = Play(sound, position, now.Start, voice, voice, now.Version, now.Scale);
+            if (_heard.Count < _heard.Capacity)
+            {
+                _heard.Add(new HeardSound(world.Level.Scenario.References[now.Sound - 1].Sound.Slot!.Path, position, version, volume));
+            }
+        }
+    }
+
     /// <summary>Plays a sound at a place, and says which version was picked and how loud it is from here.</summary>
     /// <param name="source">A number for whatever made it, so that two things in one tick do not sound alike.</param>
     /// <param name="voice">Whose voice it is, or 0 for nobody's. See <see cref="SoundPlayer.Play"/>.</param>
-    public (int Version, float Volume) Play(SoundTag sound, Vector3 position, int tick, uint source, uint voice = 0)
+    /// <param name="version">The version the level has already picked, or -1 to pick one here.</param>
+    /// <param name="scale">How loud whoever asked for it wants it, from 0 to 1.</param>
+    public (int Version, float Volume) Play(
+        SoundTag sound, Vector3 position, int tick, uint source, uint voice = 0, int version = -1, float scale = 1)
     {
-        int version = FindVersion(sound.Permutations.Count, tick, source);
+        version = (uint)version < (uint)sound.Permutations.Count ? version : FindVersion(sound.Permutations.Count, tick, source);
         Vector3 to = position - Position;
-        float volume = FindVolume(sound, to.Length()) * sound.Permutations[version].Gain;
+        float volume = FindVolume(sound, to.Length()) * sound.Permutations[version].Gain * Math.Clamp(scale, 0, 1);
         float pan = to.Length() < 0.5f ? 0 : Vector3.Dot(Vector3.Normalize(to), Right) * MostPan;
         Sounds?.Play(sound, version, volume, pan, FindPitch(sound, tick, source), voice);
         return (version, volume);
     }
 
     /// <summary>Which version of a sound is heard. The same tick and source always give the same one.</summary>
-    public static int FindVersion(int count, int tick, uint source) => (int)(Mix(tick, source) % (uint)count);
+    public static int FindVersion(int count, int tick, uint source) => SoundTag.PickVersion(count, tick, source);
 
     /// <summary>How loud a sound is at a distance: all of it inside its nearest distance, fading to nothing at its furthest.</summary>
     public static float FindVolume(SoundTag sound, float distance)
@@ -90,16 +140,7 @@ public sealed class SoundListener
     /// <summary>How much higher or lower a sound is played, within what its tag allows.</summary>
     public static float FindPitch(SoundTag sound, int tick, uint source)
     {
-        float share = (Mix(tick + 7919, source) & 0xFFFF) / 65535f;
+        float share = (SoundTag.Mix(tick + 7919, source) & 0xFFFF) / 65535f;
         return sound.RandomPitchBounds.Min + (sound.RandomPitchBounds.Max - sound.RandomPitchBounds.Min) * share;
-    }
-
-    /// <summary>Scrambles a tick and a source into a number that looks random but is always the same.</summary>
-    private static uint Mix(int tick, uint source)
-    {
-        uint mixed = (uint)tick * 2654435761 ^ source * 2246822519;
-        mixed ^= mixed >> 15;
-        mixed *= 2246822519;
-        return mixed ^ mixed >> 13;
     }
 }

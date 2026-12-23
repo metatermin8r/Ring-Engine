@@ -35,6 +35,7 @@ public sealed class ScriptProgram
         ImmutableDictionary<string, int> flagNames,
         ImmutableDictionary<string, int> messageNames,
         ImmutableDictionary<string, int> navpointNames,
+        ImmutableDictionary<string, int> soundNames,
         ulong fingerprint)
     {
         Nodes = nodes;
@@ -48,6 +49,7 @@ public sealed class ScriptProgram
         FlagNames = flagNames;
         MessageNames = messageNames;
         NavpointNames = navpointNames;
+        SoundNames = soundNames;
         Fingerprint = fingerprint;
         Threads = [.. scripts.Where(script => script.Thread >= 0).OrderBy(script => script.Thread)];
     }
@@ -83,6 +85,9 @@ public sealed class ScriptProgram
 
     /// <summary>The kinds of marker scripts can point to a place with, and the number of each. See <see cref="Simulation.Level.Navpoints"/>.</summary>
     public ImmutableDictionary<string, int> NavpointNames { get; }
+
+    /// <summary>The sounds it names, by their tags' paths without the type, and the number of each. See <see cref="Simulation.Level.ScriptSounds"/>.</summary>
+    public ImmutableDictionary<string, int> SoundNames { get; }
 
     /// <summary>Identifies the source, verbs and names.</summary>
     public ulong Fingerprint { get; }

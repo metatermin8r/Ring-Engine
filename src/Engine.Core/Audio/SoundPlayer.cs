@@ -69,6 +69,18 @@ public sealed class SoundPlayer : IDisposable
         return quietest >= 0 && volumes[quietest] < volume ? quietest : -1;
     }
 
+    /// <summary>Cuts off whatever a voice is saying.</summary>
+    public void Stop(uint voice)
+    {
+        for (int i = _playing.Count - 1; i >= 0; i--)
+        {
+            if (voice != 0 && _playing[i].Voice == voice)
+            {
+                Stop(i);
+            }
+        }
+    }
+
     /// <summary>Plays one version of a sound.</summary>
     /// <param name="volume">From 0 to 1.</param>
     /// <param name="pan">From -1 for the left to 1 for the right.</param>

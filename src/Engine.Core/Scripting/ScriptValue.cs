@@ -30,6 +30,8 @@ public enum ScriptType
     HudMessage,
     /// <summary>A kind of marker that points to a place: 0 for <c>default</c>, then the ones in the level's globals. Written as a bare name.</summary>
     Navpoint,
+    /// <summary>One of the sounds the level's script names, as an index into them. Written as its tag's path, in quotes.</summary>
+    Sound,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
 }

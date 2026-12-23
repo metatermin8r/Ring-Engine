@@ -59,6 +59,9 @@ and objective text, the timer, up to 16 markers, what the player has done with t
 controls, and which weapon the pick-up button would take. How any of it is drawn is
 never stored.
 
+It holds the sounds that scripts have started, up to 16, with when each began and when
+it ends.
+
 It also holds how hard the level is. That is set when the level starts and never
 changes after, so a checkpoint or a snapshot is always of one difficulty.
 

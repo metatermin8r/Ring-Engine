@@ -84,23 +84,32 @@ Four rules decide who gets to speak:
   rest of the encounter stays quiet for a moment. Pain, panic and dying are each actor's own.
 - **Bipeds with no mind only cry out as they die.** That includes the player.
 
-## It never changes what happens
+## What the level knows about a sound
 
 Effects are objects in the level, so a replay or a checkpoint makes the same sounds at the
 same moments. Nothing extra is kept for them.
 
 The simulation also decides who says what and when, and keeps that in the state block, so a
-replay or a checkpoint says the same lines at the same moments. But it never looks at the
-sounds themselves, and talk never draws on the level's random numbers. A level plays out
-the same with sound on, off or missing, and with dialogue turned off by a script. The
-price is that an actor does not know how long its line lasts: it counts as speaking for
-a second and a quarter whatever it said.
+replay or a checkpoint says the same lines at the same moments. Talk never draws on the
+level's random numbers.
 
-Which permutation is heard follows from the tick and from what made the sound, so that
-is the same in a replay too.
+**A speaker is busy for as long as its line lasts,** as in Halo. The length is read from
+the sound's tag, which holds how many samples each version has and how fast they play.
+The samples themselves are never read, and nothing that plays them is ever asked. So a
+level plays out the same with the sound on, off, or with no sound card at all. A line
+whose dialogue has no sound for it counts as a second and a quarter.
 
-`sound` and `dialogue` count as art, like models: changing them does not make a
-checkpoint unusable.
+Which version is heard follows from the tick and from what made the sound. The level
+and whoever plays the sound both work it out the same way, so the level knows which
+length to use.
+
+**That makes `sound` and `dialogue` part of the level,** like weapons, and not art like
+models. Bringing a line in again at another length makes old checkpoints unusable and
+changes how a replay goes.
+
+**The voices are not in the repository,** so a level whose characters speak plays out
+differently on a machine that has them than on one that does not. Each is still exactly
+repeatable on its own machine.
 
 ## Scripts
 
@@ -110,9 +119,29 @@ checkpoint unusable.
 | `(ai_render_speech <boolean>)` | In Builder, writes each line above whoever says it. Also the *Speech* checkbox. |
 | `(sound_enable <boolean>)` | Turns all sound on or off |
 | `(sound_set_master_gain <real>)` | Sets how loud everything is, from 0 to 1 |
+| `(sound_impulse_start "sound/effects/explosion" crate 1)` | Plays a sound once from an object, or everywhere for `none`, this loud from 0 to 1 |
+| `(sound_impulse_time "sound/effects/explosion")` | The ticks it has left to play. 0 if it is not playing |
+| `(sound_impulse_stop "sound/effects/explosion")` | Stops it |
 
-The last three only tell the front-end what to do. They change nothing in a level, and a
-checkpoint does not bring them back.
+`ai_render_speech`, `sound_enable` and `sound_set_master_gain` only tell the front-end
+what to do. They change nothing in a level, and a checkpoint does not bring them back.
+
+The three `sound_impulse` functions are Halo's, and they are part of the level. A sound
+is named by its tag's path in quotes, without `.sound`. `import-script` checks that each
+one exists and lists it in the scenario's `references`, which is what loads it with the
+level. The time left comes from the tag, so a script can wait for a line to end:
+
+```
+(sound_impulse_start "sound/dialog/sergeant/briefing" sergeant 1)
+(sleep (sound_impulse_time "sound/dialog/sergeant/briefing"))
+```
+
+- Starting a sound that is already playing starts it again. Halo does not say.
+- Sixteen can play at once. One more is refused with a message.
+- A sound from an actor keeps it from saying anything of its own until it ends, short of
+  dying.
+- After going back to a checkpoint, a sound that was part way through is not heard
+  again, though the level still counts its time.
 
 A line with no sound is shown by its name in brackets, such as `(cover)`, so the overlay
 works before anything has been recorded.
@@ -177,8 +206,12 @@ Set `RING_SILENT=1` in the environment to keep Builder and the game quiet.
 when something happens. The lines of one tick sit in the state block until the next tick
 starts.
 
+`ScriptSoundSystem` in `Engine.Core/Simulation` keeps which sounds scripts have started
+and until when.
+
 After each tick, `WorldClock` has its `SoundListener` start the sound of every effect that
-appeared in that tick, and hands the tick's lines to a `SpeechPlayer`. The listener works
+appeared in that tick and every sound a script asked for, and hands the tick's lines to
+a `SpeechPlayer`. The listener works
 out volume and side from where the camera is, and passes each sound to `SoundPlayer`: the
 only code that touches MonoGame's sound.
 
@@ -186,7 +219,8 @@ only code that touches MonoGame's sound.
 
 - Halo's actors answer each other, and some lines are only said to a friend or about a
   kind of enemy. Ours speak alone.
-- Halo knows how long each sound lasts and waits for it. Ours does not, as above.
+- Halo's scripts can also start, stop and change looping sounds, which is how its music
+  plays. Ours cannot yet: there is no looping sound tag.
 - Halo's units can have several dialogues, picked by a number. Ours have one.
 - Halo's effects are lists of events with several parts each, and a weapon may name a
   bare sound. Ours have one sound each, and a weapon always names an effect.

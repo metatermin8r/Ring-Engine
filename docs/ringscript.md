@@ -185,6 +185,11 @@ Looking is measured from where the player was looking when the tests were last c
   (show_hud_help_text false))
 ```
 
+## Sound
+
+`sound_impulse_start`, `sound_impulse_time` and `sound_impulse_stop` play a sound, say how
+long it has left, and stop it. See [sound](sound.md).
+
 ## The basics
 
 Everything is written `(function argument argument ...)`. Comments start with

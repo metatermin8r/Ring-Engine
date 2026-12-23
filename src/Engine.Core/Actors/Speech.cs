@@ -18,19 +18,23 @@ public struct SpeechData
     public int Definition;
 
     public DialogueSlot Slot;
+
+    /// <summary>Which version of the line it is, if its dialogue has a sound for it.</summary>
+    public int Version;
 }
 
 /// <summary>
 /// Decides who says what, and when. It only decides: the lines for a tick are left
-/// in the state block for a front-end to play, and nothing here knows whether
-/// anyone has a sound for them, or how long one lasts. That way a level plays out
-/// the same with the sound on, off, or missing (Law 3).
+/// in the state block for a front-end to play. As in Halo, a speaker is busy for
+/// as long as its line lasts, which is read from the sound's tag and never from
+/// anything that plays it. So a level plays out the same with the sound on, off,
+/// or with no sound card at all (Law 3).
 /// </summary>
 internal sealed class Speech(World world)
 {
     /// <summary>
-    /// How long an actor counts as still speaking. Only something more urgent cuts in before then.
-    /// Nothing here knows how long a sound really lasts, so this is about as long as a short line.
+    /// How long an actor counts as still speaking when its dialogue has no sound for the line.
+    /// About as long as a short one. Only something more urgent cuts in before then.
     /// </summary>
     private const float SecondsPerLine = 1.25f;
 
@@ -73,6 +77,17 @@ internal sealed class Speech(World world)
 
         int tick = world.Tick;
         int priority = FindPriority(slot);
+
+        // Which version of the line it would be, and how long that lasts.
+        int version = 0;
+        float seconds = SecondsPerLine;
+        if (world.Level.Definitions[body.Definition].Tag is BipedTag { Dialogue.Tag: DialogueTag dialogue }
+            && dialogue.Find(slot) is { Permutations.Count: > 0 } sound)
+        {
+            version = SoundTag.PickVersion(sound.Permutations.Count, tick, (uint)biped.Index << 16 | biped.Salt);
+            seconds = sound.GetSeconds(version);
+        }
+
         ref ActorData actor = ref world.State.Actors.Items[body.Details.Index];
         if (actor.IsActive)
         {
@@ -99,7 +114,7 @@ internal sealed class Speech(World world)
                 encounter.NextSpeech = tick + EngineInfo.ToTicks(SecondsBetweenSpeakers);
             }
 
-            (actor.NextSpeech, actor.SpeechPriority) = (tick + EngineInfo.ToTicks(SecondsPerLine), priority);
+            (actor.NextSpeech, actor.SpeechPriority) = (tick + Math.Max(EngineInfo.ToTicks(seconds), 1), priority);
         }
         else if (slot is not (DialogueSlot.DeathQuiet or DialogueSlot.DeathViolent))
         {
@@ -107,7 +122,14 @@ internal sealed class Speech(World world)
             return;
         }
 
-        Lines[Count++] = new SpeechData { Speaker = biped, Position = body.Position, Definition = body.Definition, Slot = slot };
+        Lines[Count++] = new SpeechData
+        {
+            Speaker = biped,
+            Position = body.Position,
+            Definition = body.Definition,
+            Slot = slot,
+            Version = version,
+        };
     }
 
     /// <summary>Has an actor say something now and then when nothing else has made it speak. Call once per tick.</summary>

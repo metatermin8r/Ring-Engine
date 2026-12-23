@@ -71,6 +71,7 @@ public sealed class Level
             volume.Position, Quaternion.Conjugate(Angles.ToQuaternion(volume.Rotation)), volume.Size))];
         Flags = [.. scenario.CutsceneFlags.Select(flag => (flag.Position, Angles.ToQuaternion(flag.Rotation)))];
         Navpoints = [new NavpointType().Color, .. Globals.Navpoints.Select(kind => kind.Color)];
+        ScriptSounds = [.. scenario.References.Select(reference => reference.Sound.Tag)];
 
         // A fall from a height is judged by how fast it ends, which follows from the level's gravity.
         HarmfulFallSpeed = new TagBounds(
@@ -193,6 +194,9 @@ public sealed class Level
     public float MaximumFallSpeed { get; }
 
     private float FindFallSpeed(float height) => MathF.Sqrt(2 * Physics.Gravity * Math.Max(height, 0));
+
+    /// <summary>The sounds the script names, in the scenario's order. Null for one whose tag could not be read.</summary>
+    public ImmutableArray<SoundTag?> ScriptSounds { get; }
 
     /// <summary>The color of each kind of navpoint: the one called default, then those in the level's globals.</summary>
     public ImmutableArray<TagColor> Navpoints { get; }
@@ -345,7 +349,7 @@ public sealed class Level
         ScriptText == next.ScriptText && ScriptErrors.IsEmpty == next.ScriptErrors.IsEmpty
         && AreSame(Program.AiNames, next.Program.AiNames) && AreSame(Program.VolumeNames, next.Program.VolumeNames)
         && AreSame(Program.FlagNames, next.Program.FlagNames) && AreSame(Program.MessageNames, next.Program.MessageNames)
-        && AreSame(Program.NavpointNames, next.Program.NavpointNames);
+        && AreSame(Program.NavpointNames, next.Program.NavpointNames) && AreSame(Program.SoundNames, next.Program.SoundNames);
 
     private static bool AreSame(ImmutableDictionary<string, int> names, ImmutableDictionary<string, int> others) =>
         names.Count == others.Count
@@ -355,7 +359,11 @@ public sealed class Level
     internal static ScriptCompileResult CompileScript(ScenarioTag scenario) => Compile(scenario.Script, scenario);
 
     /// <summary>Compiles a script against the object names in a scenario.</summary>
-    internal static ScriptCompileResult Compile(string source, ScenarioTag scenario)
+    /// <param name="collectsSounds">
+    /// True to let the script name any sound, whether or not the scenario refers
+    /// to it yet. The program's sound names then say which it wants.
+    /// </param>
+    internal static ScriptCompileResult Compile(string source, ScenarioTag scenario, bool collectsSounds = false)
     {
         var names = new Dictionary<string, int>();
         ImmutableArray<Placement> placements = new Level(scenario).Placements;
@@ -370,7 +378,8 @@ public sealed class Level
         return ScriptCompiler.Compile(
             source, ScriptVerbs.Engine, names, FindAiNames(scenario), Number(scenario.TriggerVolumes.Select(volume => volume.Name)),
             Number(scenario.CutsceneFlags.Select(flag => flag.Name)), Number(scenario.HudMessages.Select(line => line.Name)),
-            Number((scenario.Globals.Tag ?? new GlobalsTag()).Navpoints.Select(kind => kind.Name).Prepend(NavpointType.Default)));
+            Number((scenario.Globals.Tag ?? new GlobalsTag()).Navpoints.Select(kind => kind.Name).Prepend(NavpointType.Default)),
+            collectsSounds ? null : Number(scenario.References.Select(reference => reference.SoundName)), collectsSounds);
     }
 
     /// <summary>Each name with its place in its block. Of two with one name, the first is the one scripts get.</summary>

@@ -50,7 +50,7 @@ public sealed class SpeechPlayer
             {
                 // A speaker only says one thing at a time, so its handle is also its voice.
                 uint speaker = (uint)line.Speaker.Index << 16 | line.Speaker.Salt;
-                text = sound.Permutations[listener.Play(sound, line.Position, tick, speaker, speaker).Version].Name;
+                text = sound.Permutations[listener.Play(sound, line.Position, tick, speaker, speaker, line.Version).Version].Name;
             }
 
             if (_recent.Count < _recent.Capacity)

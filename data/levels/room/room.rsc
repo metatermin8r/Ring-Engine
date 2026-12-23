@@ -18,6 +18,10 @@
   (print "You reached the porch.")
   (object_create reward)
 
+  ; A sound from the crate. The script waits for it to end, as it would for a line of speech.
+  (sound_impulse_start "sound/effects/door_open" reward 1)
+  (sleep (sound_impulse_time "sound/effects/door_open"))
+
   ; A marker shows where it is, for as long as it is there.
   (hud_set_objective_text take_crate)
   (activate_nav_point_object default (list_get (players) 0) reward 0.8)

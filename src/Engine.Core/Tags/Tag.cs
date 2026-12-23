@@ -44,7 +44,7 @@ public sealed class TagAttribute(string name, int version) : Attribute
 
     public int Version { get; } = version;
 
-    /// <summary>True if this only affects how things look or sound, so changing it cannot affect the simulation.</summary>
+    /// <summary>True if this only affects how things look, so changing it cannot affect the simulation.</summary>
     public bool IsArt { get; init; }
 }
 

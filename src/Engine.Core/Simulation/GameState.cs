@@ -37,6 +37,9 @@ public sealed class GameState
 
     /// <summary>The most markers that can point the player to places at once.</summary>
     public const int MaxNavpoints = 16;
+
+    /// <summary>The most sounds started by scripts that can be playing at once.</summary>
+    public const int MaxScriptSounds = 16;
     internal const int MaxProjectiles = 256;
     internal const int MaxEffects = 256;
 
@@ -47,7 +50,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 18;
+    private const int CurrentVersion = 19;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -63,7 +66,7 @@ public sealed class GameState
         // Physics comes last, because restoring it needs every object to be back already.
         _sections =
         [
-            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints,
+            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, ScriptSounds,
             .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Devices.Sections,
             .. Scripts.Sections,
@@ -103,6 +106,9 @@ public sealed class GameState
 
     /// <summary>Markers that point the player to places.</summary>
     internal StateArray<NavpointData> Navpoints { get; } = new(MaxNavpoints);
+
+    /// <summary>Sounds that scripts have started.</summary>
+    internal StateArray<ScriptSoundData> ScriptSounds { get; } = new(MaxScriptSounds);
 
     internal DatumPool<ObjectData> Objects { get; } = new(MaxObjects);
 

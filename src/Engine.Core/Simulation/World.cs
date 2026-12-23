@@ -30,6 +30,7 @@ public sealed class World : IDisposable
         Devices = new DeviceSystem(this);
         Player = new PlayerSystem(this);
         Hud = new HudSystem(this);
+        ScriptSounds = new ScriptSoundSystem(this);
         Scripts = new ScriptSystem(this);
         Saves = new SaveSystem(this);
         Reset(seed, difficulty);
@@ -57,6 +58,8 @@ public sealed class World : IDisposable
     public PlayerSystem Player { get; }
 
     public HudSystem Hud { get; }
+
+    public ScriptSoundSystem ScriptSounds { get; }
 
     public ScriptSystem Scripts { get; }
 

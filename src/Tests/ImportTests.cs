@@ -290,7 +290,7 @@ public sealed class ImportTests : IDisposable
     // ---- Sounds ----
 
     /// <summary>A WAV file of plain samples, with an extra part before them as some programs write.</summary>
-    private static byte[] MakeWave(int rate, int channels, int bits, short[] samples, int format = 1, bool hasNote = false)
+    internal static byte[] MakeWave(int rate, int channels, int bits, short[] samples, int format = 1, bool hasNote = false)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);

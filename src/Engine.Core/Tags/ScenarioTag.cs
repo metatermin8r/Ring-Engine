@@ -82,6 +82,9 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Lines that scripts can put on the screen, as help or as the objective. Importing a script replaces them with the messages file beside it, if there is one.", MaxCount = 256)]
     public TagBlock<HudMessage> HudMessages { get; private set; } = TagBlock<HudMessage>.Empty;
 
+    [TagField("The tags its script names, as in Halo: so far, sounds. Importing a script fills this in.", MaxCount = 256, IsImported = true)]
+    public TagBlock<ScenarioReference> References { get; private set; } = TagBlock<ScenarioReference>.Empty;
+
     [TagField("The script file it was imported from.", IsImported = true)]
     public string ScriptSource { get; private set; } = "";
 
@@ -359,6 +362,21 @@ public sealed class TriggerVolume : TagStruct, IPlacement
     public Vector3 Rotation { get; private set; }
 
     int IPlacement.Palette => -1;
+}
+
+/// <summary>A tag that the level's script names. Being listed here is what loads it with the level.</summary>
+public sealed class ScenarioReference : TagStruct
+{
+    /// <summary>What a sound tag's path ends in.</summary>
+    public const string SoundType = ".sound";
+
+    [TagField("A sound the script plays.", IsImported = true)]
+    public TagReference<SoundTag> Sound { get; private set; }
+
+    /// <summary>What the script calls it: its path without the type. Empty if there is none.</summary>
+    public string SoundName => Sound.Slot?.Path is string path && path.EndsWith(SoundType, StringComparison.Ordinal)
+        ? path[..^SoundType.Length]
+        : "";
 }
 
 /// <summary>A line of text that scripts can show by name.</summary>
