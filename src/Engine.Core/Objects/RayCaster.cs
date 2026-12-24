@@ -93,6 +93,12 @@ public static class RayCaster
 
     internal static bool IsTarget(World world, in ObjectData data, IAppearance look, RayTarget target)
     {
+        // A body stops nothing: shots, blows and lines of sight all go through it.
+        if (data.Type == ObjectType.Biped && world.State.Bipeds.Get(data.Details).IsDead)
+        {
+            return false;
+        }
+
         // A machine that is shut is as solid as scenery, and one that is open is not there at all.
         bool isSolidScenery = (look is SceneryTag scenery && scenery.IsSolid)
             || (data.Type == ObjectType.DeviceMachine && world.State.Devices.Get(data.Details).IsSolid != 0);

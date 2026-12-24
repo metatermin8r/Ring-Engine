@@ -17,7 +17,7 @@ public sealed class PlayerSystem
     internal PlayerSystem(World world) => _world = world;
 
     /// <summary>The biped the player controls, or none if there is no player or they are dead.</summary>
-    public DatumHandle Biped => _world.Objects.Exists(Data.Biped) ? Data.Biped : DatumHandle.None;
+    public DatumHandle Biped => _world.Bipeds.IsAlive(Data.Biped) ? Data.Biped : DatumHandle.None;
 
     private ref PlayerData Data => ref _world.State.Player;
 

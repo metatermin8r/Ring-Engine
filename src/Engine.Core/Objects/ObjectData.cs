@@ -158,6 +158,14 @@ public struct BipedData
 
     /// <summary>What scripts have said about it.</summary>
     public BipedOrders Orders;
+
+    /// <summary>One more than the tick it died, or 0 while it is alive. A dead biped is a body: it lies where it fell until it is cleared away.</summary>
+    public int Died;
+
+    /// <summary>1 once a body has come to rest. Nothing moves it or runs into it after that.</summary>
+    public int IsAtRest;
+
+    public readonly bool IsDead => Died != 0;
 }
 
 /// <summary>What scripts have said about one biped.</summary>

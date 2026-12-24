@@ -70,6 +70,8 @@
   "hard_forgiveness_time": 150,
   "impossible_forgiveness_time": 300,
   "betrayal_kills": 2,
+  "body_garbage_time": 30,
+  "body_garbage_distance": 20,
   "harmful_falling_distance": [6, 14],
   "falling_damage": "globals/falling.damage_effect",
   "maximum_falling_distance": 40,

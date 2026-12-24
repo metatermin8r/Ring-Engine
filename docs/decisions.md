@@ -250,13 +250,15 @@ bubble shield, wait.
 
 **Bodies and cleanup.** Goes in [sandbox](sandbox.md) and [animation](animation.md).
 
-- Death clips come first, with Halo 2's order for filling missing ones. Ragdolls come
+- Death clips come first, with Halo 2's order for filling missing ones. **Built**: see
+  [sandbox](sandbox.md) and [animation](animation.md). Ragdolls come
   later, through Jolt and saved in the block, with a cap, since each takes 10 to 15 of
   the 512 physics bodies.
 - The slot-to-clip table is built once when an `animation_graph` loads, not searched
-  each time. Halo 2's death clips need it.
+  each time. Halo 2's death clips need it. **Built** for the death clips. The other
+  slots are still searched, which is a handful of comparisons.
 - Cleanup decides from simulation state only, such as distance to players, never from
-  what the camera sees.
+  what the camera sees. **Built** for bodies, by time and distance.
 
 ## Characters
 

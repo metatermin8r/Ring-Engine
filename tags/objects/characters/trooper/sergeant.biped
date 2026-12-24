@@ -35,6 +35,7 @@
       "flags": ["head"],
       "material_type": "armor",
       "heights": [1.55, 10],
+      "damage_part": "head",
       "shield_leak": 0,
       "shield_damage_multiplier": 1,
       "body_damage_multiplier": 1
@@ -44,6 +45,7 @@
       "flags": [],
       "material_type": "armor",
       "heights": [0, 10],
+      "damage_part": "gut",
       "shield_leak": 0,
       "shield_damage_multiplier": 1,
       "body_damage_multiplier": 1
@@ -60,5 +62,6 @@
   "footsteps": "effects/footstep.effect",
   "first_person_hands": "objects/characters/trooper/arms.model",
   "dialogue": "sound/dialog/sergeant/sergeant.dialogue",
-  "dialogue_variant_number": 0
+  "dialogue_variant_number": 0,
+  "hard_death_threshold": 0.5
 }

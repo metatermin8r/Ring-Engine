@@ -140,8 +140,8 @@ constitution if it needs it, then delete the entry here.
   name; and the *not placed* field, which has only Halo's *automatically* and not its
   three difficulty choices, since difficulty is not built. Not built: the player's
   look comes from the mouse every tick, so `object_set_facing` on the player does not
-  last. That belongs with the scripted camera. `list_count_not_dead` equals `list_count`
-  until bodies stay in the level. Nobody has placed a volume by hand.
+  last. That belongs with the scripted camera. `list_count_not_dead` equalled `list_count`
+  until bodies stayed in the level, which they now do. Nobody has placed a volume by hand.
 - **Review of checkpoints.** Built to the design in [decisions](decisions.md), with the
   save and game verbs. Made without the developer: that the two copies are kept by the
   world beside the state block, and that a snapshot holds all three, which makes it
@@ -327,6 +327,29 @@ constitution if it needs it, then delete the entry here.
   that starts as it ends is not lost; and the room's two conversations and their
   words. Not built: the vehicle and sergeant selection types, `set_new_name`, and any
   Builder editing. Seen in Builder through the test harness, and not by a person.
+- **Review of death clips and bodies.** The developer chose that a dead biped stays a
+  biped, Halo's way. Made without the developer: four new pieces of tag schema, which
+  are a `damage` block of slots on each stance of an `animation_graph`,
+  `hard_death_threshold` on `biped` (Halo's name, 0.5 so that what counted as a violent
+  death before still does), `damage_part` on a biped's material, and
+  `body_garbage_time` and `body_garbage_distance` in `globals` (30 s and 20 m); that
+  clips are named `stand s-kill front gut`, after the pattern of Halo's names; that
+  after Halo 2's order the other kind of death is tried, and then any clip at all, so
+  one clip is enough; that a character with no clip for dying is still removed at
+  once, which keeps the capsule figures and the two local characters as they were;
+  that a body stops no shot, blow or line of sight, takes no more harm, and loses its
+  physics body once at rest, so it does not ride a lift; that an actor which saw
+  someone die forgets them, and one which did not goes on looking, as before; that a
+  door ignores a body; that a body is cleared away by time and distance to players,
+  with a dead player counting as where their body lies; that `garbage_collect_now`
+  spares bodies near a player, where Halo's spares what a player can see; that when
+  the 64 places for bipeds are full the oldest body goes, and bodies otherwise share
+  those places with the living; that a script's kill is a hard death; that a back
+  kill by melee is a hard death from behind; and that the trooper's head counts as
+  the head and the rest of it as the gut. Not built: flinching, clips for dying in
+  the air and landing dead, Halo's limp bodies, ragdolls, `ai_kill_silent`, and any
+  cleanup of dropped weapons. Bodies were seen lying in Builder through the test
+  harness. A death was not caught part way through its clip, and nobody has played it.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

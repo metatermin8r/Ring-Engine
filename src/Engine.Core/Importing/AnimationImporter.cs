@@ -282,7 +282,8 @@ public sealed partial class Importer
     private ITagBlock MakeSlots(TagField units, string[] clips, List<(string Name, int Clip)> names, AnimationGraphTag existing)
     {
         // Stance, then weapon, then action, each in the order it first turns up.
-        var slots = new List<(string Unit, List<(string Weapon, List<(AnimationAction Action, int Clip)> Actions)> Weapons)>();
+        var slots = new List<(string Unit, List<(string Weapon, List<(AnimationAction Action, int Clip)> Actions)> Weapons,
+            List<(DamageKind Kind, DamageDirection Direction, DamageRegion Region, int Clip)> Damage)>();
         for (int i = 0; i < names.Count; i++)
         {
             (string name, int clip) = names[i];
@@ -290,6 +291,29 @@ public sealed partial class Importer
             if (name is AnimationGraphTag.DevicePositionName or AnimationGraphTag.DevicePowerName || (words.Length > 0 && words[0] == AnimationGraphTag.FirstPersonName))
             {
                 // A machine's clips have slots of their own, and so do the arms of a player.
+                continue;
+            }
+
+            // A clip for dying is named for no weapon: stance, kind, side and part, such as "stand s-kill front gut".
+            if (words.Length == 4 && FindDamageKind(words[1]) is DamageKind kind
+                && Enum.TryParse(Plain(words[2]), ignoreCase: true, out DamageDirection direction) && Enum.IsDefined(direction)
+                && Enum.TryParse(Plain(words[3]), ignoreCase: true, out DamageRegion region) && Enum.IsDefined(region))
+            {
+                var stance = slots.FirstOrDefault(unit => unit.Unit == words[0]);
+                if (stance.Weapons is null)
+                {
+                    slots.Add(stance = (words[0], [], []));
+                }
+
+                if (stance.Damage.Any(slot => (slot.Kind, slot.Direction, slot.Region) == (kind, direction, region)))
+                {
+                    Warn($"More than one clip is named '{name}'. Only the first was used.");
+                }
+                else
+                {
+                    stance.Damage.Add((kind, direction, region, clip));
+                }
+
                 continue;
             }
 
@@ -310,7 +334,7 @@ public sealed partial class Importer
             var unit = slots.FirstOrDefault(unit => unit.Unit == words[0]);
             if (unit.Weapons is null)
             {
-                slots.Add(unit = (words[0], []));
+                slots.Add(unit = (words[0], [], []));
             }
 
             var weapon = unit.Weapons.FirstOrDefault(weapon => weapon.Weapon == words[1]);
@@ -331,7 +355,8 @@ public sealed partial class Importer
         TagField weapons = units.Element!.Fields.First(field => field.Name == "weapons");
         TagField actions = weapons.Element!.Fields.First(field => field.Name == "animations");
         var stances = new List<TagStruct>();
-        foreach ((string label, var held) in slots)
+        TagField damage = units.Element!.Fields.First(field => field.Name == "damage");
+        foreach ((string label, var held, var deaths) in slots)
         {
             var sets = new List<TagStruct>();
             foreach ((string weapon, var list) in held)
@@ -343,9 +368,23 @@ public sealed partial class Importer
                 sets.Add(before is null ? set : Set(weapons.Element, set, ("grip_marker", before.GripMarker), ("hand_marker", before.HandMarker)));
             }
 
-            stances.Add(Set(units.Element, units.Element.Create(), ("label", label), ("weapons", weapons.EmptyBlock!.With(sets))));
+            ITagBlock answers = damage.EmptyBlock!.With(deaths.Select(slot => Set(damage.Element!, damage.Element!.Create(),
+                ("kind", slot.Kind), ("direction", slot.Direction), ("region", slot.Region), ("animation", slot.Clip))));
+            stances.Add(Set(units.Element, units.Element.Create(),
+                ("label", label), ("weapons", weapons.EmptyBlock!.With(sets)), ("damage", answers)));
         }
 
         return units.EmptyBlock!.With(stances);
     }
+
+    /// <summary>A word of a clip's name without its dashes, so that left-arm is the part LeftArm.</summary>
+    private static string Plain(string word) => word.Replace("-", "", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal);
+
+    /// <summary>The kind of death a word of a clip's name stands for, by Halo's names, or null.</summary>
+    private static DamageKind? FindDamageKind(string word) => Plain(word).ToLowerInvariant() switch
+    {
+        "skill" => DamageKind.SoftKill,
+        "hkill" => DamageKind.HardKill,
+        _ => null,
+    };
 }

@@ -30,6 +30,40 @@ public enum AnimationAction
     AimStill,
 }
 
+/// <summary>How a hit is answered with a clip. The names are Halo's: these two are s-kill and h-kill. Its pings are not here yet.</summary>
+public enum DamageKind
+{
+    /// <summary>Killed by something like a pistol shot: it crumples.</summary>
+    SoftKill,
+    /// <summary>Killed by something like a rocket: it is thrown.</summary>
+    HardKill,
+}
+
+/// <summary>Which side of the character the hit came from. The names are Halo's.</summary>
+public enum DamageDirection
+{
+    Front,
+    Back,
+    Left,
+    Right,
+}
+
+/// <summary>The part of the character that was hit. The names are Halo's.</summary>
+public enum DamageRegion
+{
+    Gut,
+    Chest,
+    Head,
+    LeftArm,
+    LeftHand,
+    LeftLeg,
+    LeftFoot,
+    RightArm,
+    RightHand,
+    RightLeg,
+    RightFoot,
+}
+
 /// <summary>
 /// What the arms of a player can be doing with a weapon. The names are Halo's: a
 /// clip called "first-person reload-full" fills ReloadFull.
@@ -98,6 +132,133 @@ public sealed class AnimationGraphTag : Tag
 
     [TagField("Every frame of every clip: where each bone is compared with its parent. Then, for each clip, which bones it moves.", IsImported = true)]
     public TagData Frames { get; private set; } = TagData.Empty;
+
+    /// <summary>How many slots a stance has for clips that answer a hit: one for each kind, direction and region.</summary>
+    private static readonly int DamageDirections = Enum.GetValues<DamageDirection>().Length;
+    private static readonly int DamageRegions = Enum.GetValues<DamageRegion>().Length;
+    private static readonly int DamageSlots = Enum.GetValues<DamageKind>().Length * DamageDirections * DamageRegions;
+
+    // Worked out once, the first time it is asked for, which is as a level loads: see FindDamage.
+    private readonly Lazy<int[][]> _damage;
+
+    public AnimationGraphTag() => _damage = new Lazy<int[][]>(MakeDamageTable);
+
+    /// <summary>
+    /// The clip a character dies with, or -1 if it has none at all. When the exact
+    /// one is missing another is used, in Halo 2's order: the same part hit from
+    /// another side, then the parts nearer the middle of the body, a foot giving
+    /// way to its leg and then the gut, a hand to its arm and then the chest. Then,
+    /// which is ours, the other kind of death in the same order, and last of all
+    /// any clip for dying that it has. So one clip is enough.
+    /// </summary>
+    /// <remarks>
+    /// Looked up in a table that is worked out once for the whole graph, not searched
+    /// for each time. Ask for it once before a level runs, so that it is not made
+    /// during a tick.
+    /// </remarks>
+    public int FindDamage(string unit, DamageKind kind, DamageDirection direction, DamageRegion region)
+    {
+        int stance = FindUnit(unit);
+        return stance < 0 ? -1 : _damage.Value[stance][FindDamageSlot(kind, direction, region)];
+    }
+
+    private static int FindDamageSlot(DamageKind kind, DamageDirection direction, DamageRegion region) =>
+        ((int)kind * DamageDirections + (int)direction) * DamageRegions + (int)region;
+
+    /// <summary>The stance with a label, or the character's first if it has none of that name. -1 if it has no stances.</summary>
+    private int FindUnit(string unit)
+    {
+        for (int i = 0; i < Units.Count; i++)
+        {
+            if (Units[i].Label == unit)
+            {
+                return i;
+            }
+        }
+
+        return Units.Count > 0 ? 0 : -1;
+    }
+
+    /// <summary>Which parts stand in for a part with no clip of its own, in order. The part itself comes first.</summary>
+    private static DamageRegion[] FindRegions(DamageRegion region) => region switch
+    {
+        DamageRegion.LeftFoot => [region, DamageRegion.LeftLeg, DamageRegion.Gut, DamageRegion.Chest, DamageRegion.Head],
+        DamageRegion.RightFoot => [region, DamageRegion.RightLeg, DamageRegion.Gut, DamageRegion.Chest, DamageRegion.Head],
+        DamageRegion.LeftLeg or DamageRegion.RightLeg => [region, DamageRegion.Gut, DamageRegion.Chest, DamageRegion.Head],
+        DamageRegion.LeftHand => [region, DamageRegion.LeftArm, DamageRegion.Chest, DamageRegion.Gut, DamageRegion.Head],
+        DamageRegion.RightHand => [region, DamageRegion.RightArm, DamageRegion.Chest, DamageRegion.Gut, DamageRegion.Head],
+        DamageRegion.LeftArm or DamageRegion.RightArm => [region, DamageRegion.Chest, DamageRegion.Gut, DamageRegion.Head],
+        DamageRegion.Head => [region, DamageRegion.Chest, DamageRegion.Gut],
+        DamageRegion.Chest => [region, DamageRegion.Gut, DamageRegion.Head],
+        _ => [region, DamageRegion.Chest, DamageRegion.Head],
+    };
+
+    private int[][] MakeDamageTable()
+    {
+        DamageKind[] kinds = Enum.GetValues<DamageKind>();
+        DamageDirection[] directions = Enum.GetValues<DamageDirection>();
+        var table = new int[Units.Count][];
+        for (int i = 0; i < Units.Count; i++)
+        {
+            // What the character has, slot by slot.
+            var filled = new int[DamageSlots];
+            Array.Fill(filled, -1);
+            foreach (AnimationDamageSlot slot in Units[i].Damage)
+            {
+                int place = FindDamageSlot(slot.Kind, slot.Direction, slot.Region);
+                filled[place] = filled[place] < 0 && (uint)slot.Animation < (uint)Animations.Count ? slot.Animation : filled[place];
+            }
+
+            // What it uses for each, which may be another's.
+            table[i] = new int[DamageSlots];
+            foreach (DamageKind kind in kinds)
+            {
+                foreach (DamageDirection direction in directions)
+                {
+                    foreach (DamageRegion region in Enum.GetValues<DamageRegion>())
+                    {
+                        table[i][FindDamageSlot(kind, direction, region)] = Resolve(filled, kind, direction, region);
+                    }
+                }
+            }
+        }
+
+        return table;
+
+        int Resolve(int[] filled, DamageKind kind, DamageDirection direction, DamageRegion region)
+        {
+            foreach (DamageKind tried in kinds.OrderBy(other => other == kind ? 0 : 1))
+            {
+                foreach (DamageRegion part in FindRegions(region))
+                {
+                    foreach (DamageDirection side in directions.OrderBy(other => other == direction ? 0 : 1))
+                    {
+                        if (filled[FindDamageSlot(tried, side, part)] is >= 0 and int clip)
+                        {
+                            return clip;
+                        }
+                    }
+                }
+            }
+
+            // Any clip for dying is better than being left standing.
+            foreach (int clip in filled)
+            {
+                if (clip >= 0)
+                {
+                    return clip;
+                }
+            }
+
+            return -1;
+        }
+    }
+
+    /// <summary>A kind of death's name as it is written in a clip's name, which is Halo's: s-kill or h-kill.</summary>
+    public static string GetName(DamageKind kind) => kind == DamageKind.SoftKill ? "s-kill" : "h-kill";
+
+    /// <summary>A part's name as it is written in a clip's name: LeftArm is left-arm.</summary>
+    public static string GetName(DamageRegion region) => GetName(region.ToString());
 
     /// <summary>How many bytes say which bones one clip moves: a bit for each of the most bones there can be.</summary>
     public const int MaskSize = 16;
@@ -345,6 +506,25 @@ public sealed class AnimationUnit : TagStruct
 
     [TagField("The clips for this stance, by what is in hand.", MaxCount = 16, IsImported = true)]
     public TagBlock<AnimationWeapon> Weapons { get; private set; } = TagBlock<AnimationWeapon>.Empty;
+
+    [TagField("The clips that answer a hit, whatever is in hand: so far, the ones it dies with. A clip named stand s-kill front gut goes here.", MaxCount = 176, IsImported = true)]
+    public TagBlock<AnimationDamageSlot> Damage { get; private set; } = TagBlock<AnimationDamageSlot>.Empty;
+}
+
+/// <summary>A clip that answers one kind of hit, from one side, on one part.</summary>
+public sealed class AnimationDamageSlot : TagStruct
+{
+    [TagField("What the hit did.", IsImported = true)]
+    public DamageKind Kind { get; private set; }
+
+    [TagField("Which side it came from.", IsImported = true)]
+    public DamageDirection Direction { get; private set; }
+
+    [TagField("Which part it landed on.", IsImported = true)]
+    public DamageRegion Region { get; private set; }
+
+    [TagField("The clip to play.", IndexOf = nameof(AnimationGraphTag.Animations), IsImported = true)]
+    public int Animation { get; private set; } = -1;
 }
 
 public sealed class AnimationWeapon : TagStruct

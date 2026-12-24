@@ -151,6 +151,38 @@
       "key_frame_index": -1
     },
     {
+      "name": "stand s-kill front gut",
+      "frame_count": 28,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "stand s-kill back gut",
+      "frame_count": 28,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "stand s-kill front head",
+      "frame_count": 22,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "stand h-kill front gut",
+      "frame_count": 16,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
       "name": "wave",
       "frame_count": 73,
       "frames_per_second": 30,
@@ -210,11 +242,37 @@
             }
           ]
         }
+      ],
+      "damage": [
+        {
+          "kind": "soft_kill",
+          "direction": "front",
+          "region": "gut",
+          "animation": 10
+        },
+        {
+          "kind": "soft_kill",
+          "direction": "back",
+          "region": "gut",
+          "animation": 11
+        },
+        {
+          "kind": "soft_kill",
+          "direction": "front",
+          "region": "head",
+          "animation": 12
+        },
+        {
+          "kind": "hard_kill",
+          "direction": "front",
+          "region": "gut",
+          "animation": 13
+        }
       ]
     }
   ],
   "first_person": [],
   "device_position": -1,
   "device_power": -1,
-  "frames": { "bytes": 211376, "hash": "013644c850468ff1" }
+  "frames": { "bytes": 271600, "hash": "161ff2d44f0b2c29" }
 }

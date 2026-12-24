@@ -214,7 +214,7 @@ internal sealed class Combat
         foreach (DatumHandle details in _world.State.Bipeds)
         {
             ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
-            if (other.Object == biped.Object || _world.Actors.Allegiances.AreEnemies(biped.Team, other.Team))
+            if (other.Object == biped.Object || other.IsDead || _world.Actors.Allegiances.AreEnemies(biped.Team, other.Team))
             {
                 continue;
             }
@@ -367,7 +367,7 @@ internal sealed class Combat
         foreach (DatumHandle details in _world.State.Bipeds)
         {
             ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
-            if (other.Object != biped.Object && !_world.Actors.Allegiances.AreEnemies(biped.Team, other.Team)
+            if (other.Object != biped.Object && !other.IsDead && !_world.Actors.Allegiances.AreEnemies(biped.Team, other.Team)
                 && Vector3.Distance(_world.Objects.Get(other.Object).Position, place) < radius)
             {
                 return true;

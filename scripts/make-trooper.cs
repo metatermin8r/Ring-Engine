@@ -89,6 +89,24 @@ Dictionary<string, Quaternion> Whole(Dictionary<string, Quaternion> some)
     return all;
 }
 
+// Falling over. The whole figure tips about its hips as they drop to the ground: backwards for a
+// positive turn, forwards for a negative one. The knees give first, and the arms are thrown out.
+(Dictionary<string, Quaternion> Turns, float Lift) Fall(float part, float turn, float knees, float arms)
+{
+    float down = part * part * (3 - 2 * part);
+    float give = Swell(Math.Clamp(part * 1.6f, 0, 1));
+    var pose = Whole(new());
+    pose["pelvis"] = Turn(turn * down);
+    (pose["r thigh"], pose["l thigh"]) = (Turn(-knees * give * 0.6f, 0, 6 * down), Turn(-knees * give * 0.4f, 0, -9 * down));
+    (pose["r calf"], pose["l calf"]) = (Turn(knees * give), Turn(knees * give * 0.7f));
+    (pose["r upperarm"], pose["l upperarm"]) = (Turn(0, 0, arms * down), Turn(0, 0, -arms * 0.8f * down));
+    (pose["r forearm"], pose["l forearm"]) = (Turn(-20 * down), Turn(-35 * down));
+    pose["spine"] = Turn(-MathF.Sign(turn) * 8 * give);
+
+    // The hips end a hand's breadth above the ground, which is where the middle of a body lying down is.
+    return (pose, -0.87f * down);
+}
+
 static float Wave(float part) => MathF.Sin(part * MathF.Tau);
 static float Swell(float part) => MathF.Sin(part * MathF.PI);
 static Vector3 Mix(Vector3 a, Vector3 b, float share) => Vector3.Lerp(a, b, Math.Clamp(share, 0, 1));
@@ -161,6 +179,19 @@ var clips = new List<(string Name, int Frames, Func<float, (Dictionary<string, Q
     ("stand rifle surprise-front", 19, part => (new() { ["spine"] = Turn(14 * Swell(part)), ["head"] = Turn(9 * Swell(part)) }, 0)),
     ("stand rifle berserk", 37, part => (new() { ["spine"] = Turn(-14 * Swell(part)), ["head"] = Turn(0, 26 * Wave(part * 3) * Swell(part)) }, 0)),
     ("stand rifle panic", 31, part => (new() { ["spine"] = Turn(-10 * Swell(part)), ["head"] = Turn(0, 32 * Wave(part * 2) * Swell(part)) }, 0)),
+
+    // Dying. Named for the kind of death, the side the hit came from and the part it landed on, with no weapon:
+    // these are played whatever is in hand. Each ends lying on the ground, and its last frame is held.
+    ("stand s-kill front gut", 28, part => Fall(part, 88, knees: 55, arms: 28)),
+    ("stand s-kill back gut", 28, part => Fall(part, -88, knees: 30, arms: 40)),
+    ("stand s-kill front head", 22, part =>
+    {
+        // The head goes back first, and the rest follows it down.
+        var (pose, lift) = Fall(part, 88, knees: 20, arms: 60);
+        pose["head"] = Turn(30 * Math.Clamp(part * 4, 0, 1));
+        return (pose, lift);
+    }),
+    ("stand h-kill front gut", 16, part => Fall(part, 92, knees: 10, arms: 95)),
     ("wave", 73, part =>
     {
         // Named for no slot, so only a script plays it. The left hand leaves the rifle, goes up

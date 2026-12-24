@@ -250,8 +250,10 @@ public sealed class DeviceSystem
         Vector3 center = _world.Objects.Get(device.Object).Position;
         foreach (DatumHandle details in _world.State.Bipeds)
         {
-            Vector3 biped = _world.Objects.Get(_world.State.Bipeds.Get(details).Object).Position;
-            if (Vector3.DistanceSquared(center, biped) <= radius * radius)
+            // A door does not open for a body, or stay open for one.
+            ref readonly BipedData data = ref _world.State.Bipeds.Get(details);
+            Vector3 biped = _world.Objects.Get(data.Object).Position;
+            if (!data.IsDead && Vector3.DistanceSquared(center, biped) <= radius * radius)
             {
                 return true;
             }
@@ -267,6 +269,12 @@ public sealed class DeviceSystem
         Quaternion undo = Quaternion.Conjugate(machine.Rotation);
         foreach (DatumHandle details in _world.State.Bipeds)
         {
+            // A body is not in anything's way.
+            if (_world.State.Bipeds.Get(details).IsDead)
+            {
+                continue;
+            }
+
             // Measured in the machine's own space, where its shape is upright and centered.
             DatumHandle handle = _world.State.Bipeds.Get(details).Object;
             var body = (BipedTag)_world.Objects.GetDefinition(handle);

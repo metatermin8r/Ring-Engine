@@ -150,7 +150,9 @@ public sealed class ObjectSystem
 
             if (data.Type == ObjectType.Biped)
             {
+                // It dies, with whatever it says as it does, and no body is left down there.
                 _world.Bipeds.Kill(handle);
+                Destroy(handle);
             }
             else if (data.Type != ObjectType.Weapon || _world.State.Weapons.Get(data.Details).Owner.IsNone)
             {
@@ -309,6 +311,12 @@ public sealed class ObjectSystem
         switch (tag)
         {
             case BipedTag biped:
+                if (state.Bipeds.Count == GameState.MaxBipeds)
+                {
+                    // The living come before the dead: the body that has lain longest gives up its place.
+                    _world.Bipeds.RemoveOldestBody();
+                }
+
                 (float yaw, float pitch) = BipedSystem.FindLook(data.Rotation);
                 data.Rotation = Quaternion.CreateFromYawPitchRoll(yaw, 0, 0);
                 data.Details = state.Bipeds.Allocate(new BipedData

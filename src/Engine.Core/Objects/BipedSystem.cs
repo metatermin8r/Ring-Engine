@@ -152,6 +152,12 @@ public sealed class BipedSystem
         {
             ref BipedData biped = ref Pool.Get(details);
             var tag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+            if (biped.IsDead)
+            {
+                UpdateBody(ref biped, tag);
+                continue;
+            }
+
             ForgetLostWeapons(ref biped);
             Recharge(ref biped, tag);
             if (IsPlayingCustom(biped))
@@ -250,7 +256,7 @@ public sealed class BipedSystem
 
     private void PlayOver(ref BipedData biped, BipedTag tag, AnimationAction action)
     {
-        if (tag.AnimationGraph.Tag is AnimationGraphTag graph)
+        if (!biped.IsDead && tag.AnimationGraph.Tag is AnimationGraphTag graph)
         {
             // Unlike the clip underneath, nothing else will do in its place.
             int clip = graph.FindExactly(AnimationGraphTag.Standing, FindLabel(biped), action);
@@ -288,7 +294,7 @@ public sealed class BipedSystem
     /// <returns>False if that is not a biped, or the graph has no clip of that name.</returns>
     internal bool PlayCustom(DatumHandle biped, int graph, string name, CustomAnimationFlags flags, int frame = 0)
     {
-        if (!IsBiped(biped) || (uint)graph >= (uint)_world.Level.ScriptGraphs.Length || _world.Level.ScriptGraphs[graph] is not AnimationGraphTag tag)
+        if (!IsAlive(biped) || (uint)graph >= (uint)_world.Level.ScriptGraphs.Length || _world.Level.ScriptGraphs[graph] is not AnimationGraphTag tag)
         {
             return false;
         }
@@ -337,6 +343,9 @@ public sealed class BipedSystem
 
     private bool IsBiped(DatumHandle handle) => _world.Objects.Exists(handle) && _world.Objects.Get(handle).Type == ObjectType.Biped;
 
+    /// <summary>True for a biped that is there and alive. A dead one may still be there, as a body.</summary>
+    public bool IsAlive(DatumHandle handle) => IsBiped(handle) && !Pool.Get(_world.Objects.Get(handle).Details).IsDead;
+
     /// <summary>Which of a character's sets of clips goes with what a biped has in hand.</summary>
     private string FindLabel(in BipedData biped) =>
         biped.Weapon.IsNone ? Unarmed : ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).Label;
@@ -368,6 +377,12 @@ public sealed class BipedSystem
     {
         ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
         var tag = (BipedTag)_world.Objects.GetDefinition(handle);
+        if (biped.IsDead)
+        {
+            // Nothing more can be done to a body.
+            return;
+        }
+
         biped.Velocity += hit.Push / tag.Mass;
         if (hit.Amount <= 0 || (biped.Orders & BipedOrders.CannotTakeDamage) != 0)
         {
@@ -452,22 +467,36 @@ public sealed class BipedSystem
             return;
         }
 
-        // One blow that takes half its health by itself makes for a louder end than the last of many small ones.
-        Die(handle, hit.Attacker, isViolent: hurt >= mostHealth / 2);
+        // One blow that takes that much of its health by itself makes for a harder end than the last of many small ones.
+        Die(handle, hit, isHard: hurt >= mostHealth * tag.HardDeathThreshold);
     }
 
     /// <summary>How much of its health is left to one that cannot die, however hard it is hit.</summary>
     private const float LeastHealthOfTheUndying = 0.01f;
 
-    /// <summary>Removes a biped as if it had died, whatever it is made of.</summary>
-    internal void Kill(DatumHandle handle) => Die(handle, DatumHandle.None, isViolent: true);
+    /// <summary>Kills a biped, whatever it is made of. Does nothing to one that is dead already.</summary>
+    internal void Kill(DatumHandle handle) => Die(handle, default, isHard: true);
 
-    private void Die(DatumHandle handle, DatumHandle attacker, bool isViolent)
+    /// <summary>
+    /// Ends a biped. As in Halo it stays in the level as a body, playing the clip
+    /// its character has for dying that way, and lies there until it is cleared
+    /// away. One whose character has no such clip is removed at once.
+    /// </summary>
+    /// <param name="hit">What did it, which picks the clip: where it landed, and from which side.</param>
+    /// <param name="isHard">True for a blow that would throw it, and not just drop it.</param>
+    private void Die(DatumHandle handle, in DamageHit hit, bool isHard)
     {
-        ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
+        DatumHandle details = _world.Objects.Get(handle).Details;
+        ref BipedData biped = ref Pool.Get(details);
+        if (biped.IsDead)
+        {
+            return;
+        }
+
         var tag = (BipedTag)_world.Objects.GetDefinition(handle);
+        DatumHandle attacker = hit.Attacker;
         biped.Health = 0;
-        _world.Actors.Speech.Say(handle, isViolent ? DialogueSlot.DeathViolent : DialogueSlot.DeathQuiet);
+        _world.Actors.Speech.Say(handle, isHard ? DialogueSlot.DeathViolent : DialogueSlot.DeathQuiet);
         if (attacker != handle && _world.Objects.Exists(attacker) && _world.Objects.Get(attacker).Type == ObjectType.Biped
             && _world.Actors.Allegiances.AreEnemies(biped.Team, Get(attacker).Team))
         {
@@ -479,7 +508,132 @@ public sealed class BipedSystem
         Drop(ref biped, biped.SpareWeapon, Vector3.Zero);
         _world.Effects.Create(tag.DeathEffect.Slot, position, Vector3.UnitY);
         _world.Actors.NoticeDeath(handle);
-        _world.Objects.Destroy(handle);
+        int clip = FindDeathClip(biped, tag, hit, isHard);
+        if (clip < 0)
+        {
+            // With nothing to lie down by, it would be left standing.
+            _world.Objects.Destroy(handle);
+            return;
+        }
+
+        // It lets go of everything, and only its clip goes on. Its mind goes with it.
+        biped.Died = _world.Tick + 1;
+        biped.Shield = 0;
+        (biped.Move, biped.Buttons, biped.LastButtons, biped.Orders) = (Vector2.Zero, PlayerButtons.None, PlayerButtons.None, BipedOrders.None);
+        (biped.MeleeHit, biped.MeleeEnd, biped.MeleeTarget) = (0, 0, DatumHandle.None);
+        (biped.Overlay, biped.Custom, biped.CustomGraph, biped.CustomFlags) = (0, 0, 0, CustomAnimationFlags.None);
+        (biped.LastAnimation, biped.LastAnimationStart) = (biped.Animation, biped.AnimationStart);
+        (biped.Animation, biped.AnimationStart) = (clip + 1, _world.Tick);
+        _world.State.Walks.Items[details.Index] = default;
+        _world.State.Actors.Items[details.Index] = default;
+    }
+
+    /// <summary>
+    /// The clip a biped dies with, or -1 if its character has none. It goes by the
+    /// part that was hit and by the side the hit came from, as in Halo.
+    /// </summary>
+    private int FindDeathClip(in BipedData biped, BipedTag tag, in DamageHit hit, bool isHard)
+    {
+        if (tag.AnimationGraph.Tag is not AnimationGraphTag graph)
+        {
+            return -1;
+        }
+
+        Vector3 place = _world.Objects.Get(biped.Object).Position;
+        BipedMaterial? part = hit.IsDirect ? tag.FindMaterial(hit.Point.Y - (place.Y - tag.Size.Y / 2)) : tag.FindIndirectMaterial();
+
+        // Where it came from: against the way it pushes, or else from whoever did it.
+        Vector3 from = hit.Push.LengthSquared() > 1e-6f ? -hit.Push
+            : IsBiped(hit.Attacker) && hit.Attacker != biped.Object ? _world.Objects.Get(hit.Attacker).Position - place
+            : hit.IsDirect ? hit.Point - place
+            : Vector3.Zero;
+        float along = Vector3.Dot(from, new Vector3(-MathF.Sin(biped.Yaw), 0, -MathF.Cos(biped.Yaw)));
+        float across = Vector3.Dot(from, new Vector3(MathF.Cos(biped.Yaw), 0, -MathF.Sin(biped.Yaw)));
+        DamageDirection direction = MathF.Abs(along) >= MathF.Abs(across)
+            ? along >= 0 ? DamageDirection.Front : DamageDirection.Back
+            : across > 0 ? DamageDirection.Right : DamageDirection.Left;
+        return graph.FindDamage(
+            AnimationGraphTag.Standing, isHard ? DamageKind.HardKill : DamageKind.SoftKill, direction, part?.DamagePart ?? DamageRegion.Gut);
+    }
+
+    // ---- Bodies ----
+
+    /// <summary>
+    /// A body falls and slides to a stop like anyone who has let go of the controls,
+    /// and then lies still. Once it has lain long enough with no player near, it is
+    /// cleared away. That goes by where players are and never by what anyone can
+    /// see, so that it is the same however the level is watched (Law 3).
+    /// </summary>
+    private void UpdateBody(ref BipedData biped, BipedTag tag)
+    {
+        if (biped.IsAtRest == 0)
+        {
+            Move(ref biped, tag);
+            if (biped.IsOnGround != 0 && new Vector2(biped.Velocity.X, biped.Velocity.Z).Length() < SlowestMove)
+            {
+                // Nothing runs into it from now on, and nothing moves it.
+                (biped.IsAtRest, biped.Velocity) = (1, Vector3.Zero);
+                _world.Physics.Remove(biped.Object);
+            }
+
+            return;
+        }
+
+        GlobalsTag globals = _world.Level.Globals;
+        if (_world.Tick - (biped.Died - 1) >= EngineInfo.ToTicks(globals.BodyGarbageTime) && IsFarFromPlayers(biped))
+        {
+            _world.Objects.Destroy(biped.Object);
+        }
+    }
+
+    /// <summary>
+    /// True if no player is within the distance that keeps a body from being cleared
+    /// away. A player who has died counts as being where their own body lies, until
+    /// they come back.
+    /// </summary>
+    private bool IsFarFromPlayers(in BipedData body)
+    {
+        float distance = _world.Level.Globals.BodyGarbageDistance;
+        DatumHandle player = _world.State.Player.Biped;
+        return distance <= 0 || !_world.Objects.Exists(player)
+            || Vector3.DistanceSquared(_world.Objects.Get(player).Position, _world.Objects.Get(body.Object).Position) > distance * distance;
+    }
+
+    /// <summary>Clears away every body that no player is near, however long it has lain. Returns how many.</summary>
+    internal int CollectGarbage()
+    {
+        int removed = 0;
+        foreach (DatumHandle details in Pool)
+        {
+            ref readonly BipedData biped = ref Pool.Get(details);
+            if (biped.IsDead && IsFarFromPlayers(biped))
+            {
+                _world.Objects.Destroy(biped.Object);
+                removed++;
+            }
+        }
+
+        return removed;
+    }
+
+    /// <summary>
+    /// Clears away the body that has lain longest, to make room for someone living.
+    /// This is the rule for a full pool of bipeds. Returns false if there is no body.
+    /// </summary>
+    internal bool RemoveOldestBody()
+    {
+        DatumHandle oldest = DatumHandle.None;
+        int died = int.MaxValue;
+        foreach (DatumHandle details in Pool)
+        {
+            ref readonly BipedData biped = ref Pool.Get(details);
+            if (biped.IsDead && biped.Died < died)
+            {
+                (oldest, died) = (biped.Object, biped.Died);
+            }
+        }
+
+        return !oldest.IsNone && _world.Objects.Destroy(oldest);
     }
 
     /// <summary>A script or an edit can remove a weapon that someone is holding.</summary>
@@ -579,6 +733,13 @@ public sealed class BipedSystem
     /// <returns>False if the landing killed it.</returns>
     private bool Land(ref BipedData biped, BipedTag tag, Vector3 velocity)
     {
+        if (biped.IsDead)
+        {
+            // A body lands without a thought.
+            biped.Landing = Landing.None;
+            return true;
+        }
+
         Vector3 ground = _world.Physics.GetGroundVelocity(biped.Object);
         float impact = -Vector3.Dot(velocity - ground, _world.Physics.GetGroundNormal(biped.Object));
         if (tag.MinimumHardLandingVelocity > 0 && impact >= tag.MinimumHardLandingVelocity)
@@ -610,7 +771,7 @@ public sealed class BipedSystem
         float strength = harmful.Max > harmful.Min ? Math.Clamp((impact - harmful.Min) / (harmful.Max - harmful.Min), 0, 1) : 1;
         DatumHandle handle = biped.Object;
         Hurt(handle, new DamageHit { Effect = damage, Amount = Damage.Pick(_world, damage, strength) });
-        return _world.Objects.Exists(handle);
+        return IsAlive(handle);
     }
 
     /// <summary>Hurts a biped every tick that it falls faster than anything should, so that it dies before it lands.</summary>
@@ -618,7 +779,7 @@ public sealed class BipedSystem
     private bool FallTooFast(ref BipedData biped, BipedTag tag)
     {
         float most = _world.Level.MaximumFallSpeed;
-        if (most <= 0 || -biped.Velocity.Y <= most || (tag.Flags & BipedFlags.ImmuneToFallingDamage) != 0
+        if (biped.IsDead || most <= 0 || -biped.Velocity.Y <= most || (tag.Flags & BipedFlags.ImmuneToFallingDamage) != 0
             || _world.Level.Globals.DistanceDamage.Tag is not DamageEffectTag damage)
         {
             return true;
@@ -626,7 +787,7 @@ public sealed class BipedSystem
 
         DatumHandle handle = biped.Object;
         Hurt(handle, new DamageHit { Effect = damage, Amount = Damage.Pick(_world, damage, 1) });
-        return _world.Objects.Exists(handle);
+        return IsAlive(handle);
     }
 
     /// <summary>
@@ -867,7 +1028,7 @@ public sealed class BipedSystem
         foreach (DatumHandle details in Pool)
         {
             ref readonly BipedData other = ref Pool.Get(details);
-            if (other.Object == biped.Object || !_world.Actors.Allegiances.AreEnemies(biped.Team, other.Team))
+            if (other.Object == biped.Object || other.IsDead || !_world.Actors.Allegiances.AreEnemies(biped.Team, other.Team))
             {
                 continue;
             }
@@ -894,7 +1055,7 @@ public sealed class BipedSystem
     /// </summary>
     private Vector3? FindLunge(in BipedData biped, BipedTag tag)
     {
-        if (biped.MeleeHit == 0 || !_world.Objects.Exists(biped.MeleeTarget))
+        if (biped.MeleeHit == 0 || !IsAlive(biped.MeleeTarget))
         {
             return null;
         }
@@ -959,7 +1120,8 @@ public sealed class BipedSystem
         Vector3 position = _world.Objects.Get(biped.Object).Position;
         if (isBiped && damage.SideEffect == DamageSideEffect.LethalToTheUnsuspecting && IsUnsuspecting(struck.Handle, position))
         {
-            Die(struck.Handle, biped.Object, isViolent: true);
+            // It is thrown forward, away from whoever was behind it.
+            Die(struck.Handle, new DamageHit { Attacker = biped.Object, Team = biped.Team, Point = struck.Point }, isHard: true);
             return;
         }
 

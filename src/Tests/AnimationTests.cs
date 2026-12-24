@@ -219,6 +219,31 @@ public sealed class AnimationTests : IDisposable
     }
 
     [Fact]
+    public void ClipsForDying_AreSlottedByKindSideAndPart()
+    {
+        WriteRig("clips/stand rifle idle.gltf");
+        WriteRig("clips/stand s-kill front gut.gltf");
+        WriteRig("clips/Stand H-Kill Back Left-Arm.gltf");
+        WriteRig("clips/stand s-kill up gut.gltf");
+        ImportResult result = Importer.ImportAnimations(NewLibrary(), Path.Combine(_folder, "clips"), "rig", "clips");
+
+        // A side there is no such thing as names no slot.
+        Assert.Contains("'stand s-kill up gut'", Assert.Single(result.Warnings));
+        var graph = (AnimationGraphTag)NewLibrary().Load("rig.animation_graph")!.Tag;
+        Assert.Equal(
+            [(DamageKind.HardKill, DamageDirection.Back, DamageRegion.LeftArm), (DamageKind.SoftKill, DamageDirection.Front, DamageRegion.Gut)],
+            graph.Units[0].Damage.Select(slot => (slot.Kind, slot.Direction, slot.Region)));
+        Assert.Equal("stand s-kill front gut", graph.Animations[graph.FindDamage("stand", DamageKind.SoftKill, DamageDirection.Left, DamageRegion.Head)].Name);
+
+        // A hand gives way to its arm. A clip for an arm never does for the middle of the body, so that gets the other kind of death.
+        Assert.Equal("stand h-kill back left-arm", graph.Animations[graph.FindDamage("stand", DamageKind.HardKill, DamageDirection.Front, DamageRegion.LeftHand)].Name);
+        Assert.Equal("stand s-kill front gut", graph.Animations[graph.FindDamage("stand", DamageKind.HardKill, DamageDirection.Front, DamageRegion.Gut)].Name);
+        Assert.Equal("s-kill", AnimationGraphTag.GetName(DamageKind.SoftKill));
+        Assert.Equal("left-arm", AnimationGraphTag.GetName(DamageRegion.LeftArm));
+        Assert.Empty(NewLibrary().ValidateAll());
+    }
+
+    [Fact]
     public void AFileWithOneFirstPersonClip_KeepsTheClipsOwnName()
     {
         ImportResult result = Importer.ImportAnimations(

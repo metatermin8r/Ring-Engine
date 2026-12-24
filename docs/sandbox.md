@@ -194,6 +194,40 @@ hand if the biped has its own.
 
 Actors do not melee yet.
 
+### Dying, and bodies
+
+A biped that dies stays in the level as a body, as in Halo. It drops what it was holding,
+plays the [clip its character has for dying that way](animation.md), and lies where it
+falls. One whose character has no such clip is removed at once, so the capsule figures
+vanish as they always did.
+
+A body is still a `biped` object, so a script can name it, count it and remove it. To
+everything else it is only there to be seen:
+
+- It has no mind. Nobody sees it as an enemy, aims at it or counts it as alive.
+- Shots, blows and lines of sight go through it, and nothing more can hurt or push it.
+- It falls and slides to a stop like anyone who has let go of the controls. Once it is
+  at rest it has no physics body: the living walk through it, and doors ignore it.
+- A script cannot walk it anywhere or have it play a clip.
+
+| Field | Meaning |
+|---|---|
+| `hard_death_threshold` on `biped` | A blow that takes this much of its health by itself is a hard death: a louder cry, and a clip for being thrown. Halo's name |
+| `damage_part` on a biped's material | Which part of the body it counts as when a clip is picked |
+| `body_garbage_time` in `globals` | How long a body lies before it may be cleared away. 30 seconds |
+| `body_garbage_distance` in `globals` | It is only cleared away while every player is further from it than this. 20 m. 0 for however near they are |
+
+**Clearing away** goes by time and by how far players are, never by what the camera can
+see, so a level plays out the same however it is watched. A player who has died counts
+as being where their body lies until they come back. `(garbage_collect_now)` clears away
+every body that no player is near without waiting.
+
+**When there is no room.** Bodies share the 64 places for bipeds with the living. When
+all are taken and someone new has to be placed, the body that has lain longest gives up
+its place.
+
+A body does not ride a lift or a moving platform: it stays where it came to rest.
+
 ### Falling
 
 Landing is judged by how fast a biped meets the ground head on, as in Halo: Combat
@@ -249,7 +283,8 @@ at every difficulty, but for its squads.
 
 ## Scripts
 
-Scripts can use `object_health`, `object_damage` and `object_push` on named objects.
+Scripts can use `object_health`, `object_damage` and `object_push` on named objects, and
+`garbage_collect_now` to clear bodies away.
 See [RingScript](ringscript.md).
 
 For a door, by the name it has in the level, with Halo's names and meanings:
@@ -295,7 +330,8 @@ win a tie with any object.
 ## Not here yet
 
 Characters [fight back](actors.md) and take cover, and [move their limbs](animation.md) to run, fire, reload
-and aim. Nobody leaves a body behind.
+and aim, and leave a [body](#dying-and-bodies) when they die. Bodies are stiff: there are
+no ragdolls, and no clips for flinching at a hit.
 There is no crouching, and actors do not melee. Of Halo's damage rules, shields that
 fail as they weaken, stun, parts that can be shot off and the screen's response to a hit
 are not built. Of Halo's devices there are only doors:

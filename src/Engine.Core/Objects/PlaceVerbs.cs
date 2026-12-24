@@ -17,8 +17,8 @@ internal static class PlaceVerbs
         new("players", ScriptType.ObjectList, [], "A list of the players who are in the level, in player order.",
             (context, arguments) =>
             {
-                DatumHandle biped = context.World.State.Player.Biped;
-                if (!context.Objects.Exists(biped))
+                DatumHandle biped = context.World.Player.Biped;
+                if (biped.IsNone)
                 {
                     return ScriptValue.FromList(DatumHandle.None);
                 }

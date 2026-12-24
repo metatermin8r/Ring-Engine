@@ -80,7 +80,7 @@ public sealed class NavigationSystem
     /// <returns>False if nobody can stand near there.</returns>
     internal bool Walk(DatumHandle biped, Vector3 place)
     {
-        if (!TryFindPlace(place, out Vector3 goal))
+        if (!_world.Bipeds.IsAlive(biped) || !TryFindPlace(place, out Vector3 goal))
         {
             return false;
         }
@@ -410,8 +410,10 @@ public sealed class NavigationSystem
         foreach (DatumHandle handle in _world.Objects)
         {
             ObjectData data = _world.Objects.Get(handle);
-            if (data.Type is not (ObjectType.Crate or ObjectType.Biped))
+            if (data.Type is not (ObjectType.Crate or ObjectType.Biped)
+                || (data.Type == ObjectType.Biped && _world.State.Bipeds.Get(data.Details).IsDead))
             {
+                // A body is walked straight over.
                 continue;
             }
 

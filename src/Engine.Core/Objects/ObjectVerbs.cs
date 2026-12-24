@@ -81,6 +81,13 @@ internal static class ObjectVerbs
 
                 return ScriptValue.Void;
             }),
+        new("garbage_collect_now", ScriptType.Void, [],
+            "Clears away every dead body that no player is near, without waiting for it to have lain long enough.",
+            (context, arguments) =>
+            {
+                context.World.Bipeds.CollectGarbage();
+                return ScriptValue.Void;
+            }),
         new("object_health", ScriptType.Real, [ScriptType.Object],
             "The health and shield a biped has left. 0 if it is gone, or is not a biped.",
             (context, arguments) =>

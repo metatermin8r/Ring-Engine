@@ -96,6 +96,9 @@ public sealed class BipedMaterial : TagStruct
     [TagField("The part of the biped it covers: from this far above its feet, to this far.", Unit = "m", Min = 0, Max = 10)]
     public TagBounds Heights { get; private set; } = new(0, 10);
 
+    [TagField("Which part of the body it counts as, when a clip is picked for a hit here: Halo's damage part.")]
+    public DamageRegion DamagePart { get; private set; }
+
     [TagField("How much of a hit here goes past the shield to the body. 1 means the shield does not cover it.", Min = 0, Max = 1)]
     public float ShieldLeak { get; private set; }
 
@@ -333,6 +336,12 @@ public sealed class GlobalsTag : Tag
 
     [TagField("How many friends a player can kill before the rest turn on them. 0 for never.", Min = 0, Max = 100)]
     public int BetrayalKills { get; private set; } = 2;
+
+    [TagField("How long a dead body lies before it may be cleared away.", Unit = "s", Min = 0, Max = 36_000)]
+    public float BodyGarbageTime { get; private set; } = 30;
+
+    [TagField("A body is only cleared away while every player is further from it than this. 0 for however near they are.", Unit = "m", Min = 0, Max = 10_000)]
+    public float BodyGarbageDistance { get; private set; } = 20;
 
     [TagField("A fall onto the ground from the first of these heights starts to hurt, and from the second hurts as much as it can. 0 and 0 for falls that never hurt.", Unit = "m", Min = 0, Max = 10_000)]
     public TagBounds HarmfulFallingDistance { get; private set; }

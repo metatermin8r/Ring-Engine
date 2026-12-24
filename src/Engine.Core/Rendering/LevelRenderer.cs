@@ -366,6 +366,14 @@ public sealed class LevelRenderer : IDisposable
         World world = clock.World;
         BipedData data = world.Bipeds.Get(handle);
         float now = world.Tick - 1 + clock.Blend;
+        if (data.IsDead)
+        {
+            // A body plays the clip it died with once, and stays as that leaves it. Nothing is laid over it.
+            return new Playing(
+                graph, data.Animation - 1, (now - data.AnimationStart) / EngineInfo.TicksPerSecond,
+                data.LastAnimation - 1, (now - data.LastAnimationStart) / EngineInfo.TicksPerSecond, Holds: true);
+        }
+
         string label = world.Objects.Exists(data.Weapon) ? ((WeaponTag)world.Objects.GetDefinition(data.Weapon)).Label : "unarmed";
         var playing = new Playing(
             graph, data.Animation - 1, (now - data.AnimationStart) / EngineInfo.TicksPerSecond,

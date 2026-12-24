@@ -232,7 +232,9 @@ public sealed class Senses
     {
         foreach (ref Prop prop in (Span<Prop>)actor.Props)
         {
-            if (!prop.Unit.IsNone && _world.Objects.Exists(prop.Unit) && !IsEnemy(biped, prop.Unit))
+            // A body is no more there to be kept track of than one that has gone altogether.
+            bool isThere = _world.Bipeds.IsAlive(prop.Unit);
+            if (!prop.Unit.IsNone && isThere && !IsEnemy(biped, prop.Unit))
             {
                 // They have made peace, or a script has said to leave this one alone.
                 prop = default;
@@ -243,7 +245,7 @@ public sealed class Senses
                 continue;
             }
 
-            if (_world.Objects.Exists(prop.Unit))
+            if (isThere)
             {
                 prop.Position += prop.Velocity * EngineInfo.SecondsPerTick;
                 prop.LastSensed = _world.Tick;
@@ -429,7 +431,7 @@ public sealed class Senses
         && IsEnemy(biped, _world.Bipeds.Get(other));
 
     private bool IsEnemy(in BipedData biped, in BipedData other) =>
-        AreEnemies(biped.Team, other.Team) && (other.Orders & BipedOrders.Disregarded) == 0;
+        !other.IsDead && AreEnemies(biped.Team, other.Team) && (other.Orders & BipedOrders.Disregarded) == 0;
 
     /// <summary>Makes an actor think that an enemy is somewhere, without having seen them.</summary>
     /// <param name="isCertain">False if this is only something they caused, and they may be elsewhere.</param>

@@ -139,6 +139,9 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("A number for its voice, as Halo's units have. A conversation line with a sound for this number is said with that sound.", Min = 0, Max = 999)]
     public int DialogueVariantNumber { get; private set; }
 
+    [TagField("A blow that takes this much of its health by itself kills it the hard way: with a louder cry, and a clip for being thrown and not for crumpling. The name is Halo's.", Min = 0, Max = 1)]
+    public float HardDeathThreshold { get; private set; } = 0.5f;
+
     public ObjectShape Shape => ObjectShape.Capsule;
 
     public Vector3 Size => new(Radius * 2, Math.Max(Height, Radius * 2), Radius * 2);

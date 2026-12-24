@@ -111,6 +111,15 @@ public sealed class Level
 
         Definitions = [.. definitions];
 
+        // Which clip each character dies with is worked out here, once, and not while the level runs.
+        foreach (TagSlot slot in definitions)
+        {
+            if (slot.Tag is BipedTag { AnimationGraph.Tag: AnimationGraphTag graph })
+            {
+                graph.FindDamage(AnimationGraphTag.Standing, DamageKind.SoftKill, DamageDirection.Front, DamageRegion.Gut);
+            }
+        }
+
         void PlaceAll(IReadOnlyList<IPlacement> items, TagSlot?[] palette)
         {
             foreach (IPlacement item in items)

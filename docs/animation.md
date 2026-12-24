@@ -57,6 +57,36 @@ When a slot is empty the engine makes do:
 
 One clip eases into the next over a little under a fifth of a second.
 
+### Clips for dying
+
+A clip for dying is named for no weapon, since it plays whatever is in hand. It has four
+words: the stance, the kind of death, the side the hit came from, and the part it landed
+on. `stand s-kill front gut` is a soldier shot in the stomach from in front.
+
+| | Choices |
+|---|---|
+| Kind | `s-kill` for a soft death, such as a pistol shot: it crumples. `h-kill` for a hard one, such as a rocket: it is thrown. |
+| Side | `front`, `back`, `left`, `right` |
+| Part | `gut`, `chest`, `head`, and `left-` or `right-` `arm`, `hand`, `leg` and `foot` |
+
+Which kind it is follows from the biped's `hard_death_threshold`: a blow that takes that
+much of its health by itself is a hard one. The side is worked out from where the blow
+came from and which way the biped faces. The part is the `damage_part` of the
+[material](sandbox.md) that was hit, and an explosion counts as the gut.
+
+That is 88 slots, and a character needs only one. When the exact clip is missing the
+engine looks, in Halo 2's order:
+
+1. The same part hit from another side.
+2. Parts nearer the middle of the body: a foot gives way to its leg and then the gut, a
+   hand to its arm and then the chest. The gut, chest and head stand in for each other.
+3. The other kind of death, in the same order.
+4. Any clip for dying that the character has.
+
+Which clip fills each slot is worked out once, as the tag is first used, and looked up
+after that. The clip plays once and its last frame is held, so it should end lying down.
+A character with no clip for dying at all is removed the moment it dies, as before.
+
 ## The three layers
 
 The layers are fixed, as in Halo, and the same for every character:
@@ -339,8 +369,9 @@ as the trooper is made. Run it, then import the three files as its first lines s
 
 ## The basic trooper
 
-The repository's own character is made by a script: boxes on sixteen bones, with eleven
-crude clips worked out from sines and a few hand positions. It is a stand-in, like the
+The repository's own character is made by a script: boxes on sixteen bones, with fifteen
+crude clips worked out from sines and a few hand positions. Four of them are for dying:
+shot from in front, from behind, in the head, and thrown by a hard blow. It is a stand-in, like the
 weapon sounds, so that a clone has something that moves. It has three markers:
 `right hand`, `back` for the rifle and `hip` for the pistol. Its run has a foot frame for
 each foot. One clip, `wave`, is named for no slot: the test room's opening
@@ -442,6 +473,12 @@ different skeletons and runs each through the same level.
 - Halo's aiming has a pose for each step of yaw as well as pitch. Our bipeds turn their
   whole body to face, so only pitch is looked up.
 - Halo has many more slots. Ours has only what our bipeds can already do.
+- Halo's clips for a hit also cover flinching, soft and hard. Ours cover only dying.
+  Halo: Combat Evolved fills empty slots when a character is built, and Halo 2 looks
+  for a stand-in in a fixed order. Ours uses Halo 2's order, and adds two steps of its
+  own after it so that one clip is always enough.
+- Halo has clips for dying in the air and for landing dead. Ours plays the same clip
+  wherever it dies, and the body falls as it plays.
 - Halo checks that a model and its clips have the same bones. Ours matches them by name
   and leaves the rest alone.
 - Halo's tag editor shows bitmaps and plays sounds, and has no view of a model. Models

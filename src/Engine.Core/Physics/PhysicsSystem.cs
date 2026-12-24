@@ -529,7 +529,8 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     {
         SceneryTag scenery => scenery.IsSolid ? BodyKind.Fixed : BodyKind.None,
         CrateTag => BodyKind.Moving,
-        BipedTag => BodyKind.Biped,
+        // A body that has come to rest is only there to be seen.
+        BipedTag => _world.State.Bipeds.Get(data.Details).IsAtRest != 0 ? BodyKind.None : BodyKind.Biped,
         WeaponTag => _world.State.Weapons.Get(data.Details).Owner.IsNone ? BodyKind.Moving : BodyKind.None,
         DeviceMachineTag => _world.State.Devices.Get(data.Details).IsSolid != 0 ? BodyKind.Fixed : BodyKind.None,
         _ => BodyKind.None,

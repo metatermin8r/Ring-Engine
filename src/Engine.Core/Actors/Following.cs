@@ -225,7 +225,7 @@ internal sealed partial class Squads
             case FollowKind.Players:
                 return world.Player.Biped is { IsNone: false } player ? world.Objects.Get(player).Position : null;
             case FollowKind.Unit:
-                return world.Objects.Exists(data.FollowUnit) ? world.Objects.Get(data.FollowUnit).Position : null;
+                return world.Objects.Exists(data.FollowUnit) && !IsBody(data.FollowUnit) ? world.Objects.Get(data.FollowUnit).Position : null;
             case FollowKind.Actors:
                 // The first of them, so that everyone following agrees whom they mean.
                 foreach (DatumHandle details in world.State.Bipeds)
@@ -241,6 +241,10 @@ internal sealed partial class Squads
                 return null;
         }
     }
+
+    /// <summary>True for a biped that has died and is still lying there. Nobody follows one.</summary>
+    private bool IsBody(DatumHandle unit) =>
+        world.Objects.Get(unit) is { Type: ObjectType.Biped } body && world.State.Bipeds.Get(body.Details).IsDead;
 
     /// <summary>Every group of firing positions a squad uses for anything.</summary>
     private static PositionGroups FindAllGroups(Squad squad) =>
