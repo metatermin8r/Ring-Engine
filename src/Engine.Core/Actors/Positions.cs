@@ -151,7 +151,7 @@ internal sealed class Positions
             if (_world.Tick < actor.PositionEnd)
             {
                 // Something may have moved it, such as running from a grenade.
-                Vector3 place = positions[actor.Position - 1].Position;
+                Vector3 place = _world.At(positions[actor.Position - 1]);
                 return Vector3.Distance(feet, place) > Reach * 2 && Go(ref actor, biped, feet, place);
             }
         }
@@ -169,7 +169,7 @@ internal sealed class Positions
         }
 
         Claim(ref actor, positions, best);
-        if (Go(ref actor, biped, feet, positions[best].Position))
+        if (Go(ref actor, biped, feet, _world.At(positions[best])))
         {
             return true;
         }
@@ -198,7 +198,7 @@ internal sealed class Positions
 
         TagBlock<FiringPosition> positions = FindPositions(actor);
         Claim(ref actor, positions, best);
-        return _world.Navigation.Walk(biped.Object, positions[best].Position);
+        return _world.Navigation.Walk(biped.Object, _world.At(positions[best]));
     }
 
     /// <summary>
@@ -221,7 +221,7 @@ internal sealed class Positions
 
         TagBlock<FiringPosition> positions = FindPositions(actor);
         Claim(ref actor, positions, best);
-        return _world.Navigation.Walk(biped.Object, positions[best].Position);
+        return _world.Navigation.Walk(biped.Object, _world.At(positions[best]));
     }
 
     /// <summary>
@@ -310,7 +310,7 @@ internal sealed class Positions
         Claim(ref actor, positions, best);
         (actor.Action, actor.CoverEnd) = (ActorAction.Cover, 0);
         _system.Speech.Say(biped.Object, DialogueSlot.Cover);
-        Go(ref actor, biped, feet, positions[best].Position);
+        Go(ref actor, biped, feet, _world.At(positions[best]));
         return true;
     }
 
@@ -354,7 +354,7 @@ internal sealed class Positions
         Claim(ref actor, positions, best);
 
         // It faces whichever way it arrives.
-        (actor.Post, actor.IsNewPost) = (_world.Keep(positions[best].Position), 1);
+        (actor.Post, actor.IsNewPost) = (_world.Keep(_world.At(positions[best])), 1);
         if (Vector3.Distance(feet, _world.At(actor.Post)) <= Reach)
         {
             actor.MoveEnd = _world.Tick + PickStay(actor, tag);
@@ -382,7 +382,7 @@ internal sealed class Positions
     {
         if (actor.Position != 0 && actor.Position <= positions.Count)
         {
-            actor.OldPosition = _world.Keep(positions[actor.Position - 1].Position);
+            actor.OldPosition = _world.Keep(_world.At(positions[actor.Position - 1]));
         }
 
         (actor.Position, actor.PositionEnd) = (position + 1, 0);
@@ -459,7 +459,7 @@ internal sealed class Positions
             scores[i] = isUsable ? 0 : float.NaN;
             if (isUsable && enemy is Vector3 place)
             {
-                furthest = Math.Max(furthest, Vector3.Distance(positions[i].Position, place));
+                furthest = Math.Max(furthest, Vector3.Distance(_world.At(positions[i]), place));
             }
         }
 
@@ -473,7 +473,7 @@ internal sealed class Positions
                 if (!float.IsNaN(scores[i]))
                 {
                     // Standing there, could it see their middle or their head?
-                    Vector3 eye = positions[i].Position + up + toEye;
+                    Vector3 eye = _world.At(positions[i]) + up + toEye;
                     isHidden[i] = !_senses.CanSeePlace(eye, middle) && !_senses.CanSeePlace(eye, middle + toEye);
                 }
             }
@@ -495,7 +495,7 @@ internal sealed class Positions
             {
                 // Where a friend is headed is as good as taken, and counts as where it is.
                 isTaken[friend.Position - 1] = true;
-                _friends[friendCount++] = positions[friend.Position - 1].Position;
+                _friends[friendCount++] = _world.At(positions[friend.Position - 1]);
             }
         }
 
@@ -511,11 +511,11 @@ internal sealed class Positions
 
         int dangerCount = FindDangers(biped);
         bool isLeaving = actor.Position != 0 && actor.Position <= count;
-        Vector3 leaving = isLeaving ? positions[actor.Position - 1].Position : default;
+        Vector3 leaving = isLeaving ? _world.At(positions[actor.Position - 1]) : default;
         int best = -1;
         for (int i = 0; i < count; i++)
         {
-            Vector3 place = positions[i].Position;
+            Vector3 place = _world.At(positions[i]);
             if (float.IsNaN(scores[i]) || isTaken[i] || IsNear(_friends.AsSpan(0, friendCount), place, tag.FriendAvoidDist)
                 || IsInDanger(dangerCount, place))
             {
@@ -552,7 +552,7 @@ internal sealed class Positions
 
     /// <summary>How good a firing position is in itself, before the walk there is counted.</summary>
     /// <param name="cover">The positions it may use that its enemy cannot see.</param>
-    private static float Rate(
+    private float Rate(
         ActorVariantTag variant, PositionUse use, Vector3? enemy, TagBlock<FiringPosition> positions, int position,
         bool isHidden, ReadOnlySpan<int> cover)
     {
@@ -561,7 +561,7 @@ internal sealed class Positions
             return 0;
         }
 
-        Vector3 place = positions[position].Position;
+        Vector3 place = _world.At(positions[position]);
         float distance = Vector3.Distance(place, middle);
         if (use == PositionUse.Search)
         {
@@ -581,7 +581,7 @@ internal sealed class Positions
         foreach (int other in cover)
         {
             // Somewhere to duck back to makes a place better.
-            if (other != position && Vector3.DistanceSquared(positions[other].Position, place) <= CoverNearby * CoverNearby)
+            if (other != position && Vector3.DistanceSquared(_world.At(positions[other]), place) <= CoverNearby * CoverNearby)
             {
                 return score + 0.5f;
             }
@@ -665,8 +665,8 @@ internal sealed class Positions
             for (int j = 0; j < positions.Count; j++)
             {
                 _isStandable[i * GameState.MaxFiringPositions + j] =
-                    _world.Navigation.TryFindPlace(positions[j].Position, out Vector3 found)
-                    && Vector3.Distance(found, positions[j].Position) <= Reach;
+                    _world.Navigation.TryFindPlace(_world.At(positions[j]), out Vector3 found)
+                    && Vector3.Distance(found, _world.At(positions[j])) <= Reach;
             }
         }
     }

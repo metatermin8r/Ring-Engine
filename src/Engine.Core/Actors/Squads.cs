@@ -311,7 +311,7 @@ internal sealed partial class Squads(World world, ActorSystem system, Senses sen
 
         MovePosition position = squad.MovePositions[next];
         actor.MovePosition = next + 1;
-        (actor.Post, actor.PostYaw, actor.IsNewPost) = (world.Keep(position.Position), position.Facing * RadiansPerDegree, 0);
+        (actor.Post, actor.PostYaw, actor.IsNewPost) = (world.Keep(world.At(position)), position.Facing * RadiansPerDegree, 0);
         if (Vector3.Distance(feet, world.At(actor.Post)) <= Reach)
         {
             // It is there already, so it only has to wait again.
@@ -325,13 +325,13 @@ internal sealed partial class Squads(World world, ActorSystem system, Senses sen
         return true;
     }
 
-    private static int FindNearest(Squad squad, Vector3 feet)
+    private int FindNearest(Squad squad, Vector3 feet)
     {
         int nearest = 0;
         for (int i = 1; i < squad.MovePositions.Count; i++)
         {
-            if (Vector3.DistanceSquared(squad.MovePositions[i].Position, feet)
-                < Vector3.DistanceSquared(squad.MovePositions[nearest].Position, feet))
+            if (Vector3.DistanceSquared(world.At(squad.MovePositions[i]), feet)
+                < Vector3.DistanceSquared(world.At(squad.MovePositions[nearest]), feet))
             {
                 nearest = i;
             }

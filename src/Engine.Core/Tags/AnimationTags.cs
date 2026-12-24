@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Engine.Core.Tags;
@@ -147,6 +148,9 @@ public sealed class AnimationGraphTag : Tag
 
     [TagField("For a machine: the clip that would be looked up by its power. Nothing uses it yet. A clip named device power goes here.", IndexOf = nameof(Animations), IsImported = true)]
     public int DevicePower { get; private set; } = -1;
+
+    [TagField("For a machine: how far the first bone has moved at each frame of the device position clip, from where it is at the first. A platform travels along these. Empty if that bone stays where it is.", MaxCount = MaxDevicePathPoints, IsImported = true)]
+    public TagBlock<DevicePathPoint> DevicePath { get; private set; } = TagBlock<DevicePathPoint>.Empty;
 
     [TagField("Every frame of every clip: where each bone is compared with its parent. Then, for each clip, which bones it moves.", IsImported = true)]
     public TagData Frames { get; private set; } = TagData.Empty;
@@ -334,6 +338,29 @@ public sealed class AnimationGraphTag : Tag
 
     /// <summary>How long a clip takes to play once, in seconds.</summary>
     public float GetDuration(int animation) => (Animations[animation].FrameCount - 1) / Animations[animation].FramesPerSecond;
+
+    /// <summary>The most points a machine's path keeps. A longer clip is thinned to this many.</summary>
+    public const int MaxDevicePathPoints = 256;
+
+    /// <summary>
+    /// How far a machine's first bone has moved when the machine is this open, in the
+    /// model's own directions. The points are evenly spaced from shut to open, and
+    /// it goes straight from each to the next. False if the clip does not move that bone.
+    /// </summary>
+    /// <param name="position">From 0 for shut to 1 for open.</param>
+    public bool TryFindDeviceOffset(float position, out Vector3 offset)
+    {
+        offset = default;
+        if (DevicePath.Count < 2)
+        {
+            return false;
+        }
+
+        float along = Math.Clamp(position, 0, 1) * (DevicePath.Count - 1);
+        int before = Math.Min((int)along, DevicePath.Count - 2);
+        offset = Vector3.Lerp(DevicePath[before].Offset, DevicePath[before + 1].Offset, along - before);
+        return true;
+    }
 
     /// <summary>
     /// True if a clip that goes round passes one of its frames during one tick. A frame
@@ -535,6 +562,12 @@ public sealed class AnimationClip : TagStruct
 
     [TagField("The frame on which what it shows takes effect, such as the blow of a melee, as in Halo. -1 for a third of the way through. Importing again keeps what you put here.", Min = -1, Max = 100_000)]
     public int KeyFrameIndex { get; private set; } = -1;
+}
+
+public sealed class DevicePathPoint : TagStruct
+{
+    [TagField("How far the machine's first bone is from where it started.", Unit = "m", IsImported = true)]
+    public Vector3 Offset { get; private set; }
 }
 
 public sealed class AnimationUnit : TagStruct

@@ -60,6 +60,7 @@ public sealed class Level
     public const float StepAside = 0.9f;
 
     private readonly Dictionary<TagSlot, int> _numbers = [];
+    private readonly Dictionary<IPlacement, (int Placement, Vector3 Point)> _frames = new(ReferenceEqualityComparer.Instance);
 
     private Level(ScenarioTag scenario)
     {
@@ -80,6 +81,7 @@ public sealed class Level
             encounter, [.. encounter.Squads.Select((squad, squadNumber) => PlaceSquad(squad, number, squadNumber))]))];
         Placements = [.. placements];
         Actors = [.. actors];
+        FrameAll(scenario);
         Bottom = scenario.Scenery.Select(item => item.Position.Y).DefaultIfEmpty(0).Min() - 60;
         PlayerStarts = [.. scenario.PlayerStarts.Select(start => (start.Position, Angles.ToQuaternion(start.Rotation)))];
         Volumes = [.. scenario.TriggerVolumes.Select(volume => new VolumeInfo(
@@ -274,6 +276,64 @@ public sealed class Level
 
     /// <summary>Everything placed in the level, in the order it is created.</summary>
     public ImmutableArray<Placement> Placements { get; }
+
+    /// <summary>
+    /// The lift that a firing position or a move position was placed on, as one of
+    /// <see cref="Placements"/>, and where on it, in the lift's own space. Nobody marks
+    /// these: as in Halo 2, one placed on a lift takes the lift as its frame. False for
+    /// one that is on the ground, which is nearly all of them.
+    /// </summary>
+    public bool TryFindFrame(IPlacement position, out int placement, out Vector3 point)
+    {
+        (placement, point) = (-1, default);
+        if (_frames.Count == 0 || !_frames.TryGetValue(position, out (int Placement, Vector3 Point) found))
+        {
+            return false;
+        }
+
+        (placement, point) = found;
+        return true;
+    }
+
+    /// <summary>Notes which firing positions and move positions sit on a lift where it is placed.</summary>
+    private void FrameAll(ScenarioTag scenario)
+    {
+        foreach ((int machine, MachinePlacement placed, DeviceMachineTag tag) in Navigation.NavmeshSource.FindLifts(scenario))
+        {
+            int placement = FindMachinePlacement(machine);
+            Quaternion undo = Quaternion.Conjugate(Angles.ToQuaternion(placed.Rotation));
+            foreach (Encounter encounter in scenario.Encounters)
+            {
+                foreach (IPlacement position in encounter.FiringPositions.Concat<IPlacement>(encounter.Squads.SelectMany(squad => squad.MovePositions)))
+                {
+                    Vector3 local = Vector3.Transform(position.Position - placed.Position, undo);
+                    if (placement >= 0 && Frames.IsOn(local, tag.Size))
+                    {
+                        _frames.TryAdd(position, (placement, local));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Which of <see cref="Placements"/> one of the scenario's machines is, by its place in the scenario's list. -1 if it is not placed.</summary>
+    public int FindMachinePlacement(int machine)
+    {
+        if ((uint)machine >= (uint)Scenario.Machines.Count)
+        {
+            return -1;
+        }
+
+        for (int i = 0; i < Placements.Length; i++)
+        {
+            if (ReferenceEquals(Placements[i].Source, Scenario.Machines[machine]))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
 
     public ScriptProgram Program { get; private init; } = null!;
 

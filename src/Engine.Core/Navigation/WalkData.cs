@@ -21,6 +21,27 @@ internal enum JumpStage
     InAir,
 }
 
+/// <summary>
+/// Where someone is in taking a lift. The steps are the ones Halo 2's design gives a lift
+/// link: walk to a point, press a button, wait for the lift, step on, wait to arrive, walk off.
+/// </summary>
+internal enum RideStage
+{
+    None,
+
+    /// <summary>Standing beside where the lift stops, having sent for it if it was away.</summary>
+    Waiting,
+
+    /// <summary>Walking onto it.</summary>
+    Boarding,
+
+    /// <summary>Standing on it until it gets to the other end.</summary>
+    Riding,
+
+    /// <summary>Walking off it.</summary>
+    Leaving,
+}
+
 /// <summary>Where a biped is going and how. One for each biped, in the same slot. All times are ticks.</summary>
 public struct WalkData
 {
@@ -42,6 +63,12 @@ public struct WalkData
 
     internal JumpStage Jump;
     internal int JumpStart;
+
+    /// <summary>How far it has got in taking a lift, which lift, when it started, and the position the lift has at the end it is going to: 0 or 1.</summary>
+    internal RideStage Ride;
+    internal DatumHandle RideLift;
+    internal int RideStart;
+    internal float RideTo;
 
     /// <summary>1 if someone else decides which way it faces, such as an actor that is shooting.</summary>
     internal int KeepsFacing;
@@ -65,6 +92,9 @@ public struct WalkCorner
 
     /// <summary>1 if the next corner is reached by jumping from this one.</summary>
     public int IsJump;
+
+    /// <summary>If the next corner is reached by riding a lift from this one: 1 more than the lift's place among the level's machines. Otherwise 0.</summary>
+    public int Lift;
 }
 
 [InlineArray(Count)]

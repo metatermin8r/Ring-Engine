@@ -15,7 +15,8 @@ public enum PathEnd
 }
 
 /// <param name="IsJump">True if the next corner is reached by jumping from this one.</param>
-public readonly record struct PathCorner(Vector3 Position, bool IsJump);
+/// <param name="Lift">If the next corner is reached by riding a lift from this one, the lift's place among the level's machines. Otherwise -1.</param>
+public readonly record struct PathCorner(Vector3 Position, bool IsJump, int Lift = -1);
 
 /// <param name="Length">How far it is to the end of the whole path, not just the corners that fitted.</param>
 internal readonly record struct FoundPath(int CornerCount, PathEnd End, float Length);
@@ -39,6 +40,9 @@ internal sealed class PathFinder : DtNavMeshQuery
 {
     /// <summary>Added to the length of each jump, so that walking is preferred when it is nearly as quick.</summary>
     private const float JumpCost = 2;
+
+    /// <summary>What riding a lift costs, in meters of walking: the wait for it and the ride.</summary>
+    private const float LiftCost = 12;
 
     /// <summary>The most pieces one search can lead through. Past that it stops partway.</summary>
     private const int MaxPieces = 2048;
@@ -182,7 +186,8 @@ internal sealed class PathFinder : DtNavMeshQuery
             }
 
             from = Navmesh.ToNumerics(end);
-            corners[cornerCount - 1] = corners[cornerCount - 1] with { IsJump = true };
+            int lift = FindLift(_path[i]);
+            corners[cornerCount - 1] = corners[cornerCount - 1] with { IsJump = lift < 0, Lift = lift };
             corners[cornerCount++] = new PathCorner(from, false);
             legStart = i + 1;
         }
@@ -195,6 +200,15 @@ internal sealed class PathFinder : DtNavMeshQuery
     {
         _mesh.GetTileAndPolyByRefUnsafe(piece, out _, out DtPoly found);
         return found.GetPolyType() == DtPolyTypes.DT_POLYTYPE_OFFMESH_CONNECTION;
+    }
+
+    /// <summary>Which lift a link is a ride on: its place among the level's machines, or -1 if the link is a jump.</summary>
+    private int FindLift(long piece)
+    {
+        _mesh.GetTileAndPolyByRefUnsafe(piece, out DtMeshTile tile, out DtPoly found);
+        return (found.flags & Navmesh.LiftFlag) == 0
+            ? -1
+            : tile.data.offMeshCons[DtDetour.DecodePolyIdPoly(piece) - tile.data.header.offMeshBase].userId;
     }
 
     // ---- Which pieces to go through: an A* search ----
@@ -242,7 +256,9 @@ internal sealed class PathFinder : DtNavMeshQuery
                     RcVec3f middle = default;
                     GetEdgeMidPoint(node.Piece, piece, tile, neighbor, nextPiece, nextTile, ref middle);
                     Vector3 position = Navmesh.ToNumerics(middle);
-                    if (_blockCount > 0 && (IsBlocked(node.Position, position) || (index == last && IsBlocked(position, goal))))
+                    // A lift's own shaft is in nobody's way when the lift is what they are taking.
+                    bool isLift = (nextPiece.flags & Navmesh.LiftFlag) != 0;
+                    if (_blockCount > 0 && !isLift && !node.IsLift && (IsBlocked(node.Position, position) || (index == last && IsBlocked(position, goal))))
                     {
                         // A shut door is in the way of coming in by this edge. The piece is left as if it had
                         // not been seen, so that it is judged afresh if it is reached by another edge.
@@ -256,17 +272,18 @@ internal sealed class PathFinder : DtNavMeshQuery
                         OpenAt = -1,
                         Search = _search,
                         IsJump = nextPiece.GetPolyType() == DtPolyTypes.DT_POLYTYPE_OFFMESH_CONNECTION,
+                        IsLift = isLift,
                         Position = position,
                         Cost = float.MaxValue,
                         Total = float.MaxValue,
                     };
                 }
-                else if (_blockCount > 0 && IsBlocked(node.Position, next.Position))
+                else if (_blockCount > 0 && !next.IsLift && !node.IsLift && IsBlocked(node.Position, next.Position))
                 {
                     continue;
                 }
 
-                float cost = node.Cost + Vector3.Distance(node.Position, next.Position) + (next.IsJump ? JumpCost : 0);
+                float cost = node.Cost + Vector3.Distance(node.Position, next.Position) + (next.IsLift ? LiftCost : next.IsJump ? JumpCost : 0);
                 float left = Vector3.Distance(next.Position, goal);
                 if (index == last)
                 {
@@ -492,6 +509,9 @@ internal sealed class PathFinder : DtNavMeshQuery
         public int Search;
 
         public bool IsJump;
+
+        /// <summary>True for a jump that is really a ride on a lift.</summary>
+        public bool IsLift;
         public Vector3 Position;
         public float Cost;
 

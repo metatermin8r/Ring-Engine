@@ -271,7 +271,7 @@ internal sealed partial class Squads
         int nearest = 0;
         for (int i = 1; i < positions.Count; i++)
         {
-            nearest = Vector3.DistanceSquared(positions[i].Position, target) < Vector3.DistanceSquared(positions[nearest].Position, target) ? i : nearest;
+            nearest = Vector3.DistanceSquared(world.At(positions[i]), target) < Vector3.DistanceSquared(world.At(positions[nearest]), target) ? i : nearest;
         }
 
         var near = (PositionGroups)(1 << (int)positions[nearest].GroupIndex);
@@ -308,7 +308,7 @@ internal sealed partial class Squads
             // Judged by where it is going, so that it is not sent again on the way.
             bool hasMovedUp = actor.FollowPosition != 0 && actor.FollowPosition <= positions.Count;
             Vector3 place = hasMovedUp
-                ? positions[actor.FollowPosition - 1].Position
+                ? world.At(positions[actor.FollowPosition - 1])
                 : ActorSystem.FindFeet(world.Objects.Get(biped.Object), (BipedTag)world.Objects.GetDefinition(biped.Object));
             float away = Vector3.Distance(place, target);
             if (away <= distance + (hasMovedUp ? FollowMargin : 0))
@@ -332,19 +332,19 @@ internal sealed partial class Squads
             for (int i = 0; i < positions.Count; i++)
             {
                 if (((PositionGroups)(1 << (int)positions[i].GroupIndex) & wanted) != 0 && (!_claimed[i] || i == actor.FollowPosition - 1)
-                    && (best < 0 || Vector3.DistanceSquared(positions[i].Position, target) < Vector3.DistanceSquared(positions[best].Position, target)))
+                    && (best < 0 || Vector3.DistanceSquared(world.At(positions[i]), target) < Vector3.DistanceSquared(world.At(positions[best]), target)))
                 {
                     best = i;
                 }
             }
 
             // Only worth the walk if it ends up nearer than it is.
-            if (best < 0 || best == actor.FollowPosition - 1 || Vector3.Distance(positions[best].Position, target) >= away - Reach)
+            if (best < 0 || best == actor.FollowPosition - 1 || Vector3.Distance(world.At(positions[best]), target) >= away - Reach)
             {
                 continue;
             }
 
-            if (!world.Navigation.Walk(biped.Object, positions[best].Position))
+            if (!world.Navigation.Walk(biped.Object, world.At(positions[best])))
             {
                 // There is no way there from here.
                 continue;
@@ -352,7 +352,7 @@ internal sealed partial class Squads
 
             Mark(best + 1);
             actor.FollowPosition = best + 1;
-            (actor.Post, actor.IsNewPost, actor.Action) = (world.Keep(positions[best].Position), 1, ActorAction.Return);
+            (actor.Post, actor.IsNewPost, actor.Action) = (world.Keep(world.At(positions[best])), 1, ActorAction.Return);
         }
 
         void Mark(int position)

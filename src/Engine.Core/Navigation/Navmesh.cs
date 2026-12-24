@@ -20,6 +20,9 @@ public sealed class Navmesh
     internal const int GroundFlag = 1;
     internal const int JumpFlag = 2;
 
+    /// <summary>On a link that is crossed by riding a lift. Its number is the lift's place among the level's machines.</summary>
+    internal const int LiftFlag = 4;
+
     /// <summary>Raise this whenever the layout of the data changes.</summary>
     private const int Version = 1;
 
@@ -154,13 +157,39 @@ public sealed class Navmesh
         var jumps = ImmutableArray.CreateBuilder<(Vector3, Vector3, bool)>();
         for (int i = 0; i < Mesh.GetMaxTiles(); i++)
         {
-            foreach (DtOffMeshConnection jump in Mesh.GetTile(i).data.offMeshCons)
+            DtMeshData tile = Mesh.GetTile(i).data;
+            foreach (DtOffMeshConnection jump in tile.offMeshCons)
             {
-                jumps.Add((ToNumerics(jump.pos[0]), ToNumerics(jump.pos[1]), (jump.flags & DtDetour.DT_OFFMESH_CON_BIDIR) == 0));
+                if ((tile.polys[jump.poly].flags & LiftFlag) == 0)
+                {
+                    jumps.Add((ToNumerics(jump.pos[0]), ToNumerics(jump.pos[1]), (jump.flags & DtDetour.DT_OFFMESH_CON_BIDIR) == 0));
+                }
             }
         }
 
         return jumps.ToImmutable();
+    }
+
+    /// <summary>
+    /// The lifts that characters can use, by each one's place among the level's
+    /// machines: where they stand to get on and off at its shut end, and at its open end.
+    /// </summary>
+    public ImmutableArray<(int Machine, Vector3 Shut, Vector3 Open)> FindLifts()
+    {
+        var lifts = ImmutableArray.CreateBuilder<(int, Vector3, Vector3)>();
+        for (int i = 0; i < Mesh.GetMaxTiles(); i++)
+        {
+            DtMeshData tile = Mesh.GetTile(i).data;
+            foreach (DtOffMeshConnection link in tile.offMeshCons)
+            {
+                if ((tile.polys[link.poly].flags & LiftFlag) != 0)
+                {
+                    lifts.Add((link.userId, ToNumerics(link.pos[0]), ToNumerics(link.pos[1])));
+                }
+            }
+        }
+
+        return lifts.ToImmutable();
     }
 
     internal static RcVec3f ToRecast(Vector3 value) => new(value.X, value.Y, value.Z);

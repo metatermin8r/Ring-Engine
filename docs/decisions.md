@@ -110,14 +110,13 @@ exit spots in a fixed order, as in Halo: Combat Evolved.
 - Builder shows which vehicles are open to AI, who has claimed which seat, and each
   actor's vehicle record.
 
-**Positions on moving things.** **Built**, but for one part: see
+**Positions on moving things.** **Built**: see
 [simulation](simulation.md#the-state-block). Every position the state block keeps is in
 an object's space, held by a handle, or in the world when the handle is empty, as in
-Halo 2. All of them changed in one change, with the first lift.
-
-- Still to do: firing positions and areas can be tied to an object too. Today a firing
-  position is a place in the world, and is kept on a lift only if the lift is under it
-  when an actor takes it.
+Halo 2. All of them changed in one change, with the first lift. A firing position or
+move position placed on a lift takes the lift as its frame without being told to, as
+Halo 2's do. Ring's firing positions are in lettered groups, not areas, so there is no
+area to tie.
 
 **Machines.** **Built**: see [sandbox](sandbox.md#lifts-and-platforms). A platform's tag
 chooses what happens when someone is caught in its way: pause until crushed, or turn

@@ -1,0 +1,2 @@
+# The lift has one clip, named after its file. A machine looks its position up in the clip called this.
+device position = lift

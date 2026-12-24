@@ -228,9 +228,22 @@ half open, with nothing extra saved.
   how it eases, is in its [`device_machine`](sandbox.md) tag.
 - In Lifeworker a machine has a **Position** slider in place of a list of clips. **Play**
   opens and shuts it over and over.
+- If the clip moves the model's first bone, the importer notes where that bone goes, up
+  to 256 points, in the graph's `device_path`. A [platform](sandbox.md#lifts-and-platforms)
+  travels along it, as Halo's machines move by their root node. The model is then drawn
+  from where the machine was placed, since the clip already carries it along. A door's
+  frame does not move, so a door has no path.
 
 The demo's door is made by `scripts/make-door.cs`, as the trooper is by its script: a
-frame and two leaves on three bones, with one clip that slides the leaves apart.
+frame and two leaves on three bones, with one clip that slides the leaves apart. The
+yard's lift is made by `scripts/make-lift.cs`: a deck on one bone, which its clip raises
+and leans over.
+
+```
+dotnet run scripts/make-lift.cs
+dotnet run --project src/Tool -- import-model data/objects/machines/lift/lift.glb
+dotnet run --project src/Tool -- import-animations data/objects/machines/lift/lift.glb
+```
 
 ```
 dotnet run scripts/make-door.cs

@@ -37,6 +37,12 @@ public sealed class NavigationSystem
 
     private const float Tick = EngineInfo.SecondsPerTick;
 
+    /// <summary>How long anyone spends on taking one lift, waiting included, before giving up.</summary>
+    private const float SecondsToRide = 45;
+
+    /// <summary>How near the middle of a lift someone gets before sending it.</summary>
+    private const float AboardWithin = 0.6f;
+
     private readonly World _world;
 
     // Working space, filled in again every time it is used. None of it is game state.
@@ -45,6 +51,7 @@ public sealed class NavigationSystem
     private readonly int[] _near = new int[64];
     private readonly PathBlock[] _blocks = new PathBlock[GameState.MaxDevices];
     private PathFinder? _finder;
+    private System.Collections.Immutable.ImmutableArray<(int Machine, Vector3 Shut, Vector3 Open)> _lifts = [];
     private int _obstacleCount;
 
     internal NavigationSystem(World world) => _world = world;
@@ -92,8 +99,14 @@ public sealed class NavigationSystem
             return true;
         }
 
-        // Nobody can change their mind in the middle of a jump, so that part is kept.
+        // Nobody can change their mind in the middle of a jump or a ride on a lift, so that part is kept.
         int now = _world.Tick;
+        if (walk.Ride == RideStage.Waiting)
+        {
+            // Someone only waiting for a lift is free to go elsewhere.
+            walk.Ride = RideStage.None;
+        }
+
         walk.State = WalkState.Walking;
         walk.Goal = _world.Keep(goal);
         walk.NextSearch = now;
@@ -104,7 +117,7 @@ public sealed class NavigationSystem
         walk.NextCheck = now + EngineInfo.ToTicks(SecondsBetweenChecks);
         walk.IsStuck = 0;
         walk.KeepsFacing = 0;
-        if (walk.Jump == JumpStage.None)
+        if (walk.Jump == JumpStage.None && walk.Ride == RideStage.None)
         {
             walk.CornerCount = walk.NextCorner = 0;
         }
@@ -131,6 +144,7 @@ public sealed class NavigationSystem
         }
 
         _finder = mesh is null ? null : new PathFinder(mesh);
+        _lifts = mesh is null ? [] : mesh.FindLifts();
         foreach (ref WalkData walk in Walks)
         {
             // Paths on the old mesh may lead through something that was not there before.
@@ -251,9 +265,9 @@ public sealed class NavigationSystem
         bool isLast = walk.NextCorner == walk.CornerCount - 1 && walk.End != PathEnd.More;
         while (to.Length() < (isLast ? tag.AiDestinationRadius : CloseEnoughDriving))
         {
-            if (walk.Corners[walk.NextCorner].IsJump != 0)
+            if (walk.Corners[walk.NextCorner].IsJump != 0 || walk.Corners[walk.NextCorner].Lift != 0)
             {
-                // A vehicle cannot take a jump made for someone on foot.
+                // A vehicle cannot take a jump or a lift made for someone on foot.
                 Finish(ref walk, ref biped, WalkState.GaveUp);
                 return;
             }
@@ -397,6 +411,20 @@ public sealed class NavigationSystem
             return;
         }
 
+        if (walk.Ride != RideStage.None)
+        {
+            UpdateRide(ref walk, ref biped, tag, feet);
+            return;
+        }
+
+        // Someone told to go somewhere while a lift is carrying them waits for it to stop.
+        DatumHandle under = biped.IsOnGround != 0 ? Frames.FindUnder(_world, feet) : DatumHandle.None;
+        if (!under.IsNone && !IsAtRest(_world.Devices.Get(under)))
+        {
+            walk.LastProgress = _world.Tick;
+            return;
+        }
+
         CheckProgress(ref walk, feet);
         if (_world.Tick >= walk.LastProgress + EngineInfo.ToTicks(SecondsToGiveUp))
         {
@@ -406,7 +434,7 @@ public sealed class NavigationSystem
 
         if (_world.Tick >= walk.NextSearch && biped.IsOnGround != 0 && visited < SearchLimit)
         {
-            if (!Search(finder, ref walk, feet))
+            if (!Search(finder, ref walk, feet, under))
             {
                 Finish(ref walk, ref biped, WalkState.GaveUp);
                 return;
@@ -427,6 +455,18 @@ public sealed class NavigationSystem
             {
                 (walk.Jump, walk.JumpStart) = (JumpStage.RunUp, _world.Tick);
                 UpdateJump(ref walk, ref biped, tag, feet);
+                return;
+            }
+
+            if (walk.Corners[walk.NextCorner].Lift != 0)
+            {
+                if (!StartRide(ref walk, feet))
+                {
+                    Finish(ref walk, ref biped, WalkState.GaveUp);
+                    return;
+                }
+
+                UpdateRide(ref walk, ref biped, tag, feet);
                 return;
             }
 
@@ -459,8 +499,8 @@ public sealed class NavigationSystem
             return;
         }
 
-        // Slow down for a stop or a jump, so as not to run past it.
-        bool stops = isLast || walk.Corners[walk.NextCorner].IsJump != 0;
+        // Slow down for a stop, a jump or a lift, so as not to run past it.
+        bool stops = isLast || walk.Corners[walk.NextCorner].IsJump != 0 || walk.Corners[walk.NextCorner].Lift != 0;
         float speed = tag.RunSpeed * (stops ? Math.Clamp(distance / 0.8f, 0.25f, 1) : 1);
         Vector3 direction = Avoid(finder, biped, tag, feet, Flat(to) / distance, speed, distance, out bool isCrateAhead);
         Steer(ref biped, tag, direction, speed, walk.KeepsFacing != 0);
@@ -472,7 +512,8 @@ public sealed class NavigationSystem
     }
 
     /// <summary>Finds a path to the goal from where a biped is now. Returns false if there can never be one.</summary>
-    private bool Search(PathFinder finder, ref WalkData walk, Vector3 feet)
+    /// <param name="under">The lift it is standing on, if it is on one.</param>
+    private bool Search(PathFinder finder, ref WalkData walk, Vector3 feet, DatumHandle under = default)
     {
         walk.NextSearch = _world.Tick + EngineInfo.ToTicks(SecondsBetweenSearches);
         if (!finder.TryFindNearest(_world.At(walk.Goal), new Vector3(0.5f, 1, 0.5f), out long goalPiece, out Vector3 goal))
@@ -481,17 +522,29 @@ public sealed class NavigationSystem
             return false;
         }
 
-        if (!finder.TryFindNearest(feet, new Vector3(1.5f, 3, 1.5f), out long piece, out Vector3 start))
+        // From a lift, the way starts where the lift lets people off at the end it is at.
+        bool isOnLift = !under.IsNone;
+        Vector3 from = isOnLift && TryFindStep(under, out Vector3 step) ? step : feet;
+        isOnLift &= from != feet;
+        if (!finder.TryFindNearest(from, isOnLift ? new Vector3(0.5f, 1, 0.5f) : new Vector3(1.5f, 3, 1.5f), out long piece, out Vector3 start))
         {
             // It is standing somewhere odd. Something may yet push it off.
             walk.CornerCount = walk.NextCorner = 0;
             return true;
         }
 
-        FoundPath path = finder.Find(piece, start, goalPiece, goal, _found);
+        int first = isOnLift ? 1 : 0;
+        FoundPath path = finder.Find(piece, start, goalPiece, goal, _found.AsSpan(first));
+        _found[0] = isOnLift ? new PathCorner(start, false) : _found[0];
+        path = path with { CornerCount = path.CornerCount + first };
         for (int i = 0; i < path.CornerCount; i++)
         {
-            walk.Corners[i] = new WalkCorner { Position = _world.Keep(_found[i].Position), IsJump = _found[i].IsJump ? 1 : 0 };
+            walk.Corners[i] = new WalkCorner
+            {
+                Position = _world.Keep(_found[i].Position),
+                IsJump = _found[i].IsJump ? 1 : 0,
+                Lift = _found[i].Lift + 1,
+            };
         }
 
         for (int i = path.CornerCount; i < WalkCorners.Count; i++)
@@ -517,6 +570,179 @@ public sealed class NavigationSystem
             walk.IsStuck = Flat(feet - _world.At(walk.LastPlace)).Length() < 0.3f ? 1 : 0;
             walk.LastPlace = _world.Keep(feet);
             walk.NextCheck = _world.Tick + EngineInfo.ToTicks(SecondsBetweenChecks);
+        }
+    }
+
+    // ---- Taking a lift ----
+
+    private static bool IsAtRest(in DeviceData device) => device.Speed == 0 && device.Position == device.DesiredPosition;
+
+    /// <summary>The middle of the top of a platform, where it is now.</summary>
+    private Vector3 FindDeck(DatumHandle lift)
+    {
+        ObjectData body = _world.Objects.Get(lift);
+        var tag = (DeviceMachineTag)_world.Objects.GetDefinition(lift);
+        return body.Position + Vector3.Transform(new Vector3(0, tag.Size.Y / 2, 0), body.Rotation);
+    }
+
+    /// <summary>Where a lift lets people off at the end it is nearest to, if the navmesh has it as one that people take.</summary>
+    private bool TryFindStep(DatumHandle lift, out Vector3 step)
+    {
+        step = default;
+        int placement = _world.Objects.Get(lift).Placement;
+        foreach ((int machine, Vector3 shut, Vector3 open) in _lifts)
+        {
+            if (placement >= 0 && _world.Level.FindMachinePlacement(machine) == placement)
+            {
+                step = _world.Devices.Get(lift).Position < 0.5f ? shut : open;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsAnyoneOn(DatumHandle lift)
+    {
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
+            if (!other.IsDead && !other.IsSeated && Frames.FindUnder(_world, _world.Objects.Get(other.Object).Position) == lift)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Begins taking the lift that the corner just reached leads onto. False if the lift is not there.</summary>
+    private bool StartRide(ref WalkData walk, Vector3 feet)
+    {
+        int placement = _world.Level.FindMachinePlacement(walk.Corners[walk.NextCorner].Lift - 1);
+        DatumHandle lift = placement < 0 ? DatumHandle.None : _world.Objects.FindPlaced(placement);
+        if (lift.IsNone || !_world.Devices.IsDevice(lift) || walk.NextCorner + 1 >= walk.CornerCount)
+        {
+            return false;
+        }
+
+        // Whichever end of its travel is nearer is the end this is, and the other is where it is going.
+        DeviceData device = _world.Devices.Get(lift);
+        var tag = (DeviceMachineTag)_world.Objects.GetDefinition(lift);
+        Quaternion rotation = _world.Objects.Get(lift).Rotation;
+        Vector3 open = device.Home + Vector3.Transform(DeviceSystem.FindOffset(tag, 1), rotation);
+        bool isAtShutEnd = Vector3.DistanceSquared(feet, device.Home) <= Vector3.DistanceSquared(feet, open);
+        (walk.Ride, walk.RideLift, walk.RideStart, walk.RideTo) = (RideStage.Waiting, lift, _world.Tick, isAtShutEnd ? 1 : 0);
+        return true;
+    }
+
+    /// <summary>
+    /// Takes a lift, by the steps Halo 2's design gives a lift link. It waits beside the
+    /// lift, sending for it if it is at the other end with nobody on it, which stands in
+    /// for pressing a button. When the lift is here and still, it walks to the middle and
+    /// sends it. It stands there until the lift stops at the far end, and walks off to
+    /// the next corner. Anyone else who is aboard when it sets off rides too.
+    /// </summary>
+    private void UpdateRide(ref WalkData walk, ref BipedData biped, BipedTag tag, Vector3 feet)
+    {
+        DatumHandle lift = walk.RideLift;
+        if (!_world.Devices.IsDevice(lift) || _world.Tick > walk.RideStart + EngineInfo.ToTicks(SecondsToRide))
+        {
+            Finish(ref walk, ref biped, WalkState.GaveUp);
+            return;
+        }
+
+        DeviceData device = _world.Devices.Get(lift);
+        float here = 1 - walk.RideTo;
+        bool isAtRest = IsAtRest(device);
+        bool isOnIt = biped.IsOnGround != 0 && Frames.FindUnder(_world, feet) == lift;
+        Vector3 toDeck = Flat(FindDeck(lift) - feet);
+        walk.LastProgress = _world.Tick;
+        switch (walk.Ride)
+        {
+            case RideStage.Waiting:
+                if (isAtRest && device.Position == here)
+                {
+                    walk.Ride = RideStage.Boarding;
+                }
+                else if (isAtRest && device.Power > 0 && !IsAnyoneOn(lift))
+                {
+                    _world.Devices.SetPosition(lift, here, isImmediate: false);
+                }
+
+                Face(ref biped, tag, toDeck, walk.KeepsFacing != 0);
+                break;
+
+            case RideStage.Boarding:
+                if (isOnIt && device.DesiredPosition == walk.RideTo && device.Position != walk.RideTo)
+                {
+                    // Someone else sent it, and this one is aboard.
+                    walk.Ride = RideStage.Riding;
+                }
+                else if (!isAtRest || device.Position != here)
+                {
+                    // It left without this one, which goes back to waiting unless it is being carried off.
+                    walk.Ride = isOnIt ? RideStage.Riding : RideStage.Waiting;
+                }
+                else if (isOnIt && toDeck.Length() < AboardWithin)
+                {
+                    _world.Devices.SetPosition(lift, walk.RideTo, isImmediate: false);
+                    walk.Ride = RideStage.Riding;
+                }
+                else if (toDeck.Length() > 0.001f)
+                {
+                    Steer(ref biped, tag, toDeck / toDeck.Length(), tag.RunSpeed * Math.Clamp(toDeck.Length() / 0.8f, 0.3f, 1), walk.KeepsFacing != 0);
+                }
+
+                break;
+
+            case RideStage.Riding:
+                if (!isOnIt && biped.IsOnGround != 0)
+                {
+                    // It has been knocked off, and starts again from wherever it is.
+                    walk.Ride = RideStage.None;
+                    (walk.CornerCount, walk.NextCorner, walk.NextSearch) = (0, 0, _world.Tick);
+                }
+                else if (isAtRest && device.Position == walk.RideTo)
+                {
+                    walk.Ride = RideStage.Leaving;
+                }
+                else if (isAtRest && isOnIt && device.Power > 0)
+                {
+                    // It turned back from someone in its way, or went back by itself. Send it again.
+                    _world.Devices.SetPosition(lift, walk.RideTo, isImmediate: false);
+                }
+
+                break;
+
+            case RideStage.Leaving:
+                Vector3 to = _world.At(walk.Corners[walk.NextCorner + 1].Position) - feet;
+                if (isOnIt && device.Position != walk.RideTo)
+                {
+                    // It set off again before this one was off it.
+                    walk.Ride = RideStage.Riding;
+                }
+                else if (Flat(to).Length() < CloseEnough || (!isOnIt && biped.IsOnGround != 0))
+                {
+                    // Off it. The rest of the way is found afresh from here.
+                    walk.Ride = RideStage.None;
+                    (walk.CornerCount, walk.NextCorner, walk.NextSearch) = (0, 0, _world.Tick);
+                }
+                else
+                {
+                    Steer(ref biped, tag, Flat(to) / Flat(to).Length(), tag.RunSpeed * Math.Clamp(Flat(to).Length() / 0.8f, 0.3f, 1), walk.KeepsFacing != 0);
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>Turns to face a direction without going anywhere.</summary>
+    private static void Face(ref BipedData biped, BipedTag tag, Vector3 direction, bool keepsFacing)
+    {
+        if (!keepsFacing && direction.LengthSquared() > 0.0001f)
+        {
+            BipedSystem.Turn(ref biped, tag, MathF.Atan2(-direction.X, -direction.Z), 0);
         }
     }
 

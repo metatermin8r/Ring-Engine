@@ -84,7 +84,7 @@ public sealed class DeviceMachineTag : Tag, IAppearance
     [TagField("What kind of machine it is.")]
     public MachineType MachineType { get; private set; }
 
-    [TagField("For a platform: how far it has gone when it is fully open, in its own directions: to the right, up and back.", Unit = "m", Min = -1_000, Max = 1_000)]
+    [TagField("For a platform: how far it has gone when it is fully open, in its own directions: to the right, up and back. Not used if its device position clip moves its first bone: then it follows that.", Unit = "m", Min = -1_000, Max = 1_000)]
     public Vector3 Travel { get; private set; }
 
     [TagField("For a platform: what it does when someone is caught in its way.")]
@@ -113,6 +113,9 @@ public sealed class DeviceMachineTag : Tag, IAppearance
 
     [TagField("How long a door stays fully open before it starts to close.", Unit = "s", Min = 0, Max = 600)]
     public float DoorOpenTime { get; private set; } = 2;
+
+    [TagField("How long a platform stays fully open before it heads back by itself. 0 for never.", Unit = "s", Min = 0, Max = 600)]
+    public float ReturnTime { get; private set; }
 
     [TagField("Appears as it starts to open.")]
     public TagReference<EffectTag> Open { get; private set; }

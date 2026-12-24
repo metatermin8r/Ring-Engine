@@ -132,7 +132,8 @@ opens by itself: a [switch](#switches-and-device-groups) or a script moves it.
 
 | Field | Meaning |
 |---|---|
-| `travel` | Where its open end is, in meters from where it is placed |
+| `travel` | Where its open end is, in meters from where it is placed. Not used if its clip moves it: see below. |
+| `return_time` | Seconds it stays fully open before it heads back by itself. 0 for never. |
 | `machine_flags` | `early_mover` makes it carry what stands on it |
 | `collision_response` | What it does when someone is caught in its way: `pause_until_crushed` or `reverse_directions` |
 | `crush_damage` | A [damage effect](#damage) dealt every tick to whoever a pausing platform has caught |
@@ -151,16 +152,29 @@ opens by itself: a [switch](#switches-and-device-groups) or a script moves it.
   known: the tag's effect makes it a squeeze or a kill. With no effect it only waits.
 - **One that turns back** stops and heads for the end it came from, and takes its
   device group with it, so its switch shows where it is going. It hurts nobody.
+- **It goes back by itself if its tag gives it a `return_time`,** whoever is on it, and
+  takes its device group with it. This is our own: in Halo only doors work themselves,
+  and a script brings a lift back. Placing it with `does_not_operate_automatically`,
+  or a script, turns that off.
+- **A platform with a model goes where its clip takes it,** as Halo's machines do. If
+  the `device position` clip moves the model's first bone, the platform follows that
+  bone from the clip's first frame to its last, and `travel` is not used. The path can
+  bend. The importer leaves the bone's path on the animation graph as `device_path`, so
+  the simulation never reads a clip. Its solid shape is still one box, which does not
+  turn. See [animation](animation.md#doors-and-other-machines).
 - **Doors keep their own rule.** They wait half open and never shut on anyone.
 - **Only bipeds are caught.** A crate in the way is pushed, and a vehicle is passed
   through.
-- **Pathfinding takes no notice of it unless its tag says so,** as with a door. With
-  `pathfinding_obstacle` nobody plans a way through any height it travels through, so
-  nobody walks under a lift that is up. A lift should set it, until actors know how to
-  [use one](navigation.md).
+- **Characters take a lift by themselves** if it is an early mover with somewhere to
+  stand beside both ends. See [navigation](navigation.md#lifts).
+- **Pathfinding takes no notice of it otherwise, unless its tag says so,** as with a
+  door. With `pathfinding_obstacle` nobody plans a way through the box around its two
+  ends, at any height it travels through, so nobody walks under a lift that is up. A
+  lift should set it.
 
-In the [yard](levels.md) there is a lift along from the gate, with its switch at its
-corner.
+In the [yard](levels.md) there is a lift along from the gate, up to a lookout, with a
+switch at its corner and another at the top. Its model and clip are made by
+`scripts/make-lift.cs`: the deck rises four meters and leans two meters over as it goes.
 
 ## Damage
 
@@ -456,4 +470,4 @@ There is a [vehicle](vehicles.md) to drive and fight from, for the player and fo
 Nobody dives, and crouching does not get anyone under anything. Of Halo's damage rules,
 shields that fail as they weaken, stun, parts that can be shot off and the screen's
 response to a hit are not built. Of Halo's devices there are doors, switches and
-platforms: no lights. Actors [do not yet walk onto a lift](navigation.md) by themselves.
+platforms: no lights.

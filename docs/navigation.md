@@ -34,6 +34,34 @@ only one way if *Is one way* is ticked. Use a one-way jump to let them drop off 
 
 Jumps that are too high or too far are left out, and the console says which.
 
+## Lifts
+
+Characters take a [lift](sandbox.md#lifts-and-platforms) by themselves. Nobody places
+anything for it. **Generate Pathfinding** links every platform that is an `early_mover`:
+from the ground beside where it is shut to the ground beside where it is open, on
+whichever of its four sides has somewhere to stand about level with its top. It says so
+if a lift has nowhere to stand at one end, and leaves that lift out.
+
+Taking one goes by the steps Halo 2's design gives a lift link:
+
+1. Walk to the place beside the lift.
+2. If the lift is at the other end, at rest, with nobody on it, send for it. That stands
+   in for pressing a button: no switch is needed, and no power means no lift.
+3. Wait until it is here and still, then walk to its middle and send it.
+4. Stand on it until it stops at the far end. Anyone else aboard when it sets off rides
+   too. If it turns back or comes back by itself, send it again.
+5. Walk off to the place beside that end, and carry on from there.
+
+A ride counts as 12 meters of walking when a path is chosen, so stairs nearby win.
+Someone who is knocked off finds a new way from where they land, and anyone gives up on
+a lift after 45 seconds. A vehicle's driver does not take lifts. Someone who is told to
+go somewhere while standing on a lift waits for it to stop, then leaves by the place
+beside the end it is at.
+
+The lift's top is not part of the navmesh. Nobody fights from a lift by choosing to walk
+onto one: they stand on it only to ride. A [firing position](encounters.md) placed on a
+lift is on the lift wherever it goes, as in Halo 2, and so is a squad's move position.
+
 ## Worth knowing
 
 - **One size for everyone.** The walkable area has room for the biggest biped in the
@@ -68,7 +96,7 @@ each time, and so do paths.
 
 **Walking uses the same controls as a player,** so a trooper can do nothing that you
 could not. `WalkData` holds where each is going and its next 8 corners. It is in the
-state block, so a checkpoint can catch someone halfway through a jump.
+state block, so a checkpoint can catch someone halfway through a jump or a ride on a lift.
 
 **Paths are found again once a second** for anyone walking. If many are needed at once,
 some wait a tick, which keeps every tick short.
@@ -81,12 +109,11 @@ the doorway can still plan a way out.
 
 ## Not here yet
 
-- Walking onto [lifts](sandbox.md#lifts-and-platforms) and other moving surfaces, which need
-  walkable areas of their own and a link that says "wait for the lift". Until then an
-  actor rides a lift only if it is standing on it, and a lift's tag should set
-  `pathfinding_obstacle` so that nobody plans a way under it. The places a walker keeps
-  are already [framed](simulation.md#the-state-block), so a path made on a lift will go
-  with it.
+- Walkable areas on things that move, such as a big lift's deck or a dropship's. A lift
+  is only ridden from one end to the other.
+- Working a switch. An actor sends for a lift without one.
+- Friends following the player up a lift. They take one when they are sent somewhere,
+  but one that is keeping near the player stays below.
 - Choosing to vault, smash or trample things in the way. A trooper that gets stuck on a
   crate just tries to jump onto it.
 - Two troopers that meet head-on at the same jump can block each other until both give up.

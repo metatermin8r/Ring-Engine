@@ -580,6 +580,34 @@ constitution if it needs it, then delete the entry here.
     up there can reach the switch. Should a platform's tag have a time to wait and
     return by itself, as a door has `door_open_time`?
 
+- **Review of lifts that characters use.** Made without the developer.
+  - *Tag fields.* `return_time` on `device_machine`: Ring's own, since Halo's
+    `door_open_time` is for doors only and its default would send every platform back.
+    `device_path` on `animation_graph`, written by the importer: where the first bone
+    goes over the `device position` clip, up to 256 points. Halo names an
+    `elevator_node`. Ours is always the first bone: is that enough?
+  - *A platform follows its clip when it has one,* and its `travel` is then ignored.
+    Only where the bone goes is followed, not how it turns, and the solid shape is
+    still one box.
+  - *Lift links are made by the bake, not placed.* Every early-mover platform is
+    linked from beside its shut end to beside its open end, on the first of its four
+    sides that has somewhere to stand. Halo's designers place hints. Should a level be
+    able to say which side, or turn a lift's link off?
+  - *Sending for a lift needs no switch.* An actor that finds it away sends for it, if
+    it is at rest with nobody on it. A ride costs 12 m of walking in the search, and an
+    actor gives up after 45 seconds.
+  - *Firing positions take a lift's frame by where they are placed,* as in Halo 2, with
+    no field. Move positions do too. Starting locations are kept on a lift only by the
+    actor's post. Ring has lettered groups, not areas, so nothing was done for areas.
+  - *Not done.* Friends keeping near the player do not follow up a lift. Nobody fights
+    from a lift's deck by choice. A vehicle's driver does not take one. The vehicle
+    early-mover flag still waits for dropships.
+  - *Found on the way, not fixed.* Someone walking exactly along the edge between two
+    pieces of the navmesh can be given a corner past where they are going, and walk
+    there and back. It is in the corner finding, it is older than lifts, and levels
+    that are not perfectly square to their floor do not show it.
+  - *The state block* is 1,137 KB and its version is 34.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

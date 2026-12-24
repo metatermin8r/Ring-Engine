@@ -1239,7 +1239,7 @@ public sealed class BuilderInterface
                     label = float.IsNaN(scores[j]) ? label : $"{label} {scores[j]:F1}";
                     if (j == chosen)
                     {
-                        Vector4 clip = Vector4.Transform(new Vector4(position.Position, 1), camera);
+                        Vector4 clip = Vector4.Transform(new Vector4(world.At(position), 1), camera);
                         if (clip.W > 0.05f)
                         {
                             lines.AddCircle(ToScreen(clip), Ui.Size(10), 0xFFFFFFFF, 0, Ui.Size(2));
@@ -1247,8 +1247,8 @@ public sealed class BuilderInterface
                     }
                 }
 
-                DrawDot(lines, camera, position.Position, color);
-                DrawText(lines, camera, position.Position, color, label);
+                DrawDot(lines, camera, world.At(position), color);
+                DrawText(lines, camera, world.At(position), color, label);
             }
         }
     }
@@ -1276,10 +1276,10 @@ public sealed class BuilderInterface
                 for (int k = 0; k < squad.MovePositions.Count; k++)
                 {
                     MovePosition move = squad.MovePositions[k];
-                    DrawMarker(move.Position, move.Facing, $"{name} move {k + 1}");
+                    DrawMarker(_editor.World.At(move), move.Facing, $"{name} move {k + 1}");
                     if (k > 0)
                     {
-                        DrawLine(lines, camera, squad.MovePositions[k - 1].Position, move.Position, Color & 0x80FFFFFF, 1.5f);
+                        DrawLine(lines, camera, _editor.World.At(squad.MovePositions[k - 1]), _editor.World.At(move), Color & 0x80FFFFFF, 1.5f);
                     }
                 }
             }

@@ -15,13 +15,15 @@
   (ai_place raiders))
 
 ; The gate behind where you start is worked by the switch beside it: the two share the device group "gate".
-; Further along is a lift, worked the same way by the switch at its corner, through the group "lift".
-; Stand on the lift to use the switch. A while after it gets to the top, the script below sends it back down.
-(script continuous lift_comes_back
-  (sleep_until (>= (device_get_position lift) 1) 15)
-  (sleep 240)
-  (device_group_set lift 0)
-  (sleep_until (<= (device_get_position lift) 0) 15))
+; Further along is a lift up to a lookout, worked the same way by the switch at its corner, through the
+; group "lift". Stand on the lift to use the switch. It goes back down by itself four seconds after it
+; gets to the top, which is its tag's doing, and there is a second switch up there. Type (up) or (down)
+; in the console to send one of your friends, who takes the lift by itself.
+(script static void up
+  (biped_walk_to (list_get (ai_actors crew) 0) -19 4.3 21))
+
+(script static void down
+  (biped_walk_to (list_get (ai_actors crew) 0) -6 0 20))
 
 ; Type (quiet) in the console to stop the music, which plays its end.
 (script static void quiet

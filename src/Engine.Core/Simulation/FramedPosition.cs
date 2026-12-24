@@ -59,6 +59,26 @@ public static class Frames
         return new FramedPosition { Frame = under, Point = Vector3.Transform(place - frame.Position, Quaternion.Conjugate(frame.Rotation)) };
     }
 
+    /// <summary>
+    /// Where one of the level's firing positions or move positions is now. As in Halo 2,
+    /// one that was placed on a lift is on the lift wherever the lift has got to. Any
+    /// other is where it was placed.
+    /// </summary>
+    public static Vector3 At(this World world, IPlacement position)
+    {
+        if (!world.Level.TryFindFrame(position, out int placement, out Vector3 point))
+        {
+            return position.Position;
+        }
+
+        DatumHandle frame = world.Devices.FindPlaced(placement);
+        return frame.IsNone ? position.Position : world.At(new FramedPosition { Frame = frame, Point = point });
+    }
+
+    /// <summary>True if a point, in a platform's own space, is on the platform: over its top, and not far above or below it.</summary>
+    public static bool IsOn(Vector3 local, Vector3 size) =>
+        MathF.Abs(local.X) <= size.X / 2 && MathF.Abs(local.Z) <= size.Z / 2 && local.Y >= size.Y / 2 - Below && local.Y <= size.Y / 2 + Above;
+
     /// <summary>The early-mover platform a place is on, or none.</summary>
     public static DatumHandle FindUnder(World world, Vector3 place)
     {
@@ -73,8 +93,7 @@ public static class Frames
 
             ObjectData body = world.Objects.Get(handle);
             Vector3 local = Vector3.Transform(place - body.Position, Quaternion.Conjugate(body.Rotation));
-            Vector3 half = tag.Size / 2;
-            if (MathF.Abs(local.X) <= half.X && MathF.Abs(local.Z) <= half.Z && local.Y >= half.Y - Below && local.Y <= half.Y + Above)
+            if (IsOn(local, tag.Size))
             {
                 return handle;
             }

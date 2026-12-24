@@ -39,6 +39,21 @@ public sealed class DeviceSystem
     /// <summary>The rest of a machine's state. Check <see cref="IsDevice"/> first.</summary>
     public DeviceData Get(DatumHandle handle) => Pool.Get(_world.Objects.Get(handle).Details);
 
+    /// <summary>The live machine made from one of the level's placements, or none.</summary>
+    internal DatumHandle FindPlaced(int placement)
+    {
+        foreach (DatumHandle details in Pool)
+        {
+            DatumHandle machine = Pool.Get(details).Object;
+            if (_world.Objects.Get(machine).Placement == placement)
+            {
+                return machine;
+            }
+        }
+
+        return DatumHandle.None;
+    }
+
     /// <summary>Tells a machine how open to be. It goes there at its own speed, or at once.</summary>
     /// <returns>False if that is not a machine.</returns>
     internal bool SetPosition(DatumHandle handle, float position, bool isImmediate)
@@ -77,7 +92,23 @@ public sealed class DeviceSystem
 
     /// <summary>Where a machine is for the position it has: at its home, or for a platform, that far along its travel.</summary>
     internal Vector3 FindPlace(in DeviceData device, DeviceMachineTag tag, Quaternion rotation) =>
-        tag.MachineType == MachineType.Platform ? device.Home + Vector3.Transform(tag.Travel * device.Position, rotation) : device.Home;
+        tag.MachineType == MachineType.Platform ? device.Home + Vector3.Transform(FindOffset(tag, device.Position), rotation) : device.Home;
+
+    /// <summary>
+    /// How far a platform is from where it was placed when it is this open, in its own
+    /// directions. As in Halo, it goes where its device position clip takes its first
+    /// bone. That comes from a list the importer leaves on the animation graph, so no
+    /// clip is read here. One whose clip does not move that bone, or with no clip,
+    /// goes in a straight line to the end of its travel.
+    /// </summary>
+    public static Vector3 FindOffset(DeviceMachineTag tag, float position) =>
+        tag.AnimationGraph.Tag is AnimationGraphTag graph && graph.TryFindDeviceOffset(position, out Vector3 offset)
+            ? offset
+            : tag.Travel * Math.Clamp(position, 0, 1);
+
+    /// <summary>True if a machine's model already shows how far it has travelled, because its clip is what it travels by.</summary>
+    public static bool FollowsClip(DeviceMachineTag tag) =>
+        tag.MachineType == MachineType.Platform && tag.AnimationGraph.Tag is AnimationGraphTag graph && graph.TryFindDeviceOffset(1, out _);
 
     /// <summary>
     /// Moves a platform to where its position puts it. An early mover does so as a
@@ -346,16 +377,17 @@ public sealed class DeviceSystem
             Vector3 along = Vector3.Transform(Vector3.UnitX, placed.Rotation);
             var across = new Vector2(along.X, along.Z);
 
-            // A platform is in the way at every height it goes through, so that nobody plans a way under a lift that is up.
-            float end = device.Home.Y + Vector3.Transform(tag.Travel, placed.Rotation).Y;
+            // A platform is in the way everywhere between its two ends, at every height it goes through, so
+            // that nobody plans a way under a lift that is up. That is one box around where it starts and stops.
             bool isPlatform = tag.MachineType == MachineType.Platform;
-            float low = isPlatform ? Math.Min(device.Home.Y, end) : placed.Position.Y;
-            float high = isPlatform ? Math.Max(device.Home.Y, end) : placed.Position.Y;
+            Vector3 gone = isPlatform ? FindOffset(tag, 1) : Vector3.Zero;
+            Vector3 middle = isPlatform ? device.Home + Vector3.Transform(gone / 2, placed.Rotation) : placed.Position;
+            float reach = MathF.Abs(Vector3.Transform(gone, placed.Rotation).Y) / 2;
             blocks[count++] = new Navigation.PathBlock(
-                new Vector2(placed.Position.X, placed.Position.Z),
+                new Vector2(middle.X, middle.Z),
                 across.LengthSquared() < 1e-6f ? Vector2.UnitX : Vector2.Normalize(across),
-                tag.Size.X / 2 + margin, tag.Size.Z / 2 + 0.05f,
-                low - tag.Size.Y / 2 - 0.5f, high + tag.Size.Y / 2);
+                tag.Size.X / 2 + MathF.Abs(gone.X) / 2 + margin, tag.Size.Z / 2 + MathF.Abs(gone.Z) / 2 + 0.05f,
+                middle.Y - reach - tag.Size.Y / 2 - 0.5f, middle.Y + reach + tag.Size.Y / 2);
         }
 
         return count;
@@ -377,6 +409,10 @@ public sealed class DeviceSystem
                 if (device.IsAutomatic != 0 && tag.MachineType == MachineType.Door && position < 0)
                 {
                     OperateDoor(ref device, tag, (int)details.Index);
+                }
+                else if (tag.MachineType == MachineType.Platform)
+                {
+                    OperatePlatform(ref device, tag, position);
                 }
 
                 float before = device.Position;
@@ -411,6 +447,32 @@ public sealed class DeviceSystem
             {
                 device.DesiredPosition = 0;
             }
+        }
+    }
+
+    /// <summary>
+    /// Our own rule for a platform, since only Halo's doors work themselves: one with a
+    /// return time heads back for shut once it has been fully open that long, whoever
+    /// is on it, and takes its device group with it. One that does not operate
+    /// automatically stays where it is sent.
+    /// </summary>
+    private void OperatePlatform(ref DeviceData device, DeviceMachineTag tag, int group)
+    {
+        if (device.Position < 1 || device.DesiredPosition < 1 || device.IsAutomatic == 0 || tag.ReturnTime <= 0)
+        {
+            device.OpenTicks = 0;
+            return;
+        }
+
+        device.OpenTicks++;
+        if (device.OpenTicks > EngineInfo.ToTicks(tag.ReturnTime))
+        {
+            if (group >= 0)
+            {
+                SetGroup(group, 0, isImmediate: false);
+            }
+
+            (device.DesiredPosition, device.OpenTicks) = (0, 0);
         }
     }
 

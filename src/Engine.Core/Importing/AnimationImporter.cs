@@ -111,6 +111,7 @@ public sealed partial class Importer
         TagField animations = definition.Fields.First(field => field.Name == "animations");
         List<(string Name, int Clip)> names = ReadNames([.. clips.Select(clip => clip.Name)], folder);
         int FindClip(string name) => names.FindIndex(known => known.Name == name) is >= 0 and int found ? names[found].Clip : -1;
+        TagField travelled = definition.Fields.First(field => field.Name == "device_path");
         Save(document, (Tag)Set(definition, existing,
             ("source", sourceName),
             ("turn_around", turns),
@@ -121,7 +122,36 @@ public sealed partial class Importer
             ("first_person", MakeFirstPersonSlots(definition.Fields.First(field => field.Name == "first_person"), clips.Count, names)),
             ("device_position", FindClip(AnimationGraphTag.DevicePositionName)),
             ("device_power", FindClip(AnimationGraphTag.DevicePowerName)),
+            ("device_path", travelled.EmptyBlock!.With(FindDevicePath(FindClip(AnimationGraphTag.DevicePositionName), clips, frames, shared!.Joints.Count)
+                .Select(offset => Set(travelled.Element!, travelled.Element!.Create(), ("offset", offset))))),
             ("frames", new TagData([.. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(frames)), .. masks]))));
+    }
+
+    /// <summary>
+    /// Where a machine's first bone goes over its device position clip, from where it
+    /// starts. The simulation moves a platform along this, so that it never has to
+    /// read the clip itself. Nothing if there is no such clip or the bone stays put.
+    /// </summary>
+    private static List<Vector3> FindDevicePath(
+        int clip, List<(string Name, int FrameCount, float FramesPerSecond)> clips, List<NodePose> frames, int boneCount)
+    {
+        const float Still = 0.001f;
+        var offsets = new List<Vector3>();
+        if (clip < 0 || clips[clip].FrameCount < 2)
+        {
+            return offsets;
+        }
+
+        int first = clips.Take(clip).Sum(before => before.FrameCount) * boneCount;
+        int count = Math.Min(clips[clip].FrameCount, AnimationGraphTag.MaxDevicePathPoints);
+        for (int i = 0; i < count; i++)
+        {
+            // A clip with more frames than the path holds is thinned evenly, keeping its first and last.
+            int frame = (int)MathF.Round(i * (clips[clip].FrameCount - 1f) / (count - 1));
+            offsets.Add(frames[first + frame * boneCount].Translation - frames[first].Translation);
+        }
+
+        return offsets.Exists(offset => offset.Length() > Still) ? offsets : [];
     }
 
     /// <summary>Gives a clip the frames its feet come down on, if the graph had a clip of that name before. They are set by hand.</summary>

@@ -4,6 +4,7 @@ using DotRecast.Core.Numerics;
 using DotRecast.Detour;
 using DotRecast.Recast;
 using Engine.Core.Navigation;
+using Engine.Core.Objects;
 using Engine.Core.Rendering;
 using Engine.Core.Simulation;
 using Engine.Core.Tags;
@@ -85,9 +86,10 @@ public static class NavmeshBaker
 
         var problems = new List<string>();
         byte[] data = MakeData([]);
-        if (scenario.JumpHints.Count > 0)
+        if (scenario.JumpHints.Count > 0 || NavmeshSource.FindLifts(scenario).Any())
         {
-            data = MakeData(FindJumps(Navmesh.Read(data)!, scenario, walker, tileSize, problems));
+            Navmesh plain = Navmesh.Read(data)!;
+            data = MakeData([.. FindJumps(plain, scenario, walker, tileSize, problems), .. FindLifts(plain, scenario, walker, tileSize, problems)]);
         }
 
         warnings = problems;
@@ -296,10 +298,10 @@ public static class NavmeshBaker
             // Every tile is told about every jump, and keeps the ones that start inside it.
             offMeshConVerts = [.. jumps.SelectMany(jump => new[] { jump.Start, jump.End }).SelectMany(end => new[] { end.X, end.Y, end.Z })],
             offMeshConRad = [.. jumps.Select(_ => walker.Radius)],
-            offMeshConFlags = [.. jumps.Select(_ => Navmesh.JumpFlag)],
+            offMeshConFlags = [.. jumps.Select(jump => jump.Lift >= 0 ? Navmesh.LiftFlag : Navmesh.JumpFlag)],
             offMeshConAreas = [.. jumps.Select(_ => 1)],
             offMeshConDir = [.. jumps.Select(jump => jump.IsOneWay ? 0 : DtDetour.DT_OFFMESH_CON_BIDIR)],
-            offMeshConUserID = [.. jumps.Select((_, i) => i)],
+            offMeshConUserID = [.. jumps.Select((jump, i) => jump.Lift >= 0 ? jump.Lift : i)],
             offMeshConCount = jumps.Count,
             tileX = surface.TileX,
             tileZ = surface.TileZ,
@@ -361,7 +363,70 @@ public static class NavmeshBaker
         }
     }
 
-    private readonly record struct Jump(Vector3 Start, Vector3 End, bool IsOneWay);
+    /// <param name="Lift">For a link that is a ride on a lift: the lift's place among the level's machines. -1 for a jump.</param>
+    private readonly record struct Jump(Vector3 Start, Vector3 End, bool IsOneWay, int Lift = -1);
+
+    // ---- Lifts ----
+
+    /// <summary>
+    /// Links the two ends of every lift that carries riders, so that characters plan
+    /// to ride it. Nobody places these: a lift is linked from the ground beside
+    /// where it is shut to the ground beside where it is open, on whichever side has
+    /// somewhere to stand.
+    /// </summary>
+    private static List<Jump> FindLifts(
+        Navmesh mesh, ScenarioTag scenario, NavmeshWalker walker, float tileSize, List<string> problems)
+    {
+        var finder = new PathFinder(mesh);
+        var lifts = new List<Jump>();
+        foreach ((int index, MachinePlacement placed, DeviceMachineTag tag) in NavmeshSource.FindLifts(scenario))
+        {
+            Quaternion rotation = Angles.ToQuaternion(placed.Rotation);
+            Vector3 gone = Vector3.Transform(DeviceSystem.FindOffset(tag, 1), rotation);
+            string name = placed.Name.Length > 0 ? $"The lift '{placed.Name}'" : $"Lift {index + 1}";
+            if (gone.Length() < 0.01f)
+            {
+                continue;
+            }
+
+            if (!TryFindStep(Vector3.Zero, out Vector3 shut) || !TryFindStep(gone, out Vector3 open))
+            {
+                string which = TryFindStep(Vector3.Zero, out _) ? "open" : "shut";
+                problems.Add($"{name} will not be used, because there is nowhere to stand beside its {which} end.");
+                continue;
+            }
+
+            // The library only joins neighboring tiles.
+            if (new Vector2(open.X - shut.X, open.Z - shut.Z).Length() > tileSize)
+            {
+                problems.Add($"{name} will not be used, because it goes too far sideways.");
+                continue;
+            }
+
+            lifts.Add(new Jump(shut, open, false, index));
+
+            // Somewhere on the mesh just beyond one of its four sides, about level with its top.
+            bool TryFindStep(Vector3 offset, out Vector3 place)
+            {
+                Vector3 top = placed.Position + offset + Vector3.Transform(new Vector3(0, tag.Size.Y / 2, 0), rotation);
+                float beyond = walker.Radius + 0.2f;
+                foreach (Vector3 side in (ReadOnlySpan<Vector3>)[
+                    new(tag.Size.X / 2 + beyond, 0, 0), new(-tag.Size.X / 2 - beyond, 0, 0), new(0, 0, tag.Size.Z / 2 + beyond), new(0, 0, -tag.Size.Z / 2 - beyond)])
+                {
+                    Vector3 beside = top + Vector3.Transform(side, rotation);
+                    if (finder.TryFindNearest(beside, new Vector3(0.25f, walker.StepHeight + 0.1f, 0.25f), out _, out place))
+                    {
+                        return true;
+                    }
+                }
+
+                place = default;
+                return false;
+            }
+        }
+
+        return lifts;
+    }
 
     /// <summary>A piece of scenery, or of the level's walls and floors, as triangles, where it is.</summary>
     private sealed class Solid

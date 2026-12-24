@@ -1,0 +1,51 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "objects/machines/lift/lift.glb",
+  "materials": [
+    {
+      "name": "frame",
+      "color": [0.186, 0.197, 0.23],
+      "bitmap": null
+    },
+    {
+      "name": "deck",
+      "color": [0.421, 0.473, 0.545],
+      "bitmap": null
+    },
+    {
+      "name": "stripe",
+      "color": [0.952, 0.606, 0.13],
+      "bitmap": null
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 12
+    },
+    {
+      "material": 1,
+      "first_triangle": 12,
+      "triangle_count": 12
+    },
+    {
+      "material": 2,
+      "first_triangle": 24,
+      "triangle_count": 48
+    }
+  ],
+  "size": [3, 0.31, 3],
+  "vertex_count": 144,
+  "triangle_count": 72,
+  "nodes": [
+    {
+      "name": "deck",
+      "parent": -1
+    }
+  ],
+  "turn_around": false,
+  "markers": [],
+  "geometry": { "bytes": 6728, "hash": "f4aa072ff27c83ad" }
+}

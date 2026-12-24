@@ -129,9 +129,11 @@ to its gun. Once the player is driving, it places three raiders on the platform.
 starts the yard's music, which `(quiet)` in the console stops.
 
 Behind where the player starts is a gate and a switch that share the device group
-`gate`: E at the switch opens and shuts it. Along from the gate is a lift with a switch
-at its corner, on the group `lift`. Stand on the lift to use the switch. The script
-sends it back down four seconds after it gets to the top.
+`gate`: E at the switch opens and shuts it. Along from the gate is a lift up to a
+lookout, with a switch at its corner and another at the top, on the group `lift`. Stand
+on the lift to use the switch. Its tag sends it back down four seconds after it gets to
+the top. `(up)` and `(down)` in the console send one of the player's friends up or down
+by the lift.
 
 ## Not yet
 

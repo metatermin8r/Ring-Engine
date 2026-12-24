@@ -58,6 +58,21 @@ internal static class NavmeshSource
         scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag structure }
             && structure.TriangleCount > 0 && structure.FindDataProblem() is null ? structure : null;
 
+    /// <summary>The placed machines that carry riders from one place to another, each with its number among the level's machines.</summary>
+    public static IEnumerable<(int Index, MachinePlacement Placed, DeviceMachineTag Tag)> FindLifts(ScenarioTag scenario)
+    {
+        for (int i = 0; i < scenario.Machines.Count; i++)
+        {
+            MachinePlacement placed = scenario.Machines[i];
+            if ((uint)placed.Palette < (uint)scenario.MachinePalette.Count
+                && scenario.MachinePalette[placed.Palette].Machine.Tag is DeviceMachineTag { MachineType: MachineType.Platform } tag
+                && (tag.MachineFlags & MachineFlags.EarlyMover) != 0 && placed.NotPlaced == NotPlaced.None)
+            {
+                yield return (i, placed, tag);
+            }
+        }
+    }
+
     /// <summary>Changes whenever the navmesh would need to be made again.</summary>
     public static string FindHash(ScenarioTag scenario)
     {
@@ -85,6 +100,15 @@ internal static class NavmeshSource
             writer.Write(jump.IsOneWay);
             Write(jump.Start);
             Write(jump.End);
+        }
+
+        // Lifts that characters ride. A level with none adds nothing, so its hash is what it always was.
+        foreach ((_, MachinePlacement placed, DeviceMachineTag lift) in FindLifts(scenario))
+        {
+            Write(lift.Size);
+            Write(Objects.DeviceSystem.FindOffset(lift, 1));
+            Write(placed.Position);
+            Write(placed.Rotation);
         }
 
         // The level's walls and floors, exactly as they are stored. A level with none adds nothing,

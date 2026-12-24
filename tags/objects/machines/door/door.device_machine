@@ -17,6 +17,7 @@
   "position_acceleration_time": 0.2,
   "automatic_activation_radius": 3.5,
   "door_open_time": 1.5,
+  "return_time": 0,
   "open": "effects/door_open.effect",
   "close": "effects/door_close.effect",
   "opened": null,

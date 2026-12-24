@@ -17,6 +17,7 @@
   "position_acceleration_time": 0.05,
   "automatic_activation_radius": 0,
   "door_open_time": 0,
+  "return_time": 0,
   "open": "effects/weapon_ready.effect",
   "close": "effects/weapon_ready.effect",
   "opened": null,

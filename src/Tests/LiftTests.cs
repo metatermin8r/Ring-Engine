@@ -45,11 +45,17 @@ public sealed class LiftTests : IDisposable
         """);
 
     /// <summary>Places a platform with its top this high, and starts the level with the player somewhere.</summary>
-    private (World World, DatumHandle Lift) Start(string kind, Vector3 player, float top = 0.4f, bool startsOpen = false)
+    /// <param name="bakes">True to make the level's navmesh once the platform is placed. The bake has something to say about a lift that goes nowhere, which these tests do not mind.</param>
+    private (World World, DatumHandle Lift) Start(string kind, Vector3 player, float top = 0.4f, bool startsOpen = false, bool bakes = false)
     {
         int index = _level.Place("machines", kind + ".device_machine", new Vector3(0, top - 0.2f, 0), "lift");
         _level.SetElement("machines", index, "flags",
             MachinePlacementFlags.DoesNotOperateAutomatically | (startsOpen ? MachinePlacementFlags.InitiallyOpen : MachinePlacementFlags.None));
+        if (bakes)
+        {
+            _level.GeneratePathfinding();
+        }
+
         _level.SetPlayer("player.biped", player);
         World world = _level.Start();
         Run(world, 30);
@@ -188,8 +194,7 @@ public sealed class LiftTests : IDisposable
     {
         _level.AddSquad("friends", "one", "soldier.actor_variant", [(new Vector3(0.8f, 0.4f + HalfHeight, 0.8f), 0f)]);
         _level.AddSquad("friends", "ground", "soldier.actor_variant", [(new Vector3(8, HalfHeight, 8), 0f)]);
-        _level.GeneratePathfinding();
-        (World world, DatumHandle lift) = Start("lift", new Vector3(10, 0, 10));
+        (World world, DatumHandle lift) = Start("lift", new Vector3(10, 0, 10), bakes: true);
         DatumHandle rider = world.Evaluate("(list_get (ai_actors friends/one) 0)").Value.AsHandle;
         DatumHandle walker = world.Evaluate("(list_get (ai_actors friends/ground) 0)").Value.AsHandle;
         Assert.Equal(lift, world.Actors.Get(rider).Post.Frame);
@@ -269,8 +274,7 @@ public sealed class LiftTests : IDisposable
         _level.Place("scenery", "wall.scenery", new Vector3(0, 1.5f, -6.4f));
         _level.Place("scenery", "wall.scenery", new Vector3(0, 1.5f, 6.4f));
         _level.AddSquad("friends", "one", "soldier.actor_variant", [(new Vector3(-4, HalfHeight, 0), 0f)]);
-        Assert.Empty(_level.GeneratePathfinding());
-        (World world, _) = Start(kind, new Vector3(10, 0, 10), startsOpen: true);
+        (World world, _) = Start(kind, new Vector3(10, 0, 10), startsOpen: true, bakes: true);
         DatumHandle walker = world.Evaluate("(list_get (ai_actors friends/one) 0)").Value.AsHandle;
         Run(world, 5);
 
