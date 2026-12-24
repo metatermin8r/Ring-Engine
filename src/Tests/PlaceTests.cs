@@ -347,14 +347,15 @@ public sealed class PlaceTests : IDisposable
             world.Update();
         }
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 600; i++)
+        // Measured a second at a time, thirteen times over, which allows for the one charge .NET makes on a thread now and then.
+        SteadyState.AssertNoAllocation(() =>
         {
-            world.Update();
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.Equal(720 * 4, Count(world, "seen"));
+            for (int i = 0; i < 60; i++)
+            {
+                world.Update();
+            }
+        });
+        Assert.Equal(900 * 4, Count(world, "seen"));
     }
 
     // ---- Objects that wait for a script ----

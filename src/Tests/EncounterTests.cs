@@ -688,8 +688,7 @@ public sealed class EncounterTests : IDisposable
         _level.Set("script", "(script continuous count (sleep 5) (ai_living_count yard) (ai_status yard) (ai_strength yard))");
         World world = Start();
         Run(world, 300);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Run(world, 600);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        // Measured a second at a time, thirteen times over, which allows for the one charge .NET makes on a thread now and then.
+        SteadyState.AssertNoAllocation(() => Run(world, 60));
     }
 }

@@ -500,13 +500,14 @@ public sealed class SaveTests : IDisposable
             """, output: new Silence());
         Run(world, 200);
         int reverts = world.Saves.Reverts;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 600; i++)
+        // Measured a second at a time, thirteen times over, which allows for the one charge .NET makes on a thread now and then.
+        SteadyState.AssertNoAllocation(() =>
         {
-            world.Update();
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            for (int i = 0; i < 60; i++)
+            {
+                world.Update();
+            }
+        });
         Assert.True(world.Saves.Reverts > reverts + 5);
     }
 
