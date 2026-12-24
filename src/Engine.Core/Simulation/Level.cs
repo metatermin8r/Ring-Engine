@@ -102,11 +102,15 @@ public sealed class Level
         // Things in the level can make other things: bipeds have weapons, which have projectiles, and so on.
         Define(scenario.Player.Slot);
         Define(Globals.MeleeHitEffect.Slot);
+        Define(Globals.CollisionDamage.Tag?.Effect.Slot);
         for (int i = 0; i < definitions.Count; i++)
         {
             foreach (TagSlot made in definitions[i].Definition.Struct.FindReferences(definitions[i].Tag))
             {
                 Define(made);
+
+                // A vehicle's or a crate's own rules for what it runs into are not something that can be made, but their effect is.
+                Define((made.Tag as CollisionDamageTag)?.Effect.Slot);
             }
         }
 

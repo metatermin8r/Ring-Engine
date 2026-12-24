@@ -50,7 +50,8 @@ the actor, three driving settings on the tag, passengers leaving a driverless ve
 and vehicles closed to actors until a script opens them. A vehicle has a gun that its
 gunner works, a seat flag lets a rider fire their own weapon, and the gun names the
 rank an actor fires it as. A vehicle hurts whoever it runs into, and actors get out of
-its way. The rest is still to build.
+its way. Vehicles are solid to each other, can have health, and are hurt by crashes, and
+actors at the wheel go round people and other vehicles. The rest is still to build.
 
 **One control record for every unit.** Goes in [sandbox](sandbox.md).
 
@@ -237,9 +238,9 @@ camouflage, the motion tracker and damage arrows are not built.
 A `collision_damage` tag maps how hard something is hit to damage, with a lowest speed
 that hurts and a smaller scale against allies, as Reach added. `globals` names the
 default, any object can name its own, and an object can be marked to cause none.
-**Built for vehicles hitting people**: see [vehicles](vehicles.md#running-into-people).
-Left: other objects that cause it, vehicles hitting each other, and the mark for none,
-which a tag with scales of 0 does for now.
+**Built**: see [vehicles](vehicles.md#running-into-people). Vehicles and crates cause
+it, vehicles take it from each other and from walls, and either can be marked to cause
+none.
 
 **Damage, as in Halo: Combat Evolved.** **Built**: see [sandbox](sandbox.md). Materials,
 modifiers on `damage_effect`, parts on a biped, and a hit applied in Halo: Combat

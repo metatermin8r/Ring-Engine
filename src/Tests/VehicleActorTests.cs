@@ -49,6 +49,22 @@ public sealed class VehicleActorTests : IDisposable
         _level.Write("friend.actor_variant", """
             { "tag": "actor_variant", "version": 1, "actor_definition": "mind.actor", "unit": "friend.biped", "flags": ["cannot_use_ranged_weapons"] }
             """);
+
+        // Being run over hurts, so that a driver that does not go round someone is found out.
+        _level.Write("crush.damage_effect", """{ "tag": "damage_effect", "version": 1, "damage": 80 }""");
+        _level.Write("usual.collision_damage", """{ "tag": "collision_damage", "version": 1 }""");
+        _level.Write("game.globals", """
+            { "tag": "globals", "version": 1, "vehicle_killed_unit_damage": "crush.damage_effect", "collision_damage": "usual.collision_damage" }
+            """);
+        _level.Set("globals", _level.Field("globals").MakeReference(_level.FindTag("game.globals")));
+
+        // One that never gets out of a vehicle's way by itself.
+        _level.Write("rooted.actor", """
+            { "tag": "actor", "version": 1, "max_vision_distance": 0, "hearing_distance": 0, "idle_facing_range": 0, "notice_vehicle_chance": 0 }
+            """);
+        _level.Write("sentry.actor_variant", """
+            { "tag": "actor_variant", "version": 1, "actor_definition": "rooted.actor", "unit": "soldier.biped", "flags": ["cannot_use_ranged_weapons"] }
+            """);
         _level.AddFloor();
         _level.Place("vehicles", "buggy.vehicle", new Vector3(0, 1.2f, 0), "buggy");
         _level.AddSquad("foes", "pair", "soldier.actor_variant",
@@ -194,6 +210,86 @@ public sealed class VehicleActorTests : IDisposable
         // And it stays there: it has nowhere else to be.
         Run(world, 300);
         Assert.True(Vector3.Distance(place, world.Objects.Get(buggy).Position) < 1);
+    }
+
+    // ---- What is in a driver's way ----
+
+    /// <summary>Puts one of the enemy at the wheel and sends it 35 m straight ahead. Returns the driver.</summary>
+    private static DatumHandle SendAhead(World world, DatumHandle buggy)
+    {
+        Tell(world, "(vehicle_load_magic buggy \"driver\" (ai_actors foes))");
+        DatumHandle driver = world.Vehicles.FindDriver(buggy);
+        Assert.True(world.Navigation.WalkTo(driver, new Vector3(0, 0, -35)));
+        return driver;
+    }
+
+    [Fact]
+    public void ADriver_GoesRoundSomeoneOnItsOwnSide()
+    {
+        _level.AddSquad("posts", "one", "sentry.actor_variant", [(new Vector3(0.2f, HalfHeight, -15), 0f)]);
+        (World world, DatumHandle buggy) = Start(player: new Vector3(40, 0, 40));
+        DatumHandle sentry = world.Evaluate("(list_get (ai_actors posts) 0)").Value.AsHandle;
+        DatumHandle driver = SendAhead(world, buggy);
+        RunUntil(world, () => world.Navigation.Get(driver).State != WalkState.Walking, 1800);
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(driver).State);
+
+        // The sentry never moved, and was never touched.
+        Assert.Equal(100, world.Bipeds.Get(sentry).Health);
+        Assert.True(Vector3.Distance(world.Objects.Get(sentry).Position, new Vector3(0.2f, HalfHeight, -15)) < 0.5f);
+    }
+
+    [Fact]
+    public void ADriver_StopsForSomeoneItCannotGetRound_AndGoesOnWhenTheyMove()
+    {
+        // The player is the enemy of the driver's side by default, so a friend of the driver's stands in for one.
+        _level.AddSquad("posts", "one", "sentry.actor_variant", [(new Vector3(0, HalfHeight, -4.5f), 0f)]);
+        (World world, DatumHandle buggy) = Start(player: new Vector3(40, 0, 40));
+        DatumHandle sentry = world.Evaluate("(list_get (ai_actors posts) 0)").Value.AsHandle;
+        DatumHandle driver = SendAhead(world, buggy);
+
+        // Right in front of its nose, there is no room to turn, so it waits.
+        Run(world, 240);
+        Assert.Equal(100, world.Bipeds.Get(sentry).Health);
+        Assert.True(world.Objects.Get(buggy).Position.Z > -2, $"The buggy is at {world.Objects.Get(buggy).Position}.");
+
+        // With the way clear it goes.
+        Tell(world, "(ai_erase posts)");
+        Assert.True(world.Navigation.WalkTo(driver, new Vector3(0, 0, -35)));
+        RunUntil(world, () => world.Navigation.Get(driver).State != WalkState.Walking, 1500);
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(driver).State);
+    }
+
+    [Fact]
+    public void ADriver_RunsDownAnEnemy()
+    {
+        (World world, DatumHandle buggy) = Start(player: new Vector3(0, 0, -15));
+        float shield = world.Bipeds.Get(world.Player.Biped).Shield;
+        DatumHandle driver = SendAhead(world, buggy);
+
+        // It neither slows nor turns, and the player's shield takes the hit.
+        float lowest = shield;
+        for (int i = 0; i < 1500 && world.Navigation.Get(driver).State == WalkState.Walking; i++)
+        {
+            world.Update(default(PlayerInput));
+            lowest = Math.Min(lowest, world.Bipeds.Get(world.Player.Biped).Shield);
+        }
+
+        Assert.True(lowest < shield, "The player was never hit.");
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(driver).State);
+    }
+
+    [Fact]
+    public void ADriver_GoesRoundAParkedVehicle()
+    {
+        _level.Place("vehicles", "buggy.vehicle", new Vector3(0.3f, 1.2f, -16), "parked");
+        (World world, DatumHandle buggy) = Start(player: new Vector3(40, 0, 40));
+        Vector3 parked = _level.Find(world, "parked").Position;
+        DatumHandle driver = SendAhead(world, buggy);
+        RunUntil(world, () => world.Navigation.Get(driver).State != WalkState.Walking, 1800);
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(driver).State);
+
+        // It was not rammed out of the way.
+        Assert.True(Vector3.Distance(_level.Find(world, "parked").Position, parked) < 1, $"It is now at {_level.Find(world, "parked").Position}.");
     }
 
     // ---- Opened to actors ----

@@ -172,6 +172,7 @@ public sealed class World : IDisposable
         Vehicles.Update();
         Bipeds.Update();
         Projectiles.Update();
+        Collisions.RunCrates(this);
         Physics.Update();
         Effects.Update();
         Objects.RemoveFallen();

@@ -176,34 +176,45 @@ does not fire, and goes on driving to its firing positions.
 
 ## Running into people
 
-A vehicle that runs into someone on foot hurts them and throws them, by how fast the two
-came together.
+A vehicle that runs into someone on foot hurts them and throws them, by how hard they
+are hit. A loose crate that is thrown or shoved into someone does the same, by the same
+rules.
 
 **The rules** are a `collision_damage` tag. The level's `globals` name the usual one, and
-a vehicle can name its own.
+a vehicle or a crate can name its own.
 
 | Field | Meaning |
 |---|---|
-| `minimum_velocity` | The vehicle must be going at least this fast, or nothing is hurt. So nobody is hurt by walking into something parked |
-| `impact_speed` | How fast the two come together: at the first speed a hit starts to hurt, and at the second it hurts as much as it can |
+| `minimum_velocity` | Whatever does the hitting must be going at least this fast, or nothing is hurt. So nobody is hurt by walking into something parked |
+| `impact_speed` | How much speed whoever is hit takes up: at the first speed a hit starts to hurt, and at the second it hurts as much as it can |
 | `damage_scale` | How much of the damage is done at the first speed, and at the second |
 | `friendly_scale` | Multiplies the damage when whoever is hit is on the driver's side |
-| `push_scale` | How hard they are thrown, compared with being carried off at the speed they were hit at |
+| `push_scale` | How hard they are thrown, compared with the speed they would take up anyway |
+| `effect` | Appears where a hit that hurts lands, which is how it is heard |
+
+**How hard a hit is** is how much speed whoever is hit takes up, which depends on weight.
+Something far heavier than them, as a vehicle is, gives them nearly all the speed the two
+came together at. Something lighter gives them less: a 50 kg crate gives a trooper about a
+third. So one set of rules does for a buggy and for a box.
 
 **The damage** is the `vehicle_killed_unit_damage` that the `globals` name, an ordinary
-damage effect. Its upper bound is what a hit at full speed does. With either that or the
+damage effect. Its upper bound is what the hardest hit does. With either that or the
 rules missing, being run into never hurts. The game's own globals kill a trooper at about
 13 m/s and do a quarter of that to a friend.
 
 **What happens.** Someone touching the vehicle's box is hit if the part of the vehicle
-they are against is coming at them faster than the first impact speed. They take the
-damage, with their shield first, and are thrown ahead of it and upwards. The throw leaves
-them going as fast as the vehicle, so one hit is one hit. Whoever is driving is blamed,
-which is how running over a friend counts against the player. A vehicle rolling along
-with nobody in it hurts as much, and nobody is blamed.
+they are against is coming at them hard enough. They take the damage, with their shield
+first, and are thrown ahead of it and upwards. The throw leaves them going as fast as
+what hit them, and off the ground, so one hit is one hit. Whatever hit them loses the
+speed it gave. Whoever is driving is blamed, which is how running over a friend counts
+against the player. A vehicle rolling along with nobody in it hurts as much, and nobody
+is blamed. Nobody is blamed for a crate.
 
 **Who is spared.** As in Halo: Combat Evolved, someone who got out of that vehicle in the
 last three seconds. Anyone standing on it. Riders, and bodies.
+
+**Marked to cause none.** A vehicle or crate tag with `causes_collision_damage` off never
+hurts anyone it runs into, and a vehicle with it off is not hurt by a crash either.
 
 **Getting out of the way.** An actor on foot looks out for a vehicle that is going fast
 enough to hurt and will reach it within a second and a half. With its `actor` tag's
@@ -213,11 +224,45 @@ already on. It makes up its mind once for each vehicle bearing down on it.
 Below the lowest speed, the physics library still shoves people along in front of a
 vehicle, as it always did.
 
+## Vehicles running into things
+
+**Each other.** Two vehicles are solid to each other. When one runs into another they
+share the speed they met at by their weights, so a buggy shoves another along at half its
+speed and barely moves a truck. One that has been put inside another can drive out.
+
+**Crashes.** Running into another vehicle, or into a wall, hurts the vehicle by how much
+speed it lost, by the same `collision_damage` rules. The `globals` name what is done:
+`vehicle_collision_damage` for another vehicle, which is hurt too, and
+`vehicle_environment_collision_damage` for anything that does not move. A hard landing
+counts. Each driver is blamed for what happens to the other vehicle.
+
+**Health.** A `vehicle` tag has:
+
+| Field | Meaning |
+|---|---|
+| `health` | Damage it can take before it is destroyed. 0 for one that cannot be destroyed, as Halo's jeep cannot |
+| `material` | What it is made of, which picks the damage effect's modifier for whatever it takes |
+| `rider_damage_fraction` | How much of a hit that lands on it is passed on to its driver, and to any player riding in it, as in Halo |
+| `destroyed_effect` | Appears where it is destroyed |
+
+Shots and explosions hurt a vehicle as crashes do, and an explosion throws it as well.
+A hit that lands on it passes a share to whoever is driving and to any player riding.
+An explosion is not passed on, since it reaches riders by itself. A vehicle that has
+taken as much as its health is destroyed: its riders get out, its effect appears, and it
+is gone. The buggy is heavy armor, which rifle and pistol bullets do a quarter to.
+
+The player sees how much more their vehicle can take as a third bar on the HUD.
+
+**Actors at the wheel** go round whoever and whatever is on the line to where they are
+going: someone on foot who is not their enemy, or another vehicle. They slow right down,
+head for a line that passes beside it, and hold that until it is behind them. For someone
+right in front of the nose all the same, they stop and wait. An enemy on foot is not in
+the way: it is run down, as Halo's drivers do.
+
 ## What it is to everything else
 
 - Shots, blows and people on foot are stopped by its box. Lines of sight are not.
 - It shoves crates and dropped weapons out of its way.
-- Two vehicles pass through each other.
 - Actors on foot do not walk round a parked one.
 
 ## Scripts
@@ -257,7 +302,9 @@ vehicle by name, as on anything placed.
 | `VehicleSystem` | Moves every vehicle, and seats and unseats riders |
 | `VehicleData` | Speed, spin, steering, who is in each seat, and its weapon and which way that points, in the state block |
 | `VehicleSystem.Arm`, `AimWeapon` | Makes the vehicle's weapon, and turns it after its gunner |
-| `VehicleSystem.RunInto` | Hurts and throws whoever a vehicle hits |
+| `Collisions` | What being run into does, for vehicles and crates alike |
+| `VehicleSystem.Move`, `Collide`, `Hurt` | Stops a vehicle at walls and other vehicles, and what a crash or a hit costs it |
+| `NavigationSystem.FindInTheWay` | What an actor at the wheel goes round or stops for |
 | `CollisionDamageTag` | How hard a hit has to be, and how much it does |
 | `Combat.Avoid` | Has an actor step out of a vehicle's way, as it runs from a grenade |
 | `BipedSystem.Ride` | What a seated biped does each tick, firing included |
@@ -298,7 +345,14 @@ with them in the same tick.
   `collision_damage` tag, named by the globals and by any object, and Reach adds the
   lowest speed and the scale for friends. Ours is that tag with Reach's two fields,
   the first game's name for the damage and its rule for someone who has just got out.
-  Halo measures a hit as an acceleration. Ours is the speed the two close at.
+  Halo measures a hit as an acceleration. Ours is the speed whoever is hit takes up,
+  which is the same thing over one tick.
+- **Vehicles hitting each other** in Halo: Combat Evolved push only through their mass
+  points' springs. Ours stop each other outright and share their speed. Only two of
+  its vehicles can be destroyed, and a share of a hit on any of them is passed to its
+  driver and to players riding. From Halo 2 every vehicle has health. Ours has both: a
+  vehicle with no health cannot be destroyed. Halo's globals name the damage for a
+  vehicle hitting the level and hitting another vehicle, as ours do.
 - **Halo's actors** have a `notice_vehicle_chance`, as ours do. Its Marines dive.
   Ours run, since there are no clips for diving.
 - **Getting in and out** take a clip each in Halo, and the rider leaves where the clip
@@ -320,10 +374,11 @@ with them in the same tick.
 | Drivers that get out when danger comes near | To do next |
 | A vehicle that belongs to an encounter, so that whoever gets in joins it | A need for it |
 | Opening a vehicle to one kind of actor | Kinds of actor |
-| Actors on foot walking round a parked vehicle, and drivers steering round people and each other | To do next |
-| Vehicles that are solid to each other, and hurt each other and their riders when they crash | Health for vehicles |
-| Crates and other loose things that hurt who they hit | A need for it |
-| A sound and an effect for a hit | To do next |
+| Actors on foot walking round a parked vehicle | To do next |
+| A wreck left behind, and a blast that hurts whoever is near | To do next |
+| Vehicles that spin each other round when they hit off-centre | A need for it |
+| A crate that hurts by falling on someone, and dropped weapons that hurt | A need for it |
+| Halo's pass-through penalty on each damage effect | A need for it |
 | Builder's views of who may get in and who has claimed which seat | To do next |
 | Wheels that turn and suspension that shows | Clips looked up by a mass point's depth, as in Halo |
 | Tanks, hover vehicles, fliers, boats and turrets | A need for each |

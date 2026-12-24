@@ -206,8 +206,23 @@ public sealed class VehicleTag : Tag, IAppearance
     [TagField("The most an actor opens the throttle, from 0 to 1, and the least while it still has somewhere to go.", Min = 0, Max = 1)]
     public TagBounds AiThrottle { get; private set; } = new(0.25f, 0.7f);
 
+    [TagField("Whether it hurts whoever and whatever it runs into.")]
+    public bool CausesCollisionDamage { get; private set; } = true;
+
     [TagField("How hard it has to run into someone to hurt them, and how much. With none, the one the globals name.")]
     public TagReference<CollisionDamageTag> CollisionDamage { get; private set; }
+
+    [TagField("Damage it can take before it is destroyed. 0 for one that cannot be destroyed, as Halo's jeep cannot.", Min = 0, Max = 1_000_000)]
+    public float Health { get; private set; }
+
+    [TagField("What it is made of, which picks the damage effect's modifier for whatever it takes.")]
+    public MaterialType Material { get; private set; } = MaterialType.Machine;
+
+    [TagField("How much of a hit that lands on it is passed on to its driver, and to any player riding in it, as in Halo. Explosions are not passed on: they reach riders by themselves.", Min = 0, Max = 1)]
+    public float RiderDamageFraction { get; private set; } = 0.2f;
+
+    [TagField("Appears where it is destroyed.")]
+    public TagReference<EffectTag> DestroyedEffect { get; private set; }
 
     [TagField("The balls it rests on.", MaxCount = Simulation.GameState.MaxMassPoints)]
     public TagBlock<VehicleMassPoint> MassPoints { get; private set; } = TagBlock<VehicleMassPoint>.Empty;

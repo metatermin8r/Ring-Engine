@@ -8,5 +8,10 @@
   "category": "bullet",
   "flags": [],
   "side_effect": "none",
-  "modifiers": []
+  "modifiers": [
+    {
+      "material": "heavy_armor",
+      "scale": 0.25
+    }
+  ]
 }

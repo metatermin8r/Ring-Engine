@@ -43,9 +43,13 @@ public sealed class CollisionDamageTests : IDisposable
         _level.Write("usual.collision_damage", """
             {
               "tag": "collision_damage", "version": 1, "minimum_velocity": 3, "impact_speed": [4, 14], "damage_scale": [0.2, 1],
-              "friendly_scale": 0.25, "push_scale": 1.1
+              "friendly_scale": 0.25, "push_scale": 1.1, "effect": "thud.effect"
             }
             """);
+        _level.Write("thud.effect", """{ "tag": "effect", "version": 1 }""");
+        _level.Write("heavy.crate", """{ "tag": "crate", "version": 1, "mass": 2000 }""");
+        _level.Write("light.crate", """{ "tag": "crate", "version": 1, "mass": 20 }""");
+        _level.Write("padded.crate", """{ "tag": "crate", "version": 1, "mass": 2000, "causes_collision_damage": false }""");
         _level.Write("harmless.collision_damage", """{ "tag": "collision_damage", "version": 1, "damage_scale": [0, 0] }""");
         _level.Write("game.globals", """
             { "tag": "globals", "version": 1, "vehicle_killed_unit_damage": "crush.damage_effect", "collision_damage": "usual.collision_damage" }
@@ -53,6 +57,7 @@ public sealed class CollisionDamageTests : IDisposable
         _level.Set("globals", _level.Field("globals").MakeReference(_level.FindTag("game.globals")));
         _level.Write("buggy.vehicle", Buggy.Replace("RULES", "", StringComparison.Ordinal));
         _level.Write("gentle.vehicle", Buggy.Replace("RULES", "\"collision_damage\": \"harmless.collision_damage\",", StringComparison.Ordinal));
+        _level.Write("padded.vehicle", Buggy.Replace("RULES", "\"causes_collision_damage\": false,", StringComparison.Ordinal));
         _level.Write("player.biped", """{ "tag": "biped", "version": 1, "health": 100000 }""");
         _level.Write("target.biped", $$"""{ "tag": "biped", "version": 1, "default_team": "enemy", "health": {{Health}}, "shield": 0 }""");
         _level.Write("friend.biped", $$"""{ "tag": "biped", "version": 1, "default_team": "ally", "health": {{Health}}, "shield": 0 }""");
@@ -98,6 +103,20 @@ public sealed class CollisionDamageTests : IDisposable
 
     private static void Tell(World world, string script) => Assert.Null(world.Evaluate(script).Error);
 
+    /// <summary>True if an effect is showing somewhere.</summary>
+    private static bool HasEffect(World world)
+    {
+        foreach (DatumHandle handle in world.Objects)
+        {
+            if (world.Objects.Get(handle).Type == ObjectType.EffectInstance)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Drives straight ahead until someone has been hurt, or for so many ticks. Returns how fast the buggy was going just before.</summary>
     private static float DriveInto(World world, DatumHandle buggy, DatumHandle target, int limit = 420, float forward = 1)
     {
@@ -140,8 +159,9 @@ public sealed class CollisionDamageTests : IDisposable
         float speed = DriveInto(world, buggy, target);
         Assert.True(speed > 14, $"It was going {speed} m/s.");
 
-        // All of the damage, and no more, however long the buggy keeps coming.
+        // All of the damage, and no more, however long the buggy keeps coming. Something marks where it landed.
         Assert.Equal(Health - Damage, world.Bipeds.Get(target).Health, 2);
+        Assert.True(HasEffect(world));
         Vector3 from = world.Objects.Get(target).Position;
         float highest = from.Y;
         for (int i = 0; i < 90; i++)
@@ -192,11 +212,13 @@ public sealed class CollisionDamageTests : IDisposable
         Assert.Equal(Health - Damage * 0.25f, world.Bipeds.Get(target).Health, 2);
     }
 
-    [Fact]
-    public void AVehicleWithRulesOfItsOwn_UsesThose()
+    [Theory]
+    [InlineData("gentle.vehicle")]
+    [InlineData("padded.vehicle")]
+    public void AVehicleWithRulesOfItsOwn_OrMarkedToCauseNone_HurtsNobody(string vehicle)
     {
         _level.Place("bipeds", "target.biped", new Vector3(0, HalfHeight, 14), "target");
-        (World world, DatumHandle buggy) = Start("gentle.vehicle");
+        (World world, DatumHandle buggy) = Start(vehicle);
         DatumHandle target = _level.FindHandle(world, "target");
         DriveInto(world, buggy, target, limit: 300);
         Assert.Equal(Health, world.Bipeds.Get(target).Health);
@@ -240,6 +262,37 @@ public sealed class CollisionDamageTests : IDisposable
         Run(world, 240, Drive());
         Assert.True(world.Vehicles.Get(buggy).Velocity.Length() > 12);
         Assert.Equal(Health, world.Bipeds.Get(target).Health);
+    }
+
+    // ---- Loose objects ----
+
+    [Theory]
+    [InlineData("heavy.crate", true)]
+    [InlineData("light.crate", false)]
+    [InlineData("padded.crate", false)]
+    public void AThrownCrate_HurtsByHowHeavyItIs_UnlessItIsMarkedNotTo(string crate, bool hurts)
+    {
+        _level.Place("bipeds", "target.biped", new Vector3(20, HalfHeight, 0), "target");
+        _level.Place("crates", crate, new Vector3(20, 0.55f, 4), "crate");
+        (World world, DatumHandle _) = Start();
+        DatumHandle target = _level.FindHandle(world, "target");
+        DatumHandle thrown = _level.FindHandle(world, "crate");
+
+        // Straight at them at 12 m/s. A heavy one gives them nearly all of that speed, and a light one very little.
+        world.Physics.SetVelocity(thrown, new Vector3(0, 0, -12), Vector3.Zero);
+        Run(world, 40);
+        float left = world.Bipeds.Get(target).Health;
+        if (hurts)
+        {
+            Assert.True(left < Health - Damage * 0.5f && left > Health - Damage - 1, $"It has {left} left.");
+
+            // The crate lost what it gave, so it hit once.
+            Assert.True(world.Physics.GetVelocity(thrown).Velocity.Length() < 12);
+        }
+        else
+        {
+            Assert.Equal(Health, left);
+        }
     }
 
     // ---- Getting out of the way ----

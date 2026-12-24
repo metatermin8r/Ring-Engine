@@ -394,6 +394,14 @@ public sealed class PlayerView(WorldClock clock)
         if (hud.IsHealthShown)
         {
             DrawBar(top, bar with { Y = Ui.Size(7) }, biped.Health / mostHealth, biped.Health < mostHealth * 0.35f ? 0xFF4040FF : 0xFF80E080);
+            top.Y += Ui.Size(7 + 5);
+        }
+
+        // How much more the vehicle they are in can take, if it can be destroyed at all.
+        if (IsRiding && world.Objects.GetDefinition(Vehicle) is VehicleTag { Health: > 0 })
+        {
+            float left = world.Vehicles.FindHealth(Vehicle);
+            DrawBar(top, bar with { Y = Ui.Size(5) }, left, left < 0.35f ? 0xFF4040FF : 0xFFC8C8C8);
         }
 
         Vector2 corner = position + size - Ui.Size(24, 30);

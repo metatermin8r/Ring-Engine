@@ -75,7 +75,13 @@ $recipes = @(
         @{ Gain = 0.6; Decay = 0.450; Tone = 190; ToneEnd = 100 },
         @{ Gain = 0.3; Decay = 0.350; LowPass = 1800; HighPass = 500 },
         @{ Gain = 0.9; Decay = 0.030; Start = 0.62; LowPass = 900 },
-        @{ Gain = 0.4; Decay = 0.010; Start = 0.62; HighPass = 1500 }) }
+        @{ Gain = 0.4; Decay = 0.010; Start = 0.62; HighPass = 1500 }) },
+
+    # New recipes go at the end: the noise is one long run of numbers, so one added in the middle changes every sound after it.
+    @{ File = 'effects/vehicle_hit'; Seconds = 0.35; Versions = 2; Layers = @(
+        @{ Gain = 1.0; Decay = 0.040; Tone = 110; ToneEnd = 55 },
+        @{ Gain = 0.8; Decay = 0.025; LowPass = 1200 },
+        @{ Gain = 0.4; Decay = 0.060; LowPass = 4000; HighPass = 900 }) }
 )
 
 # Adds up the layers of a recipe. Pitch makes every tone and filter that much higher.

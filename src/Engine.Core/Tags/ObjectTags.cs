@@ -57,6 +57,12 @@ public sealed class CrateTag : Tag, IAppearance
 
     [TagField("How heavy it is.", Unit = "kg", Min = 0.01f, Max = 100_000)]
     public float Mass { get; private set; } = 50;
+
+    [TagField("Whether it hurts whoever it runs into when it is thrown or shoved fast enough.")]
+    public bool CausesCollisionDamage { get; private set; } = true;
+
+    [TagField("How hard it has to hit someone to hurt them, and how much. With none, the one the globals name.")]
+    public TagReference<CollisionDamageTag> CollisionDamage { get; private set; }
 }
 
 /// <summary>Physics values for a whole level.</summary>

@@ -23,7 +23,12 @@
   "ai_destination_radius": 3.5,
   "ai_deceleration_distance": 12,
   "ai_throttle": [0.25, 0.7],
+  "causes_collision_damage": true,
   "collision_damage": null,
+  "health": 1500,
+  "material": "heavy_armor",
+  "rider_damage_fraction": 0.2,
+  "destroyed_effect": "effects/explosion.effect",
   "mass_points": [
     {
       "name": "front left",

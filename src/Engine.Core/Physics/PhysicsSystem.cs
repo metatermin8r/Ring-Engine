@@ -248,6 +248,18 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         }
     }
 
+    /// <summary>How fast a loose object is going, and how fast it is turning. Nothing for anything else.</summary>
+    public (Vector3 Velocity, Vector3 Spin) GetVelocity(DatumHandle handle)
+    {
+        if (_entries[handle.Index] is { Kind: BodyKind.Moving } entry && entry.Handle == handle)
+        {
+            return (FromJolt(JoltPhysics.BodyInterface_GetLinearVelocity(Bodies, BodyId(handle))),
+                FromJolt(JoltPhysics.BodyInterface_GetAngularVelocity(Bodies, BodyId(handle))));
+        }
+
+        return default;
+    }
+
     public void SetVelocity(DatumHandle handle, Vector3 velocity, Vector3 spin)
     {
         if (_entries[handle.Index] is { Kind: BodyKind.Moving } entry && entry.Handle == handle)

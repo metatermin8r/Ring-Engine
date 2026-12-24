@@ -48,18 +48,6 @@ public sealed class VehicleSystem
     /// <summary>How near an actor has to be to get into a vehicle by itself, when a script has not said.</summary>
     internal const float UsualEnterableDistance = 12;
 
-    /// <summary>How near a vehicle's box someone has to be to count as touching it. Their body is kept just clear of it.</summary>
-    private const float Touching = 0.15f;
-
-    /// <summary>Someone whose feet are no lower than this below its top is standing on it, and is not in its way.</summary>
-    private const float StandingOnIt = 0.3f;
-
-    /// <summary>How long a vehicle cannot hurt someone who has just got out of it. Halo: Combat Evolved's 90 ticks.</summary>
-    private const float SecondsSparedAfterLeaving = 3;
-
-    /// <summary>How much of the throw is upwards. After Halo: Combat Evolved, which adds 0.8.</summary>
-    private const float Lift = 0.5f;
-
     /// <summary>A rider's middle is this far above where their feet go when they get out.</summary>
     private const float ExitDrop = 4;
 
@@ -133,72 +121,21 @@ public sealed class VehicleSystem
     {
         CollisionDamageTag? rules = tag.CollisionDamage.Tag ?? _world.Level.Globals.CollisionDamage.Tag;
         DamageEffectTag? damage = _world.Level.Globals.VehicleKilledUnitDamage.Tag;
-        if (rules is null || damage is null || vehicle.Velocity.Length() < rules.MinimumVelocity)
+        if (rules is null || damage is null || !tag.CausesCollisionDamage || vehicle.Velocity.Length() < rules.MinimumVelocity)
         {
             return;
         }
 
         DatumHandle handle = vehicle.Object;
-        (Vector3 velocity, Vector3 spin) = (vehicle.Velocity, vehicle.Spin);
         ObjectData body = _world.Objects.Get(handle);
-        Vector3 half = tag.Size / 2;
         DatumHandle driver = FindDriver(handle);
-        Team side = driver.IsNone ? Team.None : _world.Bipeds.Get(driver).Team;
-        float strength = driver.IsNone ? 1 : _world.Bipeds.FindDamageScale(driver);
-        foreach (DatumHandle details in _world.State.Bipeds)
-        {
-            BipedData biped = _world.State.Bipeds.Get(details);
-            if (biped.IsDead || biped.IsSeated
-                || (biped.LeftVehicle == handle && _world.Tick - biped.LeftVehicleAt < EngineInfo.ToTicks(SecondsSparedAfterLeaving)))
-            {
-                continue;
-            }
+        Vector3 given = Collisions.HitBipeds(_world, new Hitter(
+            handle, body.Position, body.Rotation, tag.Size / 2, vehicle.Velocity, vehicle.Spin, tag.Mass, driver,
+            driver.IsNone ? Team.None : _world.Bipeds.Get(driver).Team,
+            driver.IsNone ? 1 : _world.Bipeds.FindDamageScale(driver), Reach: 0), rules, damage);
 
-            // Where they are as the vehicle sees it, to compare with its box.
-            var bipedTag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
-            Vector3 place = _world.Objects.Get(biped.Object).Position;
-            Vector3 local = Vector3.Transform(place - body.Position, Quaternion.Conjugate(body.Rotation));
-            float halfHeight = bipedTag.Size.Y / 2;
-            if (local.Y - halfHeight > half.Y - StandingOnIt || local.Y + halfHeight < -half.Y)
-            {
-                continue;
-            }
-
-            var gap = new Vector2(local.X - Math.Clamp(local.X, -half.X, half.X), local.Z - Math.Clamp(local.Z, -half.Z, half.Z));
-            float distance = gap.Length();
-            if (distance > bipedTag.Radius + Touching)
-            {
-                continue;
-            }
-
-            // Which way they are from it: straight out from the side they are against, or from its middle if they are somehow inside.
-            Vector3 away = distance > 0.001f ? new Vector3(gap.X, 0, gap.Y) / distance : new Vector3(local.X, 0, local.Z);
-            away = away.LengthSquared() > 1e-6f ? Vector3.Normalize(Vector3.Transform(away, body.Rotation)) : Vector3.UnitY;
-
-            // How fast that part of the vehicle is coming at them.
-            float closing = Vector3.Dot(velocity + Vector3.Cross(spin, place - body.Position) - biped.Velocity, away);
-            float scale = rules.FindScale(closing) * strength;
-            if (!driver.IsNone && !_world.Actors.Allegiances.AreEnemies(side, biped.Team))
-            {
-                scale *= rules.FriendlyScale;
-            }
-
-            if (scale <= 0)
-            {
-                continue;
-            }
-
-            Vector3 thrown = (away + Vector3.UnitY * Lift) * (closing * rules.PushScale);
-            _world.Bipeds.Hurt(biped.Object, new DamageHit
-            {
-                Effect = damage,
-                Amount = Damage.Pick(_world, damage, 1) * scale,
-                Push = thrown * bipedTag.Mass,
-                Point = place,
-                Attacker = driver,
-                Team = side,
-            });
-        }
+        // It loses what it gave them, which for anything as heavy as a vehicle is very little.
+        vehicle.Velocity -= given / tag.Mass;
     }
 
     /// <summary>
@@ -210,7 +147,8 @@ public sealed class VehicleSystem
     {
         aside = Vector3.Zero;
         if (!IsVehicle(vehicle) || FindCollisionDamage(vehicle) is not CollisionDamageTag rules
-            || _world.Level.Globals.VehicleKilledUnitDamage.Tag is null)
+            || _world.Level.Globals.VehicleKilledUnitDamage.Tag is null
+            || !((VehicleTag)_world.Objects.GetDefinition(vehicle)).CausesCollisionDamage)
         {
             return false;
         }
@@ -374,13 +312,19 @@ public sealed class VehicleSystem
             var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle.Object);
             DropRiders(ref vehicle, tag);
             LeaveWithTheDriver(ref vehicle);
-            Step(ref vehicle, tag);
+            Step(ref vehicle, tag, out Crash crash);
             RunInto(ref vehicle, tag);
             AimWeapon(ref vehicle, tag);
+
+            // Last, because a crash can destroy it, and then there is nothing left here to work on.
+            Collide(vehicle.Object, tag, crash);
         }
     }
 
-    private void Step(ref VehicleData vehicle, VehicleTag tag)
+    /// <summary>What a vehicle ran into as it moved: how much speed it lost, which vehicle it hit if it was one, and how much speed that one took up.</summary>
+    private readonly record struct Crash(float Speed, DatumHandle Into, float Theirs);
+
+    private void Step(ref VehicleData vehicle, VehicleTag tag, out Crash crash)
     {
         const float Tick = EngineInfo.SecondsPerTick;
         ref ObjectData body = ref _world.State.Objects.Get(vehicle.Object);
@@ -492,7 +436,7 @@ public sealed class VehicleSystem
         vehicle.Spin += Vector3.Transform(turning, rotation) * Tick;
         vehicle.Spin *= MathF.Max(1 - SpinDamping * Tick, 0);
         Right(ref vehicle, up);
-        Move(ref vehicle, tag, ref body, center);
+        Move(ref vehicle, tag, ref body, center, out crash);
         _world.Physics.MoveVehicle(vehicle.Object);
     }
 
@@ -507,12 +451,14 @@ public sealed class VehicleSystem
     /// Moves a vehicle by its speed and spin, unless that would take one of its
     /// mass points through something solid. Then, as in Halo, it loses the speed
     /// that took it there and tries again, and if it still cannot move it stays
-    /// where it is for this tick.
+    /// where it is for this tick. Another vehicle is solid too, and the two share
+    /// the speed they met at by their weights, so a heavy one shoves a light one along.
     /// </summary>
-    private void Move(ref VehicleData vehicle, VehicleTag tag, ref ObjectData body, Vector3 center)
+    private void Move(ref VehicleData vehicle, VehicleTag tag, ref ObjectData body, Vector3 center, out Crash crash)
     {
         const float Tick = EngineInfo.SecondsPerTick;
         const int Tries = 3;
+        crash = default;
         Quaternion rotation = body.Rotation;
         for (int attempt = 0; attempt < Tries; attempt++)
         {
@@ -529,7 +475,7 @@ public sealed class VehicleSystem
                 float distance = step.Length();
                 if (distance > 1e-6f)
                 {
-                    blocked = RayCaster.Cast(_world, from, step / distance, distance, RayTarget.Scenery, point.Radius * SolidShare);
+                    blocked = Sweep(vehicle.Object, from, step / distance, distance, point.Radius * SolidShare);
                 }
             }
 
@@ -539,11 +485,185 @@ public sealed class VehicleSystem
                 return;
             }
 
-            // It keeps what speed it has along the wall, and half its spin.
-            float into = Vector3.Dot(vehicle.Velocity, wall.Normal);
-            vehicle.Velocity -= wall.Normal * Math.Min(into, 0);
+            if (!wall.IsStructure && IsVehicle(wall.Handle))
+            {
+                // Each takes up its share of the speed they met at: the lighter one more of it.
+                ref VehicleData other = ref Pool.Get(_world.Objects.Get(wall.Handle).Details);
+                float weight = ((VehicleTag)_world.Objects.GetDefinition(wall.Handle)).Mass;
+                float closing = -Vector3.Dot(vehicle.Velocity - other.Velocity, wall.Normal);
+                if (closing > 0)
+                {
+                    float mine = closing * weight / (tag.Mass + weight);
+                    float theirs = closing - mine;
+                    vehicle.Velocity += wall.Normal * mine;
+                    other.Velocity -= wall.Normal * theirs;
+                    crash = mine > crash.Speed ? new Crash(mine, wall.Handle, theirs) : crash;
+                }
+            }
+            else
+            {
+                // It keeps what speed it has along the wall.
+                float into = Vector3.Dot(vehicle.Velocity, wall.Normal);
+                vehicle.Velocity -= wall.Normal * Math.Min(into, 0);
+                crash = -into > crash.Speed ? new Crash(-into, DatumHandle.None, 0) : crash;
+            }
+
+            // And half its spin.
             vehicle.Spin *= 0.5f;
         }
+    }
+
+    /// <summary>
+    /// What a mass point would run into on its way: the level, solid scenery, or
+    /// another vehicle. A vehicle it is already inside does not count, so that two
+    /// that have been put on top of each other can drive apart.
+    /// </summary>
+    private RayHit? Sweep(DatumHandle self, Vector3 from, Vector3 direction, float distance, float radius)
+    {
+        RayHit? hit = RayCaster.Cast(_world, from, direction, distance, RayTarget.Ground, radius, self);
+        if (hit is RayHit { IsStructure: false } found && IsVehicle(found.Handle))
+        {
+            ObjectData other = _world.Objects.Get(found.Handle);
+            Vector3 half = ((VehicleTag)_world.Objects.GetDefinition(found.Handle)).Size / 2 + new Vector3(radius);
+            Vector3 local = Vector3.Transform(from - other.Position, Quaternion.Conjugate(other.Rotation));
+            if (MathF.Abs(local.X) <= half.X && MathF.Abs(local.Y) <= half.Y && MathF.Abs(local.Z) <= half.Z)
+            {
+                return RayCaster.Cast(_world, from, direction, distance, RayTarget.Scenery, radius);
+            }
+        }
+
+        return hit;
+    }
+
+    // ---- Being hurt ----
+
+    /// <summary>
+    /// Has a crash cost something: the vehicle is hurt by how much speed it lost,
+    /// as its collision damage tag says, and so is a vehicle it ran into, by how
+    /// much that one took up. Their riders take their share. Each driver is
+    /// blamed for what happens to the other.
+    /// </summary>
+    private void Collide(DatumHandle handle, VehicleTag tag, in Crash crash)
+    {
+        if (crash.Speed <= 0 || !tag.CausesCollisionDamage || FindCollisionDamage(handle) is not CollisionDamageTag rules)
+        {
+            return;
+        }
+
+        GlobalsTag globals = _world.Level.Globals;
+        DamageEffectTag? damage = crash.Into.IsNone ? globals.VehicleEnvironmentCollisionDamage.Tag : globals.VehicleCollisionDamage.Tag;
+        float mine = rules.FindScale(crash.Speed);
+        float theirs = crash.Into.IsNone ? 0 : rules.FindScale(crash.Theirs);
+        if (damage is null || (mine <= 0 && theirs <= 0))
+        {
+            return;
+        }
+
+        Vector3 at = _world.Objects.Get(handle).Position;
+        DatumHandle driver = FindDriver(handle);
+        DatumHandle otherDriver = crash.Into.IsNone ? DatumHandle.None : FindDriver(crash.Into);
+        float most = Damage.Pick(_world, damage, 1);
+        _world.Effects.Create(rules.Effect.Slot, at, Vector3.UnitY);
+        if (theirs > 0)
+        {
+            Hurt(crash.Into, new DamageHit
+            {
+                Effect = damage,
+                Amount = most * theirs,
+                IsDirect = true,
+                Point = at,
+                Attacker = driver,
+                Team = _world.Bipeds.FindTeam(driver),
+            });
+        }
+
+        if (mine > 0)
+        {
+            Hurt(handle, new DamageHit
+            {
+                Effect = damage,
+                Amount = most * mine,
+                IsDirect = true,
+                Point = at,
+                Attacker = otherDriver,
+                Team = _world.Bipeds.FindTeam(otherDriver),
+            });
+        }
+    }
+
+    /// <summary>
+    /// Hurts a vehicle. A hit that lands on it passes a share to its driver and to
+    /// any player riding in it, as in Halo: Combat Evolved. One with health is
+    /// destroyed when it has taken that much. One without, like Halo's jeep,
+    /// never is. An explosion throws it as well.
+    /// </summary>
+    internal void Hurt(DatumHandle handle, in DamageHit hit)
+    {
+        if (!IsVehicle(handle))
+        {
+            return;
+        }
+
+        var tag = (VehicleTag)_world.Objects.GetDefinition(handle);
+        ref VehicleData vehicle = ref Pool.Get(_world.Objects.Get(handle).Details);
+        vehicle.Velocity += hit.Push / tag.Mass;
+        float amount = hit.Amount * (hit.Effect?.FindModifier(tag.Material) ?? 1);
+        if (amount <= 0)
+        {
+            return;
+        }
+
+        if (hit.IsDirect && tag.RiderDamageFraction > 0)
+        {
+            // What is passed on lands nowhere in particular on them, so no part of them counts as hit.
+            DatumHandle driver = FindDriver(handle);
+            VehicleRiders riders = vehicle.Riders;
+            for (int i = 0; i < GameState.MaxSeats; i++)
+            {
+                if (!riders[i].IsNone && (riders[i] == driver || riders[i] == _world.State.Player.Biped) && _world.Bipeds.IsAlive(riders[i]))
+                {
+                    _world.Bipeds.Hurt(riders[i], new DamageHit
+                    {
+                        Effect = hit.Effect,
+                        Amount = hit.Amount * tag.RiderDamageFraction,
+                        Point = hit.Point,
+                        Attacker = hit.Attacker,
+                        Team = hit.Team,
+                    });
+                }
+            }
+        }
+
+        if (tag.Health <= 0)
+        {
+            return;
+        }
+
+        vehicle.Damage += amount;
+        if (vehicle.Damage >= tag.Health)
+        {
+            Destroy(handle, tag);
+        }
+    }
+
+    /// <summary>How much of its health a vehicle has left, from 1 down to 0. Always 1 for one that cannot be destroyed.</summary>
+    public float FindHealth(DatumHandle vehicle)
+    {
+        float most = IsVehicle(vehicle) ? ((VehicleTag)_world.Objects.GetDefinition(vehicle)).Health : 0;
+        return most > 0 ? Math.Clamp(1 - Get(vehicle).Damage / most, 0, 1) : 1;
+    }
+
+    /// <summary>Its riders get out, something appears where it was, and it is gone.</summary>
+    private void Destroy(DatumHandle handle, VehicleTag tag)
+    {
+        VehicleRiders riders = Get(handle).Riders;
+        for (int i = 0; i < GameState.MaxSeats; i++)
+        {
+            Exit(riders[i]);
+        }
+
+        _world.Effects.Create(tag.DestroyedEffect.Slot, _world.Objects.Get(handle).Position, Vector3.UnitY);
+        _world.Objects.Destroy(handle);
     }
 
     // ---- Turning it back over ----

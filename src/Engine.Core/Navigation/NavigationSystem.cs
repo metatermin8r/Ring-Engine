@@ -283,8 +283,102 @@ public sealed class NavigationSystem
         float open = off > SharpTurn ? throttle.Min
             : isLast && tag.AiDecelerationDistance > 0 ? Math.Clamp(distance / tag.AiDecelerationDistance, throttle.Min, throttle.Max)
             : throttle.Max;
+        // Round whoever and whatever is on the line to where it is going, slowly: it heads for a line that
+        // passes beside them, and holds that until they are behind it.
+        float speed = _world.Vehicles.Get(vehicle).Velocity.Length();
+        float reach = tag.Size.Z / 2 + Math.Max(speed * SecondsAhead, LeastAhead);
+        if (distance > 0.01f && FindInTheWay(
+            biped, vehicle, body.Position, to / distance, reach, tag.Size.X / 2 + Clearance, out float ahead, out float side, out float size, out _))
+        {
+            float swerve = MathF.Atan2(tag.Size.X / 2 + size + Clearance - MathF.Abs(side), Math.Max(ahead, 1));
+            wanted += Math.Clamp(swerve, 0, MostSwerve) * (side >= 0 ? 1 : -1);
+            open = throttle.Min;
+        }
+
+        // For a person it would rather not hit who is right in front of its nose all the same, it stops.
+        float stopping = tag.Size.Z / 2 + Clearance + speed * speed / (2 * Math.Max(tag.SpeedDeceleration * BrakeStrength, 0.1f));
+        if (FindInTheWay(biped, vehicle, body.Position, Flat(forward), stopping, tag.Size.X / 2 + NoseRoom, out _, out _, out _, out bool isPerson)
+            && isPerson)
+        {
+            open = 0;
+            biped.Buttons |= PlayerButtons.Jump;
+        }
+
         (biped.Yaw, biped.Pitch) = (wanted, 0);
         biped.Move = new Vector2(0, open);
+    }
+
+    /// <summary>How far ahead a driver looks for something in its way, as time, and at least this far. And how much room it leaves beside it.</summary>
+    private const float SecondsAhead = 1.5f;
+    private const float LeastAhead = 6;
+    private const float Clearance = 0.6f;
+
+    /// <summary>How much wider than itself the space in front of its nose is that a driver stops for someone in.</summary>
+    private const float NoseRoom = 0.15f;
+
+    /// <summary>The most a driver turns off its line to go round something.</summary>
+    private const float MostSwerve = 0.7f;
+
+    /// <summary>Braking slows a vehicle this many times as fast as coasting does. The same as the vehicle's own.</summary>
+    private const float BrakeStrength = 3;
+
+    /// <summary>
+    /// The nearest thing ahead of a vehicle that its driver would rather not hit:
+    /// someone on foot who is not its enemy, or another vehicle. An enemy on foot
+    /// is not in the way. It is run down, as Halo's drivers do.
+    /// </summary>
+    /// <param name="middle">Where the vehicle is.</param>
+    /// <param name="forward">The line to look along, flat on the ground.</param>
+    /// <param name="reach">How far along it to look.</param>
+    /// <param name="width">How far either side of it to look, besides the size of whatever is there.</param>
+    /// <param name="ahead">How far along the line it is.</param>
+    /// <param name="side">How far to the right of the line it is. Negative is to the left.</param>
+    /// <param name="size">About how far it reaches from its own middle.</param>
+    private bool FindInTheWay(
+        in BipedData driver, DatumHandle vehicle, Vector3 middle, Vector3 forward, float reach, float width,
+        out float ahead, out float side, out float size, out bool isPerson)
+    {
+        (ahead, side, size, isPerson) = (float.MaxValue, 0, 0, false);
+        if (forward.LengthSquared() < 1e-6f)
+        {
+            return false;
+        }
+
+        forward = Vector3.Normalize(forward);
+        var right = new Vector3(-forward.Z, 0, forward.X);
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
+            if (other.Object == driver.Object || other.IsDead || other.IsSeated || _world.Actors.Allegiances.AreEnemies(driver.Team, other.Team))
+            {
+                continue;
+            }
+
+            Consider(_world.Objects.Get(other.Object).Position, ((BipedTag)_world.Objects.GetDefinition(other.Object)).Radius, true, ref ahead, ref side, ref size, ref isPerson);
+        }
+
+        foreach (DatumHandle details in _world.State.Vehicles)
+        {
+            DatumHandle other = _world.State.Vehicles.Get(details).Object;
+            if (other != vehicle)
+            {
+                Vector3 extent = ((VehicleTag)_world.Objects.GetDefinition(other)).Size;
+                Consider(_world.Objects.Get(other).Position, Math.Max(extent.X, extent.Z) / 2, false, ref ahead, ref side, ref size, ref isPerson);
+            }
+        }
+
+        return ahead < float.MaxValue;
+
+        void Consider(Vector3 place, float radius, bool person, ref float nearest, ref float aside, ref float extent, ref bool isOne)
+        {
+            Vector3 to = Flat(place - middle);
+            float along = Vector3.Dot(to, forward);
+            float across = Vector3.Dot(to, right);
+            if (along > 0 && along < reach + radius && MathF.Abs(across) < width + radius && along < nearest)
+            {
+                (nearest, aside, extent, isOne) = (along, across, radius, person);
+            }
+        }
     }
 
     private void Walk(PathFinder finder, ref WalkData walk, ref BipedData biped, ref int visited)

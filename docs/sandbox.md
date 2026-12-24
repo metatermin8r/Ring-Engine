@@ -270,9 +270,14 @@ The heights become speeds when the level loads, from its gravity. The game's own
 
 ### Being run over
 
-A [vehicle](vehicles.md#running-into-people) hurts and throws whoever it runs into. The
-`globals` name the damage, `vehicle_killed_unit_damage`, and the `collision_damage` tag
-that says how fast a hit has to be and how much of the damage it does.
+A [vehicle](vehicles.md#running-into-people) hurts and throws whoever it runs into, and
+so does a crate that is thrown or shoved hard enough. The `globals` name the damage,
+`vehicle_killed_unit_damage`, and the `collision_damage` tag that says how hard a hit
+has to be and how much of the damage it does. A crate tag can name rules of its own, or
+turn `causes_collision_damage` off.
+
+Vehicles can be hurt too: by shots, explosions and
+[crashes](vehicles.md#vehicles-running-into-things).
 
 ### Difficulty
 

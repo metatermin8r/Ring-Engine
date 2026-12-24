@@ -18,6 +18,8 @@ public enum RayTarget
     Scenery,
     /// <summary>What someone cannot see past: solid scenery and crates, but not people.</summary>
     Sight,
+    /// <summary>What a vehicle cannot drive through: solid scenery and other vehicles.</summary>
+    Ground,
     /// <summary>Anything that can be seen, for picking with the mouse.</summary>
     Visible,
 }
@@ -107,6 +109,7 @@ public static class RayCaster
         return target switch
         {
             RayTarget.Scenery => isSolidScenery,
+            RayTarget.Ground => isSolidScenery || data.Type == ObjectType.Vehicle,
             RayTarget.Sight => isSolidScenery || data.Type == ObjectType.Crate,
             RayTarget.Solid => isSolidScenery || data.Type is ObjectType.Crate or ObjectType.Biped or ObjectType.Vehicle,
             _ => data.Type != ObjectType.Weapon || world.State.Weapons.Get(data.Details).Owner.IsNone,

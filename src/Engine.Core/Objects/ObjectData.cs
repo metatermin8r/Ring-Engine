@@ -335,6 +335,9 @@ public struct VehicleData
     public Team EnterableTeam;
     public int EnterableAi;
 
+    /// <summary>How much damage it has taken. One with health is destroyed when this reaches it.</summary>
+    public float Damage;
+
     /// <summary>1 once someone has driven it, until it is empty. And the tick its driver left, or 0 while it has one.</summary>
     public int HadDriver;
     public int DriverGone;

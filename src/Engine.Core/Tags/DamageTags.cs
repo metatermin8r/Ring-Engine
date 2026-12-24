@@ -134,8 +134,9 @@ public enum Difficulty
 /// is Halo 3's: a tag of its own, with a default named by the globals, that maps
 /// how hard a hit is to a scale on the damage. The lowest speed and the smaller
 /// scale for friends are Reach's. Halo measures the hit as an acceleration. Here it
-/// is the speed at which the two come together, which for something as heavy as a
-/// vehicle is the same thing.
+/// is how much speed whoever is hit takes up: nearly all of the speed the two came
+/// together at if what hit them is far heavier, as a vehicle is, and little of it
+/// if it is lighter, as a small crate is.
 /// </summary>
 [Tag("collision_damage", 1)]
 public sealed class CollisionDamageTag : Tag
@@ -143,7 +144,7 @@ public sealed class CollisionDamageTag : Tag
     [TagField("Whatever does the hitting must be going at least this fast, or nothing is hurt. So nobody is hurt by walking into something parked.", Unit = "m/s", Min = 0, Max = 1_000)]
     public float MinimumVelocity { get; private set; } = 3;
 
-    [TagField("How fast the two come together: at the first of these a hit starts to hurt, and at the second it hurts as much as it can.", Unit = "m/s", Min = 0, Max = 1_000)]
+    [TagField("How much speed whoever is hit takes up: at the first of these a hit starts to hurt, and at the second it hurts as much as it can. Something far heavier than them gives them nearly all the speed the two came together at, and something lighter gives them less.", Unit = "m/s", Min = 0, Max = 1_000)]
     public TagBounds ImpactSpeed { get; private set; } = new(4, 14);
 
     [TagField("How much of the damage is done: this many times it at the first speed, and this many at the second.", Min = 0, Max = 1_000)]
@@ -152,8 +153,11 @@ public sealed class CollisionDamageTag : Tag
     [TagField("Multiplies the damage when whoever is hit is on the driver's side. 0 for none.", Min = 0, Max = 10)]
     public float FriendlyScale { get; private set; } = 0.25f;
 
-    [TagField("How hard whoever is hit is thrown, compared with being carried off at the speed they were hit at.", Min = 0, Max = 10)]
+    [TagField("How hard whoever is hit is thrown, compared with the speed they would take up anyway.", Min = 0, Max = 10)]
     public float PushScale { get; private set; } = 1.1f;
+
+    [TagField("Appears where a hit that hurts lands, which is how it is heard.")]
+    public TagReference<EffectTag> Effect { get; private set; }
 
     /// <summary>How many times the damage a hit at some speed does. 0 below the lowest speed that hurts.</summary>
     public float FindScale(float speed)
@@ -406,10 +410,16 @@ public sealed class GlobalsTag : Tag
     [TagField("Done every tick to whoever is falling that fast.")]
     public TagReference<DamageEffectTag> DistanceDamage { get; private set; }
 
-    [TagField("Done to whoever a vehicle runs into, as in Halo. How much of it depends on how hard they are hit, which the collision damage below says. With none, being run into never hurts.")]
+    [TagField("Done to whoever a vehicle or a loose object runs into, as in Halo. How much of it depends on how hard they are hit, which the collision damage below says. With none, being run into never hurts.")]
     public TagReference<DamageEffectTag> VehicleKilledUnitDamage { get; private set; }
 
-    [TagField("How hard a hit from a vehicle has to be to hurt, and how much. A vehicle can name its own. With none, being run into never hurts.")]
+    [TagField("Done to a vehicle that runs into another, and to the other, by how hard. With none, vehicles do not hurt each other.")]
+    public TagReference<DamageEffectTag> VehicleCollisionDamage { get; private set; }
+
+    [TagField("Done to a vehicle that runs into a wall or anything else that does not move, by how hard. With none, that never hurts.")]
+    public TagReference<DamageEffectTag> VehicleEnvironmentCollisionDamage { get; private set; }
+
+    [TagField("How hard a hit has to be to hurt, and how much. A vehicle or a crate can name its own. With none, being run into never hurts.")]
     public TagReference<CollisionDamageTag> CollisionDamage { get; private set; }
 
     [TagField("Appears where a melee lands on something.")]

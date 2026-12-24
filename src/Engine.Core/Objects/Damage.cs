@@ -44,6 +44,10 @@ internal static class Damage
         {
             world.Bipeds.Hurt(target, hit);
         }
+        else if (world.Objects.Get(target).Type == ObjectType.Vehicle)
+        {
+            world.Vehicles.Hurt(target, hit);
+        }
         else
         {
             world.Physics.Push(target, hit.Push, hit.Point);
@@ -75,7 +79,7 @@ internal static class Damage
         foreach (DatumHandle handle in world.Objects)
         {
             ObjectData data = world.Objects.Get(handle);
-            bool canBeHit = data.Type is ObjectType.Crate or ObjectType.Biped
+            bool canBeHit = data.Type is ObjectType.Crate or ObjectType.Biped or ObjectType.Vehicle
                 || (data.Type == ObjectType.Weapon && world.State.Weapons.Get(data.Details).Owner.IsNone);
             if (!canBeHit || IsSpared(world, damage, data, handle, owner, team))
             {

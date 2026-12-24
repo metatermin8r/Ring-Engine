@@ -465,6 +465,30 @@ constitution if it needs it, then delete the entry here.
   round people, and a sound or effect for a hit. Not seen in Builder: it was played
   through in tests only, where raiders in the yard dodged the buggy and one that was
   chased was run down. Nobody has played it.
+- **Review of crashes, vehicle health and the rest of collision damage.** Made without
+  the developer. Tag fields: on `collision_damage`, `effect`; on `vehicle`,
+  `causes_collision_damage`, `health`, `material`, `rider_damage_fraction` at 0.2 and
+  `destroyed_effect`; on `crate`, `causes_collision_damage` and `collision_damage`; on
+  `globals`, `vehicle_collision_damage` and `vehicle_environment_collision_damage`,
+  Halo: Combat Evolved's names. In the state block: the damage a vehicle has taken, 4
+  bytes a vehicle. Rules chosen here: a hit is now measured as the speed whoever is
+  hit takes up, by the two weights, which changed the buggy's own hits by about 6%;
+  whatever hits someone loses the speed it gave; crates throw upwards as vehicles
+  do; a crate only hits sideways, and nobody is blamed for one; vehicles stop each
+  other outright and share speed in a straight line, with no spin; a vehicle already
+  inside another is let out; a crash is the speed lost to a wall or another vehicle,
+  hard landings included; shots and explosions hurt vehicles too, and explosions
+  throw them; a share of a direct hit goes to the driver and to player riders; a
+  destroyed vehicle is removed, with its riders put out unhurt; a driver steers by
+  the line to its next corner, 0.6 m clear, at its lowest throttle, and stops only
+  for a person within its stopping distance dead ahead; and enemies are run down.
+  Content: the buggy has 1,500 health and is heavy armor; rifle and pistol bullets
+  now do a quarter to heavy armor, which nothing else uses; a crash does up to 100;
+  one new stand-in sound and effect; three crates in the yard; a third HUD bar for
+  the vehicle. Not built: a wreck, a blast on destruction, spin from a crash, crates
+  that hurt from above, Halo's pass-through penalty, and actors on foot walking
+  round a parked vehicle. Not seen in Builder: played through in tests only, where
+  the yard's patrol went round the player standing in its way. Nobody has played it.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their
