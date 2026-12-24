@@ -362,7 +362,7 @@ public sealed class PreviewTests : IDisposable
         poser.FindBones(body, default, bones);
         Matrix4x4 hand = poser.FindMarker(body, body.FindMarker("right hand"));
 
-        Assert.Null(poser.FindHeld(body, "left hand", rifle, "grip"));
+        Assert.Null(poser.FindHeld(body, "tail", rifle, "grip"));
 
         // With no such grip, or nothing held, the place is the hand itself.
         AssertNear(hand, poser.FindHeld(body, "right hand", rifle, "handle")!.Value);

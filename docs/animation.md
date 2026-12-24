@@ -96,9 +96,10 @@ after that.
   to go on running, and a stagger should move the whole body. A character with no such
   clips takes its hits without a sign.
 
-## The three layers
+## The layers
 
-The layers are fixed, as in Halo, and the same for every character:
+The layers are fixed, as in Halo, and the same for every character. There are three for
+clips, and a fourth that [reaches for the weapon](#hands-that-reach-the-weapon):
 
 1. **Underneath,** a clip for the whole body: standing, moving or in the air.
 2. **Laid over it,** one clip that plays once: a shot, a reload, a throw, a start of
@@ -155,6 +156,43 @@ marker of that name, shows the spare behind the character as it always was.
 
 A marker can be added to a model by hand in Lifeworker, for a model that came without
 one.
+
+### Hands that reach the weapon
+
+A held weapon is pinned to one hand. The other only meets it if the clip happened to put
+it there, which a clip made for another weapon will not. So, as in Halo, the animation
+graph can name limbs that reach for the weapon whatever the clip does. Each kind of
+weapon in it has `ik_points`, up to four:
+
+| Field | Meaning |
+|---|---|
+| `marker` | A marker on the character, such as `left hand` |
+| `attach_to_marker` | The marker on the weapon that it is pulled onto |
+
+After the clips have been worked out, the two bones above the marker's bone are bent so
+that the marker lands on the weapon's: for a hand, the upper arm and the forearm. Two
+bones can be solved exactly, so there is nothing to tune.
+
+- The elbow stays on the side the clip had it.
+- The hand is turned to match the weapon's marker, so turn that marker to turn the hand.
+- If the weapon's marker is out of reach, the arm goes straight towards it and stops.
+- While a clip that is laid over the others is moving the arm, as reloading and throwing
+  do, the arm lets go by as much as that clip has taken over, and comes back after.
+- A weapon with no marker of that name is held as the clip has it.
+
+A weapon's first-person clips have the same block for the player's arms,
+`first_person_ik_points`, on the graph itself.
+
+It is set by hand in Lifeworker and kept when the clips are imported again. In
+Lifeworker's view, untick **Reach** to see the clip bare, with the hand wherever it
+left it. None of this is known to the simulation: it changes what is drawn and nothing
+else.
+
+In the repository, the trooper's left hand reaches a `left hand` marker on the rifle and
+on the pistol. It has no clips for a pistol and holds one as it would a rifle, which used
+to leave its left hand in the air. The rifle's marker is just ahead of the trigger and
+not along the barrel, because the trooper's arms are too short to reach further. The
+first-person clips were made against their weapons, so they name no points.
 
 **A marker belongs to whoever moved it last.** Each has a tick, `from_source`:
 
@@ -230,6 +268,7 @@ beside its fields. It shows the character in any of its clips, with a weapon in 
 | Aim up and down | Drag **Aim**. |
 | Change who is shown, or what they carry | **Shown with** picks a biped, **In hand** a weapon, and **Stowed** the spare. |
 | See the skeleton | Tick **Bones**. |
+| See a clip without the hand reaching for the weapon | Untick **Reach**. It is only there when the weapon in hand has somewhere to reach. |
 
 The view asks the same code as the game where every bone is, so what it shows is what
 the game shows.
@@ -497,8 +536,9 @@ different skeletons and runs each through the same level.
 - Halo's footsteps go through a tag that picks an effect by what is underfoot: dirt,
   metal, water. Our surfaces have no materials yet, so a biped names one effect.
 - Halo's clips also mark a key frame and a frame for a sound. Ours mark only the feet.
-- Halo pulls a hand onto the weapon with IK points. Ours does not yet: the weapon is
-  pinned to the right hand, and the left hand goes wherever the clip puts it.
+- Halo: Combat Evolved pulls a hand onto the weapon with IK points, and so do we, with
+  its two fields. Later games have IK that a clip switches on and off with marked
+  frames. Ours lets go while a clip that is laid over has the arm, with nothing to mark.
 - Halo's animators worked in their own program with the weapon in the scene, and
   exported by hand. Open in Blender, and saving to come back, go past that.
 - Halo has one first-person hands model for the whole game. Ours is named by the biped.

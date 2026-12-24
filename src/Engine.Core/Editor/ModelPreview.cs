@@ -52,6 +52,9 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
     private bool _showGrid = true;
     private bool _showBones;
     private bool _showMarkers = true;
+
+    /// <summary>True to have limbs reach the weapon in hand, as in the game. False to see the clip as it was made.</summary>
+    private bool _reaches = true;
     private bool _useOwnAxes = true;
     private ImGuizmoOperation _tool = ImGuizmoOperation.Translate;
     private Matrix4x4 _dragged;
@@ -262,6 +265,11 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         if (scene.Held is ModelTag held)
         {
             _heldPlace = _poser.FindHeld(model, scene.Hand, held, scene.Grip);
+            if (_reaches && _heldPlace is Matrix4x4 place && model.HasSkeleton && held.FindDataProblem() is null)
+            {
+                _poser.ReachFor(model, scene.IkPoints, held, place, _bones);
+            }
+
             if (held.HasSkeleton)
             {
                 _heldPoser.FindBones(held, default, _heldBones);
@@ -599,6 +607,13 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
         ImGui.SameLine();
         ImGui.Checkbox("Markers", ref _showMarkers);
         ImGui.SameLine();
+        if (scene.IkPoints.Count > 0)
+        {
+            // Off shows the clip bare, with the limbs wherever it left them.
+            ImGui.Checkbox("Reach", ref _reaches);
+            ImGui.SameLine();
+        }
+
         if (ImGui.Button("Frame it"))
         {
             state.IsFramed = false;

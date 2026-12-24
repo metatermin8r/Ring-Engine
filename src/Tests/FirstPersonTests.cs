@@ -365,10 +365,10 @@ public sealed class FirstPersonTests : IDisposable
         using JsonDocument json = JsonDocument.Parse(job.ToJson());
         Assert.Equal(60, json.RootElement.GetProperty("camera").GetProperty("field_of_view").GetDouble(), 3);
 
-        // The arms opened by themselves are their own file, with their marker and no clips of their own.
+        // The arms opened by themselves are their own file, with their markers and no clips of their own.
         BlenderJob alone = BlenderJob.Make(Library, PreviewScene.Make(Library, Library.Load(Arms)!, null, PreviewScene.NoWeapon), -1, 0, out _)!;
         Assert.EndsWith(Path.Combine("trooper", "arms.blend"), alone.WorkingFile, StringComparison.Ordinal);
-        Assert.Equal("right hand", Assert.Single(alone.Markers).Name);
+        Assert.Equal(["right hand", "left hand"], alone.Markers.Select(marker => marker.Name));
         Assert.Empty(alone.Helpers);
 
         // A character seen from outside gets no camera.

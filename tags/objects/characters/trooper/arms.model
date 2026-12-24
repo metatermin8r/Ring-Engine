@@ -67,6 +67,13 @@
       "position": [0, -0.05, 0],
       "rotation": [0, 0, 0],
       "from_source": true
+    },
+    {
+      "name": "left hand",
+      "node": 6,
+      "position": [0, -0.05, 0],
+      "rotation": [0, 0, 0],
+      "from_source": false
     }
   ],
   "geometry": { "bytes": 7352, "hash": "358b59c06601aa22" }

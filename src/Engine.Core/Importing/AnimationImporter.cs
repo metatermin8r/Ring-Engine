@@ -365,7 +365,8 @@ public sealed partial class Importer
                     ("action", slot.Action), ("animation", slot.Clip))));
                 AnimationWeapon? before = existing.Units.FirstOrDefault(unit => unit.Label == label)?.Weapons.FirstOrDefault(set => set.Label == weapon);
                 TagStruct set = Set(weapons.Element, weapons.Element.Create(), ("label", weapon), ("animations", filled));
-                sets.Add(before is null ? set : Set(weapons.Element, set, ("grip_marker", before.GripMarker), ("hand_marker", before.HandMarker)));
+                sets.Add(before is null ? set
+                    : Set(weapons.Element, set, ("grip_marker", before.GripMarker), ("hand_marker", before.HandMarker), ("ik_points", before.IkPoints)));
             }
 
             ITagBlock answers = damage.EmptyBlock!.With(deaths.Select(slot => Set(damage.Element!, damage.Element!.Create(),

@@ -272,6 +272,12 @@
               "action": "panic",
               "animation": 9
             }
+          ],
+          "ik_points": [
+            {
+              "marker": "left hand",
+              "attach_to_marker": "left hand"
+            }
           ]
         }
       ],
@@ -328,6 +334,7 @@
     }
   ],
   "first_person": [],
+  "first_person_ik_points": [],
   "device_position": -1,
   "device_power": -1,
   "frames": { "bytes": 307504, "hash": "7c227b84cf47f0cf" }

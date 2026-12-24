@@ -128,6 +128,9 @@ public sealed class AnimationGraphTag : Tag
     [TagField("For a weapon's first-person clips: which clip the player's arms play for what. A clip named first-person idle goes in the slot for idle.", MaxCount = 16, IsImported = true)]
     public TagBlock<FirstPersonSlot> FirstPerson { get; private set; } = TagBlock<FirstPersonSlot>.Empty;
 
+    [TagField("For a weapon's first-person clips: where on the weapon the player's arms reach to. See the same block on a stance's weapon.", MaxCount = 4)]
+    public TagBlock<AnimationIkPoint> FirstPersonIkPoints { get; private set; } = TagBlock<AnimationIkPoint>.Empty;
+
     [TagField("For a machine: the clip that is looked up by how open it is, from its first frame for shut to its last for open. -1 for none. A clip named device position goes here.", IndexOf = nameof(Animations), IsImported = true)]
     public int DevicePosition { get; private set; } = -1;
 
@@ -388,6 +391,11 @@ public sealed class AnimationGraphTag : Tag
     public (string Hand, string Grip) FindMarkers(string unit, string weapon) =>
         FindSet(unit, weapon) is AnimationWeapon held ? (held.HandMarker, held.GripMarker) : (ModelTag.HandMarker, ModelTag.GripMarker);
 
+    /// <summary>Where a character's limbs reach to on a weapon of some kind, for a stance. None if it has no clips for either.</summary>
+    /// <param name="weapon">The weapon's label.</param>
+    public TagBlock<AnimationIkPoint> FindIkPoints(string unit, string weapon) =>
+        FindSet(unit, weapon) is AnimationWeapon held ? held.IkPoints : TagBlock<AnimationIkPoint>.Empty;
+
     /// <summary>The clip the player's arms play for something, or -1 if this graph has none for it.</summary>
     public int FindFirstPerson(FirstPersonAction action)
     {
@@ -559,6 +567,22 @@ public sealed class AnimationWeapon : TagStruct
 
     [TagField("Which clip is played for each thing the character can be doing.", MaxCount = 64, IsImported = true)]
     public TagBlock<AnimationSlot> Animations { get; private set; } = TagBlock<AnimationSlot>.Empty;
+
+    [TagField("Limbs that reach for the weapon whatever the clip does, as in Halo: such as the left hand, to hold the barrel. Importing again keeps what you put here.", MaxCount = 4)]
+    public TagBlock<AnimationIkPoint> IkPoints { get; private set; } = TagBlock<AnimationIkPoint>.Empty;
+}
+
+/// <summary>
+/// A marker on a character that is pulled onto a marker on the weapon it holds, by
+/// bending the two bones above it. The fields are Halo's.
+/// </summary>
+public sealed class AnimationIkPoint : TagStruct
+{
+    [TagField("The marker on the character's model, such as left hand. The bone it is on and the two above that are the ones that move.")]
+    public string Marker { get; private set; } = "";
+
+    [TagField("The marker on the weapon's model that it is pulled onto. A weapon with no marker of this name is held as the clip has it.")]
+    public string AttachToMarker { get; private set; } = "";
 }
 
 public sealed class FirstPersonSlot : TagStruct

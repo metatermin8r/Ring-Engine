@@ -224,6 +224,12 @@ public sealed record PreviewScene(
             model, warning is null ? graph : null, null, "", ModelTag.HandMarker, ModelTag.GripMarker, null, "", warning, IsDevice: true);
     }
 
+    /// <summary>Where the model's limbs reach to on the weapon it holds, as the game would have them. None if it holds nothing.</summary>
+    public TagBlock<AnimationIkPoint> IkPoints =>
+        Graph is null || Held is null ? TagBlock<AnimationIkPoint>.Empty
+        : IsFirstPerson ? Graph.FirstPersonIkPoints
+        : Graph.FindIkPoints(AnimationGraphTag.Standing, Label);
+
     /// <summary>The clip that aiming is looked up in, or -1.</summary>
     public int AimClip => IsFirstPerson ? -1 : Graph?.FindExactly(AnimationGraphTag.Standing, Label, AnimationAction.AimStill) ?? -1;
 

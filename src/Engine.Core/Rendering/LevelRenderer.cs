@@ -224,6 +224,12 @@ public sealed class LevelRenderer : IDisposable
         ModelTag? held = ownModel ?? (tag.Model.Slot?.State == TagState.Loaded && tag.Model.Tag?.FindDataProblem() is null ? tag.Model.Tag : null);
         _poser.FindBones(hands, playing, _bones);
         System.Numerics.Matrix4x4? place = _poser.FindHeld(hands, ModelTag.HandMarker, held, ModelTag.GripMarker);
+        if (place is not null && held is not null && playing.Graph is { FirstPersonIkPoints: { Count: > 0 } points })
+        {
+            // The other hand goes to the weapon, wherever the clip left it.
+            _poser.ReachFor(hands, points, held, place.Value, _bones);
+        }
+
         if (GetModelMesh(hands) is Mesh { IsEmpty: false } mesh)
         {
             DrawPosed(hands, mesh, _bones, eye);
@@ -330,7 +336,31 @@ public sealed class LevelRenderer : IDisposable
         }
 
         _poser.FindBones(model, playing, _bones);
+        if (tag is BipedTag holder)
+        {
+            ReachForWeapon(clock.World, handle, holder, model);
+        }
+
         return world;
+    }
+
+    /// <summary>Has a biped's limbs reach the weapon in its hands, where its clips for that kind of weapon say they do. Its bones have just been worked out.</summary>
+    private void ReachForWeapon(World world, DatumHandle handle, BipedTag biped, ModelTag body)
+    {
+        BipedData carrier = world.Bipeds.Get(handle);
+        if (biped.AnimationGraph.Tag is not AnimationGraphTag graph || !world.Objects.Exists(carrier.Weapon)
+            || world.Objects.GetDefinition(carrier.Weapon) is not WeaponTag weapon
+            || graph.FindIkPoints(AnimationGraphTag.Standing, weapon.Label) is not { Count: > 0 } points
+            || weapon.Model is not { Slot.State: TagState.Loaded, Tag: ModelTag held } || held.FindDataProblem() is not null)
+        {
+            return;
+        }
+
+        (string hand, string grip) = graph.FindMarkers(AnimationGraphTag.Standing, weapon.Label);
+        if (_poser.FindHeld(body, hand, held, grip) is System.Numerics.Matrix4x4 place)
+        {
+            _poser.ReachFor(body, points, held, place, _bones);
+        }
     }
 
     /// <summary>Draws a model with its bones where they have been worked out to be. Every model is drawn through here.</summary>

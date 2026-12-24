@@ -512,10 +512,18 @@ public sealed class AnimationTests : IDisposable
         Assert.Contains("\"hand_marker\": \"right hand\"", text, StringComparison.Ordinal);
         File.WriteAllText(file, text
             .Replace("\"hand_marker\": \"right hand\"", "\"hand_marker\": \"left hand\"", StringComparison.Ordinal)
-            .Replace("\"grip_marker\": \"grip\"", "\"grip_marker\": \"stock\"", StringComparison.Ordinal));
+            .Replace("\"grip_marker\": \"grip\"", "\"grip_marker\": \"stock\"", StringComparison.Ordinal)
+            .Replace("\"ik_points\": []", "\"ik_points\": [{ \"marker\": \"left hand\", \"attach_to_marker\": \"barrel\" }]", StringComparison.Ordinal)
+            .Replace("\"first_person_ik_points\": []", "\"first_person_ik_points\": [{ \"marker\": \"a\", \"attach_to_marker\": \"b\" }]", StringComparison.Ordinal));
         Importer.ImportAnimations(NewLibrary(), Path.Combine(_folder, "clips"), "rig", "clips");
         graph = (AnimationGraphTag)NewLibrary().Load("rig.animation_graph")!.Tag;
         Assert.Equal(("left hand", "stock"), graph.FindMarkers("stand", "rifle"));
+
+        // So are the limbs that reach for it, which are set by hand as well.
+        AnimationIkPoint point = Assert.Single(graph.FindIkPoints("stand", "rifle"));
+        Assert.Equal(("left hand", "barrel"), (point.Marker, point.AttachToMarker));
+        Assert.Equal("a", Assert.Single(graph.FirstPersonIkPoints).Marker);
+        Assert.Empty(new AnimationGraphTag().FindIkPoints("stand", "rifle"));
 
         // A weapon it has no clips for is held the way its first is, as its clips are.
         Assert.Equal(("left hand", "stock"), graph.FindMarkers("stand", "pistol"));

@@ -50,7 +50,8 @@ public readonly record struct FirstPersonState(
 /// </summary>
 /// <remarks>
 /// The layers are fixed, as Law 9 asks: a clip underneath for the whole body, one
-/// clip laid over it on the bones that clip moves, and then the turn that aiming adds.
+/// clip laid over it on the bones that clip moves, then the turn that aiming adds,
+/// and last a limb bent to reach the weapon it holds.
 /// </remarks>
 public sealed class Poser
 {
@@ -65,6 +66,17 @@ public sealed class Poser
     private readonly NodePose[] _other = new NodePose[ModelTag.MaxNodes];
     private readonly NodePose[] _custom = new NodePose[ModelTag.MaxNodes];
     private readonly Matrix4x4[] _world = new Matrix4x4[ModelTag.MaxNodes];
+    private readonly Matrix4x4[] _local = new Matrix4x4[ModelTag.MaxNodes];
+
+    // What the last call to FindBones laid over the pose, so that a limb can let go of the weapon while a clip moves it.
+    private AnimationGraphTag? _overGraph;
+    private int[]? _overMap;
+    private int _over = -1;
+    private float _overShare;
+    private AnimationGraphTag? _customGraph;
+    private int[]? _customMap;
+    private int _customClip = -1;
+    private float _customShare;
     private readonly Dictionary<(ModelTag Model, AnimationGraphTag Graph), int[]?> _maps = [];
 
     /// <summary>Where every bone of a clip is at some time, compared with its parent.</summary>
@@ -98,6 +110,7 @@ public sealed class Poser
         AnimationGraphTag? graph = playing.Graph;
         int[]? map = graph is null ? null : FindMap(model, graph);
         bool isPlaying = map is not null && (uint)playing.Animation < (uint)graph!.Animations.Count;
+        (_overGraph, _overMap, _over, _overShare) = (graph, map, -1, 0);
         if (isPlaying)
         {
             Sample(graph!, playing.Animation, playing.Seconds, _pose, loops: !playing.Holds);
@@ -130,6 +143,8 @@ public sealed class Poser
             customMap = null;
         }
 
+        (_customGraph, _customMap, _customClip, _customShare) =
+            (custom, customMap, playing.Custom, customMap is null ? 0 : Math.Min(playing.CustomShare, 1));
         ReadOnlySpan<ModelNodeData> nodes = model.NodeData;
         for (int i = 0; i < nodes.Length; i++)
         {
@@ -142,9 +157,142 @@ public sealed class Poser
 
             Matrix4x4 local = pose.ToMatrix();
             int parent = model.Nodes[i].Parent;
+            _local[i] = local;
             _world[i] = parent < 0 ? local : local * _world[parent];
             bones[i] = nodes[i].InverseBind * _world[i];
         }
+    }
+
+    // ---- Reaching ----
+
+    /// <summary>
+    /// Bends a holder's limbs so that they reach the weapon it holds, as Halo's IK
+    /// points do. Call after <see cref="FindBones(ModelTag, in Playing, Span{Matrix4x4})"/>
+    /// for the holder. A point whose marker either model lacks is left as the clips have it.
+    /// </summary>
+    /// <param name="held">What is held. Its <see cref="ModelTag.FindDataProblem"/> must return null.</param>
+    /// <param name="place">Where it is compared with the holder: what <see cref="FindHeld"/> gave.</param>
+    /// <param name="bones">The holder's bones, which are worked out again for the ones that moved.</param>
+    public void ReachFor(ModelTag holder, TagBlock<AnimationIkPoint> points, ModelTag held, Matrix4x4 place, Span<Matrix4x4> bones)
+    {
+        for (int i = 0; i < points.Count; i++)
+        {
+            if (holder.FindMarker(points[i].Marker) is >= 0 and int marker && held.FindMarker(points[i].AttachToMarker) is >= 0 and int to)
+            {
+                Reach(holder, marker, FindRestMarker(held, to) * place, bones);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Pulls one of a model's markers to a place by bending the two bones above the
+    /// bone it is on, which can be worked out exactly. The joint between them stays
+    /// on the side the clips had it. The bone with the marker is turned to match the
+    /// place. If the place is out of reach, the limb goes straight towards it and
+    /// stops. While a clip that is laid over the others is moving the limb, it lets
+    /// go by as much as that clip has taken over.
+    /// </summary>
+    /// <param name="target">Where the marker should be and how turned, compared with the model.</param>
+    /// <returns>False if nothing was moved: the marker is on no bone, or on one with fewer than two above it.</returns>
+    public bool Reach(ModelTag model, int marker, Matrix4x4 target, Span<Matrix4x4> bones)
+    {
+        ModelMarker place = model.Markers[marker];
+        int end = place.Node;
+        int mid = (uint)end < (uint)model.Nodes.Count ? model.Nodes[end].Parent : -1;
+        int root = mid < 0 ? -1 : model.Nodes[mid].Parent;
+        float share = root < 0 ? 0 : FindReachShare(root, mid, end);
+        Matrix4x4 local = Matrix4x4.CreateFromQuaternion(Angles.ToQuaternion(place.Rotation)) * Matrix4x4.CreateTranslation(place.Position);
+        if (share <= 0
+            || !Matrix4x4.Decompose(local * _world[end], out _, out Quaternion fromTurn, out Vector3 from)
+            || !Matrix4x4.Decompose(target, out _, out Quaternion toTurn, out Vector3 to)
+            || !Matrix4x4.Decompose(_world[root], out Vector3 rootScale, out Quaternion rootTurn, out Vector3 a)
+            || !Matrix4x4.Decompose(_world[mid], out Vector3 midScale, out Quaternion midTurn, out Vector3 b)
+            || !Matrix4x4.Decompose(_world[end], out Vector3 endScale, out _, out Vector3 c))
+        {
+            return false;
+        }
+
+        // Part of the way there, while a clip has the limb.
+        Vector3 wanted = Vector3.Lerp(from, to, share);
+        Quaternion wantedTurn = Quaternion.Normalize(Quaternion.Slerp(fromTurn, toTurn, share));
+
+        // Where the bone itself has to be, and how turned, for its marker to be there.
+        Quaternion endTurn = Quaternion.Normalize(Quaternion.Concatenate(Quaternion.Inverse(Angles.ToQuaternion(place.Rotation)), wantedTurn));
+        Vector3 goal = wanted - Vector3.Transform(place.Position * endScale, endTurn);
+
+        // A triangle with two sides known and the third from the first joint to the goal.
+        float upper = Vector3.Distance(a, b);
+        float lower = Vector3.Distance(b, c);
+        Vector3 along = goal - a;
+        float distance = along.Length();
+        if (upper < 1e-5f || lower < 1e-5f || distance < 1e-5f)
+        {
+            return false;
+        }
+
+        along /= distance;
+        float slack = (upper + lower) * 1e-4f;
+        distance = Math.Clamp(distance, MathF.Abs(upper - lower) + slack, upper + lower - slack);
+        goal = a + along * distance;
+
+        // The middle joint bends the way it already does. A limb that is dead straight bends downwards.
+        Vector3 bend = b - a - along * Vector3.Dot(b - a, along);
+        if (bend.LengthSquared() < 1e-8f)
+        {
+            bend = -Vector3.UnitY - along * Vector3.Dot(-Vector3.UnitY, along);
+            bend = bend.LengthSquared() < 1e-8f ? Vector3.UnitZ : bend;
+        }
+
+        float reach = (upper * upper - lower * lower + distance * distance) / (2 * distance);
+        Vector3 joint = a + along * reach + Vector3.Normalize(bend) * MathF.Sqrt(Math.Max(upper * upper - reach * reach, 0));
+
+        // Each of the two bones turns by what takes it from where it pointed to where it points now.
+        _world[root] = Place(rootScale, Quaternion.Concatenate(rootTurn, FindTurn(b - a, joint - a)), a);
+        Matrix4x4 middle = Place(midScale, Quaternion.Concatenate(midTurn, FindTurn(c - b, goal - joint)), joint);
+        Matrix4x4 last = Place(endScale, endTurn, goal);
+        ReadOnlySpan<ModelNodeData> nodes = model.NodeData;
+        bones[root] = nodes[root].InverseBind * _world[root];
+        for (int i = root + 1; i < nodes.Length; i++)
+        {
+            // Whatever hangs from them, such as fingers, goes along.
+            int parent = model.Nodes[i].Parent;
+            _world[i] = i == mid ? middle : i == end ? last : parent < 0 ? _local[i] : _local[i] * _world[parent];
+            bones[i] = nodes[i].InverseBind * _world[i];
+        }
+
+        return true;
+    }
+
+    /// <summary>How much of a limb's reach is left to it, from 0 to 1, by what the last pose laid over its three bones.</summary>
+    private float FindReachShare(int root, int mid, int end)
+    {
+        float share = 1;
+        if (_over >= 0 && _overGraph is not null && _overMap is not null && (Moves(_overGraph, _overMap, _over, root)
+            || Moves(_overGraph, _overMap, _over, mid) || Moves(_overGraph, _overMap, _over, end)))
+        {
+            share *= 1 - _overShare;
+        }
+
+        if (_customClip >= 0 && _customGraph is not null && _customMap is not null && (Moves(_customGraph, _customMap, _customClip, root)
+            || Moves(_customGraph, _customMap, _customClip, mid) || Moves(_customGraph, _customMap, _customClip, end)))
+        {
+            share *= 1 - _customShare;
+        }
+
+        return share;
+
+        static bool Moves(AnimationGraphTag graph, int[] map, int clip, int node) => map[node] >= 0 && graph.Moves(clip, map[node]);
+    }
+
+    private static Matrix4x4 Place(Vector3 scale, Quaternion turn, Vector3 position) =>
+        Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(turn)) * Matrix4x4.CreateTranslation(position);
+
+    /// <summary>The smallest turn that takes one direction to another.</summary>
+    private static Quaternion FindTurn(Vector3 from, Vector3 to)
+    {
+        Vector3 axis = Vector3.Cross(from, to);
+        float length = axis.Length();
+        return length < 1e-8f ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(axis / length, MathF.Atan2(length, Vector3.Dot(from, to)));
     }
 
     /// <summary>
@@ -277,6 +425,7 @@ public sealed class Poser
         float share = Math.Min(
             playing.OverlaySeconds / Math.Min(OverlayIn, length / 3), (length - playing.OverlaySeconds) / Math.Min(OverlayOut, length / 3));
         share = Math.Clamp(share, 0, 1);
+        (_over, _overShare) = (playing.Overlay, share);
         Sample(graph, playing.Overlay, playing.OverlaySeconds, _other, loops: false);
         for (int i = 0; i < graph.Nodes.Count; i++)
         {

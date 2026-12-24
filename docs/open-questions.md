@@ -366,6 +366,21 @@ constitution if it needs it, then delete the entry here.
   interrupted. Not built: Halo's flag that stops a unit turning during a ping, a
   flinch for the player's own view, and resetting an actor's aim after a stagger, as
   Halo 3 does. Not seen in Builder: a still picture did not catch one.
+- **Review of IK.** Part 3 of the IK and Blender proposal, which the developer asked to
+  have built as drafted. Made without the developer: two new pieces of tag schema with
+  Halo's names, `ik_points` on each kind of weapon in an animation graph and
+  `first_person_ik_points` on a weapon's first-person graph, since the proposal did not
+  say where first person's would live; that the hand is always turned to match the
+  weapon's marker; that a limb dead straight in its clip bends downwards; that the
+  arm lets go by exactly as much as a laid-over clip or a script's clip has of it;
+  that a marker with fewer than two bones above it is left alone; the markers added
+  by hand to the trooper, its arms, the rifle and the pistol; that the rifle's marker
+  is just ahead of the trigger, because the trooper cannot reach the barrel; and
+  that the repository's first-person graphs name no points, because their clips were
+  made against their weapons. Not built: Halo's marked frames that switch IK on and
+  off, IK for anything but a held weapon, such as feet on slopes, and more than two
+  bones. Seen in Builder through the test harness from across the room, not close
+  up, and not in Lifeworker. Nobody has tried it with the developer's own characters.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their
