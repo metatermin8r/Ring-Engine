@@ -42,6 +42,11 @@ which is shelved along with saved films until the developer brings them back.
 
 ## Vehicles, lifts and giants (Phase 10)
 
+**Started.** A vehicle that the player gets into and drives is built: see
+[vehicles](vehicles.md). Of what is below, the driver already works the vehicle through
+the same controls a biped walks by, vehicles move before bipeds as early movers do, and
+the seat list is on the tag. The rest is still to build.
+
 **One control record for every unit.** Goes in [sandbox](sandbox.md).
 
 - The player, an AI pilot and a recording all fill the same per-tick record, built on

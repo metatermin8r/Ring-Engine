@@ -74,7 +74,8 @@ public sealed class BuilderInterface
             new Folder("Crates", FindBlock("crate")),
             new Folder("Bipeds", FindBlock("biped")),
             new Folder("Weapons", FindBlock("weapon")),
-            new Folder("Machines", FindBlock("device_machine"))),
+            new Folder("Machines", FindBlock("device_machine")),
+            new Folder("Vehicles", FindBlock("vehicle"))),
         new Folder("AI", Encounters, new Folder("Jumps", LevelEditor.JumpBlock)),
         new Folder(
             "Script",

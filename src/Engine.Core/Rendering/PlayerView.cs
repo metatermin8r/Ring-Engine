@@ -160,11 +160,44 @@ public sealed class PlayerView(WorldClock clock)
     /// <summary>How much is seen from top to bottom, in radians.</summary>
     public float FieldOfView => FindScriptedView()?.FieldOfView ?? CameraView.UsualFieldOfView;
 
+    /// <summary>The vehicle the player is riding in, or none.</summary>
+    public DatumHandle Vehicle
+    {
+        get
+        {
+            World world = clock.World;
+            return !Biped.IsNone && world.Bipeds.Get(Biped) is { IsSeated: true } rider && world.Objects.Exists(rider.Vehicle)
+                ? rider.Vehicle
+                : DatumHandle.None;
+        }
+    }
+
+    /// <summary>True while the player rides in a vehicle, and so sees it from behind and not through their own eyes, as in Halo.</summary>
+    public bool IsRiding => IsActive && !Vehicle.IsNone;
+
     public Matrix4x4 FindViewMatrix()
     {
         if (FindScriptedView() is CameraView scripted)
         {
             return scripted.ToViewMatrix();
+        }
+
+        if (IsRiding)
+        {
+            // From behind and above the vehicle, round whichever way the player looks. It steers towards that.
+            World world = clock.World;
+            Vector3 size = ((VehicleTag)world.Objects.GetDefinition(Vehicle)).Size;
+            Vector3 target = clock.GetTransform(Vehicle).Position + new Vector3(0, size.Y / 2 + 0.7f, 0);
+            Vector3 back = Vector3.Transform(Vector3.UnitZ, Aim);
+            float distance = size.Z * 1.3f + 2.5f;
+
+            // Not through a wall.
+            if (RayCaster.Cast(world, target, back, distance + 0.3f, RayTarget.Scenery) is RayHit wall)
+            {
+                distance = Math.Max(wall.Distance - 0.3f, 0.5f);
+            }
+
+            return Matrix4x4.CreateLookAt(target + back * distance, target, Vector3.UnitY);
         }
 
         Vector3 eye = FindEye();
@@ -374,6 +407,17 @@ public sealed class PlayerView(WorldClock clock)
             bool isSwap = !biped.Weapon.IsNone && !biped.SpareWeapon.IsNone;
             Write(lines, isSwap ? $"E: swap the {FindName(biped.Weapon)} for the {found}" : $"E: pick up the {found}",
                 middle + Ui.Size(0, 70), 0);
+        }
+        else if (!hud.ActionVehicle.IsNone)
+        {
+            var vehicle = (VehicleTag)clock.World.Objects.GetDefinition(hud.ActionVehicle);
+            int seat = hud.ActionSeat - 1;
+            Write(lines, hud.ActionSeat switch
+            {
+                HudData.GetOut => "E: get out",
+                HudData.TurnOver => "E: turn it back over",
+                _ => (uint)seat < (uint)vehicle.Seats.Count && vehicle.Seats[seat].Type == VehicleSeatType.Driver ? "E: drive" : "E: get in",
+            }, middle + Ui.Size(0, 70), 0);
         }
 
         void DrawBar(Vector2 start, Vector2 barSize, float full, uint color)

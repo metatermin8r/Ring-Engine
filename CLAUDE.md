@@ -14,6 +14,7 @@ stop and flag it.
 - Characters, weapons and physics: `docs/sandbox.md`
 - How characters think, see and hear: `docs/actors.md`
 - Encounters, squads and the `ai_` script functions: `docs/encounters.md`
+- Vehicles: `docs/vehicles.md`
 - Sound, and what characters say: `docs/sound.md`
 - Skeletons, clips and bringing a character in: `docs/animation.md`
 - How characters find their way: `docs/navigation.md`

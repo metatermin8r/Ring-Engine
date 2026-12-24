@@ -381,6 +381,29 @@ constitution if it needs it, then delete the entry here.
   off, IK for anything but a held weapon, such as feet on slopes, and more than two
   bones. Seen in Builder through the test harness from across the room, not close
   up, and not in Lifeworker. Nobody has tried it with the developer's own characters.
+- **Review of vehicles, first part.** A buggy the player gets into and drives. Made
+  without the developer: the `vehicle` tag and everything in it, with Halo's names
+  where it has them and the mass points kept in the vehicle tag, not one of their
+  own; that a seat's place and the mass points come from the tag and never from the
+  model, since models are art; pools of 16 vehicles, 8 seats and 16 mass points,
+  which add 1 KB to the state block; every force formula, which Halo's public
+  sources do not give: the spring that carries its share of the weight half way
+  into the ground depth, the damping, a cap of three times that weight, grip as a
+  quarter of what would stop a slide in one tick up to the ground's limit, and the
+  engine as a pull towards the asked speed; that braking is three times the
+  deceleration; that a line straight down finds the ground, whichever way up the
+  vehicle is; that a wall is found by sweeping half of each mass point's size, three
+  tries a tick; that reversing steers the other way; an entry distance on the seat,
+  which is Halo 2's, and its bias to the driver's seat; that a weapon in reach
+  comes before a seat; that getting in and out are instant; the six places tried
+  for getting out, and out over the top if all are blocked; that riders are thrown
+  out below 0.2 upright and the flip is offered below about 45°, after the first
+  game; that a rider cannot fire, throw or strike; the chase camera; that vehicles
+  now move between machines and bipeds each tick; and the buggy, its numbers and
+  the yard level. Not built: everything in the "not here yet" table of
+  [vehicles](vehicles.md), above all actors in vehicles, guns, clips for seats,
+  and running anyone over. Driven in Builder through the test harness, and not by a
+  person, so how it feels is unknown.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

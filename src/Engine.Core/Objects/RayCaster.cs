@@ -106,7 +106,7 @@ public static class RayCaster
         {
             RayTarget.Scenery => isSolidScenery,
             RayTarget.Sight => isSolidScenery || data.Type == ObjectType.Crate,
-            RayTarget.Solid => isSolidScenery || data.Type is ObjectType.Crate or ObjectType.Biped,
+            RayTarget.Solid => isSolidScenery || data.Type is ObjectType.Crate or ObjectType.Biped or ObjectType.Vehicle,
             _ => data.Type != ObjectType.Weapon || world.State.Weapons.Get(data.Details).Owner.IsNone,
         };
     }

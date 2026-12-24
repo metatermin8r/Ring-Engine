@@ -60,6 +60,16 @@ public struct HudData
 
     /// <summary>The weapon the player would pick up by pressing the button now, or none.</summary>
     public DatumHandle ActionWeapon;
+
+    /// <summary>
+    /// The vehicle the button would act on, or none. And what it would do: get into
+    /// a seat, counted from 1, get out again, or turn the vehicle back over.
+    /// </summary>
+    public DatumHandle ActionVehicle;
+    public int ActionSeat;
+
+    public const int GetOut = -1;
+    public const int TurnOver = -2;
 }
 
 /// <summary>A marker that points the player to a place.</summary>
@@ -127,6 +137,11 @@ public sealed class HudSystem
     /// <summary>The weapon the player would pick up by pressing the button now, or none.</summary>
     public DatumHandle ActionWeapon => _world.Objects.Exists(Data.ActionWeapon) ? Data.ActionWeapon : DatumHandle.None;
 
+    /// <summary>The vehicle the button would act on now, or none. See <see cref="HudData.ActionSeat"/> for what it would do.</summary>
+    public DatumHandle ActionVehicle => _world.Objects.Exists(Data.ActionVehicle) ? Data.ActionVehicle : DatumHandle.None;
+
+    public int ActionSeat => Data.ActionSeat;
+
     /// <summary>The markers, used or not.</summary>
     public ReadOnlySpan<NavpointData> Navpoints => _world.State.Navpoints.Items;
 
@@ -165,7 +180,7 @@ public sealed class HudSystem
         DatumHandle player = _world.Player.Biped;
         if (player.IsNone)
         {
-            hud.ActionWeapon = DatumHandle.None;
+            (hud.ActionWeapon, hud.ActionVehicle, hud.ActionSeat) = (DatumHandle.None, DatumHandle.None, 0);
             return;
         }
 

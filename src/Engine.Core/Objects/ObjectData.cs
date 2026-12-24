@@ -18,6 +18,7 @@ public enum ObjectType
     Projectile,
     EffectInstance,
     DeviceMachine,
+    Vehicle,
 }
 
 internal static class ObjectTypes
@@ -32,6 +33,7 @@ internal static class ObjectTypes
         ProjectileTag => ObjectType.Projectile,
         EffectTag => ObjectType.EffectInstance,
         DeviceMachineTag => ObjectType.DeviceMachine,
+        VehicleTag => ObjectType.Vehicle,
         _ => ObjectType.None,
     };
 }
@@ -159,6 +161,10 @@ public struct BipedData
     /// <summary>What scripts have said about it.</summary>
     public BipedOrders Orders;
 
+    /// <summary>The vehicle it is sitting in, or none, and which seat: one more than its place among the vehicle's seats.</summary>
+    public DatumHandle Vehicle;
+    public int Seat;
+
     /// <summary>Until when a hit does not make it flinch again, and until when a stagger stops it doing anything.</summary>
     public int PingEnd;
     public int StaggerEnd;
@@ -170,6 +176,8 @@ public struct BipedData
     public int IsAtRest;
 
     public readonly bool IsDead => Died != 0;
+
+    public readonly bool IsSeated => Seat != 0;
 }
 
 /// <summary>What scripts have said about one biped.</summary>
@@ -293,4 +301,32 @@ public struct PlayerData
 
     /// <summary>When they will come back, or 0 if that has not been decided.</summary>
     public int Return;
+}
+
+/// <summary>The rest of a vehicle. All times are ticks.</summary>
+public struct VehicleData
+{
+    public DatumHandle Object;
+
+    /// <summary>How fast it is going, and how fast it is turning: about which direction, and by how many radians a second.</summary>
+    public Vector3 Velocity;
+    public Vector3 Spin;
+
+    /// <summary>How far its wheels are turned, in radians. Positive is to the left.</summary>
+    public float Steering;
+
+    /// <summary>How many of its mass points were on the ground last tick.</summary>
+    public int Grounded;
+
+    /// <summary>Until when it is being turned back onto its wheels. 0 for not at all.</summary>
+    public int RightingEnd;
+
+    /// <summary>Who is in each seat, in the order of its tag's seats. None for an empty one.</summary>
+    public VehicleRiders Riders;
+}
+
+[System.Runtime.CompilerServices.InlineArray(GameState.MaxSeats)]
+public struct VehicleRiders
+{
+    private DatumHandle _first;
 }

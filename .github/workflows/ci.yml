@@ -25,3 +25,5 @@ jobs:
       - run: dotnet run --project src/Tool --configuration Release --no-build -- check-determinism levels/demo.scenario
       # The same for a level with walls and floors of its own, which the demo has none of.
       - run: dotnet run --project src/Tool --configuration Release --no-build -- check-determinism levels/room/room.scenario
+      # And for one with a vehicle resting on its springs.
+      - run: dotnet run --project src/Tool --configuration Release --no-build -- check-determinism levels/yard.scenario

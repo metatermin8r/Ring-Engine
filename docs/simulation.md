@@ -16,6 +16,7 @@ dotnet run --project src/Game -- levels/demo.scenario
 | `ScriptSystem` | Runs RingScript |
 | `PhysicsSystem` | Wraps Jolt: loose objects, and what bipeds walk into |
 | `PlayerSystem`, `BipedSystem`, `ProjectileSystem`, `EffectSystem` | See [the sandbox](sandbox.md) |
+| `VehicleSystem` | See [vehicles](vehicles.md) |
 | `ActorSystem` | Thinks for characters. See [actors](actors.md). |
 | `NavigationSystem` | Walks bipeds to places. See [navigation](navigation.md). |
 | `World` | Ties them together: reset, update, edit, save, restore, checksum |
@@ -30,12 +31,14 @@ dotnet run --project src/Game -- levels/demo.scenario
 3. The display's timer counts down, and what the player did with the controls is noted
 4. Actors look, listen and decide what to do
 5. Navigation works the controls of bipeds that are going somewhere
-6. Bipeds walk, aim and fire
-7. Projectiles fly, hit and explode
-8. Physics moves everything loose
-9. Effects that have finished are removed
-10. Anything that has fallen out of the level is removed
-11. The tick counter goes up
+6. Machines move
+7. [Vehicles](vehicles.md) move, before anyone riding in them does
+8. Bipeds walk, aim and fire
+9. Projectiles fly, hit and explode
+10. Physics moves everything loose
+11. Effects that have finished are removed
+12. Anything that has fallen out of the level is removed
+13. The tick counter goes up
 
 **The order affects the result**, so
 changing it means raising `CurrentVersion` in `GameState`, which makes old saves
@@ -43,12 +46,12 @@ unusable.
 
 ## The state block
 
-It is 1,123 KB, always, however busy the level is:
+It is 1,124 KB, always, however busy the level is:
 
 | Part | Holds | Size |
 |---|---|---|
 | Objects | 2,048 of any kind, scenery included | 96 KB |
-| Details | 64 bipeds, living or dead, with the clip each is playing, 256 weapons, 256 projectiles, 256 effects, 32 machines | 29 KB |
+| Details | 64 bipeds, living or dead, with the clip each is playing, 256 weapons, 256 projectiles, 256 effects, 32 machines, 16 vehicles | 30 KB |
 | Navigation | Where each of the 64 bipeds is going | 12 KB |
 | Actors | What each of the 64 bipeds thinks and remembers, what there is to hear, what was just said, how each squad, platoon and encounter is doing, which sides are joined, and how each conversation is going | 131 KB |
 | Scripts | See [RingScript](ringscript.md) | 210 KB |

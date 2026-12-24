@@ -158,6 +158,12 @@ public sealed class BipedSystem
                 continue;
             }
 
+            if (biped.IsSeated)
+            {
+                Ride(ref biped, tag);
+                continue;
+            }
+
             ForgetLostWeapons(ref biped);
             Recharge(ref biped, tag);
             if (IsPlayingCustom(biped) || (_world.Tick < biped.StaggerEnd && biped.Object != _world.State.Player.Biped))
@@ -498,6 +504,12 @@ public sealed class BipedSystem
             return;
         }
 
+        if (biped.IsSeated)
+        {
+            // It falls out of its seat, as it would off anything else.
+            _world.Vehicles.Exit(handle);
+        }
+
         var tag = (BipedTag)_world.Objects.GetDefinition(handle);
         DatumHandle attacker = hit.Attacker;
         biped.Health = 0;
@@ -592,6 +604,105 @@ public sealed class BipedSystem
             ? along >= 0 ? DamageDirection.Front : DamageDirection.Back
             : across > 0 ? DamageDirection.Right : DamageDirection.Left;
         return graph.FindDamage(AnimationGraphTag.Standing, kind, direction, part?.DamagePart ?? DamageRegion.Gut);
+    }
+
+    // ---- Riding ----
+
+    /// <summary>How near an overturned vehicle someone has to stand to turn it back over.</summary>
+    private const float RightingReach = 4;
+
+    /// <summary>The nearest vehicle within reach that is tipped over and empty, or none.</summary>
+    private DatumHandle FindVehicleToRight(in BipedData biped)
+    {
+        Vector3 place = _world.Objects.Get(biped.Object).Position;
+        DatumHandle nearest = DatumHandle.None;
+        float nearestDistance = RightingReach;
+        foreach (DatumHandle details in _world.State.Vehicles)
+        {
+            DatumHandle vehicle = _world.State.Vehicles.Get(details).Object;
+            float distance = Vector3.Distance(place, _world.Objects.Get(vehicle).Position);
+            if (distance < nearestDistance && _world.Vehicles.CanBeRighted(vehicle))
+            {
+                (nearest, nearestDistance) = (vehicle, distance);
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>Puts a biped in a seat of a vehicle. Its own body is taken out of the way until it gets out. For <see cref="VehicleSystem"/>.</summary>
+    internal void Seat(DatumHandle handle, DatumHandle vehicle, int seat)
+    {
+        ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
+        (biped.Vehicle, biped.Seat) = (vehicle, seat + 1);
+        (biped.MeleeHit, biped.MeleeEnd, biped.MeleeTarget) = (0, 0, DatumHandle.None);
+        if (!biped.Weapon.IsNone)
+        {
+            StopReloading(biped.Weapon);
+        }
+
+        _world.Navigation.Halt(handle);
+        _world.Physics.Remove(handle);
+    }
+
+    /// <summary>Takes a biped out of its seat and puts it somewhere, moving as fast as the vehicle was. For <see cref="VehicleSystem"/>.</summary>
+    internal void Unseat(DatumHandle handle, Vector3 place, Vector3 velocity)
+    {
+        ref ObjectData body = ref _world.State.Objects.Get(handle);
+        ref BipedData biped = ref Pool.Get(body.Details);
+        if (!biped.IsSeated)
+        {
+            return;
+        }
+
+        (biped.Vehicle, biped.Seat) = (DatumHandle.None, 0);
+        (biped.Velocity, biped.IsOnGround, biped.AirStart) = (velocity, 0, _world.Tick);
+        body.Position = place;
+        body.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
+        _world.Physics.Add(handle);
+    }
+
+    /// <summary>
+    /// What a biped does while it sits in a vehicle: it goes where its seat goes,
+    /// and can look about and get out. Its controls are still its own, and if it
+    /// is in the driver's seat the vehicle reads them. It cannot yet fire, throw
+    /// or strike from a seat.
+    /// </summary>
+    private void Ride(ref BipedData biped, BipedTag tag)
+    {
+        DatumHandle handle = biped.Object;
+        bool isPlayer = handle == _world.State.Player.Biped;
+        if (!_world.Objects.Exists(biped.Vehicle) || _world.Objects.Get(biped.Vehicle).Type != ObjectType.Vehicle)
+        {
+            Unseat(handle, _world.Objects.Get(handle).Position, Vector3.Zero);
+            return;
+        }
+
+        ForgetLostWeapons(ref biped);
+        Recharge(ref biped, tag);
+        if (isPlayer)
+        {
+            ref HudData hud = ref _world.State.Hud;
+            (hud.ActionWeapon, hud.ActionVehicle, hud.ActionSeat) = (DatumHandle.None, biped.Vehicle, HudData.GetOut);
+        }
+
+        if (IsPressed(biped, PlayerButtons.PickUp))
+        {
+            biped.LastButtons = biped.Buttons;
+            _world.Vehicles.Exit(handle);
+            return;
+        }
+
+        ref ObjectData body = ref _world.State.Objects.Get(handle);
+        body.Position = _world.Vehicles.FindSeat(biped.Vehicle, biped.Seat - 1).Position;
+        body.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
+        CarryWeapons(biped, tag);
+
+        // It sits still as far as its clips know, and goes as fast as the vehicle as far as anything it drops does.
+        (biped.Velocity, biped.IsOnGround) = (Vector3.Zero, 1);
+        Animate(ref biped, tag);
+        biped.Velocity = _world.Vehicles.Get(biped.Vehicle).Velocity;
+        biped.LastButtons = biped.Buttons;
     }
 
     // ---- Bodies ----
@@ -870,16 +981,35 @@ public sealed class BipedSystem
         bool isPlayer = biped.Object == _world.State.Player.Biped;
         if (isPlayer || IsPressed(biped, PlayerButtons.PickUp))
         {
+            // A weapon within reach comes first. Failing that, a seat to get into, or a vehicle to turn back over.
             DatumHandle inReach = FindWeaponInReach(biped);
-            if (IsPressed(biped, PlayerButtons.PickUp))
-            {
-                PickUp(ref biped, tag, inReach);
-                inReach = DatumHandle.None;
-            }
-
+            int seat = _world.Vehicles.FindSeatInReach(biped.Object, out DatumHandle vehicle);
+            DatumHandle overturned = inReach.IsNone && seat < 0 ? FindVehicleToRight(biped) : DatumHandle.None;
             if (isPlayer)
             {
-                _world.State.Hud.ActionWeapon = inReach;
+                ref HudData hud = ref _world.State.Hud;
+                hud.ActionWeapon = inReach;
+                (hud.ActionVehicle, hud.ActionSeat) = !inReach.IsNone ? (DatumHandle.None, 0)
+                    : seat >= 0 ? (vehicle, seat + 1)
+                    : (overturned, overturned.IsNone ? 0 : HudData.TurnOver);
+            }
+
+            if (IsPressed(biped, PlayerButtons.PickUp))
+            {
+                if (!inReach.IsNone)
+                {
+                    PickUp(ref biped, tag, inReach);
+                    _world.State.Hud.ActionWeapon = isPlayer ? DatumHandle.None : _world.State.Hud.ActionWeapon;
+                }
+                else if (seat >= 0)
+                {
+                    _world.Vehicles.Enter(biped.Object, vehicle, seat);
+                    return;
+                }
+                else if (!overturned.IsNone)
+                {
+                    _world.Vehicles.StartRighting(overturned);
+                }
             }
         }
 

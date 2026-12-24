@@ -35,6 +35,11 @@ public sealed class GameState
     /// <summary>The most doors and other machines in a level.</summary>
     public const int MaxDevices = 32;
 
+    /// <summary>The most vehicles in a level, seats in one, and mass points it rests on.</summary>
+    public const int MaxVehicles = 16;
+    public const int MaxSeats = 8;
+    public const int MaxMassPoints = 16;
+
     /// <summary>The most markers that can point the player to places at once.</summary>
     public const int MaxNavpoints = 16;
 
@@ -60,7 +65,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 25;
+    private const int CurrentVersion = 26;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -79,7 +84,7 @@ public sealed class GameState
         [
             _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, ScriptSounds, _cinematic, Titles,
             .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Conversations, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
-            .. Devices.Sections,
+            .. Devices.Sections, .. Vehicles.Sections,
             .. Scripts.Sections,
             physics,
         ];
@@ -175,6 +180,8 @@ public sealed class GameState
     internal DatumPool<EffectData> Effects { get; } = new(MaxEffects);
 
     internal DatumPool<DeviceData> Devices { get; } = new(MaxDevices);
+
+    internal DatumPool<VehicleData> Vehicles { get; } = new(MaxVehicles);
 
     internal ScriptState Scripts { get; } = new();
 

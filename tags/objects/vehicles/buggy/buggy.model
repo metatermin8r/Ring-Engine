@@ -1,0 +1,61 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "objects/vehicles/buggy/buggy.glb",
+  "materials": [
+    {
+      "name": "body",
+      "color": [0.359, 0.421, 0.295],
+      "bitmap": null
+    },
+    {
+      "name": "frame",
+      "color": [0.119, 0.13, 0.153],
+      "bitmap": null
+    },
+    {
+      "name": "stripe",
+      "color": [0.952, 0.606, 0.13],
+      "bitmap": null
+    },
+    {
+      "name": "tyre",
+      "color": [0.049, 0.049, 0.061],
+      "bitmap": null
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 36
+    },
+    {
+      "material": 1,
+      "first_triangle": 36,
+      "triangle_count": 96
+    },
+    {
+      "material": 2,
+      "first_triangle": 132,
+      "triangle_count": 12
+    },
+    {
+      "material": 3,
+      "first_triangle": 144,
+      "triangle_count": 48
+    }
+  ],
+  "size": [2.3, 1.74, 4],
+  "vertex_count": 384,
+  "triangle_count": 192,
+  "nodes": [
+    {
+      "name": "hull",
+      "parent": -1
+    }
+  ],
+  "turn_around": false,
+  "markers": [],
+  "geometry": { "bytes": 17768, "hash": "6a7a57878002bde2" }
+}

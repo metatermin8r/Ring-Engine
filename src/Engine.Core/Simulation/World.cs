@@ -28,6 +28,7 @@ public sealed class World : IDisposable
         Projectiles = new ProjectileSystem(this);
         Effects = new EffectSystem(this);
         Devices = new DeviceSystem(this);
+        Vehicles = new VehicleSystem(this);
         Player = new PlayerSystem(this);
         Hud = new HudSystem(this);
         ScriptSounds = new ScriptSoundSystem(this);
@@ -55,6 +56,8 @@ public sealed class World : IDisposable
     public EffectSystem Effects { get; }
 
     public DeviceSystem Devices { get; }
+
+    public VehicleSystem Vehicles { get; }
 
     public PlayerSystem Player { get; }
 
@@ -164,6 +167,9 @@ public sealed class World : IDisposable
         Actors.Update(isPlayed: input is not null);
         Navigation.Update();
         Devices.Update();
+
+        // Vehicles move before bipeds do, as Halo 2's early movers do, so that riders go with them.
+        Vehicles.Update();
         Bipeds.Update();
         Projectiles.Update();
         Physics.Update();

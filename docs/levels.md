@@ -115,6 +115,13 @@ will follow and the other agrees, both looking at the player. In `well_done`, a 
 the radio speaks when the porch is reached, and the script waits for it. Their voices are
 made on each computer: see [sound](sound.md).
 
+## The yard
+
+`levels/yard.scenario` is open ground to [drive](vehicles.md) on: a floor 60 m square, a
+ramp to jump from, a row of pillars to weave through, three walls and a buggy beside
+where the player starts. It is made of the test shapes and has no walls and floors of
+its own. It has its own determinism check too.
+
 ## Not yet
 
 - **Marking a face** as drawn but not solid, see-through, invisible or stopping only the

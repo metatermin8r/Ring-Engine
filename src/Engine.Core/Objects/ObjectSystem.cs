@@ -73,6 +73,10 @@ public sealed class ObjectSystem
             case ObjectType.DeviceMachine:
                 _world.State.Devices.Free(data.Details);
                 break;
+            case ObjectType.Vehicle:
+                _world.Vehicles.Empty(handle);
+                _world.State.Vehicles.Free(data.Details);
+                break;
         }
 
         return Pool.Free(handle);
@@ -100,6 +104,11 @@ public sealed class ObjectSystem
             data.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
             biped.Velocity = Vector3.Zero;
             _world.Actors.MovePost(handle);
+        }
+        else if (data.Type == ObjectType.Vehicle)
+        {
+            ref VehicleData vehicle = ref _world.State.Vehicles.Get(data.Details);
+            (vehicle.Velocity, vehicle.Spin, vehicle.RightingEnd) = (Vector3.Zero, Vector3.Zero, 0);
         }
 
         _world.Physics.Teleport(handle, from);
@@ -355,6 +364,9 @@ public sealed class ObjectSystem
                     End = state.Tick + Math.Max(EngineInfo.ToTicks(effect.Duration), 1),
                     Seed = (uint)state.Tick * 2654435761 ^ handle.Index,
                 });
+                return !data.Details.IsNone;
+            case VehicleTag:
+                data.Details = state.Vehicles.Allocate(new VehicleData { Object = handle });
                 return !data.Details.IsNone;
             case DeviceMachineTag:
                 // How it starts out is the level's to say, so one made by a script starts shut, on, and automatic.

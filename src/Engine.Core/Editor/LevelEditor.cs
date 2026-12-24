@@ -62,6 +62,7 @@ public sealed class LevelEditor
         ("biped", "bipeds", "biped_palette"),
         ("weapon", "weapons", "weapon_palette"),
         ("device_machine", "machines", "machine_palette"),
+        ("vehicle", "vehicles", "vehicle_palette"),
     ];
 
     private readonly IScriptOutput _output;

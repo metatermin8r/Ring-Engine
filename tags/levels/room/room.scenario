@@ -446,6 +446,8 @@
   "weapons": [],
   "machine_palette": [],
   "machines": [],
+  "vehicle_palette": [],
+  "vehicles": [],
   "navmesh": "levels/room/room.navmesh",
   "jump_hints": [],
   "trigger_volumes": [

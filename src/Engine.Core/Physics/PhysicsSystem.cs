@@ -89,6 +89,9 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         Fixed,
         Moving,
         Biped,
+
+        /// <summary>Moved by its own rules, like a biped, and in the way of whatever a biped is in the way of.</summary>
+        Vehicle,
     }
 
     public int SizeInBytes => Capacity + sizeof(long);
@@ -250,6 +253,17 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         if (_entries[handle.Index] is { Kind: BodyKind.Moving } entry && entry.Handle == handle)
         {
             JoltPhysics.BodyInterface_SetLinearAndAngularVelocity(Bodies, BodyId(handle), ToJolt(velocity), ToJolt(spin));
+        }
+    }
+
+    /// <summary>Call when a vehicle has moved itself, so that its body goes with it and shoves what is in the way.</summary>
+    public void MoveVehicle(DatumHandle handle)
+    {
+        if (_entries[handle.Index] is { Kind: BodyKind.Vehicle } entry && entry.Handle == handle)
+        {
+            ObjectData data = _world.State.Objects.Get(handle);
+            JoltPhysics.BodyInterface_MoveKinematic(
+                Bodies, BodyId(handle), ToJoltPosition(data.Position), ToJolt(Quaternion.Normalize(data.Rotation)), EngineInfo.SecondsPerTick);
         }
     }
 
@@ -529,8 +543,9 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     {
         SceneryTag scenery => scenery.IsSolid ? BodyKind.Fixed : BodyKind.None,
         CrateTag => BodyKind.Moving,
-        // A body that has come to rest is only there to be seen.
-        BipedTag => _world.State.Bipeds.Get(data.Details).IsAtRest != 0 ? BodyKind.None : BodyKind.Biped,
+        // A body that has come to rest is only there to be seen, and a rider goes wherever its seat does.
+        BipedTag => _world.State.Bipeds.Get(data.Details) is { IsAtRest: 0, Seat: 0 } ? BodyKind.Biped : BodyKind.None,
+        VehicleTag => BodyKind.Vehicle,
         WeaponTag => _world.State.Weapons.Get(data.Details).Owner.IsNone ? BodyKind.Moving : BodyKind.None,
         DeviceMachineTag => _world.State.Devices.Get(data.Details).IsSolid != 0 ? BodyKind.Fixed : BodyKind.None,
         _ => BodyKind.None,

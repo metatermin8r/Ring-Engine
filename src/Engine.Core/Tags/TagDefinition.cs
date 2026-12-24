@@ -305,6 +305,7 @@ public sealed class TagTypes
         typeof(SceneryTag),
         typeof(CrateTag),
         typeof(DeviceMachineTag),
+        typeof(VehicleTag),
         typeof(BipedTag),
         typeof(ActorTag),
         typeof(ActorVariantTag),

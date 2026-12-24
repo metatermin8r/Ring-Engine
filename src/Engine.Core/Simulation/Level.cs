@@ -75,6 +75,7 @@ public sealed class Level
         PlaceAll(scenario.Bipeds, [.. scenario.BipedPalette.Select(entry => entry.Biped.Slot)]);
         PlaceAll(scenario.Weapons, [.. scenario.WeaponPalette.Select(entry => entry.Weapon.Slot)]);
         PlaceAll(scenario.Machines, [.. scenario.MachinePalette.Select(entry => entry.Machine.Slot)]);
+        PlaceAll(scenario.Vehicles, [.. scenario.VehiclePalette.Select(entry => entry.Vehicle.Slot)]);
         Encounters = [.. scenario.Encounters.Select((encounter, number) => new EncounterInfo(
             encounter, [.. encounter.Squads.Select((squad, squadNumber) => PlaceSquad(squad, number, squadNumber))]))];
         Placements = [.. placements];

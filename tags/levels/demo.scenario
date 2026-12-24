@@ -776,6 +776,8 @@
       "not_placed": []
     }
   ],
+  "vehicle_palette": [],
+  "vehicles": [],
   "navmesh": "levels/demo.navmesh",
   "jump_hints": [
     {
