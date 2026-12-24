@@ -1,0 +1,295 @@
+{
+  "tag": "vehicle",
+  "version": 1,
+  "model": "objects/vehicles/dropship/dropship.model",
+  "animation_graph": "objects/vehicles/dropship/dropship.animation_graph",
+  "flags": ["early_mover"],
+  "size": [10.8, 4.9, 12.1],
+  "color": [0.32, 0.36, 0.3],
+  "vehicle_type": "human_plane",
+  "mass": 9000,
+  "center_of_mass": [0, 0, 0],
+  "moment_scale": 1,
+  "maximum_forward_speed": 28,
+  "maximum_reverse_speed": 8,
+  "speed_acceleration": 8,
+  "speed_deceleration": 8,
+  "maximum_turn": 0,
+  "turn_rate": 50,
+  "ground_friction": 1.1,
+  "ground_depth": 0.3,
+  "ground_damp_fraction": 0.7,
+  "ground_normal_limits": [0.5, 0.7],
+  "air_friction": 0.05,
+  "gravity_scale": 1,
+  "ai_destination_radius": 1,
+  "ai_deceleration_distance": 12,
+  "ai_sideslip_distance": 15,
+  "ai_throttle": [0.25, 1],
+  "causes_collision_damage": true,
+  "collision_damage": null,
+  "health": 0,
+  "material": "heavy_armor",
+  "rider_damage_fraction": 0,
+  "destroyed_effect": null,
+  "destroyed_damage": null,
+  "mass_points": [
+    {
+      "name": "front left",
+      "flags": [],
+      "position": [-1.5, -0.55, -2.6],
+      "radius": 0.4,
+      "relative_mass": 1,
+      "friction_type": "point",
+      "friction_parallel_scale": 1,
+      "friction_perpendicular_scale": 1
+    },
+    {
+      "name": "front right",
+      "flags": [],
+      "position": [1.5, -0.55, -2.6],
+      "radius": 0.4,
+      "relative_mass": 1,
+      "friction_type": "point",
+      "friction_parallel_scale": 1,
+      "friction_perpendicular_scale": 1
+    },
+    {
+      "name": "rear left",
+      "flags": [],
+      "position": [-1.5, -0.55, 3.4],
+      "radius": 0.4,
+      "relative_mass": 1,
+      "friction_type": "point",
+      "friction_parallel_scale": 1,
+      "friction_perpendicular_scale": 1
+    },
+    {
+      "name": "rear right",
+      "flags": [],
+      "position": [1.5, -0.55, 3.4],
+      "radius": 0.4,
+      "relative_mass": 1,
+      "friction_type": "point",
+      "friction_parallel_scale": 1,
+      "friction_perpendicular_scale": 1
+    },
+    {
+      "name": "nose",
+      "flags": [],
+      "position": [0, 0.6, -6.8],
+      "radius": 0.5,
+      "relative_mass": 0.01,
+      "friction_type": "point",
+      "friction_parallel_scale": 1,
+      "friction_perpendicular_scale": 1
+    },
+    {
+      "name": "left engine",
+      "flags": [],
+      "position": [-4.6, 2.2, 0.2],
+      "radius": 0.8,
+      "relative_mass": 0.01,
+      "friction_type": "point",
+      "friction_parallel_scale": 1,
+      "friction_perpendicular_scale": 1
+    },
+    {
+      "name": "right engine",
+      "flags": [],
+      "position": [4.6, 2.2, 0.2],
+      "radius": 0.8,
+      "relative_mass": 0.01,
+      "friction_type": "point",
+      "friction_parallel_scale": 1,
+      "friction_perpendicular_scale": 1
+    },
+    {
+      "name": "tail",
+      "flags": [],
+      "position": [0, 3.5, 3.6],
+      "radius": 0.5,
+      "relative_mass": 0.01,
+      "friction_type": "point",
+      "friction_parallel_scale": 1,
+      "friction_perpendicular_scale": 1
+    }
+  ],
+  "seats": [
+    {
+      "label": "pilot",
+      "type": "driver",
+      "position": [0, 1, -4],
+      "entry_distance": 6,
+      "flags": [],
+      "yaw_rate": 240,
+      "pitch_rate": 180,
+      "pitch_range": [-15, 60],
+      "yaw_minimum": 0,
+      "yaw_maximum": 0,
+      "exit_position": [0, 0, 0]
+    },
+    {
+      "label": "passenger",
+      "type": "passenger",
+      "position": [-1.25, 0.75, -1.2],
+      "entry_distance": 2.5,
+      "flags": [],
+      "yaw_rate": 240,
+      "pitch_rate": 180,
+      "pitch_range": [-15, 60],
+      "yaw_minimum": 0,
+      "yaw_maximum": 0,
+      "exit_position": [-0.7, -1.1, 7.6]
+    },
+    {
+      "label": "passenger",
+      "type": "passenger",
+      "position": [1.25, 0.75, -1.2],
+      "entry_distance": 2.5,
+      "flags": [],
+      "yaw_rate": 240,
+      "pitch_rate": 180,
+      "pitch_range": [-15, 60],
+      "yaw_minimum": 0,
+      "yaw_maximum": 0,
+      "exit_position": [0.7, -1.1, 7.6]
+    },
+    {
+      "label": "passenger",
+      "type": "passenger",
+      "position": [-1.25, 0.75, 0.6],
+      "entry_distance": 2.5,
+      "flags": [],
+      "yaw_rate": 240,
+      "pitch_rate": 180,
+      "pitch_range": [-15, 60],
+      "yaw_minimum": 0,
+      "yaw_maximum": 0,
+      "exit_position": [-1.9, -1.1, 9]
+    },
+    {
+      "label": "passenger",
+      "type": "passenger",
+      "position": [1.25, 0.75, 0.6],
+      "entry_distance": 2.5,
+      "flags": [],
+      "yaw_rate": 240,
+      "pitch_rate": 180,
+      "pitch_range": [-15, 60],
+      "yaw_minimum": 0,
+      "yaw_maximum": 0,
+      "exit_position": [1.9, -1.1, 9]
+    },
+    {
+      "label": "passenger",
+      "type": "passenger",
+      "position": [-1.25, 0.75, 2.4],
+      "entry_distance": 2.5,
+      "flags": [],
+      "yaw_rate": 240,
+      "pitch_rate": 180,
+      "pitch_range": [-15, 60],
+      "yaw_minimum": 0,
+      "yaw_maximum": 0,
+      "exit_position": [-0.7, -1.1, 10.4]
+    },
+    {
+      "label": "passenger",
+      "type": "passenger",
+      "position": [1.25, 0.75, 2.4],
+      "entry_distance": 2.5,
+      "flags": [],
+      "yaw_rate": 240,
+      "pitch_rate": 180,
+      "pitch_range": [-15, 60],
+      "yaw_minimum": 0,
+      "yaw_maximum": 0,
+      "exit_position": [0.7, -1.1, 10.4]
+    }
+  ],
+  "weapons": [],
+  "maximum_left_slide": 7,
+  "maximum_right_slide": 7,
+  "slide_acceleration": 5,
+  "slide_deceleration": 5,
+  "bank_angle": 10,
+  "bank_apply_time": 0.6,
+  "bank_decay_time": 0.9,
+  "pitch_ratio": 0.6,
+  "landing_height": 6,
+  "landing_time": 1.5,
+  "landing_frames": [0, 24],
+  "hatch_hinge": [0, 0, 4.5],
+  "hatch_open_angle": 112,
+  "hatch_time": 1.5,
+  "hatch_frames": [24, 48],
+  "collision_boxes": [
+    {
+      "name": "floor",
+      "position": [0, -0.15, 1],
+      "size": [3.6, 0.3, 7],
+      "flags": []
+    },
+    {
+      "name": "left wall",
+      "position": [-1.95, 1.1, 1],
+      "size": [0.3, 2.8, 7],
+      "flags": []
+    },
+    {
+      "name": "right wall",
+      "position": [1.95, 1.1, 1],
+      "size": [0.3, 2.8, 7],
+      "flags": []
+    },
+    {
+      "name": "roof",
+      "position": [0, 2.35, 1],
+      "size": [4.2, 0.3, 7],
+      "flags": []
+    },
+    {
+      "name": "cockpit",
+      "position": [0, 0.95, -4],
+      "size": [3.4, 2.5, 3],
+      "flags": []
+    },
+    {
+      "name": "nose",
+      "position": [0, 0.6, -6.4],
+      "size": [1.8, 1.2, 1.8],
+      "flags": []
+    },
+    {
+      "name": "left wing",
+      "position": [-3.3, 2.2, 0.2],
+      "size": [2.4, 0.3, 3],
+      "flags": []
+    },
+    {
+      "name": "right wing",
+      "position": [3.3, 2.2, 0.2],
+      "size": [2.4, 0.3, 3],
+      "flags": []
+    },
+    {
+      "name": "left engine",
+      "position": [-4.6, 2.2, 0.2],
+      "size": [1.6, 1.4, 3.2],
+      "flags": []
+    },
+    {
+      "name": "right engine",
+      "position": [4.6, 2.2, 0.2],
+      "size": [1.6, 1.4, 3.2],
+      "flags": []
+    },
+    {
+      "name": "ramp",
+      "position": [0, 1.2, 4.6],
+      "size": [3.6, 2.4, 0.2],
+      "flags": ["on_hatch"]
+    }
+  ]
+}

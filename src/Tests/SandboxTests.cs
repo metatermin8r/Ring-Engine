@@ -111,9 +111,13 @@ public sealed class SandboxTests : IDisposable
         var start = new byte[world.SnapshotSize];
         world.Save(start);
         Run(world, 60, PlayerInput.From(Vector2.UnitY, 0, 0, PlayerButtons.Jump, up: 1));
+
+        // It keeps what was asked of it, as it keeps the rest of its controls, in case it is flying something.
+        // On foot nothing reads it: once the stick is let go, the world is just as it would have been.
+        Run(world, 1, PlayerInput.From(Vector2.UnitY, 0, 0, PlayerButtons.Jump));
         ulong climbing = world.Checksum();
         Assert.True(world.TryRestore(start));
-        Run(world, 60, PlayerInput.From(Vector2.UnitY, 0, 0, PlayerButtons.Jump));
+        Run(world, 61, PlayerInput.From(Vector2.UnitY, 0, 0, PlayerButtons.Jump));
         Assert.Equal(climbing, world.Checksum());
     }
 

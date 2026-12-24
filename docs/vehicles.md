@@ -1,7 +1,8 @@
 # Vehicles
 
-A vehicle is something to get into, drive and fight from. There is one kind so far, a
-buggy on four wheels with a gun on the back. The player drives it and mans its gun, and
+A vehicle is something to get into, drive and fight from. There are two kinds so far: a
+buggy on four wheels with a gun on the back, and a [dropship](#flying) that flies, carries
+a squad in its bay and lets them out down its ramp. The player drives and flies both, and
 so do actors. The model follows Halo: Combat Evolved:
 a vehicle is a set of mass points on springs, and nothing else holds it up. The numbers
 and the buggy are our own.
@@ -94,6 +95,115 @@ the wheels turn the other way so that the nose still comes round the same way.
 All of it is worked out from the state block, with no help from the physics library, so a
 drive replays exactly. The library only gives the vehicle a body for people and crates to
 run into.
+
+## Flying
+
+A vehicle whose `vehicle_type` is `human_plane` flies. That is Halo: Combat Evolved's
+type for its dropship: "capable of VTOL and forward flight". How Halo turns its fields
+into forces is not known, so the flying is our own, under Halo's field names.
+
+Walk up to the nose of the dropship in the far corner of the yard and press E.
+
+| Key | What it does |
+|---|---|
+| W, S | Forwards and back |
+| A, D | Sideways |
+| Space | Up |
+| Left Ctrl | Down |
+| Mouse | It turns to where you look |
+| R | Opens and shuts the ramp |
+| E | Gets out, wherever it is |
+
+- **Its pilot asks for a speed** forwards, sideways and upwards, and it gets there as
+  fast as its accelerations allow. With nothing asked it stops and stays.
+- **With a pilot, its engines carry its weight.** With none it has weight like anything
+  else and comes down onto its mass points, which are its legs. So it rests on its legs
+  when parked, and falls if its pilot gets out in the air.
+- **It never tumbles.** It turns to where the pilot looks, tips into a slide and noses
+  down into speed, and comes level again. Which way up it is is worked, not solved.
+- **Its mass points stop it** at the ground, walls and other vehicles, as a buggy's do.
+
+| Field | Meaning |
+|---|---|
+| `maximum_forward_speed`, `maximum_reverse_speed`, `speed_acceleration`, `speed_deceleration`, `turn_rate` | As for a buggy: Halo's fields |
+| `maximum_left_slide`, `maximum_right_slide`, `slide_acceleration`, `slide_deceleration` | Sideways, and also up and down. Halo's fields. Halo has none for climbing, and caps its flying bipeds' climb by their sidestep speed, so we do the same |
+| `bank_angle`, `bank_apply_time`, `bank_decay_time`, `pitch_ratio` | How far it tips, how fast, and how far it noses down. Halo: Combat Evolved has these on flying bipeds, not vehicles |
+| `landing_height`, `landing_time` | How near the ground its legs come down, and how long they take |
+| `ai_sideslip_distance` | Inside this distance of where it is going, a pilot slides there and does not turn. Halo's field |
+
+**Hovering** is a second, simpler way to fly, which Halo's scripts can switch a vehicle
+to with `vehicle_hover`. It has no weight, nothing on the ground holds or pushes it, and
+the speed asked for is the speed it gets, within the same limits. A pilot following a
+script's orders flies like that. It lasts only while someone is flying it.
+
+### A hull to stand in
+
+A vehicle is solid as one box of its `size`, unless its tag lists `collision_boxes`.
+Then it is those boxes and nothing else, so it can be hollow: a floor, walls, a roof and
+a ramp. People walk about inside, shots hit whichever box is in their way and pass
+through any opening, and a shot fired from inside goes out through one.
+
+With the `early_mover` flag, as in Halo 2, **it carries whoever and whatever stands in
+it**, and [places kept](simulation.md#the-state-block) inside the box of its size go
+where it goes. Vehicles move before bipeds in the tick, so a rider goes with it the same
+tick. Climbing hard or turning sharply can still shake someone about.
+
+**Its hatch** is the boxes flagged `on_hatch`. They swing about a line from side to side
+through `hatch_hinge`, by `hatch_open_angle` over `hatch_time`. The yard's dropship has a
+ramp that swings down behind, to end a step above the ground.
+
+### Legs and hatch
+
+How far the legs are down and how far the hatch is open are two numbers in the state
+block, each from 0 to 1. The legs are down whenever nobody is flying it, and whenever the
+ground is within `landing_height` below it. The hatch goes where it is told.
+
+Both are shown by one clip, named `landing`, in the vehicle's `animation_graph`. It is
+looked up and never played, as a [machine's](animation.md#doors-and-other-machines) is.
+The tag says which of its frames are which: `landing_frames` go from flying to landed,
+and `hatch_frames` from shut to open. The bones that move in the hatch's frames follow
+the hatch, and every other bone follows the legs. So one clip that shows a landing from
+start to finish serves both, and the hatch can open in the air though the clip never
+shows that.
+
+### Seats in the bay, and getting out
+
+A vehicle has up to 16 seats. A seat deep inside can say where its rider gets out to
+with `exit_position`: there, if there is ground under it. That puts a squad on the
+ground behind the ramp, each in a place of its own, and not standing in the bay. With
+no ground there, as in the air, the usual places beside the vehicle are tried.
+
+### A pilot and its orders
+
+An actor in the pilot's seat flies where scripts tell it, and nowhere else. With nothing
+to do it holds the ship where it is. It does not fight, flee or think for itself, or it
+would fly back to wherever it was posted. See [orders](encounters.md#orders).
+
+The yard has a whole drop. Type `(wake drop)` in the console once the level is running:
+
+```
+(script dormant drop
+  (ai_place pilots)
+  (ai_place reinforcements)
+  (vehicle_load_magic transport "pilot" (ai_actors pilots))
+  (vehicle_load_magic transport "passenger" (ai_actors reinforcements))
+  (cs_fly_by pilots drop_up 6)
+  (cs_fly_to pilots drop_zone 0)
+  (sleep_until (not (cs_running pilots)) 15)
+  (unit_open transport)
+  (sleep 110)
+  (vehicle_unload transport "passenger")
+  (sleep 60)
+  (unit_close transport)
+  (cs_fly_by pilots drop_up 6)
+  (cs_fly_to pilots drop_home 0)
+  (sleep_until (not (cs_running pilots)) 15)
+  (vehicle_unload transport "pilot"))
+```
+
+That is Halo 2's way: a pilot squad flies through places a script names, lands, unloads
+and leaves. The places are cutscene flags. A flag for landing goes where the ship's
+middle should be when its legs are on the ground.
 
 ## Seats
 
@@ -314,6 +424,8 @@ label, whatever the case, and `""` means every seat.
 | `(ai_vehicle_enterable_team buggy enemy)` | Opens it to one side only |
 | `(ai_vehicle_enterable_actors buggy crew)` | Opens it to one encounter or squad only |
 | `(ai_vehicle_enterable_disable buggy)` | Closes it again |
+| `(unit_open transport)`, `(unit_close transport)` | Opens and shuts a vehicle's hatch, as Halo's do |
+| `(vehicle_hover transport true)` | Switches a flyer to the simple way of flying, or back |
 
 The three that open a vehicle add up: with a side and a distance set, an actor has to be
 on that side and that near. With no distance set, 12 m is used.
@@ -349,8 +461,14 @@ says which seat it is in or going to.
 | `Riding` | Gets actors to their seats |
 | `NavigationSystem.Drive` | Works a vehicle along its driver's path |
 | `VehicleVerbs` | The script functions |
+| `VehicleSystem.Fly`, `Work` | Flies a `human_plane`, and works its legs and hatch |
+| `VehicleTag.FindBox` | Where each of a hollow vehicle's boxes is, with its hatch this far open |
+| `PhysicsSystem.MakeBoxes` | A hollow vehicle's shape, one of its own for each, since each one's hatch moves |
+| `Poser.FindVehicleBones` | Draws its legs and hatch from the state block |
+| `Orders` | What scripts have told a pilot to do, and flying it there |
 
-A level holds up to 16 vehicles, each with up to 8 seats and 16 mass points. Vehicles
+A level holds up to 16 vehicles, each with up to 16 seats, 16 mass points and 32 solid
+boxes. Vehicles
 move after machines and before bipeds, as Halo 2's early movers do, so that riders go
 with them in the same tick.
 
@@ -394,6 +512,12 @@ with them in the same tick.
   Ours run, since there are no clips for diving.
 - **Getting in and out** take a clip each in Halo, and the rider leaves where the clip
   ends. Ours are instant.
+- **Halo's dropships** are ordinary vehicles of the `human_plane` type, flown in the
+  first game by replaying a recording of a player's controls and from the second by an
+  AI pilot following a script. Ours is the second. Its collision follows its model
+  bone by bone. Ours is boxes typed into the tag, with one hinge for a hatch. Its
+  doors open through seat clips, and `unit_open` and `unit_close`. Ours have those two.
+- **Recordings** are not built. Nor is the dropship's gun, though the Kestrel has one.
 - **Halo throws riders out** and offers the flip at the same angles we do.
 - **Halo's actors in vehicles** go to firing positions much as they do on foot, and
   ours do the same through the same code. Halo's driving settings are a block of

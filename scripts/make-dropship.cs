@@ -11,8 +11,11 @@
 // how a machine or a vehicle usually comes out of a modelling program. Tool takes the
 // parts of such a file as its bones. Its one clip, "landing", goes from flying to
 // landed: the legs come down, the engines turn to point at the ground, and the ramp
-// opens. The bay floor is at height 0, the nose points along -Z, and everything is in
-// meters. Running it again writes the same file.
+// opens. The engine looks the legs and the ramp up in it separately: frames 0 to 24 are
+// the legs and engines, and 24 to 48 the ramp, as objects/vehicles/dropship/dropship.vehicle
+// says. The bay floor is at height 0 and sits 1.1 m above the ground when it is landed,
+// so the open ramp ends a step above the ground. The nose points along -Z, and
+// everything is in meters. Running it again writes the same file.
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -60,10 +63,10 @@ string target = args.Length > 0 ? args[0] : Path.Combine("data", "objects", "veh
     ("engine right", new(0, 0, 0), new(1.6f, 1.4f, 3.2f), 0),
     ("engine right", new(0, 0, 1.7f), new(1.2f, 1, 0.3f), 3),
     // The legs, tucked up beside the hull until the clip lowers them.
-    ("gear front left", new(0, -0.3f, 0), new(0.4f, 1.3f, 0.4f), 3),
-    ("gear front right", new(0, -0.3f, 0), new(0.4f, 1.3f, 0.4f), 3),
-    ("gear rear left", new(0, -0.3f, 0), new(0.4f, 1.3f, 0.4f), 3),
-    ("gear rear right", new(0, -0.3f, 0), new(0.4f, 1.3f, 0.4f), 3),
+    ("gear front left", new(0, -0.1f, 0), new(0.4f, 0.9f, 0.4f), 3),
+    ("gear front right", new(0, -0.1f, 0), new(0.4f, 0.9f, 0.4f), 3),
+    ("gear rear left", new(0, -0.1f, 0), new(0.4f, 0.9f, 0.4f), 3),
+    ("gear rear right", new(0, -0.1f, 0), new(0.4f, 0.9f, 0.4f), 3),
 ];
 (string Name, Vector3 Color)[] paints =
 [
@@ -169,7 +172,7 @@ void Lower(string part, float by, int from, int to)
 
 foreach (string gear in (string[])["gear front left", "gear front right", "gear rear left", "gear rear right"])
 {
-    Lower(gear, 1.1f, 0, 24);
+    Lower(gear, 0.6f, 0, 24);
 }
 
 Turn("engine left", 90, 0, 24);

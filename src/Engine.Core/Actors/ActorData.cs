@@ -184,6 +184,15 @@ public struct ActorData
     /// <summary>What a script has told it to look at until told otherwise, or none.</summary>
     internal DatumHandle LookAt;
 
+    /// <summary>
+    /// What scripts have told it to do, first to last, and how many of them there are. Then how the
+    /// last one ended, and how fast it flies under orders: a share of its vehicle's speeds, or 0 for all of them.
+    /// </summary>
+    internal ActorOrders Orders;
+    internal int OrderCount;
+    internal OrderEnd LastOrderEnd;
+    internal float OrderSpeed;
+
     /// <summary>The vehicle it is on its way to get into, or none, and which seat: one more than its place among the vehicle's seats.</summary>
     internal DatumHandle VehicleGoal;
     internal int SeatGoal;

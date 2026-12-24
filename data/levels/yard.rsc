@@ -24,6 +24,30 @@
 ; gets to the top, which is its tag's doing, and there is a second switch up there. Your friends keep up
 ; with you, so they come up by the lift when you are on the lookout, and press its switches themselves.
 ; Type (up) or (down) in the console, once the level is running, to send one of them.
+; In the far corner from where you start is a dropship. Get in at its nose and fly it: W and S forwards and
+; back, A and D sideways, Space up, Left Ctrl down, and it turns to where you look. R opens and shuts its
+; ramp. Its bay carries whoever stands in it.
+;
+; Type (wake drop) in the console, once, to have a pilot fly it in with four troopers: it comes over the
+; yard, lands in the open, lets them out down the ramp, shuts up and goes home.
+(script dormant drop
+  (ai_place pilots)
+  (ai_place reinforcements)
+  (vehicle_load_magic transport "pilot" (ai_actors pilots))
+  (vehicle_load_magic transport "passenger" (ai_actors reinforcements))
+  (cs_fly_by pilots drop_up 6)
+  (cs_fly_to pilots drop_zone 0)
+  (sleep_until (not (cs_running pilots)) 15)
+  (unit_open transport)
+  (sleep 110)
+  (vehicle_unload transport "passenger")
+  (sleep 60)
+  (unit_close transport)
+  (cs_fly_by pilots drop_up 6)
+  (cs_fly_to pilots drop_home 0)
+  (sleep_until (not (cs_running pilots)) 15)
+  (vehicle_unload transport "pilot"))
+
 ; These three send a friend somewhere. They stop your friends keeping up with you first, or the friend
 ; would come straight back. Type (follow) to have them keep up again.
 (script static void pen

@@ -43,9 +43,9 @@ public static class Frames
 
     /// <summary>
     /// Keeps a place in the world. If it is on something that carries riders, it is
-    /// kept as a point on that, and goes where that goes. Only platforms that are
-    /// early movers count for now. Vehicles do not, or an actor would know where
-    /// someone it had lost sight of had been driven to.
+    /// kept as a point on that, and goes where that goes: a platform that is an early
+    /// mover, or a vehicle that is one, as in Halo 2. An ordinary vehicle is not, or
+    /// an actor would know where someone it had lost sight of had been driven to.
     /// </summary>
     public static FramedPosition Keep(this World world, Vector3 place)
     {
@@ -79,7 +79,7 @@ public static class Frames
     public static bool IsOn(Vector3 local, Vector3 size) =>
         MathF.Abs(local.X) <= size.X / 2 && MathF.Abs(local.Z) <= size.Z / 2 && local.Y >= size.Y / 2 - Below && local.Y <= size.Y / 2 + Above;
 
-    /// <summary>The early-mover platform a place is on, or none.</summary>
+    /// <summary>The early mover a place is on or in, or none: a platform, or a vehicle.</summary>
     public static DatumHandle FindUnder(World world, Vector3 place)
     {
         foreach (DatumHandle details in world.State.Devices)
@@ -94,6 +94,23 @@ public static class Frames
             ObjectData body = world.Objects.Get(handle);
             Vector3 local = Vector3.Transform(place - body.Position, Quaternion.Conjugate(body.Rotation));
             if (IsOn(local, tag.Size))
+            {
+                return handle;
+            }
+        }
+
+        // And a vehicle that carries what is in it: anywhere inside the box of its size, which for a dropship takes in its bay.
+        foreach (DatumHandle details in world.State.Vehicles)
+        {
+            DatumHandle handle = world.State.Vehicles.Get(details).Object;
+            if (world.Objects.GetDefinition(handle) is not VehicleTag tag || (tag.Flags & VehicleFlags.EarlyMover) == 0)
+            {
+                continue;
+            }
+
+            ObjectData body = world.Objects.Get(handle);
+            Vector3 local = Vector3.Transform(place - body.Position, Quaternion.Conjugate(body.Rotation));
+            if (MathF.Abs(local.X) <= tag.Size.X / 2 && MathF.Abs(local.Y) <= tag.Size.Y / 2 + Below && MathF.Abs(local.Z) <= tag.Size.Z / 2)
             {
                 return handle;
             }

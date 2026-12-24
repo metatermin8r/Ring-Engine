@@ -671,6 +671,42 @@ constitution if it needs it, then delete the entry here.
     collision file and its cabin lights file are not used yet.
   - *The order of the pieces still to build* is in `docs/decisions.md` under Dropships.
 
+- **Review of dropships.** Five pieces, all made without the developer.
+  - *Flying is ours.* Halo's `human_plane` type and its speed, slide and turn fields,
+    with Halo: Combat Evolved's biped bank fields borrowed for tipping, since vehicles
+    have none. A flyer never tumbles: its attitude is worked, not solved. Its pilot's
+    engines carry its weight, so "real physics" is its weight with nobody flying, its
+    legs on their springs, and its mass points stopping it. Is that enough, or should
+    it be able to roll over and crash?
+  - *Up and down are jump and crouch,* as on Halo 3's flyer, and the ramp is the reload
+    button. Rising and sinking use the slide speeds, as Halo's flying bipeds do.
+  - *Tag fields on `vehicle`:* `animation_graph`, `flags` with `early_mover`, the four
+    slide fields, the four bank fields, `landing_height`, `landing_time`,
+    `landing_frames`, `hatch_hinge`, `hatch_open_angle`, `hatch_time`, `hatch_frames`,
+    `collision_boxes`, `ai_sideslip_distance`, and `exit_position` on a seat. On
+    `animation_graph`: `vehicle_landing`. A vehicle now has up to 16 seats, not 8.
+  - *A hollow hull is boxes typed into the tag,* with one hinge. Halo's follows its
+    model bone by bone. The Kestrel's 19 boxes were typed in from its collision file
+    by hand: should Tool read such a file?
+  - *One clip serves the legs and the hatch,* by frame ranges on the vehicle tag. A
+    bone belongs to the hatch if it moves within the hatch's frames.
+  - *The legs come down by height above the ground,* and whenever nobody is flying.
+    The engines turn with them, since the Kestrel's clip moves both together.
+  - *Orders take a cutscene flag,* not a point from a named set as Halo's do, and each
+    flying function takes a tolerance, since a function has one form here. Each actor
+    holds up to eight orders. Only "no longer flying anything" aborts an order: being
+    hurt or alerted does not yet.
+  - *A pilot does not think.* With no orders it holds its ship still. It will not get
+    out by itself, fight, or flee a failing ship.
+  - *Getting out in the air* is allowed, for the player and for scripts.
+  - *Nothing stops a script unloading with the hatch shut.* The seat's exit place is
+    used whatever the hatch is doing.
+  - *Not built:* recordings, the dropship's gun, its emission map and cabin lights, a
+    pilot avoiding things in its way, and riders' own clips for the bay's seats beyond
+    the passenger clips they already have.
+  - *The state block* is 1,154 KB and its version is 36. The actors' part grew by 16 KB
+    for orders.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

@@ -356,6 +356,14 @@ public sealed class LevelRenderer : IDisposable
             }
         }
 
+        if (tag is VehicleTag flyer)
+        {
+            // Its legs and its hatch are wherever the state block says.
+            VehicleData ship = clock.World.Vehicles.Get(handle);
+            _poser.FindVehicleBones(model, flyer, ship.Landing, ship.Hatch, _bones);
+            return world;
+        }
+
         _poser.FindBones(model, playing, _bones);
         if (tag is BipedTag holder)
         {

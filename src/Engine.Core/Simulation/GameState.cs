@@ -37,7 +37,7 @@ public sealed class GameState
 
     /// <summary>The most vehicles in a level, seats in one, and mass points it rests on.</summary>
     public const int MaxVehicles = 16;
-    public const int MaxSeats = 8;
+    public const int MaxSeats = 16;
     public const int MaxMassPoints = 16;
 
     /// <summary>The most markers that can point the player to places at once.</summary>
@@ -71,7 +71,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 35;
+    private const int CurrentVersion = 36;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);

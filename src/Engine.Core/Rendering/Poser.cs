@@ -163,6 +163,65 @@ public sealed class Poser
         }
     }
 
+    // ---- Vehicles ----
+
+    /// <summary>
+    /// Works out a vehicle's bones from its landing clip, which holds two things one
+    /// after the other: its legs coming down, and then its hatch opening. Each is
+    /// looked up by its own number and never played, as a machine's position is. The
+    /// bones that the hatch's frames move are taken from where the hatch has got to,
+    /// and every other bone from where the legs have got to. So the hatch can open in
+    /// the air and the legs come down with it shut, though the clip shows neither.
+    /// A vehicle with no such clip stands at rest.
+    /// </summary>
+    /// <param name="landing">How far its legs are down, from 0 to 1.</param>
+    /// <param name="hatch">How far its hatch is open, from 0 to 1.</param>
+    public void FindVehicleBones(ModelTag model, VehicleTag vehicle, float landing, float hatch, Span<Matrix4x4> bones)
+    {
+        AnimationGraphTag? graph = vehicle.AnimationGraph.Tag;
+        int clip = graph is null ? -1 : FindLandingClip(graph);
+        if (clip < 0)
+        {
+            FindBones(model, default, bones);
+            return;
+        }
+
+        int[]? map = FindMap(model, graph!);
+        float rate = graph!.Animations[clip].FramesPerSecond;
+        TagBounds legs = vehicle.LandingFrames;
+        TagBounds door = vehicle.HatchFrames;
+        Sample(graph, clip, (legs.Min + (legs.Max - legs.Min) * Math.Clamp(landing, 0, 1)) / rate, _pose, loops: false);
+        if (door.Max > door.Min)
+        {
+            // Whatever is in a different place at the two ends of the hatch's frames is part of the hatch.
+            Sample(graph, clip, door.Min / rate, _other, loops: false);
+            Sample(graph, clip, door.Max / rate, _custom, loops: false);
+            for (int i = 0; i < graph.Nodes.Count; i++)
+            {
+                if (_other[i] != _custom[i])
+                {
+                    _pose[i] = NodePose.Blend(_other[i], _custom[i], Math.Clamp(hatch, 0, 1));
+                }
+            }
+        }
+
+        (_overGraph, _overMap, _over, _overShare) = (graph, map, -1, 0);
+        (_customGraph, _customMap, _customClip, _customShare) = (null, null, -1, 0);
+        ReadOnlySpan<ModelNodeData> nodes = model.NodeData;
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            Matrix4x4 local = (map is not null && map[i] >= 0 ? _pose[map[i]] : nodes[i].Rest).ToMatrix();
+            int parent = model.Nodes[i].Parent;
+            _local[i] = local;
+            _world[i] = parent < 0 ? local : local * _world[parent];
+            bones[i] = nodes[i].InverseBind * _world[i];
+        }
+    }
+
+    /// <summary>Which of a graph's clips is the one a vehicle's legs and hatch are looked up in, or -1.</summary>
+    public static int FindLandingClip(AnimationGraphTag graph) =>
+        (uint)graph.VehicleLanding < (uint)graph.Animations.Count ? graph.VehicleLanding : -1;
+
     // ---- Reaching ----
 
     /// <summary>

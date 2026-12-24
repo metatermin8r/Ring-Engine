@@ -58,7 +58,7 @@ public sealed class RigidPartsTests : IDisposable
         Vector3[] ramp = Place(model, graph, "ramp", 0);
         Assert.InRange(ramp.Max(corner => corner.Y), 2.39f, 2.41f);
         Assert.InRange(ramp.Min(corner => corner.Z), 4.49f, 4.51f);
-        Assert.Equal(new Vector3(10.8f, 4.85f, 12.045f), model.Size);
+        Assert.Equal(new Vector3(10.8f, 4.45f, 12.045f), model.Size);
     }
 
     [Fact]
@@ -69,10 +69,10 @@ public sealed class RigidPartsTests : IDisposable
         Assert.Equal(("dropship", 49, 24f), (clip.Name, clip.FrameCount, clip.FramesPerSecond));
         Assert.Equal([false, true, true, true, true, true, true, true], Enumerable.Range(0, 8).Select(bone => graph.Moves(0, bone)));
 
-        // Half way, the legs are down by 1.1 m and the engines point at the ground. The ramp has not started.
+        // Half way, the legs are down by 0.6 m and the engines point at the ground. The ramp has not started.
         Vector3[] before = Place(model, graph, "gear rear left", 0);
         Vector3[] halfWay = Place(model, graph, "gear rear left", 1);
-        Assert.All(before.Zip(halfWay), pair => Assert.True(Vector3.Distance(pair.First - new Vector3(0, 1.1f, 0), pair.Second) < 0.001f));
+        Assert.All(before.Zip(halfWay), pair => Assert.True(Vector3.Distance(pair.First - new Vector3(0, 0.6f, 0), pair.Second) < 0.001f));
         Vector3[] engine = Place(model, graph, "engine left", 1);
         Assert.InRange(engine.Max(corner => corner.Y) - engine.Min(corner => corner.Y), 3.19f, 3.51f);
         Assert.Equal(Place(model, graph, "ramp", 0), Place(model, graph, "ramp", 1));
@@ -96,5 +96,60 @@ public sealed class RigidPartsTests : IDisposable
         Import();
         Assert.Equal(model, File.ReadAllBytes(Path.Combine(_folder, "tags", "ship.model")));
         Assert.Equal(graph, File.ReadAllBytes(Path.Combine(_folder, "tags", "ship.animation_graph.data")));
+    }
+
+    // ---- The stand-in's vehicle tag, which says which frames are its legs and which its hatch ----
+
+    private static (ModelTag Model, VehicleTag Vehicle) LoadShip()
+    {
+        var library = new TagLibrary(Path.Combine(Repository.Root, "tags"), TagTypes.Engine);
+        return ((ModelTag)library.Load("objects/vehicles/dropship/dropship.model")!.Tag, (VehicleTag)library.Load("objects/vehicles/dropship/dropship.vehicle")!.Tag);
+    }
+
+    /// <summary>Where every corner that one part moves is, with the ship's legs and hatch this far along.</summary>
+    private static Vector3[] PlaceShip(ModelTag model, VehicleTag vehicle, string part, float landing, float hatch)
+    {
+        int bone = model.Nodes.ToList().FindIndex(node => node.Name == part);
+        var bones = new Matrix4x4[model.Nodes.Count];
+        new Poser().FindVehicleBones(model, vehicle, landing, hatch, bones);
+        return [.. Enumerable.Range(0, model.VertexCount).Where(i => model.Skin[i].Bone0 == bone)
+            .Select(i => Vector3.Transform(model.Vertices[i].Position, bones[bone]))];
+    }
+
+    [Fact]
+    public void AVehiclesLegsAndItsHatch_AreLookedUpSeparately_InTheOneClip()
+    {
+        (ModelTag model, VehicleTag vehicle) = LoadShip();
+        Assert.Equal(0, vehicle.AnimationGraph.Tag!.VehicleLanding);
+        float LowestLeg(float landing, float hatch) => PlaceShip(model, vehicle, "gear rear left", landing, hatch).Min(corner => corner.Y);
+        float RampTop(float landing, float hatch) => PlaceShip(model, vehicle, "ramp", landing, hatch).Max(corner => corner.Y);
+
+        // Flying with the hatch shut, as the model is made.
+        Assert.Equal(-0.35f, LowestLeg(0, 0), 2);
+        Assert.Equal(2.4f, RampTop(0, 0), 2);
+
+        // Legs down with the hatch still shut, which is how it lands.
+        Assert.Equal(-0.95f, LowestLeg(1, 0), 2);
+        Assert.Equal(2.4f, RampTop(1, 0), 2);
+
+        // Hatch open with the legs still up, which the clip never shows: it opens only after landing.
+        Assert.Equal(-0.35f, LowestLeg(0, 1), 2);
+        Assert.True(RampTop(0, 1) < 0.3f);
+        Assert.InRange(RampTop(0, 0.5f), 1, 2.3f);
+    }
+
+    [Fact]
+    public void TheStandInsSolidRamp_IsWhereItsDrawnRampIs_ShutAndOpen()
+    {
+        (ModelTag model, VehicleTag vehicle) = LoadShip();
+        int ramp = vehicle.CollisionBoxes.ToList().FindIndex(box => box.Name == "ramp");
+        foreach (float hatch in (float[])[0, 0.5f, 1])
+        {
+            (Vector3 middle, Quaternion turn) = vehicle.FindBox(ramp, hatch);
+            Vector3[] drawn = PlaceShip(model, vehicle, "ramp", 1, hatch);
+            Vector3 drawnMiddle = (drawn.Aggregate(Vector3.Min) + drawn.Aggregate(Vector3.Max)) / 2;
+            Assert.True(Vector3.Distance(middle, drawnMiddle) < 0.15f, $"With the hatch {hatch} open, the solid ramp is at {middle} and the drawn one at {drawnMiddle}.");
+            _ = turn;
+        }
     }
 }

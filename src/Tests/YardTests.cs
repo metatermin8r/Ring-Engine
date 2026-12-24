@@ -163,4 +163,48 @@ public sealed class YardTests
         Assert.True(place.Y > 5 && place.X < -16.5f, $"The friend is at {place}.");
         Assert.True(world.Bipeds.IsAlive(friend));
     }
+
+    [Fact]
+    public void TheDrop_FliesIn_LandsItsTroopers_AndGoesHome()
+    {
+        using World world = Start();
+        for (int i = 0; i < 60; i++)
+        {
+            world.Update();
+        }
+
+        DatumHandle ship = DatumHandle.None;
+        foreach (DatumHandle handle in world.Objects)
+        {
+            ship = world.Objects.GetDefinition(handle) is VehicleTag { VehicleType: VehicleType.HumanPlane } ? handle : ship;
+        }
+
+        Vector3 home = world.Objects.Get(ship).Position;
+        Assert.Null(world.Evaluate("(wake drop)").Error);
+
+        // It lands in the open and lets four troopers out behind it, onto the ground.
+        for (int i = 0; i < 1500 && Count(world, "(list_count (vehicle_riders transport))") != 1; i++)
+        {
+            world.Update();
+        }
+
+        Vector3 landed = world.Objects.Get(ship).Position;
+        Assert.True(Vector3.Distance(landed, new Vector3(14, 1.25f, 4)) < 1.2f, $"The ship is at {landed}.");
+        Assert.Equal(1, world.Vehicles.Get(ship).Hatch);
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 trooper = world.Objects.Get(world.Evaluate($"(list_get (ai_actors reinforcements) {i})").Value.AsHandle).Position;
+            Assert.True(trooper.Z > landed.Z + 6 && trooper.Y < 1.2f, $"A trooper is at {trooper}.");
+        }
+
+        // Then it shuts, goes back to where it started, and its pilot gets out.
+        for (int i = 0; i < 1500 && Count(world, "(list_count (vehicle_riders transport))") != 0; i++)
+        {
+            world.Update();
+        }
+
+        Assert.True(Vector3.Distance(world.Objects.Get(ship).Position, home) < 1.5f, $"The ship is at {world.Objects.Get(ship).Position}.");
+        Assert.Equal(0, world.Vehicles.Get(ship).Hatch);
+        Assert.Equal(4, Count(world, "(ai_living_count reinforcements)"));
+    }
 }

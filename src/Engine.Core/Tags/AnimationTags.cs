@@ -121,6 +121,7 @@ public sealed class AnimationGraphTag : Tag
     /// <summary>What a machine's clips are called in their source files. The names are Halo's.</summary>
     public const string DevicePositionName = "device position";
     public const string DevicePowerName = "device power";
+    public const string VehicleLandingName = "landing";
 
     [TagField("The file or folder it was imported from.", IsImported = true)]
     public string Source { get; private set; } = "";
@@ -148,6 +149,9 @@ public sealed class AnimationGraphTag : Tag
 
     [TagField("For a machine: the clip that would be looked up by its power. Nothing uses it yet. A clip named device power goes here.", IndexOf = nameof(Animations), IsImported = true)]
     public int DevicePower { get; private set; } = -1;
+
+    [TagField("For a vehicle: the clip its legs and its hatch are looked up in, by the frames its vehicle tag gives. -1 for none. A clip named landing goes here.", IndexOf = nameof(Animations), IsImported = true)]
+    public int VehicleLanding { get; private set; } = -1;
 
     [TagField("For a machine: how far the first bone has moved at each frame of the device position clip, from where it is at the first. A platform travels along these. Empty if that bone stays where it is.", MaxCount = MaxDevicePathPoints, IsImported = true)]
     public TagBlock<DevicePathPoint> DevicePath { get; private set; } = TagBlock<DevicePathPoint>.Empty;

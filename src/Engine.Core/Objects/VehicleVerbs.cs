@@ -44,6 +44,37 @@ internal static class VehicleVerbs
             "Gets everyone out of a vehicle's seats with that name. Gives how many got out.",
             (context, arguments) => new ScriptValue(
                 context.World.Vehicles.Unload(context.GetObject(arguments[0]), context.GetString(arguments[1])), ScriptType.Short)),
+        new("unit_open", ScriptType.Void, [ScriptType.Object], "Opens a unit's hatch, as in Halo: a dropship's ramp.",
+            (context, arguments) =>
+            {
+                if (!context.World.Vehicles.SetHatch(context.GetObject(arguments[0]), isOpen: true))
+                {
+                    context.Output.Print("unit_open was ignored, because that is not a vehicle with a hatch.");
+                }
+
+                return ScriptValue.Void;
+            }),
+        new("unit_close", ScriptType.Void, [ScriptType.Object], "Shuts a unit's hatch.",
+            (context, arguments) =>
+            {
+                if (!context.World.Vehicles.SetHatch(context.GetObject(arguments[0]), isOpen: false))
+                {
+                    context.Output.Print("unit_close was ignored, because that is not a vehicle with a hatch.");
+                }
+
+                return ScriptValue.Void;
+            }),
+        new("vehicle_hover", ScriptType.Void, [ScriptType.Object, ScriptType.Boolean],
+            "Switches a flyer to the simple way of flying, as in Halo: no weight, and the speed its pilot asks for. Or back.",
+            (context, arguments) =>
+            {
+                if (!context.World.Vehicles.SetHovering(context.GetObject(arguments[0]), arguments[1].AsBoolean))
+                {
+                    context.Output.Print("vehicle_hover was ignored, because that is not a vehicle that flies.");
+                }
+
+                return ScriptValue.Void;
+            }),
         new("vehicle_driver", ScriptType.Object, [ScriptType.Object], "Whoever is driving a vehicle, or none.",
             (context, arguments) => ScriptValue.FromObject(context.World.Vehicles.FindRider(context.GetObject(arguments[0]), VehicleSeatType.Driver))),
         new("vehicle_gunner", ScriptType.Object, [ScriptType.Object], "Whoever is in a vehicle's gunner's seat, or none.",

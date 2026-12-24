@@ -48,6 +48,7 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     private readonly World _world;
     private readonly Entry[] _entries = new Entry[GameState.MaxObjects];
     private readonly Dictionary<Tag, IntPtr> _shapes = [];
+    private readonly Dictionary<(Tag Tag, int Box), IntPtr> _boxes = [];
     private readonly byte[] _buffer = new byte[Capacity];
     private readonly uint* _ignoredBody = (uint*)NativeMemory.AllocZeroed(sizeof(uint));
 
@@ -132,7 +133,9 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         JoltPhysics.BodyCreationSettings_SetDefault(&settings);
         settings.Position = ToJoltPosition(data.Position);
         settings.Rotation = ToJolt(kind == BodyKind.Biped ? Quaternion.Identity : Quaternion.Normalize(data.Rotation));
-        settings.Shape = GetShape(tag);
+        // A vehicle that is solid as several boxes has a shape of its own, since its hatch moves.
+        IntPtr ownShape = tag is VehicleTag { CollisionBoxes.Count: > 0 } hollow ? MakeBoxes(hollow) : IntPtr.Zero;
+        settings.Shape = ownShape != IntPtr.Zero ? ownShape : GetShape(tag);
         settings.Friction = Settings.Friction;
         settings.Restitution = Settings.Bounciness;
         settings.MaxLinearVelocity = Settings.MaxSpeed;
@@ -170,7 +173,41 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
             Kind = kind,
             Tag = tag,
             Character = kind == BodyKind.Biped ? CreateCharacter((BipedTag)tag, data.Position) : IntPtr.Zero,
+            OwnShape = ownShape,
         };
+    }
+
+    /// <summary>
+    /// The shape of a vehicle that is solid as several boxes: each where its tag puts it,
+    /// with the hatch shut. Every such vehicle has one of its own, because each one's
+    /// hatch moves by itself. The boxes themselves are shared.
+    /// </summary>
+    private IntPtr MakeBoxes(VehicleTag tag)
+    {
+        Span<CompoundShapeSubShape> parts = stackalloc CompoundShapeSubShape[tag.CollisionBoxes.Count];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (!_boxes.TryGetValue((tag, i), out IntPtr box))
+            {
+                Vector3 size = tag.CollisionBoxes[i].Size;
+                box = JoltPhysics.BoxShape_Create(ToJolt(size / 2), Math.Min(0.02f, Math.Min(size.X, Math.Min(size.Y, size.Z)) * 0.1f));
+                if (box == IntPtr.Zero)
+                {
+                    throw new InvalidOperationException($"Jolt could not make a box of size {size}.");
+                }
+
+                _boxes.Add((tag, i), box);
+            }
+
+            (Vector3 position, Quaternion rotation) = tag.FindBox(i, 0);
+            parts[i] = new CompoundShapeSubShape { Position = ToJolt(position), Rotation = ToJolt(rotation), Shape = box, UserData = (uint)i };
+        }
+
+        fixed (CompoundShapeSubShape* first = parts)
+        {
+            IntPtr shape = JoltPhysics.MutableCompoundShape_Create(first, parts.Length);
+            return shape != IntPtr.Zero ? shape : throw new InvalidOperationException("Jolt could not make a vehicle's boxes into one shape.");
+        }
     }
 
     /// <summary>Takes away an object's body, if it has one, and wakes whatever was resting on it.</summary>
@@ -277,6 +314,24 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         if (_entries[handle.Index] is { Kind: BodyKind.Vehicle } entry && entry.Handle == handle)
         {
             ObjectData data = _world.State.Objects.Get(handle);
+            if (entry.OwnShape != IntPtr.Zero && entry.Tag is VehicleTag { HasHatch: true } tag)
+            {
+                // Its hatch is wherever the state block says, put there afresh every tick. So nothing about the
+                // shape has to be saved: after a restore, the next tick puts it right before anything can touch it.
+                float hatch = _world.State.Vehicles.Get(data.Details).Hatch;
+                for (int i = 0; i < tag.CollisionBoxes.Count; i++)
+                {
+                    if ((tag.CollisionBoxes[i].Flags & VehicleBoxFlags.OnHatch) != 0)
+                    {
+                        (Vector3 position, Quaternion rotation) = tag.FindBox(i, hatch);
+                        JoltPhysics.MutableCompoundShape_ModifyShape(entry.OwnShape, (uint)i, ToJolt(position), ToJolt(rotation));
+                    }
+                }
+
+                JoltPhysics.BodyInterface_NotifyShapeChanged(
+                    Bodies, BodyId(handle), JoltPhysics.Shape_GetCenterOfMass(entry.OwnShape), false, Activation.Activate);
+            }
+
             JoltPhysics.BodyInterface_MoveKinematic(
                 Bodies, BodyId(handle), ToJoltPosition(data.Position), ToJolt(Quaternion.Normalize(data.Rotation)), EngineInfo.SecondsPerTick);
         }
@@ -584,6 +639,11 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
             JoltPhysics.CharacterVirtual_Destroy(entry.Character);
         }
 
+        if (entry.OwnShape != IntPtr.Zero)
+        {
+            JoltPhysics.Shape_Destroy(entry.OwnShape);
+        }
+
         _moving -= entry.Kind == BodyKind.Moving ? 1 : 0;
         _entries[index] = default;
     }
@@ -733,6 +793,12 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         }
 
         _shapes.Clear();
+        foreach (IntPtr box in _boxes.Values)
+        {
+            JoltPhysics.Shape_Destroy(box);
+        }
+
+        _boxes.Clear();
         JoltPhysics.StateRecorderImpl_Destroy(_recorder);
         JoltPhysics.ShapeFilter_Destroy(_shapeFilter);
         JoltPhysics.BodyFilter_Destroy(_bodyFilter);
@@ -769,6 +835,9 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         public BodyKind Kind;
         public Tag Tag;
         public IntPtr Character;
+
+        /// <summary>The shape that is this body's alone, or nothing if it uses one that every object of its tag shares.</summary>
+        public IntPtr OwnShape;
     }
 
     /// <summary>Jolt needs setting up once for the whole program.</summary>

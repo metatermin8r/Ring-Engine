@@ -2,11 +2,54 @@ using System.Numerics;
 
 namespace Engine.Core.Tags;
 
-/// <summary>How a vehicle moves. The names are Halo's. Tanks, boats, fliers and turrets come later.</summary>
+/// <summary>How a vehicle moves. The names are Halo's. Tanks, boats, fighters and turrets come later.</summary>
 public enum VehicleType
 {
     /// <summary>It drives on wheels, and steers towards where its driver looks.</summary>
     HumanJeep,
+
+    /// <summary>It flies: straight up and down, sideways, and forwards, as Halo's dropship does. It turns towards where its pilot looks.</summary>
+    HumanPlane,
+}
+
+/// <summary>Things to turn on for a vehicle.</summary>
+[Flags]
+public enum VehicleFlags
+{
+    None = 0,
+
+    /// <summary>It carries whoever and whatever stands on or in it, as Halo 2's early movers do, and places kept on it go where it goes.</summary>
+    EarlyMover = 1 << 0,
+}
+
+/// <summary>Things to turn on for one of a vehicle's solid boxes.</summary>
+[Flags]
+public enum VehicleBoxFlags
+{
+    None = 0,
+
+    /// <summary>It is part of the hatch, and swings with it about the hatch's hinge.</summary>
+    OnHatch = 1 << 0,
+}
+
+/// <summary>
+/// One of the boxes a vehicle is solid as. A vehicle with none is solid as one box of
+/// its size. With some, it is these and nothing else, so it can be hollow: a floor to
+/// stand on, walls, a roof and a ramp, as a dropship's bay is.
+/// </summary>
+public sealed class VehicleCollisionBox : TagStruct
+{
+    [TagField("What to call it, such as floor.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("Where its middle is, from the middle of the vehicle: to the right, up and back. For one on the hatch, where it is with the hatch shut.", Unit = "m", Min = -100, Max = 100)]
+    public Vector3 Position { get; private set; }
+
+    [TagField("Its width, height and depth.", Unit = "m", Min = 0.01f, Max = 100)]
+    public Vector3 Size { get; private set; } = Vector3.One;
+
+    [TagField("Things to turn on.")]
+    public VehicleBoxFlags Flags { get; private set; }
 }
 
 /// <summary>Who a seat is for.</summary>
@@ -129,6 +172,9 @@ public sealed class VehicleSeat : TagStruct
 
     [TagField("How far it can turn to the left of straight ahead.", Unit = "°", Min = 0, Max = 180)]
     public float YawMaximum { get; private set; }
+
+    [TagField("Where whoever sits here gets out to, from the middle of the vehicle, if it has ground under it. All zeros for the usual places beside the vehicle. For a seat deep inside, such as one in a dropship's bay.", Unit = "m", Min = -100, Max = 100)]
+    public Vector3 ExitPosition { get; private set; }
 }
 
 /// <summary>
@@ -142,6 +188,12 @@ public sealed class VehicleTag : Tag, IAppearance
 {
     [TagField("What it looks like. With no model, it is drawn as a box.")]
     public TagReference<ModelTag> Model { get; private set; }
+
+    [TagField("Its clips. The one named landing is looked up by how far its legs are down and how far its hatch is open, by the frames given below.")]
+    public TagReference<AnimationGraphTag> AnimationGraph { get; private set; }
+
+    [TagField("Things to turn on.")]
+    public VehicleFlags Flags { get; private set; }
 
     [TagField("Width, height and length of its body. Shots and people are stopped by a box this big.", Unit = "m", Min = 0.1f, Max = 100)]
     public Vector3 Size { get; private set; } = new(2.2f, 1.1f, 4.2f);
@@ -203,6 +255,9 @@ public sealed class VehicleTag : Tag, IAppearance
     [TagField("How far from there an actor starts to slow down.", Unit = "m", Min = 0, Max = 1_000)]
     public float AiDecelerationDistance { get; private set; } = 12;
 
+    [TagField("For a flyer: inside this distance of where it is going, its pilot slides it there and does not turn towards it, as Halo's dropships do.", Unit = "m", Min = 0, Max = 1_000)]
+    public float AiSideslipDistance { get; private set; } = 12;
+
     [TagField("The most an actor opens the throttle, from 0 to 1, and the least while it still has somewhere to go.", Min = 0, Max = 1)]
     public TagBounds AiThrottle { get; private set; } = new(0.25f, 0.7f);
 
@@ -236,6 +291,82 @@ public sealed class VehicleTag : Tag, IAppearance
     [TagField("The weapon that is part of it. Halo allows four; one is all that is worked so far.", MaxCount = 1)]
     public TagBlock<VehicleWeapon> Weapons { get; private set; } = TagBlock<VehicleWeapon>.Empty;
 
+    // ---- Flying. Only a human_plane uses these. ----
+
+    [TagField("For a flyer: how fast it goes sideways to the left, and also how fast it rises and sinks.", Unit = "m/s", Min = 0, Max = 200)]
+    public float MaximumLeftSlide { get; private set; } = 8;
+
+    [TagField("And to the right.", Unit = "m/s", Min = 0, Max = 200)]
+    public float MaximumRightSlide { get; private set; } = 8;
+
+    [TagField("How quickly it picks up speed sideways, and up and down.", Unit = "m/s²", Min = 0, Max = 200)]
+    public float SlideAcceleration { get; private set; } = 6;
+
+    [TagField("And how quickly it loses it.", Unit = "m/s²", Min = 0, Max = 200)]
+    public float SlideDeceleration { get; private set; } = 6;
+
+    [TagField("How far it tips over into a slide at full speed. It noses down by this times the pitch ratio at full speed forwards.", Unit = "°", Min = 0, Max = 60)]
+    public float BankAngle { get; private set; } = 12;
+
+    [TagField("How long it takes to tip over that far.", Unit = "s", Min = 0, Max = 10)]
+    public float BankApplyTime { get; private set; } = 0.6f;
+
+    [TagField("And to come level again.", Unit = "s", Min = 0, Max = 10)]
+    public float BankDecayTime { get; private set; } = 0.9f;
+
+    [TagField("How far it noses down going forwards, as a share of the bank angle.", Min = 0, Max = 4)]
+    public float PitchRatio { get; private set; } = 0.6f;
+
+    [TagField("How near the ground its legs come down, measured below its middle. They are also down whenever nobody is flying it.", Unit = "m", Min = 0, Max = 200)]
+    public float LandingHeight { get; private set; } = 8;
+
+    [TagField("How long its legs take to come down or go up.", Unit = "s", Min = 0, Max = 60)]
+    public float LandingTime { get; private set; } = 2;
+
+    [TagField("Which frames of the landing clip go from flying to landed: legs up to legs down.", Min = 0, Max = 100_000)]
+    public TagBounds LandingFrames { get; private set; }
+
+    // ---- A hatch: a ramp or a door that opens. ----
+
+    [TagField("Where its hatch hinges, from the middle of the vehicle. The hatch swings about a line through here from side to side.", Unit = "m", Min = -100, Max = 100)]
+    public Vector3 HatchHinge { get; private set; }
+
+    [TagField("How far the hatch swings open: its top going back and down. 0 for no hatch.", Unit = "°", Min = -180, Max = 180)]
+    public float HatchOpenAngle { get; private set; }
+
+    [TagField("How long the hatch takes to open or shut.", Unit = "s", Min = 0, Max = 60)]
+    public float HatchTime { get; private set; } = 1.5f;
+
+    [TagField("Which frames of the landing clip go from hatch shut to hatch open.", Min = 0, Max = 100_000)]
+    public TagBounds HatchFrames { get; private set; }
+
+    [TagField("The boxes it is solid as. With none, it is solid as one box of its size.", MaxCount = MaxCollisionBoxes)]
+    public TagBlock<VehicleCollisionBox> CollisionBoxes { get; private set; } = TagBlock<VehicleCollisionBox>.Empty;
+
+    /// <summary>The most boxes a vehicle can be solid as.</summary>
+    public const int MaxCollisionBoxes = 32;
+
+    /// <summary>True if it has a hatch to open.</summary>
+    public bool HasHatch => HatchOpenAngle != 0;
+
+    /// <summary>
+    /// Where one of its solid boxes is, from the middle of the vehicle, with the hatch
+    /// this far open: one on the hatch swings about the hinge, and any other stays put.
+    /// </summary>
+    /// <param name="hatch">From 0 for shut to 1 for open.</param>
+    public (Vector3 Position, Quaternion Rotation) FindBox(int box, float hatch)
+    {
+        VehicleCollisionBox shape = CollisionBoxes[box];
+        if ((shape.Flags & VehicleBoxFlags.OnHatch) == 0 || !HasHatch)
+        {
+            return (shape.Position, Quaternion.Identity);
+        }
+
+        // About the line from side to side through the hinge. A positive angle takes its top back and down.
+        Quaternion swing = Quaternion.CreateFromAxisAngle(Vector3.UnitX, HatchOpenAngle * Math.Clamp(hatch, 0, 1) * (MathF.PI / 180));
+        return (HatchHinge + Vector3.Transform(shape.Position - HatchHinge, swing), swing);
+    }
+
     /// <summary>The place among its seats of the first of a type, or -1.</summary>
     public int FindSeat(VehicleSeatType type)
     {
@@ -258,7 +389,7 @@ public sealed class VehicleTag : Tag, IAppearance
         {
             yield return ("mass_points", "With no mass points it has nothing to rest on, and falls through the level.");
         }
-        else if (!MassPoints.Any(point => (point.Flags & MassPointFlags.Powered) != 0))
+        else if (VehicleType == VehicleType.HumanJeep && !MassPoints.Any(point => (point.Flags & MassPointFlags.Powered) != 0))
         {
             yield return ("mass_points", "None of its mass points is powered, so it cannot be driven.");
         }

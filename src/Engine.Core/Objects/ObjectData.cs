@@ -89,6 +89,9 @@ public struct BipedData
 
     /// <summary>What it is trying to do: right and forward, at most 1 long.</summary>
     public Vector2 Move;
+
+    /// <summary>How hard it pushes up or down, from -1 to 1. Only a flyer's pilot has a use for it.</summary>
+    public float MoveUp;
     public PlayerButtons Buttons;
 
     /// <summary>Last tick's buttons, to notice when one is first pressed.</summary>
@@ -371,6 +374,24 @@ public struct VehicleData
     public DatumHandle Weapon;
     public float WeaponYaw;
     public float WeaponPitch;
+
+    /// <summary>For a flyer: how far it is tipped over to one side and how far its nose is down, in radians.</summary>
+    public float Bank;
+    public float Lean;
+
+    /// <summary>For a flyer: how far its legs are down, from 0 for flying to 1 for landed.</summary>
+    public float Landing;
+
+    /// <summary>How far its hatch is open, from 0 to 1, and 1 if it has been told to open.</summary>
+    public float Hatch;
+    public int HatchWanted;
+
+    /// <summary>
+    /// 1 while it flies the simple way, as Halo's scripts can switch a vehicle to: it has
+    /// no weight, nothing on the ground holds or pushes it, and its speed goes straight to
+    /// what its pilot asks for, within its limits. A pilot following points flies like this.
+    /// </summary>
+    public int IsHovering;
 
     /// <summary>Who is in each seat, in the order of its tag's seats. None for an empty one.</summary>
     public VehicleRiders Riders;

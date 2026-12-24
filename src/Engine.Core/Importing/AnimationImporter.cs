@@ -122,6 +122,7 @@ public sealed partial class Importer
             ("first_person", MakeFirstPersonSlots(definition.Fields.First(field => field.Name == "first_person"), clips.Count, names)),
             ("device_position", FindClip(AnimationGraphTag.DevicePositionName)),
             ("device_power", FindClip(AnimationGraphTag.DevicePowerName)),
+            ("vehicle_landing", FindClip(AnimationGraphTag.VehicleLandingName)),
             ("device_path", travelled.EmptyBlock!.With(FindDevicePath(FindClip(AnimationGraphTag.DevicePositionName), clips, frames, shared!.Joints.Count)
                 .Select(offset => Set(travelled.Element!, travelled.Element!.Create(), ("offset", offset))))),
             ("frames", new TagData([.. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(frames)), .. masks]))));
@@ -318,7 +319,7 @@ public sealed partial class Importer
         {
             (string name, int clip) = names[i];
             string[] words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (name is AnimationGraphTag.DevicePositionName or AnimationGraphTag.DevicePowerName || (words.Length > 0 && words[0] == AnimationGraphTag.FirstPersonName))
+            if (name is AnimationGraphTag.DevicePositionName or AnimationGraphTag.DevicePowerName or AnimationGraphTag.VehicleLandingName || (words.Length > 0 && words[0] == AnimationGraphTag.FirstPersonName))
             {
                 // A machine's clips have slots of their own, and so do the arms of a player.
                 continue;

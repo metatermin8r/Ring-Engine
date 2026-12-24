@@ -24,6 +24,7 @@
   "first_person_ik_points": [],
   "device_position": 0,
   "device_power": -1,
+  "vehicle_landing": -1,
   "device_path": [
     {
       "offset": [0, 0, 0]

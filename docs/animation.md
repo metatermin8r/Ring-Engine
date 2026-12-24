@@ -228,6 +228,9 @@ half open, with nothing extra saved.
   how it eases, is in its [`device_machine`](sandbox.md) tag.
 - In Lifeworker a machine has a **Position** slider in place of a list of clips. **Play**
   opens and shuts it over and over.
+- A vehicle has a clip of the same kind, named `landing`, for its legs and its hatch:
+  see [vehicles](vehicles.md#legs-and-hatch). The graph keeps which clip it is in
+  `vehicle_landing`.
 - If the clip moves the model's first bone, the importer notes where that bone goes, up
   to 256 points, in the graph's `device_path`. A [platform](sandbox.md#lifts-and-platforms)
   travels along it, as Halo's machines move by their root node. The model is then drawn
@@ -267,7 +270,8 @@ leaves do.
 
 The repository's stand-in dropship is made this way by `scripts/make-dropship.cs`: a
 hull, a ramp, two engines and four legs, with one clip, `landing`, that goes from flying
-to landed with the ramp open. Nothing plays that clip yet.
+to landed with the ramp open. The dropship's [legs and hatch](vehicles.md#legs-and-hatch)
+are looked up in it.
 
 ```
 dotnet run scripts/make-dropship.cs

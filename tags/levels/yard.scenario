@@ -376,6 +376,101 @@
       ],
       "platoons": [],
       "firing_positions": []
+    },
+    {
+      "name": "pilots",
+      "team_index": "ally",
+      "flags": ["not_initially_created"],
+      "search_behavior": "normal",
+      "squads": [
+        {
+          "name": "one",
+          "actor_type": 0,
+          "count": 1,
+          "insane_count": -1,
+          "initial_state": "none",
+          "return_state": "none",
+          "flags": [],
+          "squad_delay_time": 0,
+          "platoon": -1,
+          "maneuver_to_squad": -1,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
+          "attacking": [],
+          "attacking_search": [],
+          "attacking_guard": [],
+          "defending": [],
+          "defending_search": [],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [-24, 1, -14],
+              "facing": 0,
+              "actor_type": -1
+            }
+          ],
+          "move_positions": []
+        }
+      ],
+      "platoons": [],
+      "firing_positions": []
+    },
+    {
+      "name": "reinforcements",
+      "team_index": "ally",
+      "flags": ["not_initially_created"],
+      "search_behavior": "normal",
+      "squads": [
+        {
+          "name": "four",
+          "actor_type": 0,
+          "count": 4,
+          "insane_count": -1,
+          "initial_state": "none",
+          "return_state": "none",
+          "flags": [],
+          "squad_delay_time": 0,
+          "platoon": -1,
+          "maneuver_to_squad": -1,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
+          "attacking": [],
+          "attacking_search": [],
+          "attacking_guard": [],
+          "defending": [],
+          "defending_search": [],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [-24, 1, -12],
+              "facing": 0,
+              "actor_type": -1
+            },
+            {
+              "position": [-23, 1, -12],
+              "facing": 0,
+              "actor_type": -1
+            },
+            {
+              "position": [-22, 1, -12],
+              "facing": 0,
+              "actor_type": -1
+            },
+            {
+              "position": [-21, 1, -12],
+              "facing": 0,
+              "actor_type": -1
+            }
+          ],
+          "move_positions": []
+        }
+      ],
+      "platoons": [],
+      "firing_positions": []
     }
   ],
   "weapon_palette": [],
@@ -459,6 +554,9 @@
   "vehicle_palette": [
     {
       "vehicle": "objects/vehicles/buggy/buggy.vehicle"
+    },
+    {
+      "vehicle": "objects/vehicles/dropship/dropship.vehicle"
     }
   ],
   "vehicles": [
@@ -475,12 +573,35 @@
       "position": [20, 1.2, 14],
       "rotation": [0, 0, 0],
       "not_placed": []
+    },
+    {
+      "name": "transport",
+      "palette": 1,
+      "position": [-20, 1.3, -20],
+      "rotation": [0, 0, 0],
+      "not_placed": []
     }
   ],
   "navmesh": "levels/yard.navmesh",
   "jump_hints": [],
   "trigger_volumes": [],
-  "cutscene_flags": [],
+  "cutscene_flags": [
+    {
+      "name": "drop_up",
+      "position": [-4, 16, -10],
+      "rotation": [0, 0, 0]
+    },
+    {
+      "name": "drop_zone",
+      "position": [14, 1.25, 4],
+      "rotation": [0, 0, 0]
+    },
+    {
+      "name": "drop_home",
+      "position": [-20, 1.25, -20],
+      "rotation": [0, 0, 0]
+    }
+  ],
   "camera_points": [],
   "cutscene_titles": [],
   "hud_messages": [],
@@ -505,5 +626,5 @@
     }
   ],
   "script_source": "levels/yard.rsc",
-  "script": "; Runs the yard, a level to drive and fight in.\n; After changing this file, run: Tool import-script data/levels/yard.rsc levels/yard\n\n; Your two friends may ride with you: they get in once you are driving, one at the gun and\n; one beside you, and out when you get out. Two more take the second buggy, one to drive\n; the rounds their squad is given and one at its gun.\n; Once you are driving, raiders turn up on the platform across the yard.\n(script startup yard\n  (sound_looping_start \"sound/music/yard\" none 0.5)\n  (ai_follow_target_players crew)\n  (ai_vehicle_enterable_distance buggy 20)\n  (ai_vehicle_enterable_actors buggy crew)\n  (ai_go_to_vehicle patrol patrol_buggy \"driver\")\n  (ai_go_to_vehicle patrol patrol_buggy \"gunner\")\n  (sleep_until (vehicle_test_seat_list buggy \"driver\" (players)) 15)\n  (ai_place raiders))\n\n; The gate behind where you start leads into a walled pen, and is worked by the switch on either side of\n; it: the three share the device group \"gate\". Nobody plans a way through it while it is shut, so a friend\n; who has to get in goes to the switch first. Type (pen) in the console, once the level is running, to\n; send one in. Or go in yourself and shut it behind you: your friends follow.\n; Further along is a lift up to a lookout, worked the same way by the switch at its corner, through the\n; group \"lift\". Stand on the lift to use the switch. It goes back down by itself four seconds after it\n; gets to the top, which is its tag's doing, and there is a second switch up there. Your friends keep up\n; with you, so they come up by the lift when you are on the lookout, and press its switches themselves.\n; Type (up) or (down) in the console, once the level is running, to send one of them.\n; These three send a friend somewhere. They stop your friends keeping up with you first, or the friend\n; would come straight back. Type (follow) to have them keep up again.\n(script static void pen\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 1) -3 0 27))\n\n(script static void up\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 0) -19 4.3 21))\n\n(script static void down\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 0) -6 0 20))\n\n(script static void follow\n  (ai_follow_target_players crew))\n\n; Type (quiet) in the console to stop the music, which plays its end.\n(script static void quiet\n  (sound_looping_stop \"sound/music/yard\"))\n\n; Type (everyone_out) in the console to empty both buggies.\n(script static void everyone_out\n  (ai_exit_vehicle crew)\n  (ai_exit_vehicle patrol)\n  (vehicle_unload buggy \"\"))\n"
+  "script": "; Runs the yard, a level to drive and fight in.\n; After changing this file, run: Tool import-script data/levels/yard.rsc levels/yard\n\n; Your two friends may ride with you: they get in once you are driving, one at the gun and\n; one beside you, and out when you get out. Two more take the second buggy, one to drive\n; the rounds their squad is given and one at its gun.\n; Once you are driving, raiders turn up on the platform across the yard.\n(script startup yard\n  (sound_looping_start \"sound/music/yard\" none 0.5)\n  (ai_follow_target_players crew)\n  (ai_vehicle_enterable_distance buggy 20)\n  (ai_vehicle_enterable_actors buggy crew)\n  (ai_go_to_vehicle patrol patrol_buggy \"driver\")\n  (ai_go_to_vehicle patrol patrol_buggy \"gunner\")\n  (sleep_until (vehicle_test_seat_list buggy \"driver\" (players)) 15)\n  (ai_place raiders))\n\n; The gate behind where you start leads into a walled pen, and is worked by the switch on either side of\n; it: the three share the device group \"gate\". Nobody plans a way through it while it is shut, so a friend\n; who has to get in goes to the switch first. Type (pen) in the console, once the level is running, to\n; send one in. Or go in yourself and shut it behind you: your friends follow.\n; Further along is a lift up to a lookout, worked the same way by the switch at its corner, through the\n; group \"lift\". Stand on the lift to use the switch. It goes back down by itself four seconds after it\n; gets to the top, which is its tag's doing, and there is a second switch up there. Your friends keep up\n; with you, so they come up by the lift when you are on the lookout, and press its switches themselves.\n; Type (up) or (down) in the console, once the level is running, to send one of them.\n; In the far corner from where you start is a dropship. Get in at its nose and fly it: W and S forwards and\n; back, A and D sideways, Space up, Left Ctrl down, and it turns to where you look. R opens and shuts its\n; ramp. Its bay carries whoever stands in it.\n;\n; Type (wake drop) in the console, once, to have a pilot fly it in with four troopers: it comes over the\n; yard, lands in the open, lets them out down the ramp, shuts up and goes home.\n(script dormant drop\n  (ai_place pilots)\n  (ai_place reinforcements)\n  (vehicle_load_magic transport \"pilot\" (ai_actors pilots))\n  (vehicle_load_magic transport \"passenger\" (ai_actors reinforcements))\n  (cs_fly_by pilots drop_up 6)\n  (cs_fly_to pilots drop_zone 0)\n  (sleep_until (not (cs_running pilots)) 15)\n  (unit_open transport)\n  (sleep 110)\n  (vehicle_unload transport \"passenger\")\n  (sleep 60)\n  (unit_close transport)\n  (cs_fly_by pilots drop_up 6)\n  (cs_fly_to pilots drop_home 0)\n  (sleep_until (not (cs_running pilots)) 15)\n  (vehicle_unload transport \"pilot\"))\n\n; These three send a friend somewhere. They stop your friends keeping up with you first, or the friend\n; would come straight back. Type (follow) to have them keep up again.\n(script static void pen\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 1) -3 0 27))\n\n(script static void up\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 0) -19 4.3 21))\n\n(script static void down\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 0) -6 0 20))\n\n(script static void follow\n  (ai_follow_target_players crew))\n\n; Type (quiet) in the console to stop the music, which plays its end.\n(script static void quiet\n  (sound_looping_stop \"sound/music/yard\"))\n\n; Type (everyone_out) in the console to empty both buggies.\n(script static void everyone_out\n  (ai_exit_vehicle crew)\n  (ai_exit_vehicle patrol)\n  (vehicle_unload buggy \"\"))\n"
 }

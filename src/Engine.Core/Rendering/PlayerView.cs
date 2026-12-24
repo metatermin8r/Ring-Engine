@@ -441,7 +441,7 @@ public sealed class PlayerView(WorldClock clock)
                 HudData.TurnOver => "E: turn it back over",
                 _ => (uint)seat >= (uint)vehicle.Seats.Count ? "E: get in" : vehicle.Seats[seat].Type switch
                 {
-                    VehicleSeatType.Driver => "E: drive",
+                    VehicleSeatType.Driver => vehicle.VehicleType == VehicleType.HumanPlane ? "E: fly" : "E: drive",
                     VehicleSeatType.Gunner => "E: man the gun",
                     _ => "E: get in",
                 },

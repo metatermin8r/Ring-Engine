@@ -46,7 +46,7 @@
       "triangle_count": 72
     }
   ],
-  "size": [10.8, 4.85, 12.045],
+  "size": [10.8, 4.45, 12.045],
   "vertex_count": 480,
   "triangle_count": 240,
   "nodes": [
@@ -85,5 +85,5 @@
   ],
   "turn_around": false,
   "markers": [],
-  "geometry": { "bytes": 22912, "hash": "018f2eed6dcf07cf" }
+  "geometry": { "bytes": 22912, "hash": "3a9f895aeb21d727" }
 }

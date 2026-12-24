@@ -65,13 +65,10 @@ and claims. The rest is still to build.
   biped or vehicle. Tool replays every recording and reports any that no longer ends
   where it was recorded, which happens when a vehicle's tag changes.
 
-**Dropships, as in Halo 2.** **Started**: a model made of rigid parts on pivots now
-comes in with its parts as its bones, see [animation](animation.md#models-made-of-rigid-parts),
-and the repository has a stand-in dropship model. Nothing flies yet. Still to build, in
-this order: a vehicle that flies, with Halo's `human_plane` type; a hull to stand in,
-with the vehicle early-mover flag and frames on vehicles; its legs, engines and ramp
-worked by what it is doing; seats and loading a squad; the pilot and its points; and
-recordings. An AI pilot flies through points a script names, then the
+**Dropships, as in Halo 2.** **Built**, but for recordings: see
+[vehicles](vehicles.md#flying). A vehicle of Halo's `human_plane` type flies, has a hull
+to stand in, legs and a hatch, seats in its bay, and a pilot that follows a script's
+orders. Still to do: recordings, and its gun. An AI pilot flies through points a script names, then the
 ship drops off a squad. It flies with real physics, and with a simpler mode, speed and
 turning set directly within limits, only while following points. That mode is state in
 the block. Encounters stay as in Halo: Combat Evolved.
@@ -138,8 +135,8 @@ doors and lifts, as in Halo. There is no separate control type.
 
 **Riding on things that move, as in Halo 2.** Goes in [sandbox](sandbox.md).
 
-- **Built for machines**: see [sandbox](sandbox.md#lifts-and-platforms). The vehicle's
-  flag waits for the first vehicle with a deck to stand on, a dropship.
+- **Built**: for machines see [sandbox](sandbox.md#lifts-and-platforms), and for
+  vehicles see [vehicles](vehicles.md#a-hull-to-stand-in).
 - Vehicle and machine tags get an "early mover" flag. Only machines with it carry what
   stands on them, as Halo: Combat Evolved's elevators do.
 - Early movers update first in the tick, before bipeds. Doors already do; vehicles will

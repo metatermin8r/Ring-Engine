@@ -62,6 +62,27 @@ public static class RayCaster
                 continue;
             }
 
+            // A vehicle that is solid as several boxes is hit box by box, so that what is inside its hull can be reached
+            // through any opening, and a shot fired from inside it goes out through one.
+            if (look is VehicleTag { CollisionBoxes.Count: > 0 } hollow)
+            {
+                float hatch = world.State.Vehicles.Get(data.Details).Hatch;
+                for (int i = 0; i < hollow.CollisionBoxes.Count; i++)
+                {
+                    (Vector3 place, Quaternion turn) = hollow.FindBox(i, hatch);
+                    ObjectData box = data;
+                    box.Position = data.Position + Vector3.Transform(place, data.Rotation);
+                    box.Rotation = Quaternion.Concatenate(turn, data.Rotation);
+                    if (CastAt(box, ObjectShape.Box, hollow.CollisionBoxes[i].Size, origin, direction, distance, radius) is var (boxDistance, boxNormal)
+                        && (nearest is null || boxDistance < nearest.Value.Distance))
+                    {
+                        nearest = new RayHit(handle, boxDistance, origin + direction * boxDistance, Vector3.Transform(boxNormal, box.Rotation));
+                    }
+                }
+
+                continue;
+            }
+
             // Someone crouching is a shorter thing to hit, with their feet where they were.
             ObjectData shape = data;
             Vector3 size = look.Size;

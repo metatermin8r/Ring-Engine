@@ -45,10 +45,13 @@ public sealed class ActorSystem
         Allegiances = new Allegiances(world);
         Conversations = new Conversations(world, _senses);
         Riding = new Riding(world, Squads);
+        Orders = new Orders(world, Squads);
     }
 
     /// <summary>Gets actors into vehicles.</summary>
     internal Riding Riding { get; }
+
+    internal Orders Orders { get; }
 
     /// <summary>The level's conversations, and how each is going.</summary>
     public Conversations Conversations { get; }
@@ -259,7 +262,14 @@ public sealed class ActorSystem
 
                 // Let go of the controls. Whatever it does now presses them again, and so does walking.
                 biped.Move = Vector2.Zero;
+                biped.MoveUp = 0;
                 biped.Buttons = PlayerButtons.None;
+
+                // One that a script has given orders does those and nothing else.
+                if (Orders.Follow(ref actor, ref biped))
+                {
+                    continue;
+                }
 
                 // A vehicle steers towards where its driver looks, so a driver's eyes stay on the road
                 // whatever else it would have turned to look at. Navigation points them where it is going.

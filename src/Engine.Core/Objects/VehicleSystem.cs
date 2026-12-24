@@ -334,6 +334,12 @@ public sealed class VehicleSystem
 
     private void Step(ref VehicleData vehicle, VehicleTag tag, out Crash crash)
     {
+        if (tag.VehicleType == VehicleType.HumanPlane)
+        {
+            Fly(ref vehicle, tag, out crash);
+            return;
+        }
+
         const float Tick = EngineInfo.SecondsPerTick;
         ref ObjectData body = ref _world.State.Objects.Get(vehicle.Object);
         Quaternion rotation = body.Rotation;
@@ -367,6 +373,219 @@ public sealed class VehicleSystem
 
         Vector3 force = new(0, -tag.Mass * gravity, 0);
         Vector3 torque = Vector3.Zero;
+        Support(ref vehicle, tag, rotation, center, gravity, throttle, brakes, ref force, ref torque);
+
+        // The air slows it a little, and takes some of its spin.
+        force -= vehicle.Velocity * (tag.Mass * tag.AirFriction);
+        vehicle.Velocity += force / tag.Mass * Tick;
+        float topSpeed = _world.Level.Physics.MaxSpeed;
+        if (vehicle.Velocity.Length() > topSpeed)
+        {
+            vehicle.Velocity = Vector3.Normalize(vehicle.Velocity) * topSpeed;
+        }
+
+        // Turning is worked out in the vehicle's own directions, where its shape is a plain box.
+        Vector3 size = tag.Size;
+        Vector3 moment = new Vector3(size.Y * size.Y + size.Z * size.Z, size.X * size.X + size.Z * size.Z, size.X * size.X + size.Y * size.Y)
+            * (tag.Mass / 12 * tag.MomentScale);
+        Vector3 turning = Vector3.Transform(torque, Quaternion.Conjugate(rotation)) / moment;
+        vehicle.Spin += Vector3.Transform(turning, rotation) * Tick;
+        vehicle.Spin *= MathF.Max(1 - SpinDamping * Tick, 0);
+        Right(ref vehicle, up);
+        Move(ref vehicle, tag, ref body, center, out crash);
+        _world.Physics.MoveVehicle(vehicle.Object);
+    }
+
+    // ---- Flying ----
+
+    /// <summary>
+    /// Flies a vehicle of Halo's human_plane type for one tick. How Halo turns its
+    /// fields into forces is not known, so this is ours, under Halo's field names.
+    /// Its pilot asks for a speed forwards, sideways and upwards, and it gets there
+    /// as fast as its accelerations allow. It turns to where the pilot looks, tips
+    /// into a slide and noses down into speed. With a pilot its engines carry its
+    /// weight. With none it has weight like anything else, and comes down onto its
+    /// mass points, which are its legs. It never tumbles: which way up it is is
+    /// worked, not solved.
+    ///
+    /// Hovering is the simple way to fly, which Halo's scripts can switch a vehicle
+    /// to: no weight, nothing from the ground, and the speed asked for is the speed
+    /// it gets, within the same limits. A pilot following points flies like that.
+    /// </summary>
+    private void Fly(ref VehicleData vehicle, VehicleTag tag, out Crash crash)
+    {
+        const float Tick = EngineInfo.SecondsPerTick;
+        const float Radians = MathF.PI / 180;
+        ref ObjectData body = ref _world.State.Objects.Get(vehicle.Object);
+        Quaternion rotation = body.Rotation;
+        Vector3 center = body.Position + Vector3.Transform(tag.CenterOfMass, rotation);
+        float gravity = _world.Level.Physics.Gravity * tag.GravityScale;
+        Vector3 nose = Vector3.Transform(-Vector3.UnitZ, rotation);
+        float heading = MathF.Atan2(-nose.X, -nose.Z);
+        var ahead = new Vector3(-MathF.Sin(heading), 0, -MathF.Cos(heading));
+        var right = new Vector3(MathF.Cos(heading), 0, -MathF.Sin(heading));
+
+        // What the pilot asks for.
+        DatumHandle pilot = vehicle.DestroyedAt == 0 ? FindDriver(vehicle.Object) : DatumHandle.None;
+        bool isFlown = !pilot.IsNone;
+        float slideSpeed = Math.Max(tag.MaximumLeftSlide, tag.MaximumRightSlide);
+        (float go, float slide, float rise, float wantedHeading) = (0, 0, 0, heading);
+        if (isFlown)
+        {
+            BipedData controls = _world.Bipeds.Get(pilot);
+            go = Math.Clamp(controls.Move.Y, -1, 1);
+            slide = Math.Clamp(controls.Move.X, -1, 1);
+
+            // Up and down are the jump and crouch buttons, as on Halo 3's flyer, or the up axis for whoever has one.
+            rise = Math.Clamp(
+                controls.MoveUp + ((controls.Buttons & PlayerButtons.Jump) != 0 ? 1 : 0) - ((controls.Buttons & PlayerButtons.Crouch) != 0 ? 1 : 0), -1, 1);
+            wantedHeading = controls.Yaw;
+            if (tag.HasHatch && (controls.Buttons & PlayerButtons.Reload) != 0 && (controls.LastButtons & PlayerButtons.Reload) == 0)
+            {
+                vehicle.HatchWanted = vehicle.HatchWanted != 0 ? 0 : 1;
+            }
+        }
+        else
+        {
+            vehicle.IsHovering = 0;
+        }
+
+        var wanted = new Vector3(
+            slide * (slide < 0 ? tag.MaximumLeftSlide : tag.MaximumRightSlide),
+            rise * slideSpeed,
+            go * (go >= 0 ? tag.MaximumForwardSpeed : tag.MaximumReverseSpeed));
+        var speed = new Vector3(Vector3.Dot(vehicle.Velocity, right), vehicle.Velocity.Y, Vector3.Dot(vehicle.Velocity, ahead));
+        bool hovers = isFlown && vehicle.IsHovering != 0;
+        vehicle.Grounded = 0;
+        if (hovers)
+        {
+            speed = new Vector3(
+                Approach(speed.X, wanted.X, tag.SlideAcceleration, tag.SlideDeceleration),
+                Approach(speed.Y, wanted.Y, tag.SlideAcceleration, tag.SlideDeceleration),
+                Approach(speed.Z, wanted.Z, tag.SpeedAcceleration, tag.SpeedDeceleration));
+            vehicle.Velocity = right * speed.X + Vector3.UnitY * speed.Y + ahead * speed.Z;
+        }
+        else
+        {
+            // Its weight, and what the ground does to its legs. Whichever way its mass points would turn it is left out.
+            Vector3 force = new(0, -tag.Mass * gravity, 0);
+            Vector3 unused = Vector3.Zero;
+            Support(ref vehicle, tag, rotation, center, gravity, 0, brakes: true, ref force, ref unused);
+            if (isFlown)
+            {
+                // The engines carry the weight, and push towards the speed asked for.
+                force.Y += tag.Mass * gravity;
+                var push = new Vector3(
+                    Approach(speed.X, wanted.X, tag.SlideAcceleration, tag.SlideDeceleration) - speed.X,
+                    Approach(speed.Y, wanted.Y, tag.SlideAcceleration, tag.SlideDeceleration) - speed.Y,
+                    Approach(speed.Z, wanted.Z, tag.SpeedAcceleration, tag.SpeedDeceleration) - speed.Z);
+                force += (right * push.X + Vector3.UnitY * push.Y + ahead * push.Z) * (tag.Mass / Tick);
+            }
+            else
+            {
+                force -= vehicle.Velocity * (tag.Mass * tag.AirFriction);
+            }
+
+            vehicle.Velocity += force / tag.Mass * Tick;
+        }
+
+        float topSpeed = _world.Level.Physics.MaxSpeed;
+        if (vehicle.Velocity.Length() > topSpeed)
+        {
+            vehicle.Velocity = Vector3.Normalize(vehicle.Velocity) * topSpeed;
+        }
+
+        // Which way it faces: round to where the pilot looks, tipped into a slide and nosed down into speed.
+        float turn = tag.TurnRate * Radians * Tick;
+        heading += Math.Clamp(MathF.IEEERemainder(wantedHeading - heading, MathF.Tau), -turn, turn);
+        float bank = tag.BankAngle * Radians;
+        float wantedBank = slideSpeed > 0 && isFlown ? -Math.Clamp(Vector3.Dot(vehicle.Velocity, right) / slideSpeed, -1, 1) * bank : 0;
+        float wantedLean = tag.MaximumForwardSpeed > 0 && isFlown
+            ? Math.Clamp(Vector3.Dot(vehicle.Velocity, ahead) / tag.MaximumForwardSpeed, -1, 1) * bank * tag.PitchRatio
+            : 0;
+        vehicle.Bank = Tip(vehicle.Bank, wantedBank, bank, tag);
+        vehicle.Lean = Tip(vehicle.Lean, wantedLean, bank, tag);
+        Quaternion facing = Quaternion.CreateFromYawPitchRoll(heading, -vehicle.Lean, vehicle.Bank);
+
+        // Moving turns it by its spin, so the spin is whatever takes it from how it is to how it should be.
+        Quaternion change = Quaternion.Normalize(facing * Quaternion.Conjugate(rotation));
+        change = change.W < 0 ? Quaternion.Negate(change) : change;
+        var axis = new Vector3(change.X, change.Y, change.Z);
+        float half = axis.Length();
+        vehicle.Spin = half < 1e-7f ? Vector3.Zero : axis / half * (2 * MathF.Atan2(half, change.W) / Tick);
+        Move(ref vehicle, tag, ref body, center, out crash);
+        Work(ref vehicle, tag, body, isFlown);
+        _world.Physics.MoveVehicle(vehicle.Object);
+    }
+
+    /// <summary>A speed one tick nearer the speed wanted: gaining at one rate, and losing at another.</summary>
+    private static float Approach(float speed, float wanted, float gain, float loss)
+    {
+        // It is losing speed while it is going faster than asked, or the other way.
+        bool isSlowing = MathF.Abs(wanted) < MathF.Abs(speed) || wanted * speed < 0;
+        float most = (isSlowing ? loss : gain) * EngineInfo.SecondsPerTick;
+        return speed + Math.Clamp(wanted - speed, -most, most);
+    }
+
+    /// <summary>How far tipped a flyer is one tick on: over at its apply time, and back level at its decay time.</summary>
+    private static float Tip(float now, float wanted, float most, VehicleTag tag)
+    {
+        float time = MathF.Abs(wanted) > MathF.Abs(now) ? tag.BankApplyTime : tag.BankDecayTime;
+        float step = time > 0 ? most / time * EngineInfo.SecondsPerTick : float.MaxValue;
+        return now + Math.Clamp(wanted - now, -step, step);
+    }
+
+    /// <summary>
+    /// Works a flyer's legs and its hatch. The legs are down whenever nobody is flying
+    /// it, and when the ground is near below it. The hatch goes where it was told.
+    /// </summary>
+    private void Work(ref VehicleData vehicle, VehicleTag tag, in ObjectData body, bool isFlown)
+    {
+        const float Tick = EngineInfo.SecondsPerTick;
+        bool isNearGround = !isFlown
+            || RayCaster.Cast(_world, body.Position, -Vector3.UnitY, tag.LandingHeight, RayTarget.Scenery) is not null;
+        float legs = tag.LandingTime > 0 ? Tick / tag.LandingTime : 1;
+        vehicle.Landing = Math.Clamp(vehicle.Landing + (isNearGround ? legs : -legs), 0, 1);
+        float hatch = tag.HatchTime > 0 ? Tick / tag.HatchTime : 1;
+        vehicle.Hatch = Math.Clamp(vehicle.Hatch + (vehicle.HatchWanted != 0 && tag.HasHatch ? hatch : -hatch), 0, 1);
+    }
+
+    /// <summary>Opens or shuts a vehicle's hatch, which then moves at its own speed. False if it has none.</summary>
+    internal bool SetHatch(DatumHandle vehicle, bool isOpen)
+    {
+        if (!IsVehicle(vehicle) || !((VehicleTag)_world.Objects.GetDefinition(vehicle)).HasHatch)
+        {
+            return false;
+        }
+
+        Pool.Get(_world.Objects.Get(vehicle).Details).HatchWanted = isOpen ? 1 : 0;
+        return true;
+    }
+
+    /// <summary>Switches a flyer to the simple way of flying, or back. It only holds while someone is flying it.</summary>
+    internal bool SetHovering(DatumHandle vehicle, bool hovers)
+    {
+        if (!IsVehicle(vehicle) || ((VehicleTag)_world.Objects.GetDefinition(vehicle)).VehicleType != VehicleType.HumanPlane)
+        {
+            return false;
+        }
+
+        Pool.Get(_world.Objects.Get(vehicle).Details).IsHovering = hovers ? 1 : 0;
+        return true;
+    }
+
+    /// <summary>
+    /// What the ground does to a vehicle through its mass points: each one that is on
+    /// the ground is pushed up by its spring and grips, and a wheel is driven or braked.
+    /// Adds it all to the force and the turning force, and counts the points that are down.
+    /// </summary>
+    private void Support(
+        ref VehicleData vehicle, VehicleTag tag, Quaternion rotation, Vector3 center, float gravity, float throttle, bool brakes,
+        ref Vector3 force, ref Vector3 torque)
+    {
+        const float Tick = EngineInfo.SecondsPerTick;
+        Vector3 up = Vector3.Transform(Vector3.UnitY, rotation);
+        Vector3 forward = Vector3.Transform(-Vector3.UnitZ, rotation);
         float shares = 0;
         for (int i = 0; i < tag.MassPoints.Count; i++)
         {
@@ -426,26 +645,6 @@ public sealed class VehicleSystem
             force += pointForce;
             torque += Vector3.Cross(arm, pointForce);
         }
-
-        // The air slows it a little, and takes some of its spin.
-        force -= vehicle.Velocity * (tag.Mass * tag.AirFriction);
-        vehicle.Velocity += force / tag.Mass * Tick;
-        float topSpeed = _world.Level.Physics.MaxSpeed;
-        if (vehicle.Velocity.Length() > topSpeed)
-        {
-            vehicle.Velocity = Vector3.Normalize(vehicle.Velocity) * topSpeed;
-        }
-
-        // Turning is worked out in the vehicle's own directions, where its shape is a plain box.
-        Vector3 size = tag.Size;
-        Vector3 moment = new Vector3(size.Y * size.Y + size.Z * size.Z, size.X * size.X + size.Z * size.Z, size.X * size.X + size.Y * size.Y)
-            * (tag.Mass / 12 * tag.MomentScale);
-        Vector3 turning = Vector3.Transform(torque, Quaternion.Conjugate(rotation)) / moment;
-        vehicle.Spin += Vector3.Transform(turning, rotation) * Tick;
-        vehicle.Spin *= MathF.Max(1 - SpinDamping * Tick, 0);
-        Right(ref vehicle, up);
-        Move(ref vehicle, tag, ref body, center, out crash);
-        _world.Physics.MoveVehicle(vehicle.Object);
     }
 
     /// <summary>How much of its engine's push a wheel gets on ground this steep: all of it on the flat, and none where it is too steep to climb.</summary>
@@ -870,7 +1069,8 @@ public sealed class VehicleSystem
             }
 
             speed = data.Velocity;
-            leavesAt = FindExit(body, tag, (uint)seat < (uint)tag.Seats.Count ? tag.Seats[seat].Position : Vector3.Zero, biped);
+            bool isSeat = (uint)seat < (uint)tag.Seats.Count;
+            leavesAt = FindExit(body, tag, isSeat ? tag.Seats[seat].Position : Vector3.Zero, isSeat ? tag.Seats[seat].ExitPosition : Vector3.Zero, biped);
         }
 
         _world.Bipeds.Unseat(biped, leavesAt, speed);
@@ -878,9 +1078,21 @@ public sealed class VehicleSystem
     }
 
     /// <summary>Where a rider can stand after getting out: the first of a fixed list of places that has ground under it and nothing in the way.</summary>
-    private Vector3 FindExit(in ObjectData body, VehicleTag tag, Vector3 seat, DatumHandle biped)
+    /// <param name="exit">Where its seat says to get out to, from the middle of the vehicle, or all zeros for the usual places.</param>
+    private Vector3 FindExit(in ObjectData body, VehicleTag tag, Vector3 seat, Vector3 exit, DatumHandle biped)
     {
         var rider = (BipedTag)_world.Objects.GetDefinition(biped);
+        if (exit != Vector3.Zero)
+        {
+            // A seat deep inside says where its rider goes: there, if there is ground under it that is not the
+            // vehicle's own floor. Nothing is checked on the way, since the way is through the vehicle.
+            Vector3 over = body.Position + Vector3.Transform(exit, body.Rotation) + new Vector3(0, rider.Height / 2, 0);
+            if (RayCaster.Cast(_world, over, -Vector3.UnitY, ExitDrop + rider.Height, RayTarget.Scenery) is RayHit under)
+            {
+                return under.Point + new Vector3(0, rider.Height / 2 + 0.02f, 0);
+            }
+        }
+
         float aside = tag.Size.X / 2 + rider.Radius + 0.4f;
         float along = tag.Size.Z / 2 + rider.Radius + 0.4f;
         float side = seat.X < 0 ? -1 : 1;

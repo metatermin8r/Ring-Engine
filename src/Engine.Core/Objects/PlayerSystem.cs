@@ -83,6 +83,7 @@ public sealed class PlayerSystem
         {
             // As in Halo, they can still look around, and nothing else. Whatever else moves the biped is left to.
             biped.Move = Vector2.Zero;
+            biped.MoveUp = 0;
             biped.Buttons = PlayerButtons.None;
             return;
         }
@@ -90,6 +91,7 @@ public sealed class PlayerSystem
         // Whoever is at the controls has the last word on where it goes.
         _world.Navigation.Halt(Biped);
         biped.Move = now.Move;
+        biped.MoveUp = now.Up;
         biped.Buttons = now.Buttons;
     }
 

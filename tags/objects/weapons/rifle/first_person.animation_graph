@@ -113,6 +113,7 @@
   "first_person_ik_points": [],
   "device_position": -1,
   "device_power": -1,
+  "vehicle_landing": -1,
   "device_path": [],
   "frames": { "bytes": 48256, "hash": "9b24abf5fe966f91" }
 }

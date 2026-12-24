@@ -309,6 +309,32 @@ with no script at all:
   (ai_place yard/gate))
 ```
 
+## Orders
+
+A script can tell actors what to do, as Halo 2 and 3 do in command scripts. Here they
+are ordinary functions that name the actors first, and a script waits for them with
+`sleep_until`. An actor works through its orders one after another, up to eight, and
+while it has any it does nothing else. The only orders so far are for
+[flying](vehicles.md#a-pilot-and-its-orders), and only whoever is flying something takes
+them.
+
+| Functions | What they do |
+|---|---|
+| `(cs_fly_to pilots zone 0)` | Fly to a cutscene flag and stop there, facing the way it does. The number is how many meters off counts as there, or 0 for the vehicle's own `ai_destination_radius` |
+| `(cs_fly_by pilots way 6)` | Fly past one without slowing, and go on to the next order |
+| `(cs_vehicle_speed pilots 0.5)` | How fast they fly under orders, as a share of what the vehicle can do. Halo 3's |
+| `(cs_running pilots)` | True while any of them still has an order |
+| `(cs_aborted pilots)` | True if the last order of any of them could not be carried out |
+| `(cs_stop pilots)` | Takes their orders away |
+
+An order ends one of three ways, as decided: finished, aborted or replaced. It is
+aborted, with everything queued behind it, when its actor is no longer flying anything:
+it got out, died or was erased, or its ship is a wreck. `cs_stop` ends orders as
+replaced. Orders are in the state block, so a checkpoint keeps a flight in progress.
+
+Halo's fly functions take a point from a named set of points. Ours take a cutscene
+flag, which is a place and a direction already.
+
 ## In Builder
 
 Encounters are under **AI > Encounters** in the Hierarchy view. *Ratings* in the Tool

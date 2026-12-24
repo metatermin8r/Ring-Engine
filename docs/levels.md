@@ -128,6 +128,9 @@ a second buggy, one to drive it round the yard by their squad's move positions a
 to its gun. Once the player is driving, it places three raiders on the platform. It
 starts the yard's music, which `(quiet)` in the console stops.
 
+In the far corner is a [dropship](vehicles.md#flying) to fly, and `(wake drop)` in the
+console has a pilot fly it in with four troopers and let them out.
+
 Behind where the player starts is a walled pen. Its gate and the switch on either side
 of it share the device group `gate`: E at a switch opens and shuts it. The gate's tag,
 `objects/machines/gate/gate.device_machine`, is the door with `pathfinding_obstacle` and
