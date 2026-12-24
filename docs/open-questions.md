@@ -982,6 +982,27 @@ constitution if it needs it, then delete the entry here.
     Builder boxes each breakable piece while editing.
   - *The state block* is 1,195 KB, 3 KB more for what each biped and weapon now keeps.
     Its version is 44.
+- **Review of the allocation checker.** On 2026-12-24 the build machine twice failed a
+  test that checks a level allocates nothing as it runs. The cause was chased down, and
+  it was two things.
+  - *The count itself jumps.* A thread allocates from a chunk of about 8 KB. While a
+    background collection is under way the collector takes every thread's chunk back,
+    and `GC.GetAllocatedBytesForCurrentThread` then reports the unused part as
+    allocated. Making a world allocates buffers big enough to start one. With
+    background collection turned off the jumps never happened; with it on they
+    happened in every run, in whichever system was running at that moment. The 4,640
+    bytes the build machine reported is one of the values seen here.
+  - *The checker now collects before each window,* which hands the chunk back first.
+    Measured both ways: 12 of 960 windows jumped without it, and none of 960 with it.
+    Its rule is as it was before that day: at most one of ten windows may be off.
+  - *Two static tables were made in the middle of a tick.* `WaysRound`, in the pilot's
+    and the flyer's steering, was a table that .NET creates the first time its class's
+    statics are touched: 72 real bytes, once in a process, on the first tick a pilot
+    steered round something. They are now plain numbers read from the program.
+  - *What is left* is a few dozen bytes on the very first tick of the first level in a
+    process, in the vehicle, biped and physics steps. It was not pinned down. It may be
+    the first call into each function of the physics library. Should it be chased?
+  - *Three older tests* measured one long stretch by hand. They use the checker now.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

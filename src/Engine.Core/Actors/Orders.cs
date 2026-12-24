@@ -74,8 +74,13 @@ internal sealed class Orders(World world, Squads squads)
     private const float LookAhead = 1.5f;
     private const float LeastLook = 12;
 
-    /// <summary>The ways a pilot tries to go round another vehicle: how far up and how far to the right to lean off its line. Never down.</summary>
-    private static readonly (float Up, float Right)[] WaysRound = [(0.7f, 0), (0, 0.7f), (0, -0.7f), (2.5f, 0), (0, 2.5f), (0, -2.5f)];
+    /// <summary>
+    /// The ways a pilot tries to go round another vehicle, as pairs: how far up, then how
+    /// far to the right, to lean off its line. Never down. Plain numbers read straight
+    /// from the program, because a table made the first time it is needed would be made
+    /// in the middle of a tick.
+    /// </summary>
+    private static ReadOnlySpan<float> WaysRound => [0.7f, 0, 0, 0.7f, 0, -0.7f, 2.5f, 0, 0, 2.5f, 0, -2.5f];
 
     /// <summary>How much of the stopping distance its brakes give a pilot allows itself, so that it does not overshoot.</summary>
     private const float BrakingShare = 0.6f;
@@ -295,8 +300,9 @@ internal sealed class Orders(World world, Squads squads)
 
         Vector3 right = Vector3.Cross(direction, Vector3.UnitY);
         right = right.LengthSquared() < 0.01f ? Vector3.UnitX : Vector3.Normalize(right);
-        foreach ((float upward, float rightward) in WaysRound)
+        for (int pair = 0; pair < WaysRound.Length; pair += 2)
         {
+            (float upward, float rightward) = (WaysRound[pair], WaysRound[pair + 1]);
             Vector3 way = Vector3.Normalize(direction + Vector3.UnitY * upward + right * rightward);
             if (IsClear(vehicle, tag, from, way, look))
             {

@@ -690,9 +690,14 @@ public sealed class NavigationSystem
     /// <summary>How many seconds of flying ahead a flyer looks for something in its way.</summary>
     private const float FlightLookAhead = 0.6f;
 
-    /// <summary>The ways a flyer tries to go round something: each is how far up and how far to the right to lean off its line, as a share of going straight on.</summary>
-    private static readonly (float Up, float Right)[] WaysRound =
-        [(0.7f, 0), (0, 0.7f), (0, -0.7f), (-0.7f, 0), (2.7f, 0), (0, 2.7f), (0, -2.7f), (-2.7f, 0)];
+    /// <summary>
+    /// The ways a flyer tries to go round something, as pairs: how far up, then how far to
+    /// the right, to lean off its line, as a share of going straight on. Plain numbers
+    /// read straight from the program, because a table made the first time it is needed
+    /// would be made in the middle of a tick.
+    /// </summary>
+    private static ReadOnlySpan<float> WaysRound =>
+        [0.7f, 0, 0, 0.7f, 0, -0.7f, -0.7f, 0, 2.7f, 0, 0, 2.7f, 0, -2.7f, -2.7f, 0];
 
     /// <summary>
     /// True if nothing is in the way of a flyer between two places for its feet. Balls
@@ -942,8 +947,9 @@ public sealed class NavigationSystem
         Vector3 right = Vector3.Cross(direction, Vector3.UnitY);
         right = right.LengthSquared() < 0.01f ? Vector3.UnitX : Vector3.Normalize(right);
         Vector3 up = Vector3.Cross(right, direction);
-        foreach ((float upward, float rightward) in WaysRound)
+        for (int pair = 0; pair < WaysRound.Length; pair += 2)
         {
+            (float upward, float rightward) = (WaysRound[pair], WaysRound[pair + 1]);
             Vector3 way = Vector3.Normalize(direction + up * upward + right * rightward);
             if (IsClearFlight(biped.Object, tag, feet, feet + way * look, RayTarget.Solid))
             {

@@ -163,6 +163,26 @@ once; a release build gets a blank object that nothing else sees.
 A save only loads into the same level. "The same" covers every tag that could
 change how things play out, but not models and bitmaps.
 
+## Allocating nothing
+
+A level allocates nothing on the heap while it runs: everything it needs is in the state
+block already (Law 2). Tests check this with `SteadyState.AssertNoAllocation`, which
+does some work thirteen times and asks that the last ten allocated nothing, bar one.
+
+Two things to know when writing simulation code or such a test:
+
+- **A static table is made the first time it is needed.** A
+  `static readonly` array, list or object is created by .NET when its class's statics
+  are first touched, and that can be in the middle of a tick. For a table of numbers,
+  write a property that gives a `ReadOnlySpan` of them instead, as `WaysRound` in
+  `Orders.cs` does: those are read straight from the program and never allocated.
+  Anything else belongs to its system and is made when the system is.
+- **The count of bytes allocated can jump for no reason of ours.** While a background
+  garbage collection is under way, the count for a thread that allocated nothing can
+  go up by a few kilobytes. `AssertNoAllocation` guards against it by collecting
+  before each measurement. Measuring with
+  `GC.GetAllocatedBytesForCurrentThread` by hand does not, and will fail now and then.
+
 ## Keeping it repeatable
 
 The same level, seed, player input and console commands must always give exactly the
