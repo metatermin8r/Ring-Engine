@@ -204,6 +204,82 @@ public sealed class PossessionTests : IDisposable
     }
 
     [Fact]
+    public void LookingAtSomeone_TakesThemOver_WithoutLeavingTheLevel()
+    {
+        _level.Place("bipeds", "friend.biped", new Vector3(0, HalfHeight, -6), "ahead");
+        _level.Place("vehicles", "ship.vehicle", new Vector3(14, 2.25f, 0), "ship");
+        LevelEditor editor = OpenEditor();
+        World world = editor.World;
+        DatumHandle own = world.Player.Biped;
+        DatumHandle ahead = editor.FindLive(new PlacedObject("bipeds", 0));
+        var eye = new Vector3(0, 1.7f, 0);
+
+        // Looking at nothing, or at the floor, takes nobody.
+        Assert.Contains("Nobody", editor.PossessSeen(eye, Vector3.UnitZ, out _));
+        Assert.Contains("Nobody", editor.PossessSeen(eye, -Vector3.UnitY, out _));
+        Assert.Equal(own, world.Player.Biped);
+
+        Assert.Null(editor.PossessSeen(eye, -Vector3.UnitZ, out string who));
+        Assert.Equal("'ahead'", who);
+        Assert.Equal(ahead, world.Player.Biped);
+
+        // Their own body is not in the way of what is behind it: from the new one, back at the old.
+        Assert.Null(editor.PossessSeen(new Vector3(0, 1.7f, -6), Vector3.UnitZ, out who));
+        Assert.Equal("an unnamed one", who);
+        Assert.Equal(own, world.Player.Biped);
+
+        // A vehicle is taken as it is with Tab: through its driver's seat.
+        Assert.Null(editor.PossessSeen(eye, Vector3.UnitX, out who));
+        Assert.Equal("the driver of 'ship'", who);
+        Assert.Equal(own, world.Vehicles.FindDriver(editor.FindLive(new PlacedObject("vehicles", 0))));
+
+        // A take is of one unit.
+        Assert.Null(editor.StartRecording());
+        Assert.Contains("one unit", editor.PossessSeen(new Vector3(14, 3, 0), -Vector3.UnitX, out _));
+    }
+
+    [Fact]
+    public void TheCamera_GoesBehindThePlayer_ThenStaysPutAndWatches_AndChangesNothingInTheLevel()
+    {
+        World world = Start(isBumping: false);
+        var clock = new Engine.Core.Rendering.WorldClock(world);
+        var view = new Engine.Core.Rendering.PlayerView(clock);
+        Assert.True(view.Enter());
+        ulong before = world.Checksum();
+        Assert.False(view.IsSeenFromOutside);
+        Vector3 eye = view.FindEye();
+        Assert.True(Matrix4x4.Invert(view.FindViewMatrix(), out Matrix4x4 first));
+        Assert.True(Vector3.Distance(first.Translation, eye) < 0.001f);
+
+        // Third person: behind and a little above, since they face along -Z.
+        view.CycleCamera();
+        Assert.Equal(Engine.Core.Rendering.PlayerCamera.ThirdPerson, view.Camera);
+        Assert.True(view.IsSeenFromOutside);
+        Assert.True(Matrix4x4.Invert(view.FindViewMatrix(), out Matrix4x4 third));
+        Assert.True(third.Translation.Z > eye.Z + 3 && third.Translation.Y > eye.Y, $"The third-person camera was at {third.Translation}.");
+
+        // Watching: where that camera was, however far the player then walks.
+        view.CycleCamera();
+        Assert.Equal(Engine.Core.Rendering.PlayerCamera.Watching, view.Camera);
+        Run(world, 120, Walk(forward: 1));
+        clock.Jump();
+        Assert.True(view.FindEye().Z < eye.Z - 4);
+        Assert.True(Matrix4x4.Invert(view.FindViewMatrix(), out Matrix4x4 watching));
+        Assert.True(Vector3.Distance(watching.Translation, third.Translation) < 0.001f);
+        Vector3 looking = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, watching));
+        Assert.True(Vector3.Dot(looking, Vector3.Normalize(view.FindEye() - watching.Translation)) > 0.99f);
+
+        view.CycleCamera();
+        Assert.Equal(Engine.Core.Rendering.PlayerCamera.FirstPerson, view.Camera);
+
+        // None of it is the level's business: the same walk with no camera at all ends the same.
+        World plain = Start(isBumping: false);
+        Assert.Equal(before, plain.Checksum());
+        Run(plain, 120, Walk(forward: 1));
+        Assert.Equal(plain.Checksum(), world.Checksum());
+    }
+
+    [Fact]
     public void WalkingIntoPeople_StaysOnThroughAReset_AndIsOffWhileATakeIsRecorded()
     {
         _level.Place("bipeds", "friend.biped", new Vector3(0, HalfHeight, -0.8f), "ahead");

@@ -423,6 +423,63 @@ public sealed class RecordingTests : IDisposable
     }
 
     [Fact]
+    public void SetUpLines_AreRunBeforeATake_KeptWithIt_AndRunAgainToCheckIt()
+    {
+        // Someone stands in the way, and the set-up line takes them out of it.
+        _level.SetPlayer("player.biped", Vector3.Zero);
+        _level.Place("bipeds", "friend.biped", new Vector3(0, HalfHeight, -2), "blocker");
+        LevelEditor editor = OpenEditor();
+        Play(editor, new PlayerInput[30]);
+
+        // A line that cannot run stops the take before it starts.
+        Assert.Contains("did not run", editor.StartRecording("(object_destroy nobody_by_this_name)"));
+        Assert.False(editor.IsRecording);
+
+        Assert.Null(editor.StartRecording("; clear the way\n\n  (object_destroy blocker)  \n"));
+        Assert.True(editor.FindLive(new PlacedObject("bipeds", 0)).IsNone);
+        var walk = new PlayerInput[150];
+        Array.Fill(walk, PlayerInput.From(new Vector2(0, 1), 0, 0, PlayerButtons.None));
+        Play(editor, walk);
+        Assert.True(editor.World.Objects.Get(editor.World.Player.Biped).Position.Z < -8);
+        Assert.Null(editor.StopRecording("through", out string summary));
+        Assert.Contains("ends where you did", summary);
+        var scenario = (ScenarioTag)editor.Document.Slot.Tag;
+        Assert.Equal("(object_destroy blocker)", scenario.Recordings[0].Setup);
+        Assert.True(Assert.Single(RecordingCheck.CheckAll(Level.Load(editor.Document.Slot))).IsGood);
+
+        // Without the line the check would have walked into whoever was in the way.
+        _level.SetElement("recordings", 0, "setup", "");
+        RecordingResult blocked = Assert.Single(RecordingCheck.CheckAll(Level.Load(_level.Document.Slot)));
+        Assert.True(blocked.Distance > 3, $"Blocked, it still ended {blocked.Distance} m off.");
+
+        // And one that no longer runs is said so.
+        _level.SetElement("recordings", 0, "setup", "(object_destroy gone)");
+        Assert.Contains("did not run", Assert.Single(RecordingCheck.CheckAll(Level.Load(_level.Document.Slot))).Problem);
+    }
+
+    [Fact]
+    public void ATake_IsRecordedAlongsideAnEarlierOne_ByTheLinesThatPlayIt()
+    {
+        _level.SetPlayer("player.biped", new Vector3(8, 0, 8));
+        _level.Place("vehicles", "ship.vehicle", new Vector3(0, 2.25f, 0), "ship");
+        _level.AddRecording("flight", "ship", MakeFlight(), new Vector3(0, 2.25f, 0));
+        _level.AddRecording("walk", "", MakeWalk(), new Vector3(8, HalfHeight, 8));
+        LevelEditor editor = OpenEditor();
+        Assert.Equal("(recording_place ship flight)\n(recording_play_and_hover ship flight)\n", editor.MakeAlongsideLines(0));
+        Assert.Equal(
+            "(recording_place (list_get (players) 0) walk)\n(recording_play (list_get (players) 0) walk)\n", editor.MakeAlongsideLines(1));
+
+        Play(editor, new PlayerInput[30]);
+        DatumHandle ship = editor.FindLive(new PlacedObject("vehicles", 0));
+        Assert.Null(editor.StartRecording(editor.MakeAlongsideLines(0)));
+        Assert.True(editor.World.Recordings.IsPlaying(ship));
+        Play(editor, new PlayerInput[120]);
+        Assert.Equal(360, editor.World.Recordings.FindTimeLeft(ship));
+        Assert.Null(editor.StopRecording("beside", out _));
+        Assert.Equal("(recording_place ship flight)\n(recording_play_and_hover ship flight)", ((ScenarioTag)editor.Document.Slot.Tag).Recordings[2].Setup);
+    }
+
+    [Fact]
     public void WhatThePlayerDoes_IsRecorded_NamedAndKeptInTheLevel_WithWhereItEndsFromAFreshStart()
     {
         _level.SetPlayer("player.biped", new Vector3(3, 0, 4));

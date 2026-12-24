@@ -1,5 +1,6 @@
 using System.Numerics;
 using Engine.Core.Simulation;
+using Engine.Core.Tags;
 
 namespace Engine.Core.Objects;
 
@@ -71,11 +72,38 @@ public struct HudData
     /// <summary>The switch the button would work now, or none.</summary>
     public DatumHandle ActionDevice;
 
+    /// <summary>1 while a script has the motion tracker off.</summary>
+    public int IsMotionSensorHidden;
+
+    /// <summary>1 while a script has each of these flashing, to point it out to the player.</summary>
+    public int IsHealthBlinking;
+    public int IsShieldBlinking;
+    public int IsMotionSensorBlinking;
+
+    /// <summary>
+    /// The tick the player was last hit from in front, from behind, from the left and
+    /// from the right, or 0 for never. Halo keeps four such counters, one for each edge
+    /// of the screen, and the arrows are drawn from them.
+    /// </summary>
+    public int HurtFront;
+    public int HurtBack;
+    public int HurtLeft;
+    public int HurtRight;
+
     public const int GetOut = -1;
     public const int TurnOver = -2;
 }
 
 /// <summary>A marker that points the player to a place.</summary>
+/// <summary>An edge of the screen, for the arrow that shows where a hit came from.</summary>
+public enum HurtEdge
+{
+    Front,
+    Back,
+    Left,
+    Right,
+}
+
 public struct NavpointData
 {
     public int IsUsed;
@@ -119,6 +147,63 @@ public sealed class HudSystem
     public bool IsShieldShown => Data.IsShieldHidden == 0;
 
     public bool IsCrosshairShown => Data.IsCrosshairHidden == 0;
+
+    /// <summary>False while a script has the motion tracker off.</summary>
+    public bool IsMotionSensorShown => Data.IsMotionSensorHidden == 0;
+
+    /// <summary>True while a script has the health bar, the shield bar or the motion tracker flashing.</summary>
+    public bool IsHealthBlinking => Data.IsHealthBlinking != 0;
+
+    public bool IsShieldBlinking => Data.IsShieldBlinking != 0;
+
+    public bool IsMotionSensorBlinking => Data.IsMotionSensorBlinking != 0;
+
+    /// <summary>The tick the player was last hit from one side, or 0 for never.</summary>
+    public int FindHurtTick(HurtEdge edge) => edge switch
+    {
+        HurtEdge.Front => Data.HurtFront,
+        HurtEdge.Back => Data.HurtBack,
+        HurtEdge.Left => Data.HurtLeft,
+        _ => Data.HurtRight,
+    };
+
+    /// <summary>
+    /// Notes which side the player was just hit from, for the arrows. The side is
+    /// worked out from the way the hit pushed, or failing that from where whoever did
+    /// it stands, against the way the player faces at that moment: the arrow does not
+    /// turn afterwards, as Halo's does not. A hit from nowhere in particular, such as
+    /// a fall, sets none.
+    /// </summary>
+    internal void NoteHurt(Vector3 position, in BipedData biped, in DamageHit hit)
+    {
+        Vector3 from = -hit.Push;
+        from.Y = 0;
+        if (from.LengthSquared() < 1e-6f && _world.Objects.Exists(hit.Attacker) && hit.Attacker != biped.Object)
+        {
+            from = _world.Objects.Get(hit.Attacker).Position - position;
+            from.Y = 0;
+        }
+
+        ref HudData hud = ref Data;
+        if (hit.Effect?.Has(DamageFlags.IndicatorPointsDown) == true)
+        {
+            hud.HurtBack = _world.Tick;
+        }
+        else if (from.LengthSquared() >= 1e-6f)
+        {
+            Quaternion facing = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
+            float ahead = Vector3.Dot(from, Vector3.Transform(-Vector3.UnitZ, facing));
+            float right = Vector3.Dot(from, Vector3.Transform(Vector3.UnitX, facing));
+            if (MathF.Abs(ahead) >= MathF.Abs(right))
+            {
+                (ahead > 0 ? ref hud.HurtFront : ref hud.HurtBack) = _world.Tick;
+            }
+            else
+            {
+                (right > 0 ? ref hud.HurtRight : ref hud.HurtLeft) = _world.Tick;
+            }
+        }
+    }
 
     /// <summary>The help text to show now, or null.</summary>
     public string? HelpText => Data.IsHelpShown != 0 ? FindText(Data.HelpText) : null;
@@ -216,6 +301,14 @@ public sealed class HudSystem
     // ---- What scripts ask for ----
 
     internal void Show(bool isShown) => Data.IsHidden = isShown ? 0 : 1;
+
+    internal void ShowMotionSensor(bool isShown) => Data.IsMotionSensorHidden = isShown ? 0 : 1;
+
+    internal void BlinkHealth(bool isOn) => Data.IsHealthBlinking = isOn ? 1 : 0;
+
+    internal void BlinkShield(bool isOn) => Data.IsShieldBlinking = isOn ? 1 : 0;
+
+    internal void BlinkMotionSensor(bool isOn) => Data.IsMotionSensorBlinking = isOn ? 1 : 0;
 
     internal void SetHelpText(int message) => Data.HelpText = message + 1;
 

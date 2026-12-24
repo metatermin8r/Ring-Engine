@@ -30,6 +30,7 @@ public sealed class BuilderInterface
     private const string NewLevelPopup = "New level";
     private const string UnsavedPopup = "Unsaved changes";
     private const string RecordingPopup = "Name the recording";
+    private const string RecordPopup = "Record";
 
     /// <summary>These stand in for a tag in the list of things to place.</summary>
     private const string PlayerStart = "player start";
@@ -124,6 +125,9 @@ public sealed class BuilderInterface
     private string _newName = "";
     private string? _newError;
     private string _recordingName = "";
+
+    /// <summary>The set-up lines for the next take. They are kept from one take to the next, since a scene is built up a unit at a time.</summary>
+    private string _recordingSetup = "";
     private string? _recordingError;
 
     /// <summary>What to do once unsaved changes are dealt with.</summary>
@@ -327,9 +331,13 @@ public sealed class BuilderInterface
             // Keys belong to the game while playing, apart from these.
             OnKey((int)ImGuiKey.Escape, SwitchPlaying);
             OnKey((int)ImGuiKey.F7, _editor.Reset);
+            OnKey((int)ImGuiKey.F8, PossessSeen);
+            OnKey((int)ImGuiKey.Backspace, Player.CycleCamera);
             OnKey((int)ImGuiKey.F9, ToggleRecording);
             return;
         }
+
+        OnKey((int)ImGuiKey.F9, () => _popup = RecordPopup);
 
         OnKey(Ctrl | (int)ImGuiKey.S, Save);
         OnKey(Ctrl | (int)ImGuiKey.Z, _editor.Document.Undo);
@@ -493,6 +501,11 @@ public sealed class BuilderInterface
                 SwitchPlaying();
             }
 
+            if (ImGui.MenuItem("Record...", "F9", false, Player is null && !_editor.IsRecording))
+            {
+                _popup = RecordPopup;
+            }
+
             // The same switch as (cheat_bump_possession true) in the console. A recording turns it off while it runs.
             if (ImGui.MenuItem("Take over whoever I walk into", "", _editor.World.Player.IsBumpPossessionOn, !_editor.IsRecording))
             {
@@ -602,7 +615,7 @@ public sealed class BuilderInterface
         ImGui.AlignTextToFramePadding();
         ImGui.TextDisabled(_editor.IsRecording
             ? $"Recording: {_editor.RecordedTicks * Engine.Core.EngineInfo.SecondsPerTick:0.0} s"
-            : Player is null ? $"{_editor.DescribeWhoIsPlayed()}. F9 while playing records" : "F9 records");
+            : Player is null ? $"{_editor.DescribeWhoIsPlayed()}. F9 records" : "F9 records");
 
         ImGui.SameLine(0, Ui.Size(24));
         ImGui.BeginDisabled(!_editor.IsDirty);
@@ -1037,8 +1050,8 @@ public sealed class BuilderInterface
             ImGui.TextUnformatted(_editor!.IsRecording
                 ? $"Recording: {_editor.RecordedTicks * Engine.Core.EngineInfo.SecondsPerTick:0.0} s. F9, Tab or Esc: stop and name it"
                 : _editor.World.Player.IsBumpPossessionOn
-                    ? "Tab or Esc: back to editing. F9: record. Walk into someone to become them"
-                    : "Tab or Esc: back to editing. F9: record");
+                    ? "Tab or Esc: back to editing. F9: record. F8: become who you look at, or walk into them. Backspace: camera"
+                    : "Tab or Esc: back to editing. F9: record. F8: become who you look at. Backspace: camera");
             return;
         }
 
@@ -1970,6 +1983,86 @@ public sealed class BuilderInterface
             DrawRecordingName();
             ImGui.EndPopup();
         }
+
+        if (ImGui.BeginPopupModal(RecordPopup, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            DrawRecord();
+            ImGui.EndPopup();
+        }
+    }
+
+    /// <summary>
+    /// Asks for script lines to run before a recording begins, as Halo's editor does,
+    /// and then starts playing and recording at once. The lines are how a take is made
+    /// alongside earlier ones: each recording in the level has a button that adds the
+    /// lines to play it.
+    /// </summary>
+    private void DrawRecord()
+    {
+        ImGui.TextUnformatted($"You will play {_editor!.DescribeWhoIsPlayed()}, and be recorded from the first tick.");
+        ImGui.TextDisabled("To record someone else, cancel, click them, and press F9 again.");
+        ImGui.Spacing();
+        ImGui.TextUnformatted("Run these first, one to a line:");
+        ImGui.InputTextMultiline("##setup", ref _recordingSetup, 4096, new Vector2(Ui.Size(560), Ui.Size(120)));
+        IReadOnlyList<Recording> recordings = ((ScenarioTag)_editor.Document.Slot.Tag).Recordings;
+        if (recordings.Count > 0)
+        {
+            ImGui.TextDisabled("Record alongside:");
+            for (int i = 0; i < recordings.Count; i++)
+            {
+                ImGui.SameLine();
+                if (ImGui.SmallButton($"{recordings[i].Name}##alongside{i}"))
+                {
+                    _recordingSetup = (_recordingSetup.Length > 0 && !_recordingSetup.EndsWith('\n') ? _recordingSetup + "\n" : _recordingSetup)
+                        + _editor.MakeAlongsideLines(i);
+                }
+            }
+        }
+
+        ImGui.Spacing();
+        if (ImGui.Button("Record"))
+        {
+            ImGui.CloseCurrentPopup();
+            SwitchPlaying();
+            if (Player is not null)
+            {
+                StartRecording(_recordingSetup);
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Clear the lines"))
+        {
+            _recordingSetup = "";
+        }
+    }
+
+    /// <summary>Makes the player whoever is in the middle of their view, without leaving the level.</summary>
+    private void PossessSeen()
+    {
+        Vector3 direction = Vector3.Transform(-Vector3.UnitZ, Player!.Aim);
+        string? problem = _editor!.PossessSeen(Player.FindEye(), direction, out string who);
+        Report(problem);
+        if (problem is null)
+        {
+            _log.Add($"Playing as {who}.");
+        }
+    }
+
+    private void StartRecording(string setup)
+    {
+        string? problem = _editor!.StartRecording(setup);
+        Report(problem);
+        if (problem is null)
+        {
+            _log.Add("Recording. Press F9, Tab or Esc to stop.");
+        }
     }
 
     /// <summary>Starts recording what the player does, or with one under way, stops it and asks what to call it.</summary>
@@ -1981,12 +2074,7 @@ public sealed class BuilderInterface
             return;
         }
 
-        string? problem = _editor.StartRecording();
-        Report(problem);
-        if (problem is null)
-        {
-            _log.Add("Recording. Press F9, Tab or Esc to stop.");
-        }
+        StartRecording("");
     }
 
     /// <summary>Asks what to call a recording that has just ended, as Halo's editor does. The level waits meanwhile.</summary>

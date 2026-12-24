@@ -77,6 +77,22 @@ is a slow projectile with `detonation_damage` and an explosion.
   Health does not come back.
 - Shots start at the eyes, so they go exactly where the crosshair points. They are
   only drawn coming out of the barrel.
+- **The motion tracker**, in the bottom left, shows everyone near who is moving, firing
+  or throwing, by Halo: Combat Evolved's rules. You are the dot in the middle, facing
+  up. Enemies are red. A vehicle is a larger dot, on the side of whoever rides it, and
+  one with nobody in it counts as a friend. Standing still, or creeping slower than
+  `motion_sensor_speed` in `globals`, shows nothing. It reaches `motion_sensor_range`
+  along the ground, and height does not count. It looks twice a second, shows sixteen
+  at most, and the fainter dots are where each was at its last few looks.
+- **An arrow at the edge of the view** shows which side a hit came from, for a second.
+  It is fixed by the way you faced when you were hit, and does not turn with you
+  afterwards. A hit from nowhere in particular, such as a fall, reddens the top and
+  bottom instead. A damage effect with `indicator_points_down` always shows the bottom
+  arrow.
+- **Flashing** is three pulses and a rest, as in Halo. The shield bar flashes below a
+  quarter, and the health bar while the shield is gone. The ammunition count flashes
+  with a quarter of a magazine or less, with "Reload" or "No ammunition" once it is
+  empty. One grenade or none is shown in red.
 - Weapons get less accurate while they keep firing, and settle when they stop. Short bursts
   hit more.
 - Nothing can hit whoever fired it, until it has bounced.

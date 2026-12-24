@@ -34,9 +34,10 @@ public static class RecordingEdits
     /// <param name="definition">The scenario tag's fields.</param>
     /// <param name="unitName">The placed unit it was recorded on, or empty for the player.</param>
     /// <param name="isUnchecked">True if the unit had no name, so Tool cannot play the recording again to check it.</param>
+    /// <param name="setup">The script lines that were run just before it was recorded, one to a line.</param>
     public static ScenarioTag Add(
         TagStructDefinition definition, ScenarioTag scenario, string name, string unitName, bool isUnchecked, ReadOnlySpan<PlayerInput> ticks,
-        (Vector3 Position, Quaternion Rotation) start, (Vector3 Position, Quaternion Rotation) end)
+        (Vector3 Position, Quaternion Rotation) start, (Vector3 Position, Quaternion Rotation) end, string setup = "")
     {
         byte[] stream = RecordingStream.Write(ticks);
         var data = new byte[scenario.RecordingData.Bytes.Length + stream.Length];
@@ -47,7 +48,7 @@ public static class RecordingEdits
         TagStruct recording = field.Element!.Create();
         foreach ((string part, object value) in new (string, object)[]
         {
-            ("name", name), ("unit_name", unitName), ("unchecked", isUnchecked), ("length", ticks.Length),
+            ("name", name), ("unit_name", unitName), ("unchecked", isUnchecked), ("setup", setup), ("length", ticks.Length),
             ("start_position", Round(start.Position, 3)), ("start_rotation", Round(Angles.FromQuaternion(start.Rotation), 2)),
             ("end_position", Round(end.Position, 3)), ("end_rotation", Round(Angles.FromQuaternion(end.Rotation), 2)),
             ("data_offset", scenario.RecordingData.Bytes.Length), ("data_length", stream.Length),
@@ -156,9 +157,22 @@ public static class RecordingCheck
             return null;
         }
 
-        if (!world.Recordings.Place(unit, index) || !world.Recordings.Play(unit, index, PlaybackEnd.Hover))
+        if (!world.Recordings.Place(unit, index))
         {
-            problem = "It cannot be played. It may be damaged, or its unit is neither a biped nor a vehicle.";
+            problem = "It cannot be played. Its unit is neither a biped nor a vehicle.";
+            return null;
+        }
+
+        // Whatever was set going before the take is set going again, so that what it was recorded alongside is there.
+        problem = RunSetup(world, recording.Setup);
+        if (problem is not null)
+        {
+            return null;
+        }
+
+        if (!world.Recordings.Play(unit, index, PlaybackEnd.Hover))
+        {
+            problem = "It cannot be played. It may be damaged.";
             return null;
         }
 
@@ -169,6 +183,29 @@ public static class RecordingCheck
 
         problem = world.Objects.Exists(unit) ? null : "Its unit was gone before it ended.";
         return problem is null ? FindTransform(world, unit) : null;
+    }
+
+    /// <summary>The lines of a recording's set-up that do something: not the empty ones, and not the comments.</summary>
+    public static IEnumerable<string> ListSetupLines(string setup) =>
+        setup.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(line => !line.StartsWith(';'));
+
+    /// <summary>
+    /// Runs a recording's set-up lines, as the console would run each of them. Halo's
+    /// editor asks for these before it records: they put units where they should be,
+    /// load them into vehicles, or start other recordings to record alongside.
+    /// </summary>
+    /// <returns>What went wrong with the first line that failed, or null.</returns>
+    public static string? RunSetup(World world, string setup)
+    {
+        foreach (string line in ListSetupLines(setup))
+        {
+            if (world.Evaluate(line).Error is string error)
+            {
+                return $"The set-up line {line} did not run. {error}";
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Where a unit is and which way it faces. A biped faces the way it looks.</summary>

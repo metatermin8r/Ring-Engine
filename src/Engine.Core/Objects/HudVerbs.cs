@@ -19,6 +19,10 @@ internal static class HudVerbs
         Switch("hud_show_health", "Shows or hides the health bar.", (hud, isOn) => hud.ShowHealth(isOn)),
         Switch("hud_show_shield", "Shows or hides the shield bar.", (hud, isOn) => hud.ShowShield(isOn)),
         Switch("hud_show_crosshair", "Shows or hides the crosshair.", (hud, isOn) => hud.ShowCrosshair(isOn)),
+        Switch("hud_show_motion_sensor", "Shows or hides the motion tracker.", (hud, isOn) => hud.ShowMotionSensor(isOn)),
+        Switch("hud_blink_health", "Sets the health bar flashing, to point it out, or stops it.", (hud, isOn) => hud.BlinkHealth(isOn)),
+        Switch("hud_blink_shield", "Sets the shield bar flashing, to point it out, or stops it.", (hud, isOn) => hud.BlinkShield(isOn)),
+        Switch("hud_blink_motion_sensor", "Sets the motion tracker flashing, to point it out, or stops it.", (hud, isOn) => hud.BlinkMotionSensor(isOn)),
         new("hud_set_help_text", ScriptType.Void, [ScriptType.HudMessage],
             "Makes one of the level's messages the help text. It shows once show_hud_help_text turns it on.",
             (context, arguments) =>

@@ -8,6 +8,19 @@ using Hexa.NET.ImGui;
 
 namespace Engine.Core.Rendering;
 
+/// <summary>Where the player sees from. Halo's editor cycles through the same three for whoever has been taken over.</summary>
+public enum PlayerCamera
+{
+    /// <summary>Through the biped's own eyes.</summary>
+    FirstPerson,
+
+    /// <summary>From behind and above, round whichever way the player looks.</summary>
+    ThirdPerson,
+
+    /// <summary>From a place that stays put, turning to keep the player in view.</summary>
+    Watching,
+}
+
 /// <summary>
 /// Playing as a biped: turns the mouse and keyboard into input for the simulation,
 /// and shows the world through its eyes. Game and Builder share it, so playing
@@ -48,6 +61,15 @@ public sealed class PlayerView(WorldClock clock)
     public const string Help =
         "WASD move, Space jumps, left mouse fires, F is a melee, right mouse or G throws a grenade, R reloads, Q swaps weapon, E picks one up.";
 
+    /// <summary>
+    /// Where the player sees from. It only changes what is drawn: the same controls go
+    /// to the level whichever it is, so a recording is the same from any of them.
+    /// </summary>
+    public PlayerCamera Camera { get; private set; }
+
+    /// <summary>Where the watching camera stands.</summary>
+    private Vector3 _watchFrom;
+
     /// <summary>True while someone is playing.</summary>
     public bool IsActive { get; private set; }
 
@@ -67,6 +89,11 @@ public sealed class PlayerView(WorldClock clock)
         SaveSystem saves = clock.World.Saves;
         (_checkpointSeen, _revertsSeen, _savedAt) = (saves.HasCheckpoint ? saves.CheckpointTick : -1, saves.Reverts, float.NegativeInfinity);
         FollowBiped();
+        if (IsActive && Camera == PlayerCamera.Watching)
+        {
+            // Wherever it watched from last time may be nowhere near whoever is played now.
+            _watchFrom = FindOutsideView().From;
+        }
         return IsActive;
     }
 
@@ -177,6 +204,28 @@ public sealed class PlayerView(WorldClock clock)
     /// <summary>True while the player rides in a vehicle, and so sees it from behind and not through their own eyes, as in Halo.</summary>
     public bool IsRiding => IsActive && !Vehicle.IsNone;
 
+    /// <summary>True while the player's own body is in the picture: riding, or with the camera outside it.</summary>
+    public bool IsSeenFromOutside => IsRiding || (IsActive && Camera != PlayerCamera.FirstPerson);
+
+    /// <summary>
+    /// Goes on to the next camera: first person, third person, then watching from
+    /// where the third-person camera was, and round again. Builder gives it Backspace, as Halo's editor does.
+    /// </summary>
+    public void CycleCamera()
+    {
+        if (Camera == PlayerCamera.ThirdPerson)
+        {
+            _watchFrom = FindOutsideView().From;
+        }
+
+        Camera = Camera switch
+        {
+            PlayerCamera.FirstPerson => PlayerCamera.ThirdPerson,
+            PlayerCamera.ThirdPerson => PlayerCamera.Watching,
+            _ => PlayerCamera.FirstPerson,
+        };
+    }
+
     /// <summary>How far above a vehicle's weapon its gunner's view passes, and how far behind it the view is from.</summary>
     private const float GunnerViewHeight = 0.65f;
     private const float GunnerViewDistance = 4.5f;
@@ -188,14 +237,39 @@ public sealed class PlayerView(WorldClock clock)
             return scripted.ToViewMatrix();
         }
 
+        if (IsSeenFromOutside)
+        {
+            (Vector3 from, Vector3 at) = FindOutsideView();
+            if (Camera == PlayerCamera.Watching && Vector3.Distance(_watchFrom, at) > 0.5f)
+            {
+                from = _watchFrom;
+            }
+
+            return Matrix4x4.CreateLookAt(from, at, Vector3.UnitY);
+        }
+
+        Vector3 eye = FindEye();
+        return Matrix4x4.CreateLookAt(
+            eye, eye + Vector3.Transform(-Vector3.UnitZ, Aim), Vector3.Transform(Vector3.UnitY, Aim));
+    }
+
+    /// <summary>How far above a biped's eyes the third-person view passes, and how far behind them it is from.</summary>
+    private const float ThirdPersonHeight = 0.7f;
+    private const float ThirdPersonDistance = 3.5f;
+
+    /// <summary>Where the camera goes to see the player from behind, and what it looks at: their vehicle if they ride, or their head.</summary>
+    private (Vector3 From, Vector3 At) FindOutsideView()
+    {
+        World world = clock.World;
+        Vector3 back = Vector3.Transform(Vector3.UnitZ, Aim);
+        Vector3 target = FindEye() + new Vector3(0, ThirdPersonHeight, 0);
+        float distance = ThirdPersonDistance;
         if (IsRiding)
         {
             // From behind and above the vehicle, round whichever way the player looks. It steers towards that.
-            World world = clock.World;
             Vector3 size = ((VehicleTag)world.Objects.GetDefinition(Vehicle)).Size;
-            Vector3 target = clock.GetTransform(Vehicle).Position + new Vector3(0, size.Y / 2 + 0.7f, 0);
-            Vector3 back = Vector3.Transform(Vector3.UnitZ, Aim);
-            float distance = size.Z * 1.3f + 2.5f;
+            target = clock.GetTransform(Vehicle).Position + new Vector3(0, size.Y / 2 + 0.7f, 0);
+            distance = size.Z * 1.3f + 2.5f;
 
             // A gunner looks along the vehicle's weapon, from nearer, so that what is in the middle of the view is what it points at.
             DatumHandle mounted = world.Bipeds.FindWeaponInUse(world.Bipeds.Get(Biped));
@@ -205,18 +279,15 @@ public sealed class PlayerView(WorldClock clock)
                 distance = GunnerViewDistance;
             }
 
-            // Not through a wall.
-            if (RayCaster.Cast(world, target, back, distance + 0.3f, RayTarget.Scenery) is RayHit wall)
-            {
-                distance = Math.Max(wall.Distance - 0.3f, 0.5f);
-            }
-
-            return Matrix4x4.CreateLookAt(target + back * distance, target, Vector3.UnitY);
         }
 
-        Vector3 eye = FindEye();
-        return Matrix4x4.CreateLookAt(
-            eye, eye + Vector3.Transform(-Vector3.UnitZ, Aim), Vector3.Transform(Vector3.UnitY, Aim));
+        // Not through a wall.
+        if (RayCaster.Cast(world, target, back, distance + 0.3f, RayTarget.Scenery) is RayHit wall)
+        {
+            distance = Math.Max(wall.Distance - 0.3f, 0.5f);
+        }
+
+        return (target + back * distance, target);
     }
 
     /// <summary>
@@ -359,8 +430,11 @@ public sealed class PlayerView(WorldClock clock)
 
         BipedData biped = world.Bipeds.Get(Biped);
 
-        // A red edge for a moment after being hurt.
-        float hurt = biped.LastHurt == 0 ? 0 : Math.Clamp(1 - (world.Tick + clock.Blend - biped.LastHurt) / 25, 0, 1);
+        // An arrow at the edge a hit came from, as in Halo. A hit from nowhere in particular, such
+        // as a fall, has no arrow, and reddens the top and bottom for a moment as every hit used to.
+        float now = world.Tick + clock.Blend;
+        int lastArrow = DrawHurtArrows(lines, position, size, now);
+        float hurt = biped.LastHurt == 0 || biped.LastHurt <= lastArrow ? 0 : Math.Clamp(1 - (now - biped.LastHurt) / 25, 0, 1);
         if (hurt > 0)
         {
             uint red = ((uint)(hurt * 110) << 24) | 0x2020D0;
@@ -387,15 +461,22 @@ public sealed class PlayerView(WorldClock clock)
         var bar = new Vector2(Math.Min(Ui.Size(260), size.X * 0.5f), Ui.Size(12));
         Vector2 top = new(middle.X - bar.X / 2, position.Y + Ui.Size(18));
         (float mostHealth, float mostShield) = clock.World.Bipeds.FindVitality(Biped);
+        float seconds = now / EngineInfo.TicksPerSecond;
+
+        // As in Halo, the shield flashes while it is low, and the health while there is no shield left over it.
+        float shieldFlash = Flash(HudPart.Shield, hud.IsShieldBlinking || (mostShield > 0 && biped.Shield < mostShield * LowShield), seconds);
+        bool isHealthLow = mostShield > 0 ? biped.Shield <= 0 : biped.Health < mostHealth * 0.35f;
+        float healthFlash = Flash(HudPart.Health, hud.IsHealthBlinking || isHealthLow, seconds);
         if (mostShield > 0 && hud.IsShieldShown)
         {
-            DrawBar(top, bar, biped.Shield / mostShield, 0xFFFFC860);
+            DrawBar(top, bar, biped.Shield / mostShield, Mix(0xFFFFC860, 0xFFFFFFFF, shieldFlash), shieldFlash);
             top.Y += bar.Y + Ui.Size(5);
         }
 
         if (hud.IsHealthShown)
         {
-            DrawBar(top, bar with { Y = Ui.Size(7) }, biped.Health / mostHealth, biped.Health < mostHealth * 0.35f ? 0xFF4040FF : 0xFF80E080);
+            uint health = biped.Health < mostHealth * 0.35f ? 0xFF4040FF : 0xFF80E080;
+            DrawBar(top, bar with { Y = Ui.Size(7) }, biped.Health / mostHealth, Mix(health, 0xFFFFFFFF, healthFlash), healthFlash);
             top.Y += Ui.Size(7 + 5);
         }
 
@@ -407,19 +488,41 @@ public sealed class PlayerView(WorldClock clock)
         }
 
         Vector2 corner = position + size - Ui.Size(24, 30);
+        bool isAmmoLow = false;
+        string? warning = null;
         if (world.Bipeds.GetWeaponInUse(Biped) is var (weapon, weaponTag, _) && weaponTag.Magazine > 0)
         {
-            // A weapon that needs no ammunition has none to count.
-            Write(lines, weapon.ReloadDone != 0
+            // A weapon that needs no ammunition has none to count. The count flashes when the magazine is
+            // nearly empty, and a word of warning shows with each flash, as Halo's "Reload" does.
+            bool isReloading = weapon.ReloadDone != 0;
+            isAmmoLow = !isReloading && weapon.Rounds <= weaponTag.Magazine * LowAmmo;
+            warning = !isAmmoLow || weapon.Rounds > 0 ? null : weapon.SpareRounds > 0 ? "Reload" : "No ammunition";
+            float ammoFlash = Flash(HudPart.Ammo, isAmmoLow, seconds);
+            Write(lines, isReloading
                 ? "Reloading"
-                : string.Create(CultureInfo.InvariantCulture, $"{weapon.Rounds} / {weapon.SpareRounds}"), corner, 1);
+                : string.Create(CultureInfo.InvariantCulture, $"{weapon.Rounds} / {weapon.SpareRounds}"), corner, 1, Mix(White, Alert, ammoFlash));
+            if (warning is not null && ammoFlash > 0)
+            {
+                Write(lines, warning, middle + Ui.Size(0, 44), 0, Fade(Alert, ammoFlash));
+            }
         }
 
-        Write(lines, string.Create(CultureInfo.InvariantCulture, $"Grenades {biped.Grenades}"), corner - Ui.Size(0, 26), 1);
+        if (!isAmmoLow)
+        {
+            Flash(HudPart.Ammo, false, seconds);
+        }
+
+        // One grenade or none is shown in the warning color, as in Halo.
+        Write(lines, string.Create(CultureInfo.InvariantCulture, $"Grenades {biped.Grenades}"), corner - Ui.Size(0, 26), 1, biped.Grenades <= 1 ? Alert : White);
+        if (hud.IsMotionSensorShown)
+        {
+            DrawTracker(lines, position, size, now);
+        }
+
         if (hud.IsTimerShown)
         {
-            int seconds = (hud.TimerTicks + EngineInfo.TicksPerSecond - 1) / EngineInfo.TicksPerSecond;
-            Write(lines, string.Create(CultureInfo.InvariantCulture, $"{seconds / 60}:{seconds % 60:00}"),
+            int timer = (hud.TimerTicks + EngineInfo.TicksPerSecond - 1) / EngineInfo.TicksPerSecond;
+            Write(lines, string.Create(CultureInfo.InvariantCulture, $"{timer / 60}:{timer % 60:00}"),
                 position + new Vector2(size.X - Ui.Size(24), Ui.Size(18)), 1, hud.IsTimerLow ? 0xFF4040FF : White, 1.6f);
         }
 
@@ -453,11 +556,207 @@ public sealed class PlayerView(WorldClock clock)
             Write(lines, $"E: use the {FindName(hud.ActionDevice)}", middle + Ui.Size(0, 70), 0);
         }
 
-        void DrawBar(Vector2 start, Vector2 barSize, float full, uint color)
+        void DrawBar(Vector2 start, Vector2 barSize, float full, uint color, float flash = 0)
         {
-            lines.AddRectFilled(start - Ui.Size(1, 1), start + barSize + Ui.Size(1, 1), Shadow, Ui.Size(3));
+            // While it flashes its outline lights up too, so that an empty bar can still be seen to flash.
+            lines.AddRectFilled(start - Ui.Size(1, 1), start + barSize + Ui.Size(1, 1), Mix(Shadow, 0xC0FFFFFF, flash), Ui.Size(3));
             lines.AddRectFilled(start, start + barSize with { X = barSize.X * Math.Clamp(full, 0, 1) }, color, Ui.Size(3));
         }
+    }
+
+    // ---- Flashing ----
+
+    /// <summary>The parts of the display that flash, each from the moment it began to.</summary>
+    private enum HudPart
+    {
+        Shield,
+        Health,
+        Ammo,
+        Tracker,
+    }
+
+    private const uint Alert = 0xFF4040FF;
+
+    /// <summary>Below this much of its shield, the shield bar flashes. Halo's is a quarter too.</summary>
+    private const float LowShield = 0.25f;
+
+    /// <summary>With this much of a magazine or less, the count flashes.</summary>
+    private const float LowAmmo = 0.25f;
+
+    /// <summary>A flash is three pulses and then a rest, over and over, as in Halo: how long each pulse is, and the whole round.</summary>
+    internal const float SecondsOfPulse = 0.45f;
+    internal const float SecondsOfFlashRound = 3;
+    private const int PulsesInARound = 3;
+
+    // When each part began to flash, in seconds of the level's time, or NaN while it is not. The display's own memory.
+    private readonly float[] _flashStart = [float.NaN, float.NaN, float.NaN, float.NaN];
+
+    /// <summary>How bright a flashing part is right now, from 0 to 1. A part starts its first pulse the moment it begins to flash.</summary>
+    private float Flash(HudPart part, bool isOn, float seconds)
+    {
+        ref float start = ref _flashStart[(int)part];
+        if (!isOn)
+        {
+            start = float.NaN;
+            return 0;
+        }
+
+        if (float.IsNaN(start) || seconds < start)
+        {
+            // It has just begun, or the level went back to before it did.
+            start = seconds;
+        }
+
+        return FindFlash(seconds - start);
+    }
+
+    /// <summary>How bright a flash is this long after it began: half a sine wave for each pulse, then nothing until the next round.</summary>
+    internal static float FindFlash(float secondsSinceStart)
+    {
+        float into = secondsSinceStart % SecondsOfFlashRound;
+        return into < SecondsOfPulse * PulsesInARound ? MathF.Sin(MathF.PI * (into % SecondsOfPulse / SecondsOfPulse)) : 0;
+    }
+
+    /// <summary>A color part of the way from one to another, opacity included.</summary>
+    private static uint Mix(uint from, uint to, float amount)
+    {
+        amount = Math.Clamp(amount, 0, 1);
+        uint mixed = 0;
+        for (int shift = 0; shift < 32; shift += 8)
+        {
+            float a = (from >> shift) & 0xFF;
+            float b = (to >> shift) & 0xFF;
+            mixed |= (uint)(a + (b - a) * amount) << shift;
+        }
+
+        return mixed;
+    }
+
+    // ---- Where a hit came from ----
+
+    /// <summary>How long an arrow shows after a hit, in seconds. Halo's shows for a second too. Ours fades over its last quarter.</summary>
+    private const float SecondsOfArrow = 1;
+
+    /// <summary>Draws an arrow at each edge the player was hit from in the last second.</summary>
+    /// <returns>The tick of the latest hit that has an arrow, or 0.</returns>
+    private int DrawHurtArrows(ImDrawListPtr lines, Vector2 position, Vector2 size, float now)
+    {
+        HudSystem hud = clock.World.Hud;
+        Vector2 middle = position + size / 2;
+        float inset = Ui.Size(18);
+        float half = Ui.Size(42);
+        float deep = Ui.Size(20);
+        int latest = 0;
+        foreach (HurtEdge edge in Enum.GetValues<HurtEdge>())
+        {
+            int tick = hud.FindHurtTick(edge);
+            latest = Math.Max(latest, tick);
+            float left = SecondsOfArrow - (now - tick) / EngineInfo.TicksPerSecond;
+            if (tick == 0 || left <= 0 || now < tick)
+            {
+                continue;
+            }
+
+            // Each points out of the screen, towards whoever did it.
+            (Vector2 tip, Vector2 along) = edge switch
+            {
+                HurtEdge.Front => (new Vector2(middle.X, position.Y + inset), Vector2.UnitX),
+                HurtEdge.Back => (new Vector2(middle.X, position.Y + size.Y - inset), -Vector2.UnitX),
+                HurtEdge.Left => (new Vector2(position.X + inset, middle.Y), -Vector2.UnitY),
+                _ => (new Vector2(position.X + size.X - inset, middle.Y), Vector2.UnitY),
+            };
+            Vector2 inward = Vector2.Normalize(middle - tip);
+            uint color = Fade(0xC82020E0, left / 0.25f);
+            lines.AddTriangleFilled(tip, tip + inward * deep + along * half, tip + inward * deep - along * half, color);
+        }
+
+        return latest;
+    }
+
+    // ---- The motion tracker ----
+
+    /// <summary>How often the tracker looks again, in ticks, and how many looks it remembers for the fading dots. Halo's looks twice a second and remembers ten.</summary>
+    private const int TicksPerLook = EngineInfo.TicksPerSecond / 2;
+    private const int Looks = 10;
+
+    /// <summary>How long between sweeps, and how long one takes to cross the tracker, in seconds.</summary>
+    private const float SecondsBetweenSweeps = 2.1f;
+    private const float SecondsOfSweep = 0.7f;
+
+    // What the tracker saw at each of its last few looks, newest first. The display's own memory: after
+    // the level goes back, it is empty until the next look.
+    private readonly Blip[] _blips = new Blip[Looks * MotionTracker.MaxBlips];
+    private readonly int[] _blipCounts = new int[Looks];
+    private int _lookedAt = int.MinValue;
+    private DatumHandle _lookedFrom;
+
+    /// <summary>
+    /// Draws the motion tracker in the bottom left corner: the player in the middle,
+    /// facing up, with a dot for everyone near who is moving, firing or throwing.
+    /// Nearer dots are pushed outward, as in Halo, so that a close fight is not a
+    /// knot in the middle.
+    /// </summary>
+    private void DrawTracker(ImDrawListPtr lines, Vector2 position, Vector2 size, float now)
+    {
+        World world = clock.World;
+        int look = world.Tick / TicksPerLook;
+        if (look < _lookedAt || look - _lookedAt >= Looks || Biped != _lookedFrom)
+        {
+            Array.Clear(_blipCounts);
+        }
+
+        if (look != _lookedAt || Biped != _lookedFrom)
+        {
+            // Everything moves one look older, and the newest goes in at the front.
+            int shift = Math.Clamp(look - _lookedAt, 1, Looks);
+            Array.Copy(_blips, 0, _blips, shift * MotionTracker.MaxBlips, (Looks - shift) * MotionTracker.MaxBlips);
+            Array.Copy(_blipCounts, 0, _blipCounts, shift, Looks - shift);
+            Array.Clear(_blipCounts, 0, shift);
+            _blipCounts[0] = MotionTracker.FindBlips(world, Biped, _blips.AsSpan(0, MotionTracker.MaxBlips));
+            (_lookedAt, _lookedFrom) = (look, Biped);
+        }
+
+        float radius = Ui.Size(62);
+        var middle = new Vector2(position.X + Ui.Size(24) + radius, position.Y + size.Y - Ui.Size(58) - radius);
+        float seconds = now / EngineInfo.TicksPerSecond;
+        float flash = Flash(HudPart.Tracker, world.Hud.IsMotionSensorBlinking, seconds);
+        lines.AddCircleFilled(middle, radius, 0x60201810, 48);
+        lines.AddCircle(middle, radius / 2, 0x30FFC860, 48, Ui.Size(1));
+        lines.AddCircle(middle, radius, Mix(0xB0FFC860, 0xFFFFFFFF, flash), 48, Ui.Size(1.5f + 2 * flash));
+
+        // A ring that spreads from the middle every couple of seconds.
+        float sweep = seconds % SecondsBetweenSweeps / SecondsOfSweep;
+        if (sweep < 1)
+        {
+            lines.AddCircle(middle, radius * sweep, Fade(0x70FFC860, 1 - sweep), 48, Ui.Size(1.5f));
+        }
+
+        float range = world.Level.Globals.MotionSensorRange;
+        Vector3 from = clock.GetTransform(Biped).Position;
+        Vector3 ahead = Vector3.Transform(-Vector3.UnitZ, Quaternion.CreateFromYawPitchRoll(_yaw, 0, 0));
+        var right = new Vector3(-ahead.Z, 0, ahead.X);
+        for (int age = Looks - 1; age >= 0; age--)
+        {
+            // The newest look is drawn last and brightest. The older ones are the echoes behind it.
+            float fresh = 1 - age / (float)Looks;
+            foreach (ref readonly Blip blip in _blips.AsSpan(age * MotionTracker.MaxBlips, _blipCounts[age]))
+            {
+                Vector3 away = blip.Position - from;
+                float distance = new Vector2(away.X, away.Z).Length();
+                if (distance > range)
+                {
+                    continue;
+                }
+
+                float out_ = distance < 0.01f ? 0 : radius * MathF.Pow(distance / range, 0.7f) / distance;
+                Vector2 at = middle + new Vector2(Vector3.Dot(away, right), -Vector3.Dot(away, ahead)) * out_;
+                uint color = Fade(blip.IsEnemy ? Alert : 0xFFFFC860, age == 0 ? 1 : fresh * fresh * 0.45f);
+                lines.AddCircleFilled(at, Ui.Size(blip.IsVehicle ? 6 : 3.5f) * (age == 0 ? 1 : 0.7f), color, 12);
+            }
+        }
+
+        // The player.
+        lines.AddCircleFilled(middle, Ui.Size(3), White, 12);
     }
 
     /// <summary>How long the bars take to slide in or out, and how long the hint to skip shows, in seconds.</summary>

@@ -760,6 +760,7 @@
       "name": "fly_in",
       "unit_name": "transport",
       "unchecked": false,
+      "setup": "",
       "control_version": 1,
       "length": 807,
       "start_position": [-20, 1.201, -20],

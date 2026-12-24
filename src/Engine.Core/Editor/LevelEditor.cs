@@ -337,6 +337,7 @@ public sealed class LevelEditor
     private (Vector3 Position, Quaternion Rotation) _recordedStart;
     private (Vector3 Position, Quaternion Rotation) _recordedEnd;
     private bool _recordingStoppedBumping;
+    private string _recordedSetup = "";
 
     /// <summary>Stops taking anything more into the recording, and notes where its unit is.</summary>
     private void EndTake()
@@ -373,13 +374,35 @@ public sealed class LevelEditor
     /// taken over. What is recorded is the biped being played, or the vehicle it is
     /// driving. Where that is now is kept as where the recording starts.
     /// </summary>
+    /// <param name="setup">
+    /// Script lines to run first, one to a line, as Halo's editor asks for before it
+    /// records. They can put units in place, or start other recordings to record
+    /// alongside. They are kept with the recording.
+    /// </param>
     /// <returns>Why it could not start, or null.</returns>
-    public string? StartRecording()
+    public string? StartRecording(string setup = "")
     {
-        DatumHandle biped = World.Player.Biped;
-        if (biped.IsNone || !World.Bipeds.IsAlive(biped))
+        if (_recorded is not null)
+        {
+            return "A recording is already under way.";
+        }
+
+        if (World.Player.Biped.IsNone)
         {
             return "Press Tab and take control of someone first.";
+        }
+
+        ApplyEdits();
+        if (RecordingCheck.RunSetup(World, setup) is string failed)
+        {
+            return failed;
+        }
+
+        // The lines may have moved them, or put them in a seat.
+        DatumHandle biped = World.Player.Biped;
+        if (biped.IsNone)
+        {
+            return "The set-up lines left nobody to record.";
         }
 
         // Driving, it is the vehicle that is recorded: a script can then play it on the vehicle with nobody in it.
@@ -399,6 +422,7 @@ public sealed class LevelEditor
         }
 
         (_recorded, _recordingEnded, _recordedUnit, _recordedName, _recordedUnchecked) = ([], false, unit, name, isUnchecked);
+        _recordedSetup = string.Join('\n', RecordingCheck.ListSetupLines(setup));
         _recordedStart = RecordingCheck.FindTransform(World, unit);
 
         // A take is of one unit, so brushing against someone must not swap bodies halfway through it.
@@ -446,7 +470,8 @@ public sealed class LevelEditor
         int index = scenario.Recordings.Count;
         int ticks = _recorded.Count;
         Document.Edit(RecordingEdits.Add(
-            Definition, scenario, name, _recordedName, _recordedUnchecked, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_recorded), _recordedStart, end));
+            Definition, scenario, name, _recordedName, _recordedUnchecked, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_recorded), _recordedStart, end,
+            _recordedSetup));
         DiscardRecording();
         summary = $"Recorded '{name}': {ticks} ticks, {ticks * EngineInfo.SecondsPerTick:0.0} s.";
         if (RecordingCheck.Replay(Level.Load(Document.Slot), index, out string? whyNot) is var (position, rotation))
@@ -463,6 +488,21 @@ public sealed class LevelEditor
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The set-up lines that play one of the level's recordings from its start, on the
+    /// unit it was made on, so that another can be recorded alongside it. This is how
+    /// Halo's designers built up a scene of several units: one take each, with the
+    /// earlier ones playing. A vehicle is left hanging where its recording ends.
+    /// </summary>
+    public string MakeAlongsideLines(int index)
+    {
+        var scenario = (ScenarioTag)Document.Slot.Tag;
+        Recording recording = scenario.Recordings[index];
+        string unit = recording.UnitName.Length > 0 ? recording.UnitName : "(list_get (players) 0)";
+        string play = scenario.Vehicles.Any(vehicle => vehicle.Name == recording.UnitName) ? "recording_play_and_hover" : "recording_play";
+        return $"(recording_place {unit} {recording.Name})\n({play} {unit} {recording.Name})\n";
     }
 
     /// <summary>Removes one of the level's recordings.</summary>
@@ -506,7 +546,56 @@ public sealed class LevelEditor
     public string? Possess(Vector3 where, Quaternion facing)
     {
         ApplyEdits();
-        DatumHandle selected = Selection is PlacedObject placed ? FindLive(placed) : DatumHandle.None;
+        return Possess(Selection is PlacedObject placed ? FindLive(placed) : DatumHandle.None, where, facing);
+    }
+
+    /// <summary>
+    /// Puts the player in control of whoever is in the middle of their view, without
+    /// leaving the level: the first biped or vehicle a line from their eyes meets. It
+    /// is the same choice as selecting that unit and pressing Tab.
+    /// </summary>
+    /// <param name="eye">Where the player sees from.</param>
+    /// <param name="direction">The way they are looking. Must have a length of 1.</param>
+    /// <param name="who">A few words on who was taken over.</param>
+    /// <returns>Why nobody was taken over, or null.</returns>
+    public string? PossessSeen(Vector3 eye, Vector3 direction, out string who)
+    {
+        who = "";
+        DatumHandle own = World.Player.Biped;
+        if (own.IsNone)
+        {
+            return "There is nobody to look from.";
+        }
+
+        if (IsRecording)
+        {
+            return "A take is of one unit. Stop recording before taking over someone else.";
+        }
+
+        // Their own body, and whatever they are riding in, are not in the way.
+        BipedData body = World.Bipeds.Get(own);
+        RayHit? hit = RayCaster.Cast(World, eye, direction, SeenDistance, RayTarget.Visible, 0, own, body.IsSeated ? body.Vehicle : DatumHandle.None);
+        if (hit is not { IsStructure: false } seen || World.Objects.Get(seen.Handle).Type is not (ObjectType.Biped or ObjectType.Vehicle))
+        {
+            return "Nobody is in the middle of the view. Look straight at a biped or a vehicle.";
+        }
+
+        string? problem = Possess(seen.Handle, Vector3.Zero, Quaternion.Identity);
+        if (problem is null)
+        {
+            string name = FindPlaced(seen.Handle) is PlacedObject placed && GetElement(placed) is IPlacement { Name.Length: > 0 } named
+                ? $"'{named.Name}'" : "an unnamed one";
+            who = World.Objects.Get(seen.Handle).Type == ObjectType.Vehicle ? $"the driver of {name}" : name;
+        }
+
+        return problem;
+    }
+
+    /// <summary>How far away someone can be and still be taken over by looking at them.</summary>
+    private const float SeenDistance = 300;
+
+    private string? Possess(DatumHandle selected, Vector3 where, Quaternion facing)
+    {
         ObjectType? type = selected.IsNone ? null : World.Objects.Get(selected).Type;
         if (type == ObjectType.Biped)
         {

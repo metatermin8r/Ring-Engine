@@ -524,6 +524,11 @@ public sealed class BipedSystem
 
         bool wasFelt = biped.Shield < shieldBefore || hurt > 0;
         biped.LastHurt = wasFelt ? _world.Tick : biped.LastHurt;
+        if (wasFelt && handle == _world.State.Player.Biped)
+        {
+            _world.Hud.NoteHurt(_world.Objects.Get(handle).Position, biped, hit);
+        }
+
         if (wasFelt)
         {
             _world.Actors.Allegiances.NoticeHarm(hit.Attacker, handle, biped.Team, biped.Health <= 0, effect);

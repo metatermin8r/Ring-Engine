@@ -58,6 +58,9 @@ by a stand-in. A level with unsaved changes here is never overwritten by its fil
 | Key | Does |
 |---|---|
 | Tab | Play, and go back to editing |
+| F8, while playing | Become whoever is in the middle of the view |
+| Backspace, while playing | Change the camera: first person, third person, watching |
+| F9 | Record. While editing it asks for set-up lines first |
 | F5, F6, F7 | Run or pause, run one tick, reset |
 | Scenario > Difficulty | Start the level again as easy, normal, hard or impossible |
 | W, E | Move, rotate |
@@ -120,6 +123,15 @@ the console. It is Halo's cheat of that name. Walking into another biped then ma
 them, and your old body stops where you left it. An actor you take over stops thinking
 until you leave it. It stays on through a reset, until you turn it off.
 
+**F8** while playing makes you whoever is in the middle of the view, however far off:
+the same choice as clicking them and pressing Tab, without leaving the level.
+
+**Backspace** while playing changes the camera, as in Halo's editor. First person is
+through your own eyes. Third person is from behind and above. Watching stays where the
+third-person camera was and turns to keep you in view, which is the one for seeing a
+take from the outside. The camera changes only what is drawn: the level, and a
+recording, are the same from any of them.
+
 A cutscene is only shown while playing. While editing, the view stays yours, and the
 cutscene's script still runs. While one plays, Enter skips it.
 
@@ -141,6 +153,13 @@ name. Letters, digits and underscores only, because scripts write it as a bare w
   unit. It comes back on when the take ends.
 - Recording starts wherever you are. To record a ship from where it stands, get in and
   press F9 before taking off.
+- **F9 while editing** asks first for script lines to run before the take, as Halo's
+  editor does, then starts playing and recording at once. The lines put things where
+  they should be, such as `(object_teleport crate_1 by_the_door)`. They are kept with
+  the recording and run again when it is checked.
+- A scene of several units is made a take at a time, with the earlier takes playing.
+  In that box, *Record alongside* has a button for each recording in the level: it
+  adds the lines that put its unit at its start and play it.
 - When it is named, the recording is played once more from its start in a level that
   has just begun, and the Output window says whether it ended where you did. If not,
   something was different when you recorded: you were already moving, or something in

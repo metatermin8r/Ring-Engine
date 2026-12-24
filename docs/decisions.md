@@ -189,9 +189,11 @@ immunity flag and soft and hard landings are in. What is left:
 - Pulling the view needs controller input given as turning speed, with the simulation
   holding where the view points. It comes with controller support.
 
-**The HUD.** **Partly built**: see [RingScript](ringscript.md). The prompt, text,
-navpoints, the timer and the training checks are in the state block. The flashlight,
-camouflage, the motion tracker and damage arrows are not built.
+**The HUD.** **Partly built**: see [RingScript](ringscript.md) and
+[sandbox](sandbox.md). The prompt, text, navpoints, the timer and the training checks
+are in the state block. The motion tracker, damage arrows and flashing are drawn from
+it. The flashlight and camouflage are not built, nor are warning sounds, shaking and
+screen flashes.
 
 - In the state block: what the action button would do, which the prompt shows; the
   flashlight and its charge; camouflage; what scripts set, such as text, navpoints and

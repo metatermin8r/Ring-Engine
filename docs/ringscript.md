@@ -132,7 +132,8 @@ checkpoint.
 | Function | Does |
 |---|---|
 | `(show_hud false)` | Hides the whole display, except for text |
-| `(hud_show_health false)`, `hud_show_shield`, `hud_show_crosshair` | Hides one part |
+| `(hud_show_health false)`, `hud_show_shield`, `hud_show_crosshair`, `hud_show_motion_sensor` | Hides one part |
+| `(hud_blink_health true)`, `hud_blink_shield`, `hud_blink_motion_sensor` | Sets one part flashing, to point it out to the player, until told to stop |
 | `(hud_set_objective_text clear_room)` | Makes a message the objective, and shows it for a few seconds |
 | `(hud_set_help_text hint)` | Makes a message the help text |
 | `(show_hud_help_text true)` | Shows the help text, or hides it |

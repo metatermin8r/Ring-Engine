@@ -1386,6 +1386,9 @@ public sealed class Recording : TagStruct
     [TagField("True if that unit had no name, so that Tool cannot play the recording again to check where it ends.", IsImported = true)]
     public bool Unchecked { get; private set; }
 
+    [TagField("Script lines that were run just before it was recorded, one to a line, as Halo's editor asks for. They are run again before it is played to check where it ends, and at no other time.")]
+    public string Setup { get; private set; } = "";
+
     [TagField("Which layout of the controls it holds.", IsImported = true)]
     public int ControlVersion { get; private set; } = RecordingStream.ControlVersion;
 

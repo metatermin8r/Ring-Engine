@@ -824,6 +824,60 @@ constitution if it needs it, then delete the entry here.
   - *Not built:* Halo's third-person and fly cameras for whoever is taken over, and
     taking over the unit under the crosshair while playing.
   - *The state block* is still 1,157 KB. Its version is 40.
+- **Review of the recording and possession leftovers.** Made without the developer, on
+  2026-12-24. None of it changes the state block.
+  - *Set-up lines* are Halo's, asked for before a take. Here F9 while editing asks,
+    and F9 while playing starts at once with none. Halo's editor always asks.
+  - *The lines are kept in the recording,* in a new `setup` field, which Halo's does
+    not have. The check runs them again in its fresh level before it plays the
+    recording, so a take made alongside others still checks clean. They run at no
+    other time: a script that plays the recording sets the scene itself.
+  - *Several units in one scene* is a take each, with the earlier ones playing, started
+    by set-up lines. That Halo's designers worked this way is an inference. The
+    *Record alongside* buttons write the lines. Recording two units in one take is
+    not built, since only one can be at the controls.
+  - *F8 takes over whoever is in the middle of the view,* up to 300 m off. It is ours.
+    A vehicle is taken through its driver's seat, as with Tab.
+  - *Backspace cycles the camera,* Halo's key in its editor, and Builder's only: in
+    Game, Backspace starts the level again. Third person is 3.5 m behind the head.
+  - *Halo's third camera is a fly camera.* Ours stays where the third-person camera
+    was and turns to watch, because the keys that would fly it are driving the unit.
+    Is that the camera you wanted for watching a take, or should it follow?
+- **Review of the motion tracker, damage arrows and flashing.** Made without the
+  developer, on 2026-12-24. The split was decided on 2026-12-20: these three are drawn
+  from the state block and never kept.
+  - *The tracker's rules are Halo: Combat Evolved's:* living units that move, fire or
+    throw, sixteen at most in object order, height ignored, a crewed vehicle on its
+    rider's side and an empty one a friend, a look twice a second, ten looks of fading
+    echoes, near dots pushed outward by the same power of 0.7, and a sweep every 2.1 s.
+  - *Its two numbers are in `globals`,* as Halo's are in its HUD globals:
+    `motion_sensor_range`, 25 m, and `motion_sensor_speed`, 1.5 m/s. Halo stores the
+    speed squared and per tick. Crouch-walking shows, as Halo's numbers say it should.
+  - *How long a shot or a throw shows* is ours: half a second.
+  - *A vehicle's dot is larger by a fixed amount.* Halo has a blip size on each unit.
+  - *Colors are ours:* the shield's blue for friends and red for enemies. Halo has
+    yellow friends and an orange self.
+  - *What the tracker remembers is the display's own,* so after a revert the echoes
+    are missing for a few seconds. That was accepted when the split was decided.
+  - *Arrows are Halo's four edge counters,* kept in the state block as the tick each
+    was last set. Halo's reported behavior is odd: front hits show no arrow and rear
+    hits go left or right. Ours is the plain one: front is top, behind is bottom.
+  - *The side comes from the way the hit pushed,* or failing that from where whoever
+    did it stands. A hit with neither, such as a fall, has no arrow and keeps the red
+    top and bottom that every hit used to have. Should that red go altogether? Halo
+    has no such thing.
+  - *`indicator_points_down`* is Halo's damage flag, added to ours.
+  - *An arrow fades over its last quarter second.* Halo's snaps off.
+  - *The flash is Halo's:* half-sine pulses of 0.45 s, three in every 3 s, starting
+    when the part begins to flash. When each began is the display's own memory.
+  - *Low ammunition is a quarter of a magazine,* for every weapon. Halo's weapon HUD
+    sets its own cutoff, and there are no HUD tags here yet.
+  - *`hud_show_motion_sensor`, `hud_blink_health`, `hud_blink_shield` and
+    `hud_blink_motion_sensor`* are Halo's.
+  - *Not built:* the flashlight and its meter, camouflage, warning sounds, the shake
+    and screen flash of a damage effect, and Halo's aim kick from a big hit. A
+    flashlight's beam needs real lights, which wait on the shader decision.
+  - *The state block* is still 1,157 KB. Its version is 41.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

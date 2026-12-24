@@ -128,7 +128,7 @@ public sealed class LevelRenderer : IDisposable
 
         // From a camera that a script has put somewhere, or from behind a vehicle, the player is seen like anyone else.
         DatumHandle unseen = player?.ScriptedUnit ?? DatumHandle.None;
-        player = player is not null && player.FindScriptedView() is null && !player.IsRiding ? player : null;
+        player = player is not null && player.FindScriptedView() is null && !player.IsSeenFromOutside ? player : null;
         DatumHandle self = player?.Biped ?? DatumHandle.None;
         BipedData? body = self.IsNone ? null : world.Bipeds.Get(self);
         // The level's walls and floors never move, so they are drawn once, where they were made.

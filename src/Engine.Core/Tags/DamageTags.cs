@@ -65,6 +65,9 @@ public enum DamageFlags
     PingsResistantUnits = 1 << 6,
     /// <summary>Nobody flinches or staggers at it, however much it hurts. The name is Halo's.</summary>
     DoesNotPingUnits = 1 << 7,
+
+    /// <summary>The arrow that shows the player where they were hit from points down, wherever it came from, as in Halo.</summary>
+    IndicatorPointsDown = 1 << 8,
 }
 
 /// <summary>How much more or less a damage effect does to one material.</summary>
@@ -424,6 +427,12 @@ public sealed class GlobalsTag : Tag
 
     [TagField("Appears where a melee lands on something.")]
     public TagReference<EffectTag> MeleeHitEffect { get; private set; }
+
+    [TagField("How far the motion tracker reaches, measured along the ground.", Unit = "m", Min = 1, Max = 1_000)]
+    public float MotionSensorRange { get; private set; } = 25;
+
+    [TagField("Anyone moving at least this fast shows on the motion tracker. Firing and throwing show at any speed.", Unit = "m/s", Min = 0, Max = 100)]
+    public float MotionSensorSpeed { get; private set; } = 1.5f;
 
     [TagField("Kinds of marker that scripts can point the player to a place with, besides the one called default that is always there.", MaxCount = 16)]
     public TagBlock<NavpointType> Navpoints { get; private set; } = TagBlock<NavpointType>.Empty;
