@@ -44,7 +44,7 @@ public sealed class NavigationSystem
     private const float AboardWithin = 0.6f;
 
     /// <summary>How far someone will go from a lift to press its switch. Beyond that, the lift is sent for without one.</summary>
-    private const float SwitchSearch = 5;
+    internal const float SwitchSearch = 5;
 
     /// <summary>How far in from a lift's edge someone stands to reach a switch beside it.</summary>
     private const float DeckEdge = 0.45f;
@@ -72,6 +72,7 @@ public sealed class NavigationSystem
     private readonly DatumHandle[] _switches = new DatumHandle[GameState.MaxDevices];
     private PathFinder? _finder;
     private System.Collections.Immutable.ImmutableArray<(int Machine, Vector3 Shut, Vector3 Open)> _lifts = [];
+    private readonly int[] _closedLifts = new int[GameState.MaxDevices];
     private int _obstacleCount;
 
     internal NavigationSystem(World world) => _world = world;
@@ -267,7 +268,7 @@ public sealed class NavigationSystem
 
         if (_world.Tick >= walk.NextSearch && visited < SearchLimit)
         {
-            if (!Search(finder, ref walk, feet))
+            if (!Search(finder, ref walk, feet, isDriver: true))
             {
                 Finish(ref walk, ref biped, WalkState.GaveUp);
                 return;
@@ -562,9 +563,12 @@ public sealed class NavigationSystem
     /// <summary>Finds a path to the goal from where a biped is now. Returns false if there can never be one.</summary>
     /// <param name="under">The lift it is standing on, if it is on one.</param>
     /// <param name="halfHeight">Half the height of someone on foot, who may go and use a switch. 0 for a driver, who may not.</param>
-    private bool Search(PathFinder finder, ref WalkData walk, Vector3 feet, DatumHandle under = default, float halfHeight = 0)
+    /// <param name="isDriver">True for a vehicle's driver, who takes no lifts.</param>
+    private bool Search(
+        PathFinder finder, ref WalkData walk, Vector3 feet, DatumHandle under = default, float halfHeight = 0, bool isDriver = false)
     {
         (walk.Errand, walk.ErrandDoor) = (DatumHandle.None, DatumHandle.None);
+        CloseLifts(finder, canUse: halfHeight > 0, isDriver);
         walk.NextSearch = _world.Tick + EngineInfo.ToTicks(SecondsBetweenSearches);
         if (!finder.TryFindNearest(_world.At(walk.Goal), new Vector3(0.5f, 1, 0.5f), out long goalPiece, out Vector3 goal))
         {
@@ -738,13 +742,17 @@ public sealed class NavigationSystem
                 }
                 else if (isAtRest && device.Power > 0 && !IsAnyoneOn(lift))
                 {
-                    // Press the button for it, going over to the switch if that is a few steps away.
-                    // A lift with no switch about is sent for just by standing here.
+                    // Press the button for it, going over to the switch if that is a few steps away. A lift
+                    // that has no switches is sent for just by standing here. One that has them comes only
+                    // for a switch, so with none that would bring it, there is nothing to do but wait.
                     DatumHandle control = canUse ? _world.Devices.FindSwitch(lift, here, middle, SwitchSearch) : DatumHandle.None;
                     Vector3 toSwitch = control.IsNone ? Vector3.Zero : _world.Objects.Get(control).Position - middle;
                     if (control.IsNone)
                     {
-                        _world.Devices.SetPosition(lift, here, isImmediate: false);
+                        if (!_world.Devices.HasSwitch(lift))
+                        {
+                            _world.Devices.SetPosition(lift, here, isImmediate: false);
+                        }
                     }
                     else if (toSwitch.Length() < DeviceSystem.UseReach)
                     {
@@ -787,8 +795,8 @@ public sealed class NavigationSystem
                     Vector3 toStand = Flat((canUse ? FindStand(lift, walk.RideTo, tag.Size.Y / 2) : FindDeck(lift)) - feet);
                     if (isOnIt && toStand.Length() < AboardWithin)
                     {
-                        Send(lift, walk.RideTo, middle, canUse);
-                        walk.Ride = RideStage.Riding;
+                        // If it cannot send the lift, it stays aboard in case someone else does.
+                        walk.Ride = Send(lift, walk.RideTo, middle, canUse) ? RideStage.Riding : RideStage.Boarding;
                     }
                     else if (toStand.Length() > 0.001f)
                     {
@@ -839,15 +847,44 @@ public sealed class NavigationSystem
         }
     }
 
-    /// <summary>Sends a lift to one of its ends as someone standing on it would: by the switch for that if one is in reach, and otherwise just by being there.</summary>
+    /// <summary>
+    /// Sends a lift to one of its ends as someone standing on it would. A lift with no
+    /// switches goes just for their being there. One that has switches goes only for
+    /// a switch that would send it, within their reach. False if it could not be sent.
+    /// </summary>
     /// <param name="canUse">False for someone who never works a switch.</param>
-    private void Send(DatumHandle lift, float wanted, Vector3 middle, bool canUse)
+    private bool Send(DatumHandle lift, float wanted, Vector3 middle, bool canUse)
     {
-        DatumHandle control = canUse ? _world.Devices.FindSwitch(lift, wanted, middle, DeviceSystem.UseReach) : DatumHandle.None;
-        if (control.IsNone || !_world.Devices.Use(control))
+        if (!_world.Devices.HasSwitch(lift))
         {
-            _world.Devices.SetPosition(lift, wanted, isImmediate: false);
+            return _world.Devices.SetPosition(lift, wanted, isImmediate: false);
         }
+
+        DatumHandle control = canUse ? _world.Devices.FindSwitch(lift, wanted, middle, DeviceSystem.UseReach) : DatumHandle.None;
+        return !control.IsNone && _world.Devices.Use(control);
+    }
+
+    /// <summary>
+    /// Tells the path search which lifts someone cannot take, so that no way is planned
+    /// by them: one that is gone or has no power, and one worked by switches if they
+    /// never work a switch or none of its switches has power. A driver takes none.
+    /// </summary>
+    private void CloseLifts(PathFinder finder, bool canUse, bool isDriver)
+    {
+        int count = 0;
+        foreach ((int machine, _, _) in _lifts)
+        {
+            int placement = _world.Level.FindMachinePlacement(machine);
+            DatumHandle lift = placement < 0 ? DatumHandle.None : _world.Devices.FindPlaced(placement);
+            bool isClosed = isDriver || lift.IsNone || _world.Devices.Get(lift).Power <= 0
+                || (_world.Devices.HasSwitch(lift) && (!canUse || !_world.Devices.HasSwitch(lift, mustWork: true)));
+            if (isClosed && count < _closedLifts.Length)
+            {
+                _closedLifts[count++] = machine;
+            }
+        }
+
+        finder.SetClosedLifts(_closedLifts.AsSpan(0, count));
     }
 
     /// <summary>
@@ -866,14 +903,24 @@ public sealed class NavigationSystem
             return deck;
         }
 
-        Vector3 local = Vector3.Transform(_world.Objects.Get(control).Position - body.Position, Quaternion.Conjugate(body.Rotation));
-        float alongX = Math.Max(tag.Size.X / 2 - DeckEdge, 0);
-        float alongZ = Math.Max(tag.Size.Z / 2 - DeckEdge, 0);
-        var onDeck = new Vector3(Math.Clamp(local.X, -alongX, alongX), tag.Size.Y / 2, Math.Clamp(local.Z, -alongZ, alongZ));
-        Vector3 stand = body.Position + Vector3.Transform(onDeck, body.Rotation);
-        return Vector3.Distance(stand + new Vector3(0, halfHeight, 0), _world.Objects.Get(control).Position) < DeviceSystem.UseReach - 0.2f
-            ? stand
-            : deck;
+        return TryFindStand(body.Position, body.Rotation, tag.Size, _world.Objects.Get(control).Position, halfHeight, out Vector3 stand) ? stand : deck;
+    }
+
+    /// <summary>
+    /// The place on a platform's top nearest a switch, a little in from the edge, if
+    /// someone standing there could reach the switch. The bake asks this too, to say
+    /// when a lift has switches that nobody on it could use.
+    /// </summary>
+    /// <param name="middle">The middle of the platform.</param>
+    /// <param name="halfHeight">Half the height of whoever it is, since a switch is reached from their middle.</param>
+    internal static bool TryFindStand(Vector3 middle, Quaternion rotation, Vector3 size, Vector3 control, float halfHeight, out Vector3 stand)
+    {
+        Vector3 local = Vector3.Transform(control - middle, Quaternion.Conjugate(rotation));
+        float alongX = Math.Max(size.X / 2 - DeckEdge, 0);
+        float alongZ = Math.Max(size.Z / 2 - DeckEdge, 0);
+        var onDeck = new Vector3(Math.Clamp(local.X, -alongX, alongX), size.Y / 2, Math.Clamp(local.Z, -alongZ, alongZ));
+        stand = middle + Vector3.Transform(onDeck, rotation);
+        return Vector3.Distance(stand + new Vector3(0, halfHeight, 0), control) < DeviceSystem.UseReach - 0.2f;
     }
 
     // ---- Opening a door that is in the way ----

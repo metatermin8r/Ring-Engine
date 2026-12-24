@@ -167,7 +167,8 @@ opens by itself: a [switch](#switches-and-device-groups) or a script moves it.
 - **Only bipeds are caught.** A crate in the way is pushed, and a vehicle is passed
   through.
 - **Characters take a lift by themselves** if it is an early mover with somewhere to
-  stand beside both ends. See [navigation](navigation.md#lifts).
+  stand beside both ends. One that shares its device group with switches goes only for
+  a switch, for them as for a player. See [navigation](navigation.md#lifts).
 - **Pathfinding takes no notice of it otherwise, unless its tag says so,** as with a
   door. With `pathfinding_obstacle` nobody plans a way through the box around its two
   ends, at any height it travels through, so nobody walks under a lift that is up. A

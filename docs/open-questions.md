@@ -610,8 +610,7 @@ constitution if it needs it, then delete the entry here.
     marked `pathfinding_obstacle`, only when there is no other way at all, and by
     anyone on foot, friend or enemy. Is "anyone" right, or should a tag say who may?
   - *A switch with no power stops a gate being opened, but not a lift being sent for.*
-    A lift is locked by taking its own power. Should a switch without power lock its
-    lift too?
+    Changed since: see the review of lifts worked by their switches, below.
   - *Friends follow up a lift.* No code was needed: following goes by firing positions,
     and the yard's friends had none. They now have four on the ground and three on the
     lookout, and the yard's script tells them to follow.
@@ -624,9 +623,9 @@ constitution if it needs it, then delete the entry here.
 - **Review of who works switches, and the long way round.** Made without the developer.
   - *Two biped flags.* `cannot_open_doors_automatically` is Halo's unit flag: automatic
     doors do not open for such a biped. `cannot_use_switches` is ours: such a biped
-    never goes to a switch for a gate, sends a lift directly instead of by its switch,
-    and as a player is not offered a switch. Should the second stop it taking a
-    switch-worked lift at all?
+    never goes to a switch for a gate, and as a player is not offered a switch. At
+    first it sent a lift directly instead of by its switch. Changed since: see the
+    review of lifts worked by their switches, below.
   - *A switch is weighed against the way round.* Its cost is the walk to it, the walk
     on with that door open, and 8 m. The question is only asked when the way there is
     exceeds 1.5 times a straight line plus 8 m, to keep the extra searches rare.
@@ -637,6 +636,24 @@ constitution if it needs it, then delete the entry here.
   - *The yard* has a walled pen behind its gate, a new gate tag with the two flags, a
     switch on each side, two firing positions inside, and `(pen)` and `(follow)` in its
     script. `(up)`, `(down)` and `(pen)` now stop the friends following first.
+
+- **Review of lifts worked by their switches.** Made without the developer. It answers
+  the two questions the reviews before it left open, with one rule.
+  - *A lift that has switches goes only for a switch.* Before, a character with no
+    switch near sent the lift directly. Now that only happens for a lift whose device
+    group has no switch in it at all. So a switch with no power locks its lift, and a
+    biped with `cannot_use_switches` takes no lift that has switches. Is that the rule
+    you want, or was the easier one better for building levels?
+  - *What this asks of a level.* A lift with switches needs one within reach at each
+    end: within 5 m of where characters wait, and reachable from on the lift. The bake
+    says so when an end has none. A lift with one switch at the bottom, which used to
+    work from both ends, now only works from the bottom.
+  - *Lifts nobody can take are left out of the path search:* no power on the lift, no
+    power on any of its switches, a biped that never works a switch, and any lift for a
+    driver. They used to walk to the lift and wait 45 seconds.
+  - *A lift whose switch is missing at one end only is still linked.* Someone who
+    tries it from that end waits and gives up. Closing a lift one way only would need
+    one-way lift links.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

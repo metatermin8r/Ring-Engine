@@ -339,6 +339,28 @@ public sealed class DeviceSystem
     internal const float UseReach = UseDistance;
 
     /// <summary>
+    /// True if a machine shares its position with a switch: then it is worked by its
+    /// switches, and by nothing else that a character can do.
+    /// </summary>
+    /// <param name="mustWork">True to count only switches that have power.</param>
+    internal bool HasSwitch(DatumHandle machine, bool mustWork = false)
+    {
+        int group = FindGroups(machine).Position;
+        foreach (DatumHandle details in Pool)
+        {
+            ref readonly DeviceData other = ref Pool.Get(details);
+            if (group >= 0 && other.Object != machine && FindGroups(other.Object).Position == group
+                && ((DeviceMachineTag)_world.Objects.GetDefinition(other.Object)).ControlType != ControlType.None
+                && (!mustWork || other.Power > 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The nearest switch that would send a machine where someone wants it: one that
     /// shares its position, has power, and whose use gives that position. None if
     /// there is none within reach.

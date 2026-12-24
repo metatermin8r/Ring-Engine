@@ -57,6 +57,8 @@ internal sealed class PathFinder : DtNavMeshQuery
     private readonly long[] _crossed = new long[16];
     private readonly PathBlock[] _blocks = new PathBlock[Simulation.GameState.MaxDevices];
     private int _blockCount;
+    private readonly int[] _closedLifts = new int[Simulation.GameState.MaxDevices];
+    private int _closedLiftCount;
     private int _openCount;
     private int _search;
 
@@ -84,6 +86,13 @@ internal sealed class PathFinder : DtNavMeshQuery
     {
         _blockCount = Math.Min(blocks.Length, _blocks.Length);
         blocks[.._blockCount].CopyTo(_blocks);
+    }
+
+    /// <summary>Says which lifts whoever the next search is for cannot take, by each one's place among the level's machines.</summary>
+    public void SetClosedLifts(ReadOnlySpan<int> machines)
+    {
+        _closedLiftCount = Math.Min(machines.Length, _closedLifts.Length);
+        machines[.._closedLiftCount].CopyTo(_closedLifts);
     }
 
     /// <summary>
@@ -259,6 +268,12 @@ internal sealed class PathFinder : DtNavMeshQuery
                     Vector3 position = Navmesh.ToNumerics(middle);
                     // A lift's own shaft is in nobody's way when the lift is what they are taking.
                     bool isLift = (nextPiece.flags & Navmesh.LiftFlag) != 0;
+                    if (isLift && _closedLiftCount > 0 && _closedLifts.AsSpan(0, _closedLiftCount).Contains(FindLift(neighbor)))
+                    {
+                        // It cannot take this lift, so the lift leads nowhere.
+                        continue;
+                    }
+
                     if (_blockCount > 0 && !isLift && !node.IsLift && (IsBlocked(node.Position, position) || (index == last && IsBlocked(position, goal))))
                     {
                         // A shut door is in the way of coming in by this edge. The piece is left as if it had

@@ -45,15 +45,32 @@ if a lift has nowhere to stand at one end, and leaves that lift out.
 Taking one goes by the steps Halo 2's design gives a lift link:
 
 1. Walk to the place beside the lift.
-2. If the lift is at the other end, at rest, with nobody on it, send for it. If a
-   [switch](sandbox.md#switches-and-device-groups) that would bring it is within five
-   meters, go and use that, then come back. With no such switch about, standing here
-   sends for it. No power means no lift.
-3. Wait until it is here and still, then walk onto it and send it: from its middle, or
-   if a switch beside it would send it, from the edge nearest that switch, by using it.
+2. If the lift is at the other end, at rest, with nobody on it, send for it. A lift with
+   no switches comes for whoever stands here. One that has
+   [switches](sandbox.md#switches-and-device-groups) comes only for a switch: go to one
+   that would bring it, within five meters, use it, and come back.
+3. Wait until it is here and still, then walk onto it and send it. A lift with no
+   switches goes for whoever stands in its middle. One that has switches goes only for
+   a switch: stand at the edge nearest one that would send it, and use it.
 4. Stand on it until it stops at the far end. Anyone else aboard when it sets off rides
    too. If it turns back or comes back by itself, send it again.
 5. Walk off to the place beside that end, and carry on from there.
+
+**A lift that has switches is worked by its switches and nothing else.** A lift shares
+its position with its switches through a device group, so this is the same for a player
+and for everyone else. It gives a level two ways to shut a lift to characters: take the
+power from the lift, or from its switches.
+
+**Nobody plans a way by a lift they cannot take.** That is a lift that has no power, a
+lift whose switches all have no power, and for a biped whose tag has
+`cannot_use_switches`, any lift that has switches. Such a lift is left out of their
+path search, so they go another way or stop as near as they can, at once. They do not
+walk to it and wait.
+
+The bake cannot see power, but it can see where switches are. **Generate Pathfinding**
+says so if a lift has switches and none of them can be reached at one of its ends, both
+from beside the lift and from on it. Such a lift is still linked, and anyone who tries
+it from that end waits their 45 seconds and gives up.
 
 A ride counts as 12 meters of walking when a path is chosen, so stairs nearby win.
 Someone who is knocked off finds a new way from where they land, and anyone gives up on
@@ -85,8 +102,8 @@ This is our own. In Halo only a player works a control, and the nearest thing is
   door looks like open ground to the search, as it always has, and they walk up to it
   and stop.
 - **Anyone on foot does it, friend or enemy,** unless their biped's tag has
-  `cannot_use_switches`. That flag is ours. Such a biped uses no switch at a lift
-  either, and as a player is not offered one. To keep a gate shut against everyone,
+  `cannot_use_switches`. That flag is ours. Such a biped takes no
+  [lift that has switches](#lifts) either, and as a player is not offered one. To keep a gate shut against everyone,
   take the power from its switch: a switch with no power opens nothing.
 - They wait up to ten seconds for the door, then think again.
 

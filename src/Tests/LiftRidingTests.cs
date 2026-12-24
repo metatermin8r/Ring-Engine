@@ -70,8 +70,9 @@ public sealed class LiftRidingTests : IDisposable
 
     /// <summary>Places the lift and the block beside it, bakes the navmesh, and starts with the player out of the way.</summary>
     /// <param name="walkers">Where each trooper starts, by its feet.</param>
+    /// <param name="who">The walkers' actor variant.</param>
     private (World World, DatumHandle Lift, List<string> Problems) Start(
-        string kind, bool startsOpen = false, bool hasBlock = true, params Vector3[] walkers)
+        string kind, bool startsOpen = false, bool hasBlock = true, string who = "soldier", params Vector3[] walkers)
     {
         int index = _level.Place("machines", kind + ".device_machine", new Vector3(0, 0.2f, 0), "lift");
         _level.SetElement("machines", index, "flags", startsOpen ? MachinePlacementFlags.InitiallyOpen : MachinePlacementFlags.None);
@@ -87,7 +88,7 @@ public sealed class LiftRidingTests : IDisposable
 
         for (int i = 0; i < walkers.Length; i++)
         {
-            _level.AddSquad("friends", $"walker{i}", "soldier.actor_variant", [(walkers[i] + new Vector3(0, HalfHeight, 0), 0f)]);
+            _level.AddSquad("friends", $"walker{i}", who + ".actor_variant", [(walkers[i] + new Vector3(0, HalfHeight, 0), 0f)]);
         }
 
         List<string> problems = [.. _level.GeneratePathfinding()];
@@ -274,8 +275,9 @@ public sealed class LiftRidingTests : IDisposable
     [Fact]
     public void SomeoneWhoFindsTheLiftAway_GoesAndPressesItsSwitch_IfOneIsAFewStepsOff()
     {
+        // The switch is by the lift's edge: in reach from on the lift, and a step or two from where they wait for it.
         _level.AddElement("device_groups", ("name", "ride"), ("initial_value", 1f));
-        PlaceSwitch("call", new Vector3(-3, 0, 4));
+        PlaceSwitch("call", new Vector3(-0.6f, 0, 1.9f));
         (World world, DatumHandle lift, _) = Start("lift", startsOpen: true, walkers: new Vector3(-6, 0, 0.9f));
         DatumHandle walker = Walker(world, 0);
         DatumHandle call = _level.FindHandle(world, "call");
@@ -322,6 +324,80 @@ public sealed class LiftRidingTests : IDisposable
         Assert.True(Vector3.Distance(whenSent with { Y = 0 }, new Vector3(-0.6f, 0, 1.05f)) < 0.7f, $"It was at {whenSent}.");
         Assert.Equal(WalkState.Arrived, world.Navigation.Get(walker).State);
         Assert.Equal(Top, Feet(world, walker).Y, 1);
+    }
+
+    [Fact]
+    public void ALiftThatHasSwitches_GoesOnlyForASwitch_SoWithNoneInReachNobodyRidesIt_AndTheBakeSaysSo()
+    {
+        // Its only switch is right across the level.
+        _level.AddElement("device_groups", ("name", "ride"), ("initial_value", 0f));
+        PlaceSwitch("far", new Vector3(-20, 0, 20));
+        (World world, DatumHandle lift, List<string> problems) = Start("lift", walkers: new Vector3(-6, 0, 0.9f));
+        Assert.Equal(2, problems.Count);
+        Assert.All(problems, problem => Assert.Contains("has switches, but none that can be reached", problem));
+        DatumHandle walker = Walker(world, 0);
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(5.5f, Top, 1)));
+        Run(world, 600);
+
+        // It got on, and there it stands: being on the lift sends nothing.
+        Assert.Equal(lift, Frames.FindUnder(world, Feet(world, walker)));
+        Assert.Equal((0f, 0f), (world.Devices.Get(lift).Position, world.Devices.Get(lift).DesiredPosition));
+        RunUntilDone(world, walker, 3000);
+        Assert.Equal(WalkState.GaveUp, world.Navigation.Get(walker).State);
+    }
+
+    [Fact]
+    public void ALiftWhoseSwitchesHaveNoPower_IsLeftOutOfAnyonesWay_UntilTheyHaveItBack()
+    {
+        _level.AddElement("device_groups", ("name", "ride"), ("initial_value", 0f));
+        PlaceSwitch("send", new Vector3(-0.6f, 0, 1.9f));
+        (World world, DatumHandle lift, _) = Start("lift", walkers: new Vector3(-6, 0, 0.9f));
+        DatumHandle walker = Walker(world, 0);
+        Assert.Null(world.Evaluate("(device_set_power send 0)").Error);
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(5.5f, Top, 1)));
+
+        // With no way up it goes as near as it can and gives up, long before anyone waiting for a lift would.
+        int ticks = RunUntilDone(world, walker, 900);
+        Assert.Equal(WalkState.GaveUp, world.Navigation.Get(walker).State);
+        Assert.InRange(ticks, 0, 600);
+        Assert.Equal(0, world.Devices.Get(lift).DesiredPosition);
+
+        Assert.Null(world.Evaluate("(device_set_power send 1)").Error);
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(5.5f, Top, 1)));
+        RunUntilDone(world, walker, 1500);
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(walker).State);
+        Assert.Equal(Top, Feet(world, walker).Y, 1);
+    }
+
+    [Fact]
+    public void ALiftWithNoPower_IsLeftOutOfAnyonesWay()
+    {
+        (World world, DatumHandle lift, _) = Start("lift", walkers: new Vector3(-6, 0, 0.9f));
+        DatumHandle walker = Walker(world, 0);
+        Assert.Null(world.Evaluate("(device_set_power lift 0)").Error);
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(5.5f, Top, 1)));
+        Assert.InRange(RunUntilDone(world, walker, 900), 0, 600);
+        Assert.Equal(WalkState.GaveUp, world.Navigation.Get(walker).State);
+        Assert.Equal(0, world.Devices.Get(lift).Position);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void SomeoneWhoNeverWorksASwitch_TakesALiftThatHasNone_AndNotOneThatDoes(bool hasSwitch, bool rides)
+    {
+        if (hasSwitch)
+        {
+            _level.AddElement("device_groups", ("name", "ride"), ("initial_value", 0f));
+            PlaceSwitch("send", new Vector3(-0.6f, 0, 1.9f));
+        }
+
+        (World world, _, _) = Start("lift", who: "clumsy", walkers: new Vector3(-6, 0, 0.9f));
+        DatumHandle walker = Walker(world, 0);
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(5.5f, Top, 1)));
+        RunUntilDone(world, walker, 1500);
+        Assert.Equal(rides ? WalkState.Arrived : WalkState.GaveUp, world.Navigation.Get(walker).State);
+        Assert.Equal(rides ? Top : 0, Feet(world, walker).Y, 1);
     }
 
     /// <summary>A wall right across the level with one doorway, a gate in it that only a switch opens, and a walker on the near side.</summary>

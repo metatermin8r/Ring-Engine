@@ -405,6 +405,24 @@ public static class NavmeshBaker
 
             lifts.Add(new Jump(shut, open, false, index));
 
+            // A lift with switches goes only for a switch. If nobody could reach one at an end, to send for
+            // the lift from beside it and to send it from on it, the lift is no use from that end.
+            List<Vector3> switches = [.. scenario.Machines
+                .Where(other => placed.PositionGroup >= 0 && other.PositionGroup == placed.PositionGroup
+                    && (uint)other.Palette < (uint)scenario.MachinePalette.Count
+                    && scenario.MachinePalette[other.Palette].Machine.Tag is DeviceMachineTag { ControlType: not ControlType.None })
+                .Select(other => other.Position)];
+            foreach ((string which, Vector3 offset, Vector3 beside) in ((string, Vector3, Vector3)[])[("shut", Vector3.Zero, shut), ("open", gone, open)])
+            {
+                Vector3 reach = new(0, walker.Height / 2, 0);
+                if (switches.Count > 0 && !switches.Exists(control =>
+                    Vector3.Distance(beside + reach, control) < NavigationSystem.SwitchSearch
+                    && NavigationSystem.TryFindStand(placed.Position + offset, rotation, tag.Size, control, walker.Height / 2, out _)))
+                {
+                    problems.Add($"{name} has switches, but none that can be reached from it at its {which} end, so nobody will take it from there.");
+                }
+            }
+
             // Somewhere on the mesh just beyond one of its four sides, about level with its top.
             bool TryFindStep(Vector3 offset, out Vector3 place)
             {
