@@ -18,6 +18,9 @@ internal sealed class Riding(World world, Squads squads)
     /// <summary>How often an actor with nothing to do looks for a vehicle it may get into.</summary>
     internal const int TicksBetweenLooks = 30;
 
+    /// <summary>With less of its health left than this, a vehicle is not worth being in: actors get out of it, and do not get in.</summary>
+    internal const float HealthToAbandon = 0.25f;
+
     /// <summary>How far the vehicle may have moved before an actor on its way to it looks for a new way.</summary>
     private const float Moved = 1.5f;
 
@@ -90,6 +93,9 @@ internal sealed class Riding(World world, Squads squads)
         }
     }
 
+    /// <summary>True if an actor is on its way to a seat.</summary>
+    internal bool IsClaimed(DatumHandle vehicle, int seat) => world.Vehicles.Get(vehicle).Riders[seat].IsNone && !IsFree(vehicle, seat);
+
     /// <summary>True if a seat is empty and no actor is on its way to it.</summary>
     private bool IsFree(DatumHandle vehicle, int seat)
     {
@@ -113,6 +119,19 @@ internal sealed class Riding(World world, Squads squads)
     // ---- What an actor does about it ----
 
     /// <summary>
+    /// Gets an actor out of a vehicle that is about to be destroyed, as Halo 2's
+    /// get out when danger comes near. It will not get back into it.
+    /// </summary>
+    internal void Abandon(ref ActorData actor, in BipedData biped)
+    {
+        if (biped.IsSeated && world.Vehicles.FindHealth(biped.Vehicle) < HealthToAbandon)
+        {
+            actor.VehicleGoal = DatumHandle.None;
+            world.Bipeds.LeaveSeat(biped.Object);
+        }
+    }
+
+    /// <summary>
     /// Takes an actor that is on its way to a vehicle a step nearer, and gets it in
     /// once it is within reach of its seat. Returns true if that is all it does this
     /// tick. It gives up if the vehicle goes, tips over or fills, or there is no way there.
@@ -126,7 +145,7 @@ internal sealed class Riding(World world, Squads squads)
 
         DatumHandle vehicle = actor.VehicleGoal;
         int seat = actor.SeatGoal - 1;
-        if (biped.IsSeated || !world.Vehicles.IsUpright(vehicle)
+        if (biped.IsSeated || !world.Vehicles.IsUpright(vehicle) || world.Vehicles.FindHealth(vehicle) < HealthToAbandon
             || (uint)seat >= (uint)((VehicleTag)world.Objects.GetDefinition(vehicle)).Seats.Count
             || !world.Vehicles.Get(vehicle).Riders[seat].IsNone)
         {
@@ -192,7 +211,7 @@ internal sealed class Riding(World world, Squads squads)
         {
             ref readonly VehicleData data = ref world.State.Vehicles.Get(details);
             float reach = data.EnterableDistance > 0 ? data.EnterableDistance : VehicleSystem.UsualEnterableDistance;
-            if (data.IsEnterable == 0 || !world.Vehicles.IsUpright(data.Object)
+            if (data.IsEnterable == 0 || !world.Vehicles.IsUpright(data.Object) || world.Vehicles.FindHealth(data.Object) < HealthToAbandon
                 || (data.EnterableTeam != Team.None && data.EnterableTeam != biped.Team)
                 || (data.EnterableAi != 0 && !squads.IsIn(actor, data.EnterableAi - 1))
                 || Vector3.Distance(place, world.Objects.Get(data.Object).Position) > reach)

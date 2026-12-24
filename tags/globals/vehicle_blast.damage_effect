@@ -1,0 +1,12 @@
+{
+  "tag": "damage_effect",
+  "version": 2,
+  "damage_lower_bound": 30,
+  "damage_upper_bound": [140, 140],
+  "push": 420,
+  "radius": 6,
+  "category": "high_explosive",
+  "flags": [],
+  "side_effect": "none",
+  "modifiers": []
+}

@@ -26,6 +26,10 @@ public enum AnimationAction
     LandSoft,
     LandHard,
 
+    /// <summary>Getting into a seat, and getting out of one. Looked up under the seat's label, as Halo's seat clips are.</summary>
+    Enter,
+    Exit,
+
     /// <summary>Not played but looked up: one pose for each step from looking straight down to straight up.</summary>
     AimStill,
 }

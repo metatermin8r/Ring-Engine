@@ -357,6 +357,38 @@ public sealed class VehicleWeaponTests : IDisposable
         Assert.True(world.Vehicles.FindRider(buggy, VehicleSeatType.Passenger).IsNone);
     }
 
+    [Fact]
+    public void AGunnerRidingWithThePlayer_GoesFirstForWhoeverThePlayerLooksAt()
+    {
+        _level.Place("bipeds", "target.biped", new Vector3(-9, HalfHeight, -9), "near");
+        _level.Place("bipeds", "target.biped", new Vector3(22, HalfHeight, -22), "far");
+        _level.AddSquad("friends", "one", "friend.actor_variant", [(new Vector3(-6, HalfHeight, 6), 0f)]);
+        (World world, DatumHandle buggy) = Start();
+        DatumHandle near = _level.FindHandle(world, "near");
+        DatumHandle far = _level.FindHandle(world, "far");
+        Tell(world, "(vehicle_load_magic buggy \"gunner\" (ai_actors friends))");
+        Tell(world, $"(unit_enter_vehicle {Player} buggy \"driver\")");
+
+        // The player looks at the one that is further away, which is 45 degrees to the right.
+        float toFar = -MathF.PI / 4;
+        Run(world, 300, Look(toFar, 0));
+        Assert.True(world.Bipeds.Get(far).Health < 100000, "The gunner never fired at the one the player was looking at.");
+        float nearBefore = world.Bipeds.Get(near).Health;
+        float farBefore = world.Bipeds.Get(far).Health;
+
+        // And then at the nearer one, to the left.
+        Run(world, 300, Look(MathF.PI / 4, 0));
+        Assert.True(world.Bipeds.Get(near).Health < nearBefore, "The gunner never turned to the one the player looked at next.");
+
+        // Looking at nobody, it is the nearest that is shot at.
+        farBefore = world.Bipeds.Get(far).Health;
+        Run(world, 60, Look(MathF.PI, 0));
+        farBefore = world.Bipeds.Get(far).Health;
+        Run(world, 240, Look(MathF.PI, 0));
+        Assert.Equal(farBefore, world.Bipeds.Get(far).Health);
+        Assert.True(Mounted(world, buggy).NextShot > 0);
+    }
+
     // ---- The laws ----
 
     [Fact]

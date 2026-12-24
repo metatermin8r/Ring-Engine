@@ -310,6 +310,14 @@ public sealed class VehicleSystem
         {
             ref VehicleData vehicle = ref Pool.Get(details);
             var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle.Object);
+            if (vehicle.DestroyedAt != 0 && _world.Tick - vehicle.DestroyedAt >= EngineInfo.ToTicks(_world.Level.Globals.BodyGarbageTime)
+                && IsFarFromPlayers(vehicle.Object))
+            {
+                // A wreck is cleared away as a body is: once it has lain long enough and no player is near.
+                _world.Objects.Destroy(vehicle.Object);
+                continue;
+            }
+
             DropRiders(ref vehicle, tag);
             LeaveWithTheDriver(ref vehicle);
             Step(ref vehicle, tag, out Crash crash);
@@ -608,8 +616,9 @@ public sealed class VehicleSystem
         ref VehicleData vehicle = ref Pool.Get(_world.Objects.Get(handle).Details);
         vehicle.Velocity += hit.Push / tag.Mass;
         float amount = hit.Amount * (hit.Effect?.FindModifier(tag.Material) ?? 1);
-        if (amount <= 0)
+        if (amount <= 0 || vehicle.DestroyedAt != 0)
         {
+            // Nothing more can be done to a wreck but shove it.
             return;
         }
 
@@ -642,19 +651,27 @@ public sealed class VehicleSystem
         vehicle.Damage += amount;
         if (vehicle.Damage >= tag.Health)
         {
-            Destroy(handle, tag);
+            Wreck(handle, tag, hit.Attacker, hit.Team);
         }
     }
 
-    /// <summary>How much of its health a vehicle has left, from 1 down to 0. Always 1 for one that cannot be destroyed.</summary>
+    /// <summary>How much of its health a vehicle has left, from 1 down to 0. Always 1 for one that cannot be destroyed, and 0 for a wreck.</summary>
     public float FindHealth(DatumHandle vehicle)
     {
         float most = IsVehicle(vehicle) ? ((VehicleTag)_world.Objects.GetDefinition(vehicle)).Health : 0;
-        return most > 0 ? Math.Clamp(1 - Get(vehicle).Damage / most, 0, 1) : 1;
+        return most <= 0 ? 1 : Get(vehicle).DestroyedAt != 0 ? 0 : Math.Clamp(1 - Get(vehicle).Damage / most, 0, 1);
     }
 
-    /// <summary>Its riders get out, something appears where it was, and it is gone.</summary>
-    private void Destroy(DatumHandle handle, VehicleTag tag)
+    /// <summary>True for a vehicle that has been destroyed and lies as a wreck.</summary>
+    public bool IsWreck(DatumHandle vehicle) => IsVehicle(vehicle) && Get(vehicle).DestroyedAt != 0;
+
+    /// <summary>
+    /// Destroys a vehicle, as in Halo: its riders are put out, its weapon goes, it
+    /// blows up, and what is left stays where it is as a wreck that nobody can get
+    /// into. The blast reaches the riders it has just put out, and anything else
+    /// near, other vehicles included. Whoever destroyed it is blamed for the blast.
+    /// </summary>
+    private void Wreck(DatumHandle handle, VehicleTag tag, DatumHandle attacker, Team team)
     {
         VehicleRiders riders = Get(handle).Riders;
         for (int i = 0; i < GameState.MaxSeats; i++)
@@ -662,8 +679,43 @@ public sealed class VehicleSystem
             Exit(riders[i]);
         }
 
-        _world.Effects.Create(tag.DestroyedEffect.Slot, _world.Objects.Get(handle).Position, Vector3.UnitY);
-        _world.Objects.Destroy(handle);
+        ref VehicleData vehicle = ref Pool.Get(_world.Objects.Get(handle).Details);
+        DatumHandle mounted = vehicle.Weapon;
+        (vehicle.DestroyedAt, vehicle.Weapon, vehicle.IsEnterable, vehicle.HadDriver) = (_world.Tick, DatumHandle.None, 0, 0);
+        _world.Objects.Destroy(mounted);
+        Vector3 at = _world.Objects.Get(handle).Position;
+        _world.Effects.Create(tag.DestroyedEffect.Slot, at, Vector3.UnitY);
+        if (tag.DestroyedDamage.Tag is DamageEffectTag blast)
+        {
+            _world.Actors.MakeNoise(NoiseVolume.Loud, at, attacker, isAtSource: false);
+            Damage.Explode(_world, blast, at, 1, attacker, team);
+        }
+    }
+
+    /// <summary>True if no player is within the distance that keeps a body, or a wreck, from being cleared away.</summary>
+    private bool IsFarFromPlayers(DatumHandle vehicle)
+    {
+        float distance = _world.Level.Globals.BodyGarbageDistance;
+        DatumHandle player = _world.State.Player.Biped;
+        return distance <= 0 || !_world.Objects.Exists(player)
+            || Vector3.DistanceSquared(_world.Objects.Get(player).Position, _world.Objects.Get(vehicle).Position) > distance * distance;
+    }
+
+    /// <summary>Clears away every wreck that no player is near, however long it has lain. Returns how many.</summary>
+    internal int CollectGarbage()
+    {
+        int removed = 0;
+        foreach (DatumHandle details in Pool)
+        {
+            DatumHandle vehicle = Pool.Get(details).Object;
+            if (Pool.Get(details).DestroyedAt != 0 && IsFarFromPlayers(vehicle))
+            {
+                _world.Objects.Destroy(vehicle);
+                removed++;
+            }
+        }
+
+        return removed;
     }
 
     // ---- Turning it back over ----
@@ -671,7 +723,7 @@ public sealed class VehicleSystem
     /// <summary>True for a vehicle that is tipped far enough to be turned back onto its wheels, and has nobody in it.</summary>
     public bool CanBeRighted(DatumHandle vehicle)
     {
-        if (!IsVehicle(vehicle) || Get(vehicle).RightingEnd != 0)
+        if (!IsVehicle(vehicle) || Get(vehicle).RightingEnd != 0 || Get(vehicle).DestroyedAt != 0)
         {
             return false;
         }
@@ -743,7 +795,7 @@ public sealed class VehicleSystem
             ref readonly VehicleData data = ref Pool.Get(details);
             ObjectData body = _world.Objects.Get(data.Object);
             var tag = (VehicleTag)_world.Objects.GetDefinition(data.Object);
-            if (Vector3.Transform(Vector3.UnitY, body.Rotation).Y < Tilted || data.RightingEnd != 0)
+            if (Vector3.Transform(Vector3.UnitY, body.Rotation).Y < Tilted || data.RightingEnd != 0 || data.DestroyedAt != 0)
             {
                 continue;
             }
@@ -780,7 +832,7 @@ public sealed class VehicleSystem
         }
 
         ref VehicleData data = ref Pool.Get(_world.Objects.Get(vehicle).Details);
-        if (!data.Riders[seat].IsNone)
+        if (!data.Riders[seat].IsNone || data.DestroyedAt != 0)
         {
             return false;
         }
@@ -907,7 +959,7 @@ public sealed class VehicleSystem
             DatumHandle rider = vehicle.Riders[i];
             if (!rider.IsNone && _world.Actors.Get(rider).IsActive && rider != _world.State.Player.Biped)
             {
-                Exit(rider);
+                _world.Bipeds.LeaveSeat(rider);
             }
         }
     }
@@ -916,7 +968,7 @@ public sealed class VehicleSystem
 
     /// <summary>True for a vehicle that is the right way up enough to get into.</summary>
     public bool IsUpright(DatumHandle vehicle) =>
-        IsVehicle(vehicle) && Get(vehicle).RightingEnd == 0 && Vector3.Transform(Vector3.UnitY, _world.Objects.Get(vehicle).Rotation).Y >= Tilted;
+        IsVehicle(vehicle) && Get(vehicle).RightingEnd == 0 && Get(vehicle).DestroyedAt == 0 && Vector3.Transform(Vector3.UnitY, _world.Objects.Get(vehicle).Rotation).Y >= Tilted;
 
     /// <summary>True if a seat's label has some text in it, whatever the case, as Halo matches seats. No text matches every seat.</summary>
     private static bool Matches(VehicleSeat seat, string label) => label.Length == 0 || seat.Label.Contains(label, StringComparison.OrdinalIgnoreCase);

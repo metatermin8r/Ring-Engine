@@ -221,6 +221,78 @@
       "left_foot_frame_index": -1,
       "right_foot_frame_index": -1,
       "key_frame_index": -1
+    },
+    {
+      "name": "driver rifle idle",
+      "frame_count": 61,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "passenger rifle idle",
+      "frame_count": 61,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "gunner rifle idle",
+      "frame_count": 61,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "driver rifle enter",
+      "frame_count": 15,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "driver rifle exit",
+      "frame_count": 12,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "passenger rifle enter",
+      "frame_count": 15,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "passenger rifle exit",
+      "frame_count": 12,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "gunner rifle enter",
+      "frame_count": 15,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "gunner rifle exit",
+      "frame_count": 12,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
     }
   ],
   "units": [
@@ -331,11 +403,89 @@
           "animation": 17
         }
       ]
+    },
+    {
+      "label": "driver",
+      "weapons": [
+        {
+          "label": "rifle",
+          "grip_marker": "grip",
+          "hand_marker": "right hand",
+          "animations": [
+            {
+              "action": "idle",
+              "animation": 19
+            },
+            {
+              "action": "enter",
+              "animation": 22
+            },
+            {
+              "action": "exit",
+              "animation": 23
+            }
+          ],
+          "ik_points": []
+        }
+      ],
+      "damage": []
+    },
+    {
+      "label": "passenger",
+      "weapons": [
+        {
+          "label": "rifle",
+          "grip_marker": "grip",
+          "hand_marker": "right hand",
+          "animations": [
+            {
+              "action": "idle",
+              "animation": 20
+            },
+            {
+              "action": "enter",
+              "animation": 24
+            },
+            {
+              "action": "exit",
+              "animation": 25
+            }
+          ],
+          "ik_points": []
+        }
+      ],
+      "damage": []
+    },
+    {
+      "label": "gunner",
+      "weapons": [
+        {
+          "label": "rifle",
+          "grip_marker": "grip",
+          "hand_marker": "right hand",
+          "animations": [
+            {
+              "action": "idle",
+              "animation": 21
+            },
+            {
+              "action": "enter",
+              "animation": 26
+            },
+            {
+              "action": "exit",
+              "animation": 27
+            }
+          ],
+          "ik_points": []
+        }
+      ],
+      "damage": []
     }
   ],
   "first_person": [],
   "first_person_ik_points": [],
   "device_position": -1,
   "device_power": -1,
-  "frames": { "bytes": 307504, "hash": "7c227b84cf47f0cf" }
+  "frames": { "bytes": 476608, "hash": "749d462a3268dbe6" }
 }

@@ -149,7 +149,7 @@ in Halo. The selected actor always shows its sight, props and state.
 | Paths | `ai_render_paths` | Where characters can walk, and where each one is going |
 | Sight | `ai_render_vision_cones` | The edge of what each actor can see |
 | Props | `ai_render_props` | A line to where each actor thinks its enemies are |
-| States | `ai_render_states` | What each actor is doing, above its head, and under that the clip it is playing and the frame it is on |
+| States | `ai_render_states` | What each actor is doing, above its head, with the vehicle seat it is in or going to, and under that the clip it is playing and the frame it is on. Above each vehicle: who it is open to, its health, and who is in or has claimed each seat |
 | Positions | `ai_render_firing_positions` | Every firing position, with the letter of its group. On to begin with. |
 | Ratings | `ai_render_evaluations` | How much the selected actor likes each firing position |
 | Speech | `ai_render_speech` | What each character [says](sound.md), above its head as it says it |

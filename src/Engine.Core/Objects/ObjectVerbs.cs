@@ -82,10 +82,11 @@ internal static class ObjectVerbs
                 return ScriptValue.Void;
             }),
         new("garbage_collect_now", ScriptType.Void, [],
-            "Clears away every dead body that no player is near, without waiting for it to have lain long enough.",
+            "Clears away every dead body and wrecked vehicle that no player is near, without waiting for it to have lain long enough.",
             (context, arguments) =>
             {
                 context.World.Bipeds.CollectGarbage();
+                context.World.Vehicles.CollectGarbage();
                 return ScriptValue.Void;
             }),
         new("object_health", ScriptType.Real, [ScriptType.Object],

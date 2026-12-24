@@ -36,7 +36,7 @@ public static class RayCaster
     /// <param name="direction">Must have a length of 1.</param>
     /// <param name="radius">Above 0, casts a ball of this size and not a thin line.</param>
     /// <param name="ignore">An object to pass straight through.</param>
-    /// <param name="ignoreToo">And another.</param>
+    /// <param name="ignoreToo">And another. If it is a vehicle, whoever is riding in it is passed through as well.</param>
     public static RayHit? Cast(
         World world,
         Vector3 origin,
@@ -54,7 +54,9 @@ public static class RayCaster
         foreach (DatumHandle handle in world.Objects)
         {
             ref readonly ObjectData data = ref world.State.Objects.Get(handle);
-            if (handle == ignore || (handle == ignoreToo && !ignoreToo.IsNone) || world.Level.Definitions[data.Definition].Tag is not IAppearance look
+            bool isSpared = !ignoreToo.IsNone
+                && (handle == ignoreToo || (data.Type == ObjectType.Biped && world.State.Bipeds.Get(data.Details).Vehicle == ignoreToo));
+            if (handle == ignore || isSpared || world.Level.Definitions[data.Definition].Tag is not IAppearance look
                 || !IsTarget(world, data, look, target))
             {
                 continue;

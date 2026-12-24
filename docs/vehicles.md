@@ -99,16 +99,26 @@ run into.
 
 - **Getting in.** Stand within a seat's `entry_distance` and press E. A free seat is
   offered, the driver's before the others. A weapon within reach comes first.
-- **Riding.** A rider goes where the seat goes. Its own body is out of the way until it
-  gets out. It can look about. As in Halo, nobody throws or strikes from a seat.
+- **Riding.** A rider goes where the seat goes, and leans as the vehicle does. The driver
+  faces the way it faces, a gunner the way its weapon points, and anyone else the way
+  they look. Its own body is out of the way until it gets out. As in Halo, nobody throws
+  or strikes from a seat.
+- **Clips.** A character's clips for a seat are the set named for the seat's label, as in
+  Halo: `driver rifle idle` is what a trooper holding a rifle plays in a seat called
+  driver. `enter` is laid over that on getting in, and `exit` on getting out. A character
+  with no clips for a seat stands in it. Someone whose hands are on the wheel or the
+  vehicle's weapon has their own weapon put away.
 - **Firing.** In a seat that allows weapons, a rider fires, reloads and swaps the weapon
   in their hands. A driver's seat usually does not allow it. A gunner fires the
   vehicle's weapon and not their own.
 - **Driving.** Whoever is in the driver's seat drives. The vehicle reads the same
   controls a biped walks by, so anything that can work a biped's controls can drive.
-- **Getting out.** E again. The rider is put on the ground beside its seat, on its own
-  side if there is room, then the other side, then behind and in front, and over the top
-  if it is boxed in. It leaves with the vehicle's speed.
+- **Getting out.** E again. With a clip for getting out of that seat, the rider stays in
+  the seat, still at the controls, until the clip ends, as in Halo. Without one it is
+  out at once, and a script or being thrown out never waits. The rider is put on the
+  ground beside its seat, on its own side if there is room, then the other side, then
+  behind and in front, and over the top if it is boxed in. It leaves with the vehicle's
+  speed.
 - **Dying in a seat** drops the rider out of it.
 - A vehicle that is removed leaves its riders standing.
 
@@ -128,7 +138,8 @@ gunner's seat goes round with it, so the gunner stays behind it. With nobody at 
 stays as it was left.
 
 A shot fired from a seat, by the gun or by a rider's own weapon, passes through the
-vehicle it came from until it bounces. It can still hit the other riders.
+vehicle it came from, and through whoever else is riding in it, until it bounces. So a
+gunner fires over the people in front, and an actor does not count them as in its way.
 
 The player at the gun sees along it from just behind and above, with the middle of the
 view where it points. There is no ammunition to show.
@@ -173,6 +184,13 @@ seat to any other but the driver's. Someone riding in a vehicle that another is 
 cannot run away, take cover or go looking for anyone, so it does none of those. Having
 lost sight of an enemy, or only heard one, it keeps watching where they were. A driver
 does not fire, and goes on driving to its firing positions.
+
+With a player at the wheel, the actors riding along go first for whoever the player is
+looking at, within 15 degrees, as Halo 3's gunners do. Otherwise it is the nearest.
+
+**Abandoning it.** Actors get out of a vehicle with less than a quarter of its health
+left, and will not get into one. This is our reading of Halo 2's drivers getting out
+when danger comes near.
 
 ## Running into people
 
@@ -244,12 +262,21 @@ counts. Each driver is blamed for what happens to the other vehicle.
 | `material` | What it is made of, which picks the damage effect's modifier for whatever it takes |
 | `rider_damage_fraction` | How much of a hit that lands on it is passed on to its driver, and to any player riding in it, as in Halo |
 | `destroyed_effect` | Appears where it is destroyed |
+| `destroyed_damage` | Done to whoever and whatever is near when it is destroyed, as an explosion |
 
 Shots and explosions hurt a vehicle as crashes do, and an explosion throws it as well.
 A hit that lands on it passes a share to whoever is driving and to any player riding.
-An explosion is not passed on, since it reaches riders by itself. A vehicle that has
-taken as much as its health is destroyed: its riders get out, its effect appears, and it
-is gone. The buggy is heavy armor, which rifle and pistol bullets do a quarter to.
+An explosion is not passed on, since it reaches riders by itself. The buggy is heavy
+armor, which rifle and pistol bullets do a quarter to.
+
+**Destroyed.** A vehicle that has taken as much as its health is destroyed, as in Halo.
+Its riders are put out, its weapon goes, its effect appears, and it blows up: its
+`destroyed_damage` reaches the riders it has just put out and anything else near, other
+vehicles included, so one can set off the next. Whoever destroyed it is blamed. What is
+left is a wreck: drawn burnt, still solid, still able to roll and to hurt, but nobody can
+get into it and nothing more can be done to it. A wreck is cleared away as a body is,
+once it has lain for the globals' `body_garbage_time` with no player within
+`body_garbage_distance`, or by `garbage_collect_now`.
 
 The player sees how much more their vehicle can take as a third bar on the HUD.
 
@@ -263,7 +290,7 @@ the way: it is run down, as Halo's drivers do.
 
 - Shots, blows and people on foot are stopped by its box. Lines of sight are not.
 - It shoves crates and dropped weapons out of its way.
-- Actors on foot do not walk round a parked one.
+- People on foot walk round it, parked or moving, as they walk round each other.
 
 ## Scripts
 
@@ -294,6 +321,13 @@ on that side and that near. With no distance set, 12 m is used.
 `object_create`, `object_destroy`, `object_teleport` and the list functions work on a
 vehicle by name, as on anything placed.
 
+## Seeing it in Builder
+
+With **States** ticked, or a vehicle selected, Builder writes above each vehicle whether
+it is open to actors and to whom, how much health it has left, and who is in each seat:
+the player, an actor, empty, or claimed by an actor on its way. Each actor's own line
+says which seat it is in or going to.
+
 ## How it works
 
 | Piece | Job |
@@ -305,6 +339,9 @@ vehicle by name, as on anything placed.
 | `Collisions` | What being run into does, for vehicles and crates alike |
 | `VehicleSystem.Move`, `Collide`, `Hurt` | Stops a vehicle at walls and other vehicles, and what a crash or a hit costs it |
 | `NavigationSystem.FindInTheWay` | What an actor at the wheel goes round or stops for |
+| `NavigationSystem.AddVehicle` | What people on foot walk round |
+| `BipedSystem.FindUnit`, `LeaveSeat` | Which clips a seated biped uses, and getting out by one |
+| `LevelEditor.DescribeVehicle`, `DescribeRide` | What Builder's States view says about seats |
 | `CollisionDamageTag` | How hard a hit has to be, and how much it does |
 | `Combat.Avoid` | Has an actor step out of a vehicle's way, as it runs from a grenade |
 | `BipedSystem.Ride` | What a seated biped does each tick, firing included |
@@ -366,20 +403,17 @@ with them in the same tick.
 
 | Not here yet | Waiting for |
 |---|---|
-| Clips for sitting, getting in and getting out | To do next |
+| Getting in from outside by a clip, and leaving where the clip for getting out ends | Clips that move a character across the ground |
+| A rider's hit volume that sits down with them | Hit volumes that follow clips |
 | A seat that both drives and fires, and more than one weapon on a vehicle | A vehicle that needs it |
-| A gunner that favours what a player at the wheel is looking at | To do next |
 | A gun that spins up or overheats | Heat on weapons |
-| The gunner's own weapon put away while at the gun | Clips for sitting |
-| Drivers that get out when danger comes near | To do next |
+| Drivers that get out for any other danger than a failing vehicle | A need for it |
 | A vehicle that belongs to an encounter, so that whoever gets in joins it | A need for it |
 | Opening a vehicle to one kind of actor | Kinds of actor |
-| Actors on foot walking round a parked vehicle | To do next |
-| A wreck left behind, and a blast that hurts whoever is near | To do next |
+| A wreck with a model of its own, and pieces that fly off | Destroyed looks for models |
 | Vehicles that spin each other round when they hit off-centre | A need for it |
 | A crate that hurts by falling on someone, and dropped weapons that hurt | A need for it |
 | Halo's pass-through penalty on each damage effect | A need for it |
-| Builder's views of who may get in and who has claimed which seat | To do next |
 | Wheels that turn and suspension that shows | Clips looked up by a mass point's depth, as in Halo |
 | Tanks, hover vehicles, fliers, boats and turrets | A need for each |
 | Mass points made from markers at import | A need for it |

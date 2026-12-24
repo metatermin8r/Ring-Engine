@@ -600,6 +600,12 @@ public sealed class NavigationSystem
         foreach (DatumHandle handle in _world.Objects)
         {
             ObjectData data = _world.Objects.Get(handle);
+            if (data.Type == ObjectType.Vehicle)
+            {
+                AddVehicle(handle, data);
+                continue;
+            }
+
             if (data.Type is not (ObjectType.Crate or ObjectType.Biped)
                 || (data.Type == ObjectType.Biped && _world.State.Bipeds.Get(data.Details).IsDead))
             {
@@ -615,6 +621,11 @@ public sealed class NavigationSystem
             Vector3 z = Vector3.Transform(new Vector3(0, 0, size.Z), data.Rotation);
             float width = MathF.Abs(x.X) + MathF.Abs(y.X) + MathF.Abs(z.X);
             float depth = MathF.Abs(x.Z) + MathF.Abs(y.Z) + MathF.Abs(z.Z);
+            if (_obstacleCount == _obstacles.Length)
+            {
+                break;
+            }
+
             _obstacles[_obstacleCount++] = new Obstacle(
                 handle,
                 data.Position,
@@ -622,6 +633,27 @@ public sealed class NavigationSystem
                 isBiped ? size.X / 2 : Math.Max(width, depth) / 2,
                 (MathF.Abs(x.Y) + MathF.Abs(y.Y) + MathF.Abs(z.Y)) / 2,
                 isBiped);
+        }
+    }
+
+    /// <summary>
+    /// A vehicle is longer than it is wide, so it is walked round as a row of cylinders
+    /// as wide as it is, set along its length. They move as it does, so someone on foot
+    /// keeps out of the way of one that is rolling as well as one that is parked.
+    /// </summary>
+    private void AddVehicle(DatumHandle handle, in ObjectData data)
+    {
+        Vector3 size = ((VehicleTag)_world.Objects.GetDefinition(handle)).Size;
+        bool isLong = size.Z >= size.X;
+        (float length, float width) = isLong ? (size.Z, size.X) : (size.X, size.Z);
+        int count = Math.Clamp((int)MathF.Ceiling(length / Math.Max(width, 0.1f)), 1, 6);
+        Vector3 along = Vector3.Transform(isLong ? Vector3.UnitZ : Vector3.UnitX, data.Rotation);
+        Vector3 velocity = Flat(_world.Vehicles.Get(handle).Velocity);
+        for (int i = 0; i < count && _obstacleCount < _obstacles.Length; i++)
+        {
+            // Spread so that the end ones reach just to its ends.
+            float place = count == 1 ? 0 : (length - width) * (i / (float)(count - 1) - 0.5f);
+            _obstacles[_obstacleCount++] = new Obstacle(handle, data.Position + along * place, velocity, width / 2, size.Y / 2, IsBiped: false, IsVehicle: true);
         }
     }
 
@@ -661,7 +693,7 @@ public sealed class NavigationSystem
         if (first >= 0)
         {
             ref readonly Obstacle crate = ref _obstacles[first];
-            isCrateAhead = !crate.IsBiped && straight < 0.2f
+            isCrateAhead = !crate.IsBiped && !crate.IsVehicle && straight < 0.2f
                 && crate.Position.Y + crate.HalfHeight - feet.Y < tag.JumpHeight - 0.1f;
         }
 
@@ -732,5 +764,5 @@ public sealed class NavigationSystem
 
     /// <summary>Something to walk around, treated as an upright cylinder.</summary>
     private readonly record struct Obstacle(
-        DatumHandle Handle, Vector3 Position, Vector3 Velocity, float Radius, float HalfHeight, bool IsBiped);
+        DatumHandle Handle, Vector3 Position, Vector3 Velocity, float Radius, float HalfHeight, bool IsBiped, bool IsVehicle = false);
 }

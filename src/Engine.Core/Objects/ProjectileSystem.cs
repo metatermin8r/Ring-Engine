@@ -72,7 +72,7 @@ public sealed class ProjectileSystem
             }
 
             Vector3 direction = projectile.Velocity / speed;
-            // Until it bounces it cannot hit whoever fired it, nor the vehicle they fired it from.
+            // Until it bounces it cannot hit whoever fired it, nor the vehicle they fired it from, nor anyone else in that vehicle.
             bool isFresh = projectile.HasBounced == 0;
             RayHit? hit = RayCaster.Cast(
                 _world, position, direction, speed * left, RayTarget.Solid, tag.Radius,

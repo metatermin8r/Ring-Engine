@@ -23,7 +23,7 @@ public sealed class VehicleCrashTests : IDisposable
     private const string Buggy = """
         {
           "tag": "vehicle", "version": 1, "size": [2.2, 1.1, 4.2], "mass": MASS, "health": HEALTH, "rider_damage_fraction": 0.2,
-          "destroyed_effect": "bang.effect",
+          "destroyed_effect": "bang.effect", "destroyed_damage": "blast.damage_effect",
           "mass_points": [
             { "name": "front left", "flags": ["powered", "front_turning"], "position": [-1, -0.45, -1.45], "radius": 0.4 },
             { "name": "front right", "flags": ["powered", "front_turning"], "position": [1, -0.45, -1.45], "radius": 0.4 },
@@ -41,12 +41,13 @@ public sealed class VehicleCrashTests : IDisposable
     {
         _level.Write("crash.damage_effect", $$"""{ "tag": "damage_effect", "version": 1, "damage": {{Crash}} }""");
         _level.Write("bang.effect", """{ "tag": "effect", "version": 1 }""");
+        _level.Write("blast.damage_effect", """{ "tag": "damage_effect", "version": 1, "damage": 40, "radius": 8 }""");
         _level.Write("usual.collision_damage", """
             { "tag": "collision_damage", "version": 1, "minimum_velocity": 3, "impact_speed": [4, 14], "damage_scale": [0.2, 1] }
             """);
         _level.Write("game.globals", """
             {
-              "tag": "globals", "version": 1, "collision_damage": "usual.collision_damage",
+              "tag": "globals", "version": 1, "collision_damage": "usual.collision_damage", "body_garbage_time": 2, "body_garbage_distance": 15,
               "vehicle_collision_damage": "crash.damage_effect", "vehicle_environment_collision_damage": "crash.damage_effect"
             }
             """);
@@ -220,22 +221,67 @@ public sealed class VehicleCrashTests : IDisposable
     }
 
     [Fact]
-    public void AVehicleWithHealth_IsDestroyedWhenItHasTakenThatMuch_AndItsRiderGetsOut()
+    public void AVehicleWithHealth_IsWreckedWhenItHasTakenThatMuch_AndBlowsUp()
     {
+        _level.Place("bipeds", "rider.biped", new Vector3(4, 0.95f, 40), "bystander");
+        _level.Place("bipeds", "rider.biped", new Vector3(30, 0.95f, 40), "faraway");
+        _level.Place("vehicles", "buggy.vehicle", new Vector3(-5, 1.2f, 40), "other");
         (World world, DatumHandle buggy) = Start("frail.vehicle");
         Damage.Apply(world, buggy, new DamageHit { Amount = 100 });
-        Assert.True(world.Objects.Exists(buggy));
+        Assert.False(world.Vehicles.IsWreck(buggy));
         Assert.Equal(1f / 3, world.Vehicles.FindHealth(buggy), 3);
         Damage.Apply(world, buggy, new DamageHit { Amount = 60 });
-        Assert.False(world.Objects.Exists(buggy));
+
+        // It is still there, as a wreck, with something to show for it.
+        Assert.True(world.Objects.Exists(buggy));
+        Assert.True(world.Vehicles.IsWreck(buggy));
+        Assert.Equal(0, world.Vehicles.FindHealth(buggy));
         Assert.True(HasEffect(world));
 
-        // Whoever was in it is on their feet beside where it was.
+        // Whoever was in it is out, and the blast reached them, a bystander and the vehicle beside it. Not someone far off.
         BipedData player = world.Bipeds.Get(world.Player.Biped);
         Assert.False(player.IsSeated);
-        Assert.False(player.IsDead);
+        Assert.True(player.Health < PlayerHealth);
+        Assert.True(world.Bipeds.Get(_level.FindHandle(world, "bystander")).Health < 100);
+        Assert.Equal(100, world.Bipeds.Get(_level.FindHandle(world, "faraway")).Health);
+        Assert.True(world.Vehicles.Get(_level.FindHandle(world, "other")).Damage > 0);
+
+        // Nobody can get into a wreck, nothing more can be done to it, and it is not offered to the player.
+        Tell(world, $"(unit_enter_vehicle {Player} buggy \"driver\")");
+        Assert.False(world.Bipeds.Get(world.Player.Biped).IsSeated);
+        Damage.Apply(world, buggy, new DamageHit { Amount = 1000 });
+        Assert.Equal(160, world.Vehicles.Get(buggy).Damage);
+        Run(world, 5);
+        Assert.True(world.Hud.ActionVehicle.IsNone);
+    }
+
+    [Fact]
+    public void AWreck_IsClearedAwayLikeABody()
+    {
+        (World world, DatumHandle buggy) = Start("frail.vehicle");
+        Damage.Apply(world, buggy, new DamageHit { Amount = 500 });
+
+        // Not while a player is near, however long it lies, and not by a script either.
+        Run(world, 200);
+        Tell(world, "(garbage_collect_now)");
+        Assert.True(world.Objects.Exists(buggy));
+
+        // With nobody near, a script clears it at once.
+        world.Objects.SetTransform(world.Player.Biped, new Vector3(0, 1, -30), Quaternion.Identity);
+        Tell(world, "(garbage_collect_now)");
+        Assert.False(world.Objects.Exists(buggy));
+    }
+
+    [Fact]
+    public void AWreck_GoesByItself_OnceItHasLainLongEnoughWithNobodyNear()
+    {
+        (World world, DatumHandle buggy) = Start("frail.vehicle");
+        Damage.Apply(world, buggy, new DamageHit { Amount = 500 });
+        world.Objects.SetTransform(world.Player.Biped, new Vector3(0, 1, -30), Quaternion.Identity);
         Run(world, 60);
-        Assert.True(world.Bipeds.Get(world.Player.Biped).IsOnGround != 0);
+        Assert.True(world.Objects.Exists(buggy));
+        Run(world, 90);
+        Assert.False(world.Objects.Exists(buggy));
     }
 
     [Fact]
@@ -255,16 +301,17 @@ public sealed class VehicleCrashTests : IDisposable
         (World world, DatumHandle buggy) = Start("frail.vehicle");
 
         // Into the wall, back off, and into it again.
-        for (int i = 0; i < 4 && world.Objects.Exists(buggy); i++)
+        for (int i = 0; i < 4 && !world.Vehicles.IsWreck(buggy); i++)
         {
             Run(world, 300, Drive());
-            if (world.Objects.Exists(buggy))
+            if (!world.Vehicles.IsWreck(buggy))
             {
                 world.Objects.SetTransform(buggy, new Vector3(0, 1, 40), Quaternion.Identity);
+                Tell(world, $"(unit_enter_vehicle {Player} buggy \"driver\")");
             }
         }
 
-        Assert.False(world.Objects.Exists(buggy));
+        Assert.True(world.Vehicles.IsWreck(buggy));
         Assert.False(world.Bipeds.Get(world.Player.Biped).IsSeated);
     }
 

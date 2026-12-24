@@ -29,6 +29,7 @@
   "material": "heavy_armor",
   "rider_damage_fraction": 0.2,
   "destroyed_effect": "effects/explosion.effect",
+  "destroyed_damage": "globals/vehicle_blast.damage_effect",
   "mass_points": [
     {
       "name": "front left",
@@ -107,7 +108,7 @@
     {
       "label": "gunner",
       "type": "gunner",
-      "position": [0, 1.25, 1.8],
+      "position": [0, 1.25, 2],
       "entry_distance": 3,
       "flags": [],
       "yaw_rate": 240,

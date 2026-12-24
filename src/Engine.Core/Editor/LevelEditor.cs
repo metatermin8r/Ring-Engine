@@ -154,6 +154,78 @@ public sealed class LevelEditor
     }
 
     /// <summary>
+    /// What a vehicle is to actors, for the States overlay: who it is open to, how much
+    /// more it can take, and who is in each seat or on their way to it.
+    /// </summary>
+    public static string DescribeVehicle(World world, DatumHandle vehicle)
+    {
+        VehicleData data = world.Vehicles.Get(vehicle);
+        var tag = (VehicleTag)world.Objects.GetDefinition(vehicle);
+        var text = new System.Text.StringBuilder();
+        if (data.DestroyedAt != 0)
+        {
+            return "wreck";
+        }
+
+        if (data.IsEnterable == 0)
+        {
+            text.Append("closed to actors");
+        }
+        else
+        {
+            float reach = data.EnterableDistance > 0 ? data.EnterableDistance : VehicleSystem.UsualEnterableDistance;
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"open to actors within {reach:0.#} m");
+            if (data.EnterableTeam != Team.None)
+            {
+                text.Append(System.Globalization.CultureInfo.InvariantCulture, $", {data.EnterableTeam} only");
+            }
+
+            if (data.EnterableAi != 0)
+            {
+                text.Append(", one encounter or squad only");
+            }
+        }
+
+        if (tag.Health > 0)
+        {
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"\nhealth {world.Vehicles.FindHealth(vehicle) * 100:0}%");
+        }
+
+        for (int seat = 0; seat < tag.Seats.Count; seat++)
+        {
+            string who = !world.Objects.Exists(data.Riders[seat]) ? world.Actors.Riding.IsClaimed(vehicle, seat) ? "claimed" : "empty"
+                : data.Riders[seat] == world.Player.Biped ? "the player"
+                : world.Actors.Get(data.Riders[seat]).IsActive ? "an actor" : "someone";
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"\n{tag.Seats[seat].Label}: {who}");
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// An actor's vehicle record, for the States overlay: the seat it is in, or the
+    /// seat it is on its way to. "" if it has neither.
+    /// </summary>
+    public static string DescribeRide(World world, DatumHandle biped)
+    {
+        BipedData body = world.Bipeds.Get(biped);
+        if (body.IsSeated && world.Objects.Exists(body.Vehicle) && world.Objects.GetDefinition(body.Vehicle) is VehicleTag ridden
+            && (uint)(body.Seat - 1) < (uint)ridden.Seats.Count)
+        {
+            return $"in the {ridden.Seats[body.Seat - 1].Label}'s seat" + (body.SeatExit != 0 ? ", getting out" : "");
+        }
+
+        Actors.ActorData actor = world.Actors.Get(biped);
+        if (actor.IsActive && world.Objects.Exists(actor.VehicleGoal) && world.Objects.GetDefinition(actor.VehicleGoal) is VehicleTag wanted
+            && (uint)(actor.SeatGoal - 1) < (uint)wanted.Seats.Count)
+        {
+            return $"going to the {wanted.Seats[actor.SeatGoal - 1].Label}'s seat";
+        }
+
+        return "";
+    }
+
+    /// <summary>
     /// What a biped is playing, for the States overlay: its clip and the frame it is on,
     /// and the clip laid over that while one is. "" if it has no clips.
     /// </summary>

@@ -51,7 +51,10 @@ and vehicles closed to actors until a script opens them. A vehicle has a gun tha
 gunner works, a seat flag lets a rider fire their own weapon, and the gun names the
 rank an actor fires it as. A vehicle hurts whoever it runs into, and actors get out of
 its way. Vehicles are solid to each other, can have health, and are hurt by crashes, and
-actors at the wheel go round people and other vehicles. The rest is still to build.
+actors at the wheel go round people and other vehicles. A destroyed vehicle blows up and
+leaves a wreck, riders use their seats' clips, people walk round vehicles, gunners favour
+what a player driver looks at, actors leave a failing vehicle, and Builder shows seats
+and claims. The rest is still to build.
 
 **One control record for every unit.** Goes in [sandbox](sandbox.md).
 

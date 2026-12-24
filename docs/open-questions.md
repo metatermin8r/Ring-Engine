@@ -489,6 +489,28 @@ constitution if it needs it, then delete the entry here.
   that hurt from above, Halo's pass-through penalty, and actors on foot walking
   round a parked vehicle. Not seen in Builder: played through in tests only, where
   the yard's patrol went round the player standing in its way. Nobody has played it.
+- **Review of wrecks, seat clips and the rest of the vehicle work.** Made without the
+  developer. Tag fields: `destroyed_damage` on `vehicle`. Two new animation actions,
+  `enter` and `exit`, and a seat's label as the name of a set of clips, which is
+  Halo's way. In the state block: the tick a vehicle was destroyed, and the tick a
+  biped will be out of its seat, 4 bytes each. Rules chosen here: a destroyed vehicle
+  stays as a wreck, drawn at a quarter brightness, loses its weapon, cannot be got
+  into or hurt, and is cleared away by the body garbage time and distance; its blast
+  is an ordinary explosion blamed on whoever destroyed it, and reaches the riders it
+  has just put out; a rider now leans with the vehicle, and the driver faces forward
+  wherever they look; getting out by the button waits for the exit clip, with the
+  controls kept, while scripts and being thrown out do not wait; a weapon is drawn
+  put away whenever its owner cannot use it from their seat; shots from a seat now
+  pass through fellow riders as well as the vehicle, because a rider's hit volume
+  still stands while they are drawn sitting; people on foot treat a vehicle as a row
+  of cylinders; riders with a player driving count anyone within 15 degrees of the
+  player's aim as a hundred times nearer; and actors leave, and will not enter, a
+  vehicle under a quarter of its health, which is our reading of Halo 2's "when
+  danger comes near". Content: nine seat clips for the trooper by recipe, the
+  gunner's seat moved back to 2.0 m, and a blast of up to 140 within 6 m. Not built:
+  entering from outside by a clip, a sitting hit volume, a wreck model. Seen in
+  Builder through the test harness: the crew sitting and the gunner at the gun, and
+  the States view of both buggies. A wreck was not seen. Nobody has played it.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

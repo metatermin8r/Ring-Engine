@@ -165,6 +165,9 @@ public struct BipedData
     public DatumHandle Vehicle;
     public int Seat;
 
+    /// <summary>The tick it will be out of its seat, while its clip for getting out plays. 0 when it is not getting out.</summary>
+    public int SeatExit;
+
     /// <summary>The vehicle it last got out of, or none, and the tick it did. That vehicle cannot run it over straight away.</summary>
     public DatumHandle LeftVehicle;
     public int LeftVehicleAt;
@@ -337,6 +340,9 @@ public struct VehicleData
 
     /// <summary>How much damage it has taken. One with health is destroyed when this reaches it.</summary>
     public float Damage;
+
+    /// <summary>The tick it was destroyed, or 0 if it has not been. A destroyed vehicle is a wreck: it lies where it is and nobody can use it.</summary>
+    public int DestroyedAt;
 
     /// <summary>1 once someone has driven it, until it is empty. And the tick its driver left, or 0 while it has one.</summary>
     public int HadDriver;

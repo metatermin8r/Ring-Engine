@@ -289,7 +289,19 @@ public sealed class LevelRenderer : IDisposable
         return System.Numerics.Vector3.Transform(barrel, rotation) * (1 - Math.Max(age, 0) / TicksToEase);
     }
 
+    /// <summary>How bright whatever is being drawn is. A wrecked vehicle is drawn burnt.</summary>
+    private float _shade = 1;
+
     private void DrawObject(WorldClock clock, DatumHandle handle, Tag tag, IAppearance look, bool isMissing)
+    {
+        _shade = tag is VehicleTag && clock.World.Vehicles.IsWreck(handle) ? WreckShade : 1;
+        DrawShaded(clock, handle, tag, look, isMissing);
+        _shade = 1;
+    }
+
+    private const float WreckShade = 0.25f;
+
+    private void DrawShaded(WorldClock clock, DatumHandle handle, Tag tag, IAppearance look, bool isMissing)
     {
         if (!look.Model.IsNone)
         {
@@ -304,7 +316,7 @@ public sealed class LevelRenderer : IDisposable
         }
 
         // Anything that failed to load is drawn in a color nobody would choose.
-        Color color = isMissing ? MissingColor : new Color(look.Color.Red, look.Color.Green, look.Color.Blue);
+        Color color = isMissing ? MissingColor : new Color(look.Color.Red * _shade, look.Color.Green * _shade, look.Color.Blue * _shade);
         Mesh mesh = GetMesh(tag, () =>
         {
             (ModelVertex[] vertices, int[] indices) = ShapeGeometry.Create(look.Shape, look.Size);
@@ -348,7 +360,13 @@ public sealed class LevelRenderer : IDisposable
     /// <summary>Has a biped's limbs reach the weapon in its hands, where its clips for that kind of weapon say they do. Its bones have just been worked out.</summary>
     private void ReachForWeapon(World world, DatumHandle handle, BipedTag biped, ModelTag body)
     {
+        // Someone who has put their weapon away to drive or to work a vehicle's weapon is not reaching for it.
         BipedData carrier = world.Bipeds.Get(handle);
+        if (carrier.IsSeated && world.Bipeds.FindWeaponInUse(carrier) != carrier.Weapon)
+        {
+            return;
+        }
+
         if (biped.AnimationGraph.Tag is not AnimationGraphTag graph || !world.Objects.Exists(carrier.Weapon)
             || world.Objects.GetDefinition(carrier.Weapon) is not WeaponTag weapon
             || graph.FindIkPoints(AnimationGraphTag.Standing, weapon.Label) is not { Count: > 0 } points
@@ -463,14 +481,16 @@ public sealed class LevelRenderer : IDisposable
 
         string hand;
         string grip;
+        // Someone whose hands are on a vehicle's wheel or its weapon has put their own away.
         BipedData carrier = world.Bipeds.Get(owner);
-        if (carrier.Weapon == weapon)
+        bool isPutAway = carrier.Weapon == weapon && carrier.IsSeated && world.Bipeds.FindWeaponInUse(carrier) != weapon;
+        if (carrier.Weapon == weapon && !isPutAway)
         {
             // The character's clips for this kind of weapon say which two markers meet.
             (hand, grip) = biped.AnimationGraph.Tag?.FindMarkers(AnimationGraphTag.Standing, tag.Label)
                 ?? (ModelTag.HandMarker, ModelTag.GripMarker);
         }
-        else if (carrier.SpareWeapon == weapon && tag.StowMarker.Length > 0)
+        else if ((isPutAway || carrier.SpareWeapon == weapon) && tag.StowMarker.Length > 0)
         {
             (hand, grip) = (tag.StowMarker, ModelTag.StowMarker);
         }
@@ -506,7 +526,7 @@ public sealed class LevelRenderer : IDisposable
             if (part.Material >= 0 && part.Material < model.Materials.Count)
             {
                 ModelMaterial material = model.Materials[part.Material];
-                color = new Color(material.Color.Red, material.Color.Green, material.Color.Blue);
+                color = new Color(material.Color.Red * _shade, material.Color.Green * _shade, material.Color.Blue * _shade);
                 bitmap = material.Bitmap.Tag;
                 if (bitmap is not null && (material.Bitmap.Slot!.State != TagState.Loaded || bitmap.FindDataProblem() is not null))
                 {

@@ -27,6 +27,55 @@ public sealed class YardTests
     }
 
     [Fact]
+    public void TheTroopersInTheBuggy_SitByTheirSeatsClips_AndClimbOutByOne()
+    {
+        using World world = Start();
+        for (int i = 0; i < 60; i++)
+        {
+            world.Update();
+        }
+
+        world.Update(PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.PickUp));
+        DatumHandle buggy = world.Bipeds.Get(world.Player.Biped).Vehicle;
+        for (int i = 0; i < 600 && Count(world, "(list_count (vehicle_riders buggy))") < 3; i++)
+        {
+            world.Update();
+        }
+
+        // Each is playing the clip named for its seat, and what Builder says about them matches.
+        DatumHandle gunner = world.Vehicles.FindRider(buggy, VehicleSeatType.Gunner);
+        Assert.StartsWith("driver rifle idle", Engine.Core.Editor.LevelEditor.DescribeClips(world, world.Player.Biped), StringComparison.Ordinal);
+        Assert.StartsWith("gunner rifle idle", Engine.Core.Editor.LevelEditor.DescribeClips(world, gunner), StringComparison.Ordinal);
+        Assert.Equal("in the gunner's seat", Engine.Core.Editor.LevelEditor.DescribeRide(world, gunner));
+        string described = Engine.Core.Editor.LevelEditor.DescribeVehicle(world, buggy);
+        Assert.Contains("open to actors within 20 m", described, StringComparison.Ordinal);
+        Assert.Contains("driver: the player", described, StringComparison.Ordinal);
+        Assert.Contains("gunner: an actor", described, StringComparison.Ordinal);
+        Assert.Contains("health 100%", described, StringComparison.Ordinal);
+
+        // The driver leans with the buggy and faces the way it does, wherever the player looks.
+        world.Update(PlayerInput.From(Vector2.Zero, 1.2f, 0, PlayerButtons.None));
+        Assert.True(Quaternion.Dot(world.Objects.Get(world.Player.Biped).Rotation, world.Objects.Get(buggy).Rotation) > 0.999f);
+
+        // Getting out takes as long as the clip for it: the player is still in the seat until it ends.
+        world.Update(PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.PickUp));
+        Assert.True(world.Bipeds.Get(world.Player.Biped).IsSeated);
+        Assert.Contains("driver rifle exit", Engine.Core.Editor.LevelEditor.DescribeClips(world, world.Player.Biped), StringComparison.Ordinal);
+        for (int i = 0; i < 20; i++)
+        {
+            world.Update();
+        }
+
+        Assert.True(world.Bipeds.Get(world.Player.Biped).IsSeated);
+        for (int i = 0; i < 10; i++)
+        {
+            world.Update();
+        }
+
+        Assert.False(world.Bipeds.Get(world.Player.Biped).IsSeated);
+    }
+
+    [Fact]
     public void TheCrew_GetsIn_AndItsGunnerFightsTheRaiders()
     {
         using World world = Start();

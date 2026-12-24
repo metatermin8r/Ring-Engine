@@ -1374,6 +1374,13 @@ public sealed class BuilderInterface
             bool showsSight = isSelected || _log.Shows(DebugOverlays.VisionCones);
             bool showsProps = isSelected || _log.Shows(DebugOverlays.Props);
             bool showsState = isSelected || _log.Shows(DebugOverlays.States);
+            if (data.Type == ObjectType.Vehicle && showsState)
+            {
+                // Who may get into it, and who is in each seat or has claimed it.
+                float above = ((VehicleTag)world.Objects.GetDefinition(handle)).Size.Y / 2 + 1.6f;
+                DrawText(lines, camera, _editor.Clock.GetTransform(handle).Position + new Vector3(0, above, 0), 0xFFE0E0E0, LevelEditor.DescribeVehicle(world, handle));
+            }
+
             if (data.Type != ObjectType.Biped || !(showsSight || showsProps || showsState))
             {
                 continue;
@@ -1439,6 +1446,8 @@ public sealed class BuilderInterface
             {
                 // What it is doing, and under that the clip it is playing and the frame it is on.
                 string clips = LevelEditor.DescribeClips(world, handle);
+                string ride = LevelEditor.DescribeRide(world, handle);
+                label = ride.Length > 0 ? $"{label}, {ride}" : label;
                 DrawText(lines, camera, position + new Vector3(0, half + 0.25f, 0), color, clips.Length > 0 ? $"{label}\n{clips}" : label);
             }
         }

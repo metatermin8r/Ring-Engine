@@ -239,7 +239,7 @@ public sealed class BipedSystem
             : going.Length() < SlowestMove ? AnimationAction.Idle
             : MathF.Abs(along) >= MathF.Abs(across) ? along > 0 ? AnimationAction.MoveFront : AnimationAction.MoveBack
             : across > 0 ? AnimationAction.MoveRight : AnimationAction.MoveLeft;
-        int clip = graph.Find(AnimationGraphTag.Standing, FindLabel(biped), action) + 1;
+        int clip = graph.Find(FindUnit(biped), FindLabel(biped), action) + 1;
         if (clip != biped.Animation)
         {
             (biped.LastAnimation, biped.LastAnimationStart) = (biped.Animation, biped.AnimationStart);
@@ -297,7 +297,7 @@ public sealed class BipedSystem
         if (!biped.IsDead && tag.AnimationGraph.Tag is AnimationGraphTag graph)
         {
             // Unlike the clip underneath, nothing else will do in its place.
-            int clip = graph.FindExactly(AnimationGraphTag.Standing, FindLabel(biped), action);
+            int clip = graph.FindExactly(FindUnit(biped), FindLabel(biped), action);
             (biped.Overlay, biped.OverlayStart) = clip < 0 ? (biped.Overlay, biped.OverlayStart) : (clip + 1, _world.Tick);
         }
     }
@@ -385,6 +385,17 @@ public sealed class BipedSystem
     public bool IsAlive(DatumHandle handle) => IsBiped(handle) && !Pool.Get(_world.Objects.Get(handle).Details).IsDead;
 
     /// <summary>Which of a character's sets of clips goes with what a biped has in hand.</summary>
+    /// <summary>
+    /// Which set of a character's clips it is using: the one named for its seat while
+    /// it is in one, as in Halo, and the one for standing otherwise. A character
+    /// with no clips for a seat uses its first set there, which is how it stands.
+    /// </summary>
+    private string FindUnit(in BipedData biped) =>
+        biped.IsSeated && _world.Objects.Exists(biped.Vehicle) && _world.Objects.GetDefinition(biped.Vehicle) is VehicleTag vehicle
+        && (uint)(biped.Seat - 1) < (uint)vehicle.Seats.Count
+            ? vehicle.Seats[biped.Seat - 1].Label
+            : AnimationGraphTag.Standing;
+
     private string FindLabel(in BipedData biped) =>
         biped.Weapon.IsNone ? Unarmed : ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).Label;
 
@@ -675,6 +686,36 @@ public sealed class BipedSystem
 
         _world.Navigation.Halt(handle);
         _world.Physics.Remove(handle);
+        biped.SeatExit = 0;
+        PlayOver(ref biped, (BipedTag)_world.Objects.GetDefinition(handle), AnimationAction.Enter);
+    }
+
+    /// <summary>
+    /// Has a biped get out of its seat as someone would: with its clip for getting
+    /// out of that seat, leaving the seat when the clip ends, as in Halo. Until then
+    /// it is still in the seat and still has the controls. With no such clip it is
+    /// out at once. A script, or being thrown out, never waits.
+    /// </summary>
+    internal void LeaveSeat(DatumHandle handle)
+    {
+        ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
+        if (!biped.IsSeated || biped.SeatExit != 0)
+        {
+            return;
+        }
+
+        var tag = (BipedTag)_world.Objects.GetDefinition(handle);
+        string unit = FindUnit(biped);
+        if (unit == AnimationGraphTag.Standing || tag.AnimationGraph.Tag is not AnimationGraphTag graph
+            || graph.FindExactly(unit, FindLabel(biped), AnimationAction.Exit) is not (>= 0 and int clip))
+        {
+            _world.Vehicles.Exit(handle);
+            return;
+        }
+
+        AnimationClip leaving = graph.Animations[clip];
+        (biped.Overlay, biped.OverlayStart) = (clip + 1, _world.Tick);
+        biped.SeatExit = _world.Tick + Math.Max((int)MathF.Round(leaving.FrameCount * EngineInfo.TicksPerSecond / leaving.FramesPerSecond), 1);
     }
 
     /// <summary>Takes a biped out of its seat and puts it somewhere, moving as fast as the vehicle was. For <see cref="VehicleSystem"/>.</summary>
@@ -688,7 +729,7 @@ public sealed class BipedSystem
         }
 
         (biped.LeftVehicle, biped.LeftVehicleAt) = (biped.Vehicle, _world.Tick);
-        (biped.Vehicle, biped.Seat) = (DatumHandle.None, 0);
+        (biped.Vehicle, biped.Seat, biped.SeatExit) = (DatumHandle.None, 0, 0);
         (biped.Velocity, biped.IsOnGround, biped.AirStart) = (velocity, 0, _world.Tick);
         body.Position = place;
         body.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
@@ -722,14 +763,25 @@ public sealed class BipedSystem
 
         if (IsPressed(biped, PlayerButtons.PickUp))
         {
+            LeaveSeat(handle);
+        }
+
+        if (!biped.IsSeated || (biped.SeatExit != 0 && _world.Tick >= biped.SeatExit && _world.Vehicles.Exit(handle)))
+        {
+            // Out, either at once or because its clip for getting out has finished.
             biped.LastButtons = biped.Buttons;
-            _world.Vehicles.Exit(handle);
             return;
         }
 
+        // It leans as the vehicle does. The driver faces the way it faces, a gunner the way the weapon points,
+        // and anyone else the way they are looking.
         ref ObjectData body = ref _world.State.Objects.Get(handle);
-        body.Position = _world.Vehicles.FindSeat(biped.Vehicle, biped.Seat - 1).Position;
-        body.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
+        (Vector3 place, Quaternion facing) = _world.Vehicles.FindSeat(biped.Vehicle, biped.Seat - 1);
+        float turned = _world.Vehicles.FindDriver(biped.Vehicle) == handle ? 0
+            : !_world.Vehicles.FindWeapon(biped).IsNone ? _world.Vehicles.Get(biped.Vehicle).WeaponYaw
+            : biped.Yaw - FindLook(facing).Yaw;
+        body.Position = place;
+        body.Rotation = Quaternion.Normalize(facing * Quaternion.CreateFromYawPitchRoll(turned, 0, 0));
         CarryWeapons(biped, tag);
         FireFromSeat(ref biped, tag);
 

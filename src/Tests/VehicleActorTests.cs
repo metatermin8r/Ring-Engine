@@ -292,6 +292,57 @@ public sealed class VehicleActorTests : IDisposable
         Assert.True(Vector3.Distance(_level.Find(world, "parked").Position, parked) < 1, $"It is now at {_level.Find(world, "parked").Position}.");
     }
 
+    [Fact]
+    public void SomeoneOnFoot_WalksRoundAParkedVehicle()
+    {
+        (World world, DatumHandle _) = Start(player: new Vector3(40, 0, 40));
+        DatumHandle walker = world.Evaluate("(list_get (ai_actors foes) 0)").Value.AsHandle;
+
+        // From one side of the buggy to the other, with the buggy square in the way.
+        world.Objects.SetTransform(walker, new Vector3(-7, HalfHeight, 0.3f), Quaternion.Identity);
+        Run(world, 10);
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(7, 0, 0.3f)));
+        RunUntil(world, () => world.Navigation.Get(walker).State != WalkState.Walking, 600);
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(walker).State);
+    }
+
+    [Fact]
+    public void Actors_GetOutOfAVehicleThatIsNearlyDestroyed_AndDoNotGetBackIn()
+    {
+        _level.Write("frail.vehicle", """
+            {
+              "tag": "vehicle", "version": 1, "size": [2.2, 1.1, 4.2], "mass": 1400, "health": 100,
+              "mass_points": [
+                { "name": "front left", "flags": ["powered", "front_turning"], "position": [-1, -0.45, -1.45], "radius": 0.4 },
+                { "name": "front right", "flags": ["powered", "front_turning"], "position": [1, -0.45, -1.45], "radius": 0.4 },
+                { "name": "rear left", "flags": ["powered", "rear_turning"], "position": [-1, -0.45, 1.45], "radius": 0.4 },
+                { "name": "rear right", "flags": ["powered", "rear_turning"], "position": [1, -0.45, 1.45], "radius": 0.4 }],
+              "seats": [
+                { "label": "driver", "type": "driver", "position": [-0.5, 0.5, 0.2] },
+                { "label": "passenger", "type": "passenger", "position": [0.5, 0.5, 0.2] }]
+            }
+            """);
+        _level.Place("vehicles", "frail.vehicle", new Vector3(0, 1.2f, 14), "frail");
+        (World world, DatumHandle _) = Start(player: new Vector3(40, 0, 40));
+        DatumHandle frail = _level.FindHandle(world, "frail");
+        Tell(world, "(vehicle_load_magic frail \"\" (ai_actors foes))");
+        Assert.Equal(2, Count(world, "(list_count (vehicle_riders frail))"));
+
+        // Hurt, but with more than a quarter left, they stay. With less, they are out.
+        Damage.Apply(world, frail, new DamageHit { Amount = 60 });
+        Run(world, 30);
+        Assert.Equal(2, Count(world, "(list_count (vehicle_riders frail))"));
+        Damage.Apply(world, frail, new DamageHit { Amount = 20 });
+        Run(world, 30);
+        Assert.Equal(0, Count(world, "(list_count (vehicle_riders frail))"));
+
+        // Sent back to it, they give up at once.
+        Tell(world, "(ai_go_to_vehicle foes frail \"\")");
+        Run(world, 120);
+        Assert.Equal(0, Count(world, "(ai_going_to_vehicle frail)"));
+        Assert.Equal(0, Count(world, "(list_count (vehicle_riders frail))"));
+    }
+
     // ---- Opened to actors ----
 
     [Fact]

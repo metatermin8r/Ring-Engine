@@ -224,6 +224,9 @@ public sealed class VehicleTag : Tag, IAppearance
     [TagField("Appears where it is destroyed.")]
     public TagReference<EffectTag> DestroyedEffect { get; private set; }
 
+    [TagField("Done to whoever and whatever is near when it is destroyed, as an explosion. Its riders are out by then, and near.")]
+    public TagReference<DamageEffectTag> DestroyedDamage { get; private set; }
+
     [TagField("The balls it rests on.", MaxCount = Simulation.GameState.MaxMassPoints)]
     public TagBlock<VehicleMassPoint> MassPoints { get; private set; } = TagBlock<VehicleMassPoint>.Empty;
 

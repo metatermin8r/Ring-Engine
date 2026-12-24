@@ -118,6 +118,25 @@ Dictionary<string, Quaternion> Whole(Dictionary<string, Quaternion> some)
     return (pose, -0.07f * reel);
 }
 
+// Sitting in a vehicle: the hips down on the seat, the thighs out in front and the shins hanging.
+// The seat's place is where the middle of someone standing would be, so the hips drop to reach it.
+(Dictionary<string, Quaternion> Turns, float Lift) Sit(Dictionary<string, Quaternion> arms, float part)
+{
+    var pose = Whole(arms);
+    (pose["r thigh"], pose["l thigh"]) = (Turn(88, 0, -4), Turn(88, 0, 4));
+    (pose["r calf"], pose["l calf"]) = (Turn(-78), Turn(-78));
+    pose["spine"] = Turn(1.2f * Wave(part));
+    return (pose, -0.49f);
+}
+
+// Both hands out in front on something: a wheel, or the grips of a gun.
+Dictionary<string, Quaternion> Reach(float height, float forward, float apart)
+{
+    (Quaternion ru, Quaternion rf) = Arm("r", new(0.31f, height - 0.14f, -forward * 0.45f), new(apart, height, -forward));
+    (Quaternion lu, Quaternion lf) = Arm("l", new(-0.31f, height - 0.14f, -forward * 0.45f), new(-apart, height, -forward));
+    return new() { ["r upperarm"] = ru, ["r forearm"] = rf, ["l upperarm"] = lu, ["l forearm"] = lf };
+}
+
 static float Wave(float part) => MathF.Sin(part * MathF.Tau);
 static float Swell(float part) => MathF.Sin(part * MathF.PI);
 static Vector3 Mix(Vector3 a, Vector3 b, float share) => Vector3.Lerp(a, b, Math.Clamp(share, 0, 1));
@@ -212,7 +231,8 @@ var clips = new List<(string Name, int Frames, Func<float, (Dictionary<string, Q
     ("stand h-kill front gut", 16, part => Fall(part, 92, knees: 10, arms: 95)),
     ("wave", 73, part =>
     {
-        // Named for no slot, so only a script plays it. The left hand leaves the rifle, goes up
+        // The clips before this one are named for slots. This one is named for none, so only a script plays it.
+        // The left hand leaves the rifle, goes up
         // beside the head, waves three times and comes back.
         float up = Math.Clamp(MathF.Min(part, 1 - part) / 0.2f, 0, 1);
         up = up * up * (3 - 2 * up);
@@ -221,6 +241,26 @@ var clips = new List<(string Name, int Frames, Func<float, (Dictionary<string, Q
         (pose["spine"], pose["head"]) = (Turn(-4 * up), Turn(0, 14 * up));
         return (pose, 0);
     }),
+
+    // In a vehicle. As in Halo, the clips for a seat are named for the seat's label, so these go with any
+    // vehicle whose seats are called driver, passenger and gunner. A driver has both hands on the wheel, a
+    // passenger keeps hold of the rifle, and a gunner stands with both hands on the gun.
+    ("driver rifle idle", 61, part => Sit(Reach(1.2f, 0.42f, 0.16f), part)),
+    ("passenger rifle idle", 61, part => Sit(Hold(), part)),
+    ("gunner rifle idle", 61, part =>
+    {
+        var pose = Whole(Reach(1.5f, 0.34f, 0.13f));
+        pose["spine"] = Turn(-4 + 1.2f * Wave(part));
+        return (pose, 0);
+    }),
+
+    // Getting in and getting out are laid over sitting: a dip forward to settle, and a lean and a look to climb out.
+    ("driver rifle enter", 15, part => (new() { ["spine"] = Turn(-16 * Swell(part)), ["head"] = Turn(-8 * Swell(part)) }, 0)),
+    ("driver rifle exit", 12, part => (new() { ["spine"] = Turn(-22 * Swell(part)), ["head"] = Turn(0, 24 * Swell(part)) }, 0)),
+    ("passenger rifle enter", 15, part => (new() { ["spine"] = Turn(-16 * Swell(part)), ["head"] = Turn(-8 * Swell(part)) }, 0)),
+    ("passenger rifle exit", 12, part => (new() { ["spine"] = Turn(-22 * Swell(part)), ["head"] = Turn(0, -24 * Swell(part)) }, 0)),
+    ("gunner rifle enter", 15, part => (new() { ["spine"] = Turn(-12 * Swell(part)), ["head"] = Turn(-6 * Swell(part)) }, 0)),
+    ("gunner rifle exit", 12, part => (new() { ["spine"] = Turn(-14 * Swell(part)), ["head"] = Turn(0, 20 * Swell(part)) }, 0)),
 };
 
 // ---- Writing the file ----

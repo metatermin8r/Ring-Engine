@@ -112,7 +112,7 @@ public sealed class ActorSystem
             return 0;
         }
 
-        int target = FindTarget(actor, body.Position);
+        int target = FindTarget(actor, _world.State.Bipeds.Get(body.Details), body.Position);
         Vector3 feet = FindFeet(body, (BipedTag)_world.Objects.GetDefinition(biped));
         return Positions.Score(
             actor, _world.State.Bipeds.Get(body.Details), feet, target < 0 ? null : actor.Props[target].Position, scores);
@@ -192,7 +192,7 @@ public sealed class ActorSystem
         }
 
         (actor.Post, actor.IsNewPost) = (place, 1);
-        if (FindTarget(actor, place) >= 0)
+        if (FindTarget(actor, _world.Bipeds.Get(biped), place) >= 0)
         {
             return false;
         }
@@ -308,13 +308,14 @@ public sealed class ActorSystem
         Vector3 feet = FindFeet(body, bodyTag);
         Vector3 eye = body.Position + new Vector3(0, BipedSystem.EyeOffset(bodyTag), 0);
 
-        // On its way to a vehicle, it does nothing else until it is in.
+        // Out of a vehicle that is about to be destroyed. On its way to one, it does nothing else until it is in.
+        Riding.Abandon(ref actor, biped);
         if (Riding.Board(ref actor, ref biped))
         {
             return;
         }
 
-        int target = FindTarget(actor, body.Position);
+        int target = FindTarget(actor, biped, body.Position);
         Vector3? threat = target < 0 ? null : actor.Props[target].Position;
         Morale.React(ref actor, biped.Object, tag, Positions.Feel(ref actor, biped), threat ?? body.Position);
 
@@ -460,11 +461,24 @@ public sealed class ActorSystem
     /// <summary>How much nearer than it is someone counts as, when a script has said to go for them first.</summary>
     private const float PreferredNearness = 0.0001f;
 
+    /// <summary>
+    /// How near where a player at the wheel is looking an enemy has to be for their riders to go for it first, as
+    /// the cosine of the angle, and how many times nearer than it is it then counts as.
+    /// </summary>
+    private const float LeadCosine = 0.966f;
+    private const float LeadNearness = 0.01f;
+
     /// <summary>The enemy it cares about most: the nearest it can see, or else the one it sensed last. -1 for none.</summary>
-    private int FindTarget(in ActorData actor, Vector3 from)
+    private int FindTarget(in ActorData actor, in BipedData biped, Vector3 from)
     {
         int best = -1;
         float nearest = float.MaxValue;
+
+        // Riding with a player at the wheel, it goes first for whoever the player is looking at, as Halo 3's gunners do.
+        DatumHandle player = _world.State.Player.Biped;
+        bool hasLead = biped.IsSeated && biped.Object != player && _world.Bipeds.IsAlive(player)
+            && _world.Vehicles.FindDriver(biped.Vehicle) == player;
+        Vector3 lead = hasLead ? Vector3.Transform(-Vector3.UnitZ, BipedSystem.AimRotation(_world.Bipeds.Get(player))) : Vector3.Zero;
         for (int i = 0; i < Props.Count; i++)
         {
             ref readonly Prop prop = ref actor.Props[i];
@@ -477,6 +491,12 @@ public sealed class ActorSystem
             {
                 // One that a script has said to go for first counts as far nearer than it is.
                 float distance = Vector3.DistanceSquared(from, prop.Position) * (Squads.Prefers(actor, prop.Unit) ? PreferredNearness : 1);
+                Vector3 to = prop.Position - from;
+                if (hasLead && Vector3.Dot(to, lead) >= LeadCosine * to.Length())
+                {
+                    distance *= LeadNearness;
+                }
+
                 if (distance < nearest)
                 {
                     (best, nearest) = (i, distance);
