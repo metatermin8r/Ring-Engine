@@ -557,7 +557,7 @@ internal sealed class Combat
             {
                 attack.Danger = FindVehicle(place, radius, out Vector3 aside);
                 attack.IsRunning = !attack.Danger.IsNone && _world.State.Random.NextUnit() < tag.NoticeVehicleChance
-                    && _world.Navigation.TryFindPlace(aside, out Vector3 found) && _world.Navigation.Walk(biped.Object, found) ? 1 : 0;
+                    && _world.Navigation.TryFindPlace(biped.Object, aside, out Vector3 found) && _world.Navigation.Walk(biped.Object, found) ? 1 : 0;
             }
         }
 
@@ -614,7 +614,7 @@ internal sealed class Combat
             float turned = angle + (step % 2 == 0 ? -1 : 1) * ((step + 1) / 2) * (MathF.PI / 4);
             Vector3 spot = center + new Vector3(MathF.Sin(turned), 0, MathF.Cos(turned)) * reach;
             spot.Y = place.Y;
-            if (_world.Navigation.TryFindPlace(spot, out Vector3 found) && Vector3.Distance(found, center) >= reach - 1
+            if (_world.Navigation.TryFindPlace(biped.Object, spot, out Vector3 found) && Vector3.Distance(found, center) >= reach - 1
                 && _world.Navigation.Walk(biped.Object, found))
             {
                 return true;

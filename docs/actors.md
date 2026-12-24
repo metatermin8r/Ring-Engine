@@ -158,6 +158,14 @@ never run out of ammunition.
 **How deadly is it?** With the trooper's numbers, one guard usually needs about 10 seconds
 to kill a player who stands still, and 12 to 17 against one who keeps moving.
 
+**Flyers.** An actor whose biped [flies](sandbox.md#flying) thinks like any other. What
+differs is how it gets about: it flies straight to firing positions in the air, with no
+navmesh. See [encounters](encounters.md#in-the-air) and
+[navigation](navigation.md#flyers). It never crouches, and it shoots from the air only
+if its variant has `can_shoot_while_flying`. It still tries to take cover, run from
+grenades and flee, going wherever it has a clear way to. Idle, it hangs at its post:
+Halo 2's wandering is not built.
+
 ## Sides
 
 Each biped has a `default_team`: `player`, `ally`, `enemy`, `outsider` or `guardian`.

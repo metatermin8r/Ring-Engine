@@ -30,7 +30,7 @@ or back is then a matter of switching sets.
 |---|---|
 | `name` | What scripts call it |
 | `team_index` | Whose side everyone in it is on. `none` leaves each on their biped's own side. |
-| `flags` | `not_initially_created` waits for a script to place it. `initially_blind`, `initially_deaf` and `initially_braindead` start it that way. `respawn_enabled` tops up its squads. |
+| `flags` | `not_initially_created` waits for a script to place it. `initially_blind`, `initially_deaf` and `initially_braindead` start it that way. `respawn_enabled` tops up its squads. `three_d_firing_positions` keeps its firing positions where they were put, in the air or not: see [below](#in-the-air). |
 | `search_behavior` | `normal`, `never`, or `tenacious`, which searches three times as long |
 | `squads` | Up to 32 |
 | `platoons` | Up to 32. See below. |
@@ -234,6 +234,26 @@ If the enemy comes round and sees it there, it gives up hiding and fights.
 it walks to where it last knew its enemy was, as before.
 
 The settings are on the `actor` and `actor_variant` tags. See [actors](actors.md).
+
+### In the air
+
+Normally a firing position is somewhere to stand, and one with no ground near it is
+never used. An encounter with Halo's `three_d_firing_positions` flag keeps every firing
+position exactly where it was put. That is what [flyers](navigation.md#flyers) want.
+
+- Put flyers in an encounter of their own, with the flag. The level warns of a flying
+  squad in an encounter without it, as Halo's editor does.
+- A firing position's place is where the flyer's feet go. Its middle is half its height
+  above that.
+- A flyer scores positions as anyone does, but only those it has a clear way to,
+  straight or by a flight hint.
+- It stays for its actor's `combat_position_time` and then picks again. Halo 3's flyers
+  pick again every 6 or 7 seconds.
+- Walkers in such an encounter cannot reach positions in the air, and will not try.
+- An actor needs `can_shoot_while_flying` on its variant to shoot at all from the air.
+  The flag is Halo's.
+
+The yard has three drones to try: type `(drones)`.
 
 ## Scripts
 

@@ -516,8 +516,10 @@ internal sealed class Positions
         for (int i = 0; i < count; i++)
         {
             Vector3 place = _world.At(positions[i]);
+            // A flyer goes straight to where it is going, so it wants only the ones it has a clear way to.
             if (float.IsNaN(scores[i]) || isTaken[i] || IsNear(_friends.AsSpan(0, friendCount), place, tag.FriendAvoidDist)
-                || IsInDanger(dangerCount, place))
+                || IsInDanger(dangerCount, place)
+                || (body.Flies && !biped.IsSeated && Vector3.Distance(feet, place) > Reach && !_world.Navigation.CanFlyTo(biped.Object, place)))
             {
                 scores[i] = float.NaN;
                 continue;
@@ -664,9 +666,11 @@ internal sealed class Positions
             TagBlock<FiringPosition> positions = level.Encounters[i].Source.FiringPositions;
             for (int j = 0; j < positions.Count; j++)
             {
+                // As in Halo, an encounter marked for 3D firing positions has them where they were put, in the air or not.
                 _isStandable[i * GameState.MaxFiringPositions + j] =
-                    _world.Navigation.TryFindPlace(_world.At(positions[j]), out Vector3 found)
-                    && Vector3.Distance(found, _world.At(positions[j])) <= Reach;
+                    (level.Encounters[i].Source.Flags & EncounterFlags.ThreeDFiringPositions) != 0
+                    || (_world.Navigation.TryFindPlace(_world.At(positions[j]), out Vector3 found)
+                        && Vector3.Distance(found, _world.At(positions[j])) <= Reach);
             }
         }
     }

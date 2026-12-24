@@ -207,4 +207,53 @@ public sealed class YardTests
         Assert.Equal(0, world.Vehicles.Get(ship).Hatch);
         Assert.Equal(4, Count(world, "(ai_living_count reinforcements)"));
     }
+
+    [Fact]
+    public void TheDrones_ComeOverTheWall_AndFightFromTheAir()
+    {
+        using World world = Start();
+        Assert.Empty(world.Level.Scenario.FindWarnings());
+        for (int i = 0; i < 60; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Null(world.Evaluate("(drones)").Error);
+        Assert.Equal(3, Count(world, "(ai_living_count drones)"));
+        var drones = new DatumHandle[3];
+        for (int i = 0; i < 3; i++)
+        {
+            drones[i] = world.Evaluate($"(list_get (ai_actors drones) {i})").Value.AsHandle;
+
+            // They start low behind the wall, where it is between them and every firing position.
+            Assert.True(world.Objects.Get(drones[i]).Position is { Y: < 2.5f, Z: < -28 }, $"A drone starts at {world.Objects.Get(drones[i]).Position}.");
+        }
+
+        // Each one that lives comes over the wall, by the flight hint, and takes a firing position in the air.
+        int over = 0;
+        bool someoneWasHurt = false;
+        var isOver = new bool[3];
+        for (int tick = 0; tick < 1200; tick++)
+        {
+            world.Update();
+            for (int i = 0; i < 3; i++)
+            {
+                if (!isOver[i] && world.Bipeds.IsAlive(drones[i]) && world.Objects.Get(drones[i]).Position is { Y: > 3.5f, Z: > -24 }
+                    && world.State.Actors.Items[world.Objects.Get(drones[i]).Details.Index].Position != 0)
+                {
+                    isOver[i] = true;
+                    over++;
+                }
+            }
+
+            foreach (DatumHandle details in world.State.Bipeds)
+            {
+                BipedData biped = world.State.Bipeds.Get(details);
+                someoneWasHurt |= biped.Team == Team.Ally && biped.LastHurt > 0;
+            }
+        }
+
+        Assert.True(over >= 2, $"{over} of the drones got over the wall.");
+        Assert.True(someoneWasHurt, "The drones hit nobody.");
+    }
 }

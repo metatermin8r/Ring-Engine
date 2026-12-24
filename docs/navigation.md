@@ -113,6 +113,30 @@ round one as they go round a crate.
 Halo's own flag for who opens doors is on the unit: `cannot_open_doors_automatically`.
 A biped with it does not open a [door that opens by itself](sandbox.md#doors).
 
+## Flyers
+
+A biped that [flies](sandbox.md#flying) does not use the navmesh. It goes straight to
+where it is sent, which can be anywhere, in the air or not. This is the design Halo:
+Combat Evolved and Halo 3 point to: no search and no flight graph.
+
+- **It only sets off with a clear way.** Balls as wide as the flyer are swept along the
+  line, one above another to its height. If scenery, a shut machine or the level's walls
+  are in the way, it does not go, and an actor picks somewhere else.
+- **It steers round what moves.** On the way it looks a little ahead. If a crate, a
+  vehicle or someone else is there, it tries eight ways round, over the top first.
+- **Flight hints take it through awkward places.** A flight hint is a list of points
+  drawn by hand, as in Halo 2 and 3. When the straight line is blocked, the flyer goes
+  onto a hint at a point it can fly straight to, along the list, and off at a point with
+  a clear line to where it is going. Each hint is tried by itself and the shortest way
+  wins. Hints are flown in either direction. Nothing joins one hint to another.
+- **It gives up like anyone.** Eight seconds with nothing gained, and it stops.
+
+Flight hints are the scenario's `flight_hints`: up to 16, of up to 16 points each. Edit
+them in Lifeworker for now. Builder draws them in yellow.
+
+The navmesh is not made to fit flyers. A level's walkable area is sized by the bipeds in
+it that walk.
+
 ## Worth knowing
 
 - **One size for everyone.** The walkable area has room for the biggest biped in the
@@ -161,6 +185,9 @@ the doorway can still plan a way out.
 
 ## Not here yet
 
+- Placing flight hint points by clicking in Builder.
+- A flyer squeezing past scenery by steering. Scenery in the straight line means a hint
+  or nothing.
 - Walkable areas on things that move, such as a big lift's deck or a dropship's. A lift
   is only ridden from one end to the other.
 - Choosing to vault, smash or trample things in the way. A trooper that gets stuck on a

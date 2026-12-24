@@ -23,7 +23,10 @@ internal static class NavmeshSource
     {
         List<BipedTag> bipeds = [.. scenario.BipedPalette.Select(entry => entry.Biped.Tag)
             .Concat(scenario.ActorPalette.Select(entry => entry.Actor.Tag?.Unit.Tag))
-            .Append(scenario.Player.Tag).OfType<BipedTag>()];
+            .Append(scenario.Player.Tag).OfType<BipedTag>()
+
+            // A flyer never walks, so the navmesh is not made to fit it.
+            .Where(biped => !biped.Flies)];
         if (bipeds.Count == 0)
         {
             bipeds.Add(new BipedTag());

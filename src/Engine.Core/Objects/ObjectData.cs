@@ -90,8 +90,12 @@ public struct BipedData
     /// <summary>What it is trying to do: right and forward, at most 1 long.</summary>
     public Vector2 Move;
 
-    /// <summary>How hard it pushes up or down, from -1 to 1. Only a flyer's pilot has a use for it.</summary>
+    /// <summary>How hard it pushes up or down, from -1 to 1. Only a flyer, or a flyer's pilot, has a use for it.</summary>
     public float MoveUp;
+
+    /// <summary>For a biped that flies: how far it is tipped over to one side and how far its nose is down, in radians.</summary>
+    public float FlyBank;
+    public float FlyLean;
     public PlayerButtons Buttons;
 
     /// <summary>Last tick's buttons, to notice when one is first pressed.</summary>

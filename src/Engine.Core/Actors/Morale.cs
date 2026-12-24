@@ -367,7 +367,7 @@ internal sealed class Morale
         {
             float turned = angle + (step % 2 == 0 ? -1 : 1) * ((step + 1) / 2) * (MathF.PI / 4);
             Vector3 spot = feet + new Vector3(MathF.Sin(turned), 0, MathF.Cos(turned)) * RunDistance;
-            if (_world.Navigation.TryFindPlace(spot, out Vector3 found) && Vector3.Distance(found, feet) > RunDistance / 2
+            if (_world.Navigation.TryFindPlace(biped.Object, spot, out Vector3 found) && Vector3.Distance(found, feet) > RunDistance / 2
                 && _world.Navigation.Walk(biped.Object, found))
             {
                 return true;

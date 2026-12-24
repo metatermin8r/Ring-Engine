@@ -16,6 +16,8 @@ public enum BipedFlags
     CannotOpenDoorsAutomatically = 1 << 3,
     /// <summary>It never works a switch: not to open a gate in its way, not at a lift, and not as a player. This one is ours.</summary>
     CannotUseSwitches = 1 << 4,
+    /// <summary>It flies, by its flying settings. It has no weight while it lives, and goes straight to where it is going. The name is Halo's.</summary>
+    Flying = 1 << 5,
 }
 
 /// <summary>Something that walks: the player, and later everyone else.</summary>
@@ -75,6 +77,35 @@ public sealed class BipedTag : Tag, IAppearance
 
     [TagField("How quickly it can change direction in the air.", Unit = "m/s²", Min = 0, Max = 500)]
     public float AirAcceleration { get; private set; } = 9;
+
+    // ---- Flying. Only a biped flagged as flying uses these. They are Halo: Combat Evolved's, under its names. ----
+
+    [TagField("For a flyer: its top speed forwards and back.", Unit = "m/s", Min = 0, Max = 100)]
+    public float FlyingMaxVelocity { get; private set; } = 7;
+
+    [TagField("And sideways, and also up and down.", Unit = "m/s", Min = 0, Max = 100)]
+    public float FlyingMaxSidestepVelocity { get; private set; } = 4;
+
+    [TagField("How quickly it picks up speed.", Unit = "m/s²", Min = 0, Max = 500)]
+    public float FlyingAcceleration { get; private set; } = 12;
+
+    [TagField("And how quickly it loses it.", Unit = "m/s²", Min = 0, Max = 500)]
+    public float FlyingDeceleration { get; private set; } = 12;
+
+    [TagField("How far it tips over into a slide at full speed.", Unit = "°", Min = 0, Max = 60)]
+    public float FlyingBankAngle { get; private set; } = 15;
+
+    [TagField("How long it takes to tip over that far.", Unit = "s", Min = 0, Max = 10)]
+    public float FlyingBankApplyTime { get; private set; } = 0.4f;
+
+    [TagField("And to come level again.", Unit = "s", Min = 0, Max = 10)]
+    public float FlyingBankDecayTime { get; private set; } = 0.6f;
+
+    [TagField("How far it noses down going forwards, as a share of the bank angle.", Min = 0, Max = 4)]
+    public float FlyingPitchRatio { get; private set; } = 0.5f;
+
+    /// <summary>True for a biped that flies.</summary>
+    public bool Flies => (Flags & BipedFlags.Flying) != 0;
 
     [TagField("How high it can jump.", Unit = "m", Min = 0, Max = 20)]
     public float JumpHeight { get; private set; } = 1.4f;

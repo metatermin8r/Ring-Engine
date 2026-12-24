@@ -159,6 +159,9 @@ off. `(ai_render false)` hides them all without changing which are on, as does
 **View > Overlays**. These functions only tell Builder what to draw, so a level plays out
 the same with or without them.
 
+[Flight hints](navigation.md#flyers) are drawn in yellow, whenever jumps are. They cannot
+be placed here yet.
+
 *Ratings* colors the firing positions of the selected actor's encounter by how much it
 likes each one right now, with the score beside it. Green is best and red is worst. Gray
 ones it may not use: they are in the wrong group, taken, too near a friend or where it

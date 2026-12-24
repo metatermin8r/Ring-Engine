@@ -707,6 +707,37 @@ constitution if it needs it, then delete the entry here.
   - *The state block* is 1,154 KB and its version is 36. The actors' part grew by 16 KB
     for orders.
 
+- **Review of flying characters.** Made without the developer. The design was decided
+  on 2026-12-20; these are the choices made in building it.
+  - *The tag fields are Halo: Combat Evolved's,* with `flying_` in front, on the biped:
+    bank angle, apply and decay times, pitch ratio, top speed, sidestep speed,
+    acceleration and deceleration. The numbers are ours. Left out: its turn rate and turn
+    acceleration, since the biped's own `turn_speed` serves, and its crouch speed
+    modifier, since for a flyer the crouch button is the way down. Should crouch slow a
+    flyer as in Halo, with another control for down?
+  - *"3D firing positions" is on the encounter,* as in Halo: Combat Evolved, not on the
+    squad as in Halo 2. It is written `three_d_firing_positions`.
+  - *Flight hints* are a block on the scenario: 16 hints of 16 points. A flyer picks the
+    hint and the points to join and leave it by itself, by the shortest way. Halo 2's
+    areas name a hint and a point; ours do not, since firing position groups have no
+    settings of their own. A flyer uses one hint at a time: nothing joins two.
+  - *The swept test is three balls,* stacked to the flyer's height, against scenery,
+    shut machines and the level's walls only. Crates, vehicles and people are steered
+    round instead, by eight tries: up, right, left, down, then each again more steeply.
+  - *A firing position is where the feet go,* for flyers as for walkers.
+  - *A flyer never touches down.* It has no landing, perching or walking, which Halo 2
+    has. It never melees.
+  - *Flyers are left out of the navmesh's sizing,* so adding one to a level does not
+    mean generating pathfinding again.
+  - *A flying player* can be saved at a checkpoint in the air, since it is never on the
+    ground.
+  - *The drone* is a stand-in made by recipe, with the pistol, 45 health and no shield.
+    It has no clips, so it leaves no body.
+  - *Not built:* placing hint points in Builder, where they are only drawn; Halo 2's
+    idle wandering; flying clips; a flyer's own sounds.
+  - *The state block* is still 1,154 KB and its version is 37. Each biped grew by 8
+    bytes for how far it is tipped.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

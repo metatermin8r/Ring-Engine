@@ -995,6 +995,7 @@ public sealed class BuilderInterface
         DrawSquads(lines, view * projection);
         DrawPositions(lines, view * projection);
         DrawJumps(lines, view * projection);
+        DrawFlightHints(lines, view * projection);
         DrawWalks(lines, view * projection);
         DrawSenses(lines, view * projection);
         DrawSpeech(lines, view * projection);
@@ -1291,6 +1292,29 @@ public sealed class BuilderInterface
             DrawLine(lines, camera, position, position + forward * 0.7f, Color, 3);
             DrawDot(lines, camera, position, Color);
             DrawText(lines, camera, position, Color, label);
+        }
+    }
+
+    /// <summary>Draws each flight hint as the line a flyer follows along it, with a dot at each of its points.</summary>
+    private void DrawFlightHints(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        const uint Color = 0xFFE0C040;
+        foreach (FlightHint hint in ((ScenarioTag)_editor!.Document.Slot.Tag).FlightHints)
+        {
+            for (int i = 0; i < hint.Points.Count; i++)
+            {
+                if (i > 0)
+                {
+                    DrawLine(lines, camera, hint.Points[i - 1].Position, hint.Points[i].Position, Color, 3);
+                }
+
+                DrawDot(lines, camera, hint.Points[i].Position, Color);
+            }
+
+            if (hint.Points.Count > 0 && hint.Name.Length > 0)
+            {
+                DrawText(lines, camera, hint.Points[0].Position, Color, hint.Name);
+            }
         }
     }
 

@@ -202,6 +202,20 @@ internal sealed class TestLevel : IDisposable
         return index;
     }
 
+    /// <summary>Adds a list of points for flyers to fly along.</summary>
+    public void AddFlightHint(params Vector3[] points)
+    {
+        TagField hints = Field("flight_hints");
+        TagField field = hints.Element!.Fields.First(part => part.Name == "points");
+        var block = (ITagBlock)field.Get(hints.Element.Create());
+        foreach (Vector3 point in points)
+        {
+            block = TagEdits.Insert(field, block, block.Count, TagEdits.Set(field.Element!, field.Element!.Create(), "position", point));
+        }
+
+        AddElement("flight_hints", ("points", block));
+    }
+
     /// <summary>Changes one field of a squad, by the name it has in files.</summary>
     public void SetSquad(string encounter, string squad, string field, object value)
     {

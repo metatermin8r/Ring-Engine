@@ -139,7 +139,8 @@ public sealed class SaveSystem
         int tick = _world.Tick;
         int danger = EngineInfo.ToTicks(SecondsOfDanger);
         BipedData body = _world.Bipeds.Get(player);
-        if (body.IsOnGround == 0 || (body.LastHurt > 0 && tick - body.LastHurt < danger))
+        bool flies = _world.Objects.GetDefinition(player) is Tags.BipedTag { Flies: true };
+        if ((body.IsOnGround == 0 && !flies) || (body.LastHurt > 0 && tick - body.LastHurt < danger))
         {
             return false;
         }

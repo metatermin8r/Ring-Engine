@@ -285,7 +285,8 @@ public sealed class ActorSystem
                     LookWhereTold(ref actor, ref biped, yaw, pitch);
                 }
 
-                if (actor.IsActive && _combat.ShouldCrouch(actor, biped, tag))
+                // For a flyer the crouch button is the way down, so it never crouches.
+                if (actor.IsActive && _combat.ShouldCrouch(actor, biped, tag) && variant.Unit.Tag?.Flies != true)
                 {
                     biped.Buttons |= PlayerButtons.Crouch;
                 }

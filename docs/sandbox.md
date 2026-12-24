@@ -406,6 +406,32 @@ yet get under anything by crouching. Nobody crouches in a seat.
 
 Actors crouch when their `actor` tag says to: see [actors](actors.md).
 
+## Flying
+
+A biped with the `flying` flag flies. The flag and the settings are Halo: Combat
+Evolved's, under its names with `flying_` in front. The numbers are ours.
+
+| Setting | Meaning |
+|---|---|
+| `flying_max_velocity` | Top speed forwards and back |
+| `flying_max_sidestep_velocity` | Top speed sideways, and also up and down |
+| `flying_acceleration`, `flying_deceleration` | How fast it picks up speed and loses it |
+| `flying_bank_angle` | How far it tips into a slide at full speed |
+| `flying_bank_apply_time`, `flying_bank_decay_time` | How long it takes to tip that far, and to come level |
+| `flying_pitch_ratio` | How far it noses down going forwards, as a share of the bank angle |
+
+A flyer has no weight while it lives. Its controls ask for a speed and it gets there:
+W, A, S and D as on foot, Space up and Left Ctrl down. It slides along whatever it meets.
+It never lands, crouches, jumps or takes a fall. It turns no faster than `turn_speed`.
+
+When it dies it falls like anyone else, if its character has a clip to fall by. With no
+clips at all it leaves no body, as with any biped.
+
+A flyer that an [actor](actors.md) runs goes straight to where it is going. See
+[navigation](navigation.md#flyers).
+
+The stand-in is `objects/characters/drone`, made by `scripts/make-drone.cs`.
+
 ## Switches and device groups
 
 **A device group** is a value from 0 to 1 that machines share, as in Halo. A level lists

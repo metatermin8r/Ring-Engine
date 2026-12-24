@@ -91,8 +91,16 @@ public sealed class NavigationSystem
     /// changing nothing, if nobody can stand near there or the level has no navmesh.
     /// </summary>
     /// <param name="place">A place on the ground.</param>
-    public bool WalkTo(DatumHandle biped, Vector3 place) =>
-        TryFindPlace(place, out Vector3 goal) && (!_world.Actors.TrySend(biped, goal) || Walk(biped, goal));
+    public bool WalkTo(DatumHandle biped, Vector3 place)
+    {
+        // A flyer goes to the place itself, wherever it is. Anyone else goes to the nearest place they can stand.
+        Vector3 goal = place;
+        return (Flies(biped) || TryFindPlace(place, out goal)) && (!_world.Actors.TrySend(biped, goal) || Walk(biped, goal));
+    }
+
+    private bool Flies(DatumHandle biped) =>
+        _world.Objects.Exists(biped) && _world.Objects.GetDefinition(biped) is BipedTag { Flies: true }
+        && !_world.Bipeds.Get(biped).IsSeated;
 
     /// <summary>Stops a biped where it is. Does nothing if it was not walking.</summary>
     public void Stop(DatumHandle biped)
@@ -108,12 +116,25 @@ public sealed class NavigationSystem
     /// <returns>False if nobody can stand near there.</returns>
     internal bool Walk(DatumHandle biped, Vector3 place)
     {
-        if (!_world.Bipeds.IsAlive(biped) || !TryFindPlace(place, out Vector3 goal))
+        if (!_world.Bipeds.IsAlive(biped))
         {
             return false;
         }
 
         ref WalkData walk = ref Find(biped);
+        Vector3 goal = place;
+        bool flies = Flies(biped);
+        if (flies && walk.State == WalkState.Walking && _world.At(walk.Goal) == goal)
+        {
+            return true;
+        }
+
+        // A flyer goes only where it can fly straight to, or get to along a flight hint: the swept test of the design.
+        if (flies ? !CanFlyTo(biped, goal) : !TryFindPlace(place, out goal))
+        {
+            return false;
+        }
+
         if (walk.State == WalkState.Walking && _world.At(walk.Goal) == goal)
         {
             // Already on the way. Scripts often ask again and again.
@@ -196,6 +217,13 @@ public sealed class NavigationSystem
             ref BipedData biped = ref _world.State.Bipeds.Get(details);
             biped.Buttons &= ~PlayerButtons.Jump;
             biped.Move = Vector2.Zero;
+            if (!biped.IsSeated && _world.Objects.GetDefinition(biped.Object) is BipedTag { Flies: true } flyer)
+            {
+                // A flyer needs no navmesh: it flies straight at where it is going.
+                Fly(ref walk, ref biped, flyer);
+                continue;
+            }
+
             if (_finder is null)
             {
                 Finish(ref walk, ref biped, WalkState.GaveUp);
@@ -208,6 +236,13 @@ public sealed class NavigationSystem
 
     /// <summary>Lets a walking biped look some way other than where it is going, or stops that again.</summary>
     internal void SetKeepsFacing(DatumHandle biped, bool keepsFacing) => Find(biped).KeepsFacing = keepsFacing ? 1 : 0;
+
+    /// <summary>Somewhere a biped could go near a place: the place itself for a flyer, and the nearest ground for anyone else.</summary>
+    internal bool TryFindPlace(DatumHandle biped, Vector3 near, out Vector3 place)
+    {
+        place = near;
+        return Flies(biped) || TryFindPlace(near, out place);
+    }
 
     internal bool TryFindPlace(Vector3 near, out Vector3 place)
     {
@@ -231,6 +266,7 @@ public sealed class NavigationSystem
         walk = new WalkData { State = state, Goal = walk.Goal };
         biped.Buttons &= ~PlayerButtons.Jump;
         biped.Move = Vector2.Zero;
+        biped.MoveUp = 0;
     }
 
     /// <summary>How near a corner on the way a vehicle has to pass to count as having turned it.</summary>
@@ -644,6 +680,250 @@ public sealed class NavigationSystem
             walk.LastPlace = _world.Keep(feet);
             walk.NextCheck = _world.Tick + EngineInfo.ToTicks(SecondsBetweenChecks);
         }
+    }
+
+    // ---- Flying ----
+
+    /// <summary>How near a place a flyer's feet have to come to count as there.</summary>
+    private const float CloseEnoughFlying = 0.35f;
+
+    /// <summary>How many seconds of flying ahead a flyer looks for something in its way.</summary>
+    private const float FlightLookAhead = 0.6f;
+
+    /// <summary>The ways a flyer tries to go round something: each is how far up and how far to the right to lean off its line, as a share of going straight on.</summary>
+    private static readonly (float Up, float Right)[] WaysRound =
+        [(0.7f, 0), (0, 0.7f), (0, -0.7f), (-0.7f, 0), (2.7f, 0), (0, 2.7f), (0, -2.7f), (-2.7f, 0)];
+
+    /// <summary>
+    /// True if nothing is in the way of a flyer between two places for its feet. Balls
+    /// as wide as it is are swept along the line, one above another to its height.
+    /// </summary>
+    /// <param name="target">Scenery for what never moves out of the way, Solid for everything.</param>
+    private bool IsClearFlight(DatumHandle biped, BipedTag tag, Vector3 from, Vector3 to, RayTarget target = RayTarget.Scenery)
+    {
+        Vector3 step = to - from;
+        float distance = step.Length();
+        if (distance < 0.01f)
+        {
+            return true;
+        }
+
+        // A little narrower than it is, so that skimming a floor or a wall is not hitting it.
+        float radius = Math.Min(tag.Radius, tag.Size.Y / 2);
+        int balls = Math.Clamp((int)MathF.Ceiling(tag.Size.Y / (2 * radius)), 1, 3);
+        for (int i = 0; i < balls; i++)
+        {
+            float height = balls == 1 ? tag.Size.Y / 2 : radius + (tag.Size.Y - 2 * radius) * i / (balls - 1);
+            if (RayCaster.Cast(_world, from + new Vector3(0, height, 0), step / distance, distance, target, radius * 0.9f, ignore: biped) is not null)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// True if a flyer could get somewhere from where it is: straight there, or by one
+    /// of the level's flight hints. This is the test that keeps flyers from choosing
+    /// firing positions they would only fly into a wall on the way to.
+    /// </summary>
+    internal bool CanFlyTo(DatumHandle biped, Vector3 goal)
+    {
+        var tag = (BipedTag)_world.Objects.GetDefinition(biped);
+        Vector3 feet = _world.Objects.Get(biped).Position - new Vector3(0, tag.Size.Y / 2, 0);
+        Span<Vector3> route = stackalloc Vector3[WalkCorners.Count];
+        return IsClearFlight(biped, tag, feet, goal) || FindHintRoute(biped, tag, feet, goal, route, out _) > 0;
+    }
+
+    /// <summary>
+    /// Finds a way along one of the level's flight hints, as in Halo 2 and 3: onto it at
+    /// a point the flyer can fly straight to, along the list, and off at a point with a
+    /// clear line to where it is going. Nothing is searched: each hint is tried by
+    /// itself, and the shortest way wins. Returns how many places the way has, the goal
+    /// last, or 0 if no hint serves.
+    /// </summary>
+    /// <param name="isWhole">False if the way has more places than fit, and has to be found again further along.</param>
+    private int FindHintRoute(DatumHandle biped, BipedTag tag, Vector3 from, Vector3 goal, Span<Vector3> route, out bool isWhole)
+    {
+        TagBlock<FlightHint> hints = _world.Level.Scenario.FlightHints;
+        Span<float> on = stackalloc float[ScenarioTag.MaxFlightHintPoints];
+        Span<float> off = stackalloc float[ScenarioTag.MaxFlightHintPoints];
+        Span<float> along = stackalloc float[ScenarioTag.MaxFlightHintPoints];
+        (int best, int bestOn, int bestOff, float bestLength) = (-1, 0, 0, float.MaxValue);
+        for (int h = 0; h < hints.Count; h++)
+        {
+            // How far it is to each point it can get onto, from each point it can get off at, and along the list to each.
+            TagBlock<FlightPoint> points = hints[h].Points;
+            int count = Math.Min(points.Count, ScenarioTag.MaxFlightHintPoints);
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 point = points[i].Position;
+                on[i] = IsClearFlight(biped, tag, from, point) ? Vector3.Distance(from, point) : float.NaN;
+                off[i] = IsClearFlight(biped, tag, point, goal) ? Vector3.Distance(point, goal) : float.NaN;
+                along[i] = i == 0 ? 0 : along[i - 1] + Vector3.Distance(points[i - 1].Position, point);
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                for (int j = 0; j < count && !float.IsNaN(on[i]); j++)
+                {
+                    float length = on[i] + MathF.Abs(along[j] - along[i]) + off[j];
+                    if (length < bestLength)
+                    {
+                        (best, bestOn, bestOff, bestLength) = (h, i, j, length);
+                    }
+                }
+            }
+        }
+
+        isWhole = true;
+        if (best < 0)
+        {
+            return 0;
+        }
+
+        int places = 0;
+        int way = bestOff >= bestOn ? 1 : -1;
+        for (int i = bestOn; i != bestOff + way; i += way)
+        {
+            if (places == route.Length - 1)
+            {
+                isWhole = false;
+                return places;
+            }
+
+            route[places++] = hints[best].Points[i].Position;
+        }
+
+        route[places++] = goal;
+        return places;
+    }
+
+    /// <summary>
+    /// Flies a biped to where it was told to go, as decided: straight at it, with no
+    /// navmesh and no search. If the straight line is blocked it goes by a flight hint.
+    /// On the way it looks a little ahead, and at eight ways round if something is
+    /// there. The controls do all of it, so a flyer can do nothing a
+    /// player flying one could not.
+    /// </summary>
+    private void Fly(ref WalkData walk, ref BipedData biped, BipedTag tag)
+    {
+        Vector3 feet = _world.Objects.Get(biped.Object).Position - new Vector3(0, tag.Size.Y / 2, 0);
+        CheckProgress(ref walk, feet);
+        if (_world.Tick >= walk.LastProgress + EngineInfo.ToTicks(SecondsToGiveUp))
+        {
+            Finish(ref walk, ref biped, WalkState.GaveUp);
+            return;
+        }
+
+        if (_world.Tick >= walk.NextSearch || walk.CornerCount == 0)
+        {
+            // The way is found afresh once a second, in case something has moved into it or out of it.
+            walk.NextSearch = _world.Tick + EngineInfo.ToTicks(SecondsBetweenSearches);
+            Vector3 goal = _world.At(walk.Goal);
+            Span<Vector3> route = stackalloc Vector3[WalkCorners.Count];
+            int count = 0;
+            bool isWhole = true;
+            if (!IsClearFlight(biped.Object, tag, feet, goal))
+            {
+                count = FindHintRoute(biped.Object, tag, feet, goal, route, out isWhole);
+            }
+
+            if (count == 0)
+            {
+                // Straight at it. If that is blocked and no hint serves, it tries all the same, and gives up if it gets nowhere.
+                (route[0], count) = (goal, 1);
+            }
+
+            for (int i = 0; i < WalkCorners.Count; i++)
+            {
+                walk.Corners[i] = i < count ? new WalkCorner { Position = _world.Keep(route[i]) } : default;
+            }
+
+            // A different way is a different length, so how far it has got is counted afresh.
+            walk.Remaining = count == walk.CornerCount ? walk.Remaining : float.MaxValue;
+            (walk.CornerCount, walk.NextCorner, walk.End) = (count, 0, isWhole ? PathEnd.Goal : PathEnd.More);
+        }
+
+        Vector3 to = _world.At(walk.Corners[walk.NextCorner].Position) - feet;
+        while (to.Length() < CloseEnoughFlying)
+        {
+            if (walk.NextCorner == walk.CornerCount - 1)
+            {
+                if (walk.End == PathEnd.More)
+                {
+                    (walk.CornerCount, walk.NextCorner, walk.NextSearch) = (0, 0, _world.Tick);
+                    return;
+                }
+
+                biped.MoveUp = 0;
+                Finish(ref walk, ref biped, WalkState.Arrived);
+                return;
+            }
+
+            walk.NextCorner++;
+            to = _world.At(walk.Corners[walk.NextCorner].Position) - feet;
+        }
+
+        // It is getting somewhere as long as it gets nearer.
+        float distance = to.Length();
+        float left = distance;
+        for (int i = walk.NextCorner; i < walk.CornerCount - 1; i++)
+        {
+            left += Vector3.Distance(_world.At(walk.Corners[i].Position), _world.At(walk.Corners[i + 1].Position));
+        }
+
+        if (left < walk.Remaining - 0.5f)
+        {
+            (walk.Remaining, walk.LastProgress) = (left, _world.Tick);
+        }
+
+        // Slower into the last place, so as not to fly past it.
+        bool isLast = walk.NextCorner == walk.CornerCount - 1 && walk.End != PathEnd.More;
+        float speed = tag.FlyingMaxVelocity * (isLast ? Math.Clamp(distance / 1.5f, 0.2f, 1) : 1);
+        Vector3 direction = FindWayRound(biped, tag, feet, to / distance, Math.Min(distance, Math.Max(speed * FlightLookAhead, 1.5f)));
+        Vector3 wanted = direction * speed;
+        var flat = new Vector3(direction.X, 0, direction.Z);
+        if (walk.KeepsFacing == 0 && flat.LengthSquared() > 0.01f)
+        {
+            BipedSystem.Turn(ref biped, tag, MathF.Atan2(-flat.X, -flat.Z), 0);
+        }
+
+        // The stick is relative to where it is facing, which may not be where it is going.
+        (float sin, float cos) = MathF.SinCos(biped.Yaw);
+        float sideways = Math.Max(tag.FlyingMaxSidestepVelocity, 0.01f);
+        biped.Move = new Vector2(
+            Math.Clamp((wanted.X * cos - wanted.Z * sin) / sideways, -1, 1),
+            Math.Clamp((-wanted.X * sin - wanted.Z * cos) / Math.Max(tag.FlyingMaxVelocity, 0.01f), -1, 1));
+        biped.MoveUp = Math.Clamp(wanted.Y / sideways, -1, 1);
+    }
+
+    /// <summary>
+    /// Which way a flyer should head to go the way it wants without flying into
+    /// something: the way it wants, if that is clear as far as it looks, and otherwise
+    /// the first clear one of eight ways round, over the top first.
+    /// </summary>
+    private Vector3 FindWayRound(in BipedData biped, BipedTag tag, Vector3 feet, Vector3 direction, float look)
+    {
+        if (IsClearFlight(biped.Object, tag, feet, feet + direction * look, RayTarget.Solid))
+        {
+            return direction;
+        }
+
+        Vector3 right = Vector3.Cross(direction, Vector3.UnitY);
+        right = right.LengthSquared() < 0.01f ? Vector3.UnitX : Vector3.Normalize(right);
+        Vector3 up = Vector3.Cross(right, direction);
+        foreach ((float upward, float rightward) in WaysRound)
+        {
+            Vector3 way = Vector3.Normalize(direction + up * upward + right * rightward);
+            if (IsClearFlight(biped.Object, tag, feet, feet + way * look, RayTarget.Solid))
+            {
+                return way;
+            }
+        }
+
+        return direction;
     }
 
     // ---- Taking a lift ----

@@ -48,6 +48,12 @@
   (sleep_until (not (cs_running pilots)) 15)
   (vehicle_unload transport "pilot"))
 
+; Type (drones) in the console to bring three flying drones in from behind the wall at the far end. They
+; start low, where the wall is between them and everywhere they want to be, so they come over it by the
+; flight hint drawn there, and then fight from firing positions in the air.
+(script static void drones
+  (ai_place drones))
+
 ; These three send a friend somewhere. They stop your friends keeping up with you first, or the friend
 ; would come straight back. Type (follow) to have them keep up again.
 (script static void pen

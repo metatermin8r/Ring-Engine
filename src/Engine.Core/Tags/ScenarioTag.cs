@@ -79,6 +79,13 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Places where characters can jump across a gap or up onto something.", MaxCount = 512)]
     public TagBlock<JumpHint> JumpHints { get; private set; } = TagBlock<JumpHint>.Empty;
 
+    [TagField("Ways for flyers through places they cannot fly straight across, each a list of points to fly along.", MaxCount = MaxFlightHints)]
+    public TagBlock<FlightHint> FlightHints { get; private set; } = TagBlock<FlightHint>.Empty;
+
+    /// <summary>The most flight hints a level has, and the most points in one.</summary>
+    public const int MaxFlightHints = 16;
+    public const int MaxFlightHintPoints = 16;
+
     [TagField("Boxes that scripts can test, to learn whether someone is inside.", MaxCount = 256)]
     public TagBlock<TriggerVolume> TriggerVolumes { get; private set; } = TagBlock<TriggerVolume>.Empty;
 
@@ -303,6 +310,13 @@ public sealed partial class ScenarioTag : Tag
                 if (squad.Count > 0 && squad.StartingLocations.Count == 0)
                 {
                     yield return ($"encounters[{i}].squads[{j}].count", "Nobody will be placed, because the squad has no starting locations.");
+                }
+
+                // As Halo's editor warns: flyers want firing positions in the air, which only an encounter marked for them keeps there.
+                bool flies = (uint)squad.ActorType < (uint)ActorPalette.Count && ActorPalette[squad.ActorType].Actor.Tag?.Unit.Tag?.Flies == true;
+                if (flies && (Encounters[i].Flags & EncounterFlags.ThreeDFiringPositions) == 0)
+                {
+                    yield return ($"encounters[{i}].flags", $"The squad '{squad.Name}' flies, but the encounter is not marked three_d_firing_positions, so its firing positions are looked for on the ground.");
                 }
             }
         }
@@ -904,6 +918,11 @@ public enum EncounterFlags
     InitiallyBraindead = 1 << 3,
     /// <summary>Squads that say how are topped up as their actors die.</summary>
     RespawnEnabled = 1 << 4,
+    /// <summary>
+    /// Its firing positions are where they were put, in the air if need be, and are not looked for on the ground.
+    /// An encounter of flyers wants this. The name is Halo's: "3D firing positions".
+    /// </summary>
+    ThreeDFiringPositions = 1 << 5,
 }
 
 [Flags]
@@ -1299,6 +1318,28 @@ public sealed class WeaponPlacement : TagStruct, IObjectPlacement
 
     [TagField("When it is left out of the level.")]
     public NotPlaced NotPlaced { get; private set; }
+}
+
+/// <summary>
+/// A way for flyers through somewhere they cannot fly straight across: a doorway, a
+/// shaft, round a corner. As in Halo 2 and 3 it is a list of points drawn by hand, and
+/// nothing searches it. A flyer whose way is blocked flies to the nearest point of a
+/// hint that it can reach, along the list, and off it at the point nearest where it is
+/// going that has a clear line there.
+/// </summary>
+public sealed class FlightHint : TagStruct
+{
+    [TagField("An optional name, to tell them apart.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("The points, in order. It is flown either way.", MaxCount = ScenarioTag.MaxFlightHintPoints)]
+    public TagBlock<FlightPoint> Points { get; private set; } = TagBlock<FlightPoint>.Empty;
+}
+
+public sealed class FlightPoint : TagStruct
+{
+    [TagField("Where it is. A flyer's feet pass through here.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 Position { get; private set; }
 }
 
 /// <summary>Tells characters that they can jump from one place to another.</summary>

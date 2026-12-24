@@ -788,6 +788,7 @@
       "is_one_way": true
     }
   ],
+  "flight_hints": [],
   "trigger_volumes": [],
   "cutscene_flags": [],
   "camera_points": [],

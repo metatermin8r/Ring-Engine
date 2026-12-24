@@ -288,7 +288,10 @@ standard-sized characters, as in Halo 2. Big characters plan on it and push thro
 contact, using their own radius and Halo 2's rules for small obstacles: ignore, vault,
 smash or trample. Today's bake for the biggest biped changes when they arrive.
 
-**Flying characters.** Goes in [actors](actors.md) and [encounters](encounters.md).
+**Flying characters.** **Built**, but for an area naming a hint as its way in, which a
+flyer now works out for itself, and placing hint points in Builder. See
+[sandbox](sandbox.md#flying), [navigation](navigation.md#flyers) and
+[encounters](encounters.md#in-the-air). What was decided:
 
 - A flyer is an ordinary biped or pilot with Halo: Combat Evolved's flight settings.
   There is no walkable area for the air and no search for a route.

@@ -1,0 +1,46 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "objects/characters/drone/drone.glb",
+  "materials": [
+    {
+      "name": "shell",
+      "color": [0.504, 0.524, 0.565],
+      "bitmap": null
+    },
+    {
+      "name": "pods",
+      "color": [0.142, 0.153, 0.186],
+      "bitmap": null
+    },
+    {
+      "name": "eye",
+      "color": [1, 0.348, 0.186],
+      "bitmap": null
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 12
+    },
+    {
+      "material": 1,
+      "first_triangle": 12,
+      "triangle_count": 48
+    },
+    {
+      "material": 2,
+      "first_triangle": 60,
+      "triangle_count": 12
+    }
+  ],
+  "size": [0.78, 0.68, 0.635],
+  "vertex_count": 144,
+  "triangle_count": 72,
+  "nodes": [],
+  "turn_around": false,
+  "markers": [],
+  "geometry": { "bytes": 5472, "hash": "15f21d8c436916df" }
+}

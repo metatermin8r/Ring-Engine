@@ -959,9 +959,74 @@ public sealed class BipedSystem
         }
     }
 
+    /// <summary>
+    /// Moves a biped that flies, by Halo: Combat Evolved's flying settings. It has no
+    /// weight. Its controls ask for a speed forwards, sideways and upwards, and it gets
+    /// there at its acceleration, losing speed at its deceleration. It slides along
+    /// whatever it meets, as someone on foot does along a wall, and tips into a slide
+    /// and noses down into speed. A dead one is not moved here: it falls like anyone else.
+    /// </summary>
+    private void Fly(ref BipedData biped, BipedTag tag)
+    {
+        const float Tick = EngineInfo.SecondsPerTick;
+        const float Radians = MathF.PI / 180;
+        (float sin, float cos) = MathF.SinCos(biped.Yaw);
+        var ahead = new Vector3(-sin, 0, -cos);
+        var right = new Vector3(cos, 0, -sin);
+
+        // Up and down are the jump and crouch buttons, as for a flying vehicle, or the up axis for whoever has one.
+        float rise = Math.Clamp(
+            biped.MoveUp + ((biped.Buttons & PlayerButtons.Jump) != 0 ? 1 : 0) - ((biped.Buttons & PlayerButtons.Crouch) != 0 ? 1 : 0), -1, 1);
+        var wanted = new Vector3(
+            Math.Clamp(biped.Move.X, -1, 1) * tag.FlyingMaxSidestepVelocity,
+            rise * tag.FlyingMaxSidestepVelocity,
+            Math.Clamp(biped.Move.Y, -1, 1) * tag.FlyingMaxVelocity);
+        var speed = new Vector3(Vector3.Dot(biped.Velocity, right), biped.Velocity.Y, Vector3.Dot(biped.Velocity, ahead));
+        speed = new Vector3(Approach(speed.X, wanted.X), Approach(speed.Y, wanted.Y), Approach(speed.Z, wanted.Z));
+        Vector3 velocity = right * speed.X + Vector3.UnitY * speed.Y + ahead * speed.Z;
+
+        // Tipped into a slide, nose down into speed, and level again when it stops.
+        float bank = tag.FlyingBankAngle * Radians;
+        biped.FlyBank = Tip(biped.FlyBank, tag.FlyingMaxSidestepVelocity > 0 ? -speed.X / tag.FlyingMaxSidestepVelocity * bank : 0);
+        biped.FlyLean = Tip(biped.FlyLean, tag.FlyingMaxVelocity > 0 ? speed.Z / tag.FlyingMaxVelocity * bank * tag.FlyingPitchRatio : 0);
+
+        ref ObjectData data = ref _world.State.Objects.Get(biped.Object);
+        Vector3 before = data.Position;
+        (data.Position, _) = _world.Physics.Walk(biped.Object, velocity, sticksToGround: false);
+        data.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, -biped.FlyLean, biped.FlyBank);
+
+        // Flying into something stops it, so the speed it keeps is the speed it really went.
+        Vector3 moved = (data.Position - before) / Tick;
+        biped.Velocity = new Vector3(Slowest(velocity.X, moved.X), Slowest(velocity.Y, moved.Y), Slowest(velocity.Z, moved.Z));
+        (biped.IsOnGround, biped.AirStart) = (0, _world.Tick);
+
+        float Approach(float now, float aim)
+        {
+            bool isSlowing = MathF.Abs(aim) < MathF.Abs(now) || aim * now < 0;
+            float most = (isSlowing ? tag.FlyingDeceleration : tag.FlyingAcceleration) * Tick;
+            return now + Math.Clamp(aim - now, -most, most);
+        }
+
+        float Tip(float now, float aim)
+        {
+            float time = MathF.Abs(aim) > MathF.Abs(now) ? tag.FlyingBankApplyTime : tag.FlyingBankDecayTime;
+            float step = time > 0 ? bank / time * Tick : float.MaxValue;
+            return now + Math.Clamp(aim - now, -step, step);
+        }
+
+        static float Slowest(float meant, float went) =>
+            meant * went <= 0 ? 0 : MathF.Abs(went) < MathF.Abs(meant) ? went : meant;
+    }
+
     /// <returns>False if it died of a fall.</returns>
     private bool Move(ref BipedData biped, BipedTag tag)
     {
+        if (tag.Flies && !biped.IsDead)
+        {
+            Fly(ref biped, tag);
+            return true;
+        }
+
         const float Tick = EngineInfo.SecondsPerTick;
         float gravity = _world.Level.Physics.Gravity;
         bool wasOnGround = biped.IsOnGround != 0;
