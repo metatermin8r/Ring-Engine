@@ -15,17 +15,31 @@
   (sleep_until (vehicle_test_seat_list buggy "driver" (players)) 15)
   (ai_place raiders))
 
-; The gate behind where you start is worked by the switch beside it: the two share the device group "gate".
+; The gate behind where you start leads into a walled pen, and is worked by the switch on either side of
+; it: the three share the device group "gate". Nobody plans a way through it while it is shut, so a friend
+; who has to get in goes to the switch first. Type (pen) in the console, once the level is running, to
+; send one in. Or go in yourself and shut it behind you: your friends follow.
 ; Further along is a lift up to a lookout, worked the same way by the switch at its corner, through the
 ; group "lift". Stand on the lift to use the switch. It goes back down by itself four seconds after it
 ; gets to the top, which is its tag's doing, and there is a second switch up there. Your friends keep up
 ; with you, so they come up by the lift when you are on the lookout, and press its switches themselves.
-; Type (up) or (down) in the console to send one of them.
+; Type (up) or (down) in the console, once the level is running, to send one of them.
+; These three send a friend somewhere. They stop your friends keeping up with you first, or the friend
+; would come straight back. Type (follow) to have them keep up again.
+(script static void pen
+  (ai_follow_target_disable crew)
+  (biped_walk_to (list_get (ai_actors crew) 1) -3 0 27))
+
 (script static void up
+  (ai_follow_target_disable crew)
   (biped_walk_to (list_get (ai_actors crew) 0) -19 4.3 21))
 
 (script static void down
+  (ai_follow_target_disable crew)
   (biped_walk_to (list_get (ai_actors crew) 0) -6 0 20))
+
+(script static void follow
+  (ai_follow_target_players crew))
 
 ; Type (quiet) in the console to stop the music, which plays its end.
 (script static void quiet

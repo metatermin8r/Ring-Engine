@@ -267,6 +267,16 @@ public sealed class DeviceTests : IDisposable
     }
 
     [Fact]
+    public void ADoorDoesNotOpenByItself_ForSomeoneWhoseTagSaysTheyCannotOpenDoors()
+    {
+        // Halo's flag on a unit. The door is one that opens for anyone else who comes this near.
+        _level.Write("trooper.biped", """{ "tag": "biped", "version": 1, "flags": ["cannot_open_doors_automatically"] }""");
+        World world = Start(MachinePlacementFlags.None, new Vector3(0, 0, 2));
+        Run(world, 120);
+        Assert.Equal((0f, 0f), (Gate(world).Position, Gate(world).DesiredPosition));
+    }
+
+    [Fact]
     public void ADoorHalfOpen_ComesBackWithACheckpoint_AndCarriesOnTheSame()
     {
         World world = Start(player: new Vector3(0, 0, 6));

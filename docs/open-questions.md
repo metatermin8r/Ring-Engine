@@ -621,6 +621,23 @@ constitution if it needs it, then delete the entry here.
     not compared.
   - *The state block* is 1,138 KB and its version is 35.
 
+- **Review of who works switches, and the long way round.** Made without the developer.
+  - *Two biped flags.* `cannot_open_doors_automatically` is Halo's unit flag: automatic
+    doors do not open for such a biped. `cannot_use_switches` is ours: such a biped
+    never goes to a switch for a gate, sends a lift directly instead of by its switch,
+    and as a player is not offered a switch. Should the second stop it taking a
+    switch-worked lift at all?
+  - *A switch is weighed against the way round.* Its cost is the walk to it, the walk
+    on with that door open, and 8 m. The question is only asked when the way there is
+    exceeds 1.5 times a straight line plus 8 m, to keep the extra searches rare.
+  - *Only doors that are out of the way once open are opened:* `pathfinding_obstacle`
+    with `but_not_when_open`.
+  - *Walkers steer round switch posts,* as round crates. Before, one could walk into
+    the post it had just used and stay there.
+  - *The yard* has a walled pen behind its gate, a new gate tag with the two flags, a
+    switch on each side, two firing positions inside, and `(pen)` and `(follow)` in its
+    script. `(up)`, `(down)` and `(pen)` now stop the friends following first.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

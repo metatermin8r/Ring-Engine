@@ -52,6 +52,12 @@ public sealed class NavigationSystem
     /// <summary>How long someone who has used a switch waits for the door to open before thinking again.</summary>
     private const float SecondsToOpen = 10;
 
+    /// <summary>What using a switch costs, in meters of walking: stopping at it and waiting for the door.</summary>
+    private const float SwitchCost = 8;
+
+    /// <summary>A way this many times longer than a straight line, and more, makes it worth asking whether a switch would give a shorter one.</summary>
+    private const float LongWayRound = 1.5f;
+
     private readonly World _world;
 
     // Working space, filled in again every time it is used. None of it is game state.
@@ -59,6 +65,9 @@ public sealed class NavigationSystem
     private readonly Obstacle[] _obstacles = new Obstacle[GameState.MaxObjects];
     private readonly int[] _near = new int[64];
     private readonly PathBlock[] _blocks = new PathBlock[GameState.MaxDevices];
+    private readonly PathBlock[] _otherBlocks = new PathBlock[GameState.MaxDevices];
+    private readonly DatumHandle[] _blockOwners = new DatumHandle[GameState.MaxDevices];
+    private int _blockCount;
     private readonly DatumHandle[] _doors = new DatumHandle[GameState.MaxDevices];
     private readonly DatumHandle[] _switches = new DatumHandle[GameState.MaxDevices];
     private PathFinder? _finder;
@@ -178,7 +187,8 @@ public sealed class NavigationSystem
             if (!hasLooked)
             {
                 FindObstacles();
-                _finder?.SetBlocks(_blocks.AsSpan(0, _world.Devices.ListPathBlocks(_blocks, BlockMargin)));
+                _blockCount = _world.Devices.ListPathBlocks(_blocks, BlockMargin, _blockOwners);
+                _finder?.SetBlocks(_blocks.AsSpan(0, _blockCount));
                 hasLooked = true;
             }
 
@@ -459,7 +469,7 @@ public sealed class NavigationSystem
 
         if (_world.Tick >= walk.NextSearch && biped.IsOnGround != 0 && visited < SearchLimit)
         {
-            if (!Search(finder, ref walk, feet, under, tag.Size.Y / 2))
+            if (!Search(finder, ref walk, feet, under, (tag.Flags & BipedFlags.CannotUseSwitches) == 0 ? tag.Size.Y / 2 : 0))
             {
                 Finish(ref walk, ref biped, WalkState.GaveUp);
                 return;
@@ -578,16 +588,20 @@ public sealed class NavigationSystem
         _found[0] = isOnLift ? new PathCorner(start, false) : _found[0];
         path = path with { CornerCount = path.CornerCount + first };
 
-        // With no way through, and a shut door that a switch would open, the switch is where to go first.
-        if (path.End == PathEnd.Nearest && halfHeight > 0 && !isOnLift && _world.Devices.ListSwitchedDoors(_doors) > 0)
+        // With no way through, or only a long way round, a shut door that a switch would open may be the better
+        // way: then the switch is where to go first.
+        float direct = path.Reaches ? path.Length : float.MaxValue;
+        bool isRoundabout = direct > Vector3.Distance(start, goal) * LongWayRound + SwitchCost;
+        if (isRoundabout && halfHeight > 0 && !isOnLift && _world.Devices.ListSwitchedDoors(_doors) > 0)
         {
-            if (TryFindErrand(finder, piece, start, halfHeight, out DatumHandle control, out DatumHandle door, out FoundPath errand))
+            if (TryFindErrand(
+                finder, piece, start, goalPiece, goal, halfHeight, direct, out DatumHandle control, out DatumHandle door, out FoundPath errand))
             {
                 (path, walk.Errand, walk.ErrandDoor) = (errand, control, door);
             }
             else
             {
-                // Looking for a switch used the list of corners, so the way to as near as it can get is found again.
+                // Looking for a switch used the list of corners, so the way it had is found again.
                 path = finder.Find(piece, start, goalPiece, goal, _found);
             }
         }
@@ -713,6 +727,7 @@ public sealed class NavigationSystem
         bool isOnIt = biped.IsOnGround != 0 && Frames.FindUnder(_world, feet) == lift;
         Vector3 toDeck = Flat(FindDeck(lift) - feet);
         Vector3 middle = feet + new Vector3(0, tag.Size.Y / 2, 0);
+        bool canUse = (tag.Flags & BipedFlags.CannotUseSwitches) == 0;
         walk.LastProgress = _world.Tick;
         switch (walk.Ride)
         {
@@ -725,7 +740,7 @@ public sealed class NavigationSystem
                 {
                     // Press the button for it, going over to the switch if that is a few steps away.
                     // A lift with no switch about is sent for just by standing here.
-                    DatumHandle control = _world.Devices.FindSwitch(lift, here, middle, SwitchSearch);
+                    DatumHandle control = canUse ? _world.Devices.FindSwitch(lift, here, middle, SwitchSearch) : DatumHandle.None;
                     Vector3 toSwitch = control.IsNone ? Vector3.Zero : _world.Objects.Get(control).Position - middle;
                     if (control.IsNone)
                     {
@@ -769,10 +784,10 @@ public sealed class NavigationSystem
                 else
                 {
                     // It stands in the middle, or if a switch beside the lift would send it, where it can reach that.
-                    Vector3 toStand = Flat(FindStand(lift, walk.RideTo, tag.Size.Y / 2) - feet);
+                    Vector3 toStand = Flat((canUse ? FindStand(lift, walk.RideTo, tag.Size.Y / 2) : FindDeck(lift)) - feet);
                     if (isOnIt && toStand.Length() < AboardWithin)
                     {
-                        Send(lift, walk.RideTo, middle);
+                        Send(lift, walk.RideTo, middle, canUse);
                         walk.Ride = RideStage.Riding;
                     }
                     else if (toStand.Length() > 0.001f)
@@ -797,7 +812,7 @@ public sealed class NavigationSystem
                 else if (isAtRest && isOnIt && device.Power > 0)
                 {
                     // It turned back from someone in its way, or went back by itself. Send it again.
-                    Send(lift, walk.RideTo, middle);
+                    Send(lift, walk.RideTo, middle, canUse);
                 }
 
                 break;
@@ -825,9 +840,10 @@ public sealed class NavigationSystem
     }
 
     /// <summary>Sends a lift to one of its ends as someone standing on it would: by the switch for that if one is in reach, and otherwise just by being there.</summary>
-    private void Send(DatumHandle lift, float wanted, Vector3 middle)
+    /// <param name="canUse">False for someone who never works a switch.</param>
+    private void Send(DatumHandle lift, float wanted, Vector3 middle, bool canUse)
     {
-        DatumHandle control = _world.Devices.FindSwitch(lift, wanted, middle, DeviceSystem.UseReach);
+        DatumHandle control = canUse ? _world.Devices.FindSwitch(lift, wanted, middle, DeviceSystem.UseReach) : DatumHandle.None;
         if (control.IsNone || !_world.Devices.Use(control))
         {
             _world.Devices.SetPosition(lift, wanted, isImmediate: false);
@@ -863,16 +879,19 @@ public sealed class NavigationSystem
     // ---- Opening a door that is in the way ----
 
     /// <summary>
-    /// Looks for a switch that would open a shut door in the way, and a path to where
-    /// it can be reached. Of several, the one with the shortest walk. This is our own:
-    /// in Halo only a player works a switch. Leaves the path's corners in the list of
-    /// found ones.
+    /// Looks for a switch that would open a shut door and so give a shorter way than
+    /// the one there is, and a path to where the switch can be reached. Each is judged
+    /// by the walk to the switch, the walk on from there with that door open, and
+    /// what using a switch costs. Of several, the shortest. This is our own: in Halo
+    /// only a player works a switch. Leaves the path's corners in the list of found ones.
     /// </summary>
+    /// <param name="direct">How long the way is without any switch, or the largest number if there is none.</param>
     private bool TryFindErrand(
-        PathFinder finder, long piece, Vector3 start, float halfHeight, out DatumHandle control, out DatumHandle door, out FoundPath path)
+        PathFinder finder, long piece, Vector3 start, long goalPiece, Vector3 goal, float halfHeight, float direct,
+        out DatumHandle control, out DatumHandle door, out FoundPath path)
     {
         (control, door, path) = (DatumHandle.None, DatumHandle.None, default);
-        (long bestPiece, Vector3 bestStand, float bestLength) = (0, default, float.MaxValue);
+        (long bestPiece, Vector3 bestStand, float bestLength) = (0, default, direct);
         int doorCount = _world.Devices.ListSwitchedDoors(_doors);
         for (int i = 0; i < doorCount; i++)
         {
@@ -887,10 +906,28 @@ public sealed class NavigationSystem
                     continue;
                 }
 
-                FoundPath found = finder.Find(piece, start, standPiece, stand, _found);
-                if (found.End == PathEnd.Goal && found.Length < bestLength)
+                FoundPath there = finder.Find(piece, start, standPiece, stand, _found);
+                if (!there.Reaches || there.Length + SwitchCost >= bestLength)
                 {
-                    (control, door, bestPiece, bestStand, bestLength) = (_switches[j], _doors[i], standPiece, stand, found.Length);
+                    continue;
+                }
+
+                // The way on from the switch, as it will be once this door is out of the way.
+                int others = 0;
+                for (int k = 0; k < _blockCount; k++)
+                {
+                    if (_blockOwners[k] != _doors[i])
+                    {
+                        _otherBlocks[others++] = _blocks[k];
+                    }
+                }
+
+                finder.SetBlocks(_otherBlocks.AsSpan(0, others));
+                FoundPath onward = finder.Find(standPiece, stand, goalPiece, goal, _found);
+                finder.SetBlocks(_blocks.AsSpan(0, _blockCount));
+                if (onward.Reaches && there.Length + onward.Length + SwitchCost < bestLength)
+                {
+                    (control, door, bestPiece, bestStand, bestLength) = (_switches[j], _doors[i], standPiece, stand, there.Length + onward.Length + SwitchCost);
                 }
             }
         }
@@ -999,7 +1036,10 @@ public sealed class NavigationSystem
                 continue;
             }
 
-            if (data.Type is not (ObjectType.Crate or ObjectType.Biped)
+            // A switch is a post standing in the open, which the navmesh knows nothing of, so it is walked round as a crate is.
+            bool isSwitch = data.Type == ObjectType.DeviceMachine
+                && ((DeviceMachineTag)_world.Objects.GetDefinition(handle)).ControlType != ControlType.None;
+            if ((data.Type is not (ObjectType.Crate or ObjectType.Biped) && !isSwitch)
                 || (data.Type == ObjectType.Biped && _world.State.Bipeds.Get(data.Details).IsDead))
             {
                 // A body is walked straight over.

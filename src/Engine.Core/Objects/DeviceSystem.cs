@@ -292,7 +292,7 @@ public sealed class DeviceSystem
     {
         Vector3 place = _world.Objects.Get(biped).Position;
         DatumHandle nearest = DatumHandle.None;
-        float nearestDistance = UseDistance;
+        float nearestDistance = CanUseSwitches(biped) ? UseDistance : 0;
         foreach (DatumHandle details in Pool)
         {
             ref readonly DeviceData device = ref Pool.Get(details);
@@ -330,6 +330,10 @@ public sealed class DeviceSystem
             _ => null,
         };
     }
+
+    /// <summary>False for a biped whose tag says it never works a switch.</summary>
+    internal bool CanUseSwitches(DatumHandle biped) =>
+        _world.Objects.GetDefinition(biped) is not BipedTag tag || (tag.Flags & BipedFlags.CannotUseSwitches) == 0;
 
     /// <summary>How near a switch someone has to be to use it, from their middle to its own.</summary>
     internal const float UseReach = UseDistance;
@@ -385,7 +389,8 @@ public sealed class DeviceSystem
 
     /// <summary>
     /// Lists the shut doors that are in the way of pathfinding and that a switch would
-    /// open: each shares its position with a group and is heading for shut. Returns how many.
+    /// open: each shares its position with a group, is heading for shut, and is out
+    /// of the way once it is open. Returns how many.
     /// </summary>
     internal int ListSwitchedDoors(Span<DatumHandle> doors)
     {
@@ -395,7 +400,8 @@ public sealed class DeviceSystem
             ref readonly DeviceData device = ref Pool.Get(details);
             var tag = (DeviceMachineTag)_world.Objects.GetDefinition(device.Object);
             if (count < doors.Length && tag.MachineType == MachineType.Door && device.IsSolid != 0 && device.DesiredPosition < 0.5f
-                && (tag.MachineFlags & MachineFlags.PathfindingObstacle) != 0 && FindGroups(device.Object).Position >= 0)
+                && (tag.MachineFlags & MachineFlags.PathfindingObstacle) != 0 && (tag.MachineFlags & MachineFlags.ButNotWhenOpen) != 0
+                && FindGroups(device.Object).Position >= 0)
             {
                 doors[count++] = device.Object;
             }
@@ -435,7 +441,8 @@ public sealed class DeviceSystem
     /// when open and is open enough to walk through. Returns how many.
     /// </summary>
     /// <param name="margin">How much wider than itself each counts as, so that nobody plans to squeeze past its end.</param>
-    internal int ListPathBlocks(Span<Navigation.PathBlock> blocks, float margin)
+    /// <param name="owners">Filled in with the machine each block is, in step with the blocks. It must be as long as they are.</param>
+    internal int ListPathBlocks(Span<Navigation.PathBlock> blocks, float margin, Span<DatumHandle> owners)
     {
         int count = 0;
         foreach (DatumHandle details in Pool)
@@ -459,6 +466,7 @@ public sealed class DeviceSystem
             Vector3 gone = isPlatform ? FindOffset(tag, 1) : Vector3.Zero;
             Vector3 middle = isPlatform ? device.Home + Vector3.Transform(gone / 2, placed.Rotation) : placed.Position;
             float reach = MathF.Abs(Vector3.Transform(gone, placed.Rotation).Y) / 2;
+            owners[count] = device.Object;
             blocks[count++] = new Navigation.PathBlock(
                 new Vector2(middle.X, middle.Z),
                 across.LengthSquared() < 1e-6f ? Vector2.UnitX : Vector2.Normalize(across),
@@ -644,10 +652,11 @@ public sealed class DeviceSystem
         Vector3 center = _world.Objects.Get(device.Object).Position;
         foreach (DatumHandle details in _world.State.Bipeds)
         {
-            // A door does not open for a body, or stay open for one.
+            // A door does not open for a body, or stay open for one. Nor for whoever's tag says it cannot open doors, as in Halo.
             ref readonly BipedData data = ref _world.State.Bipeds.Get(details);
             Vector3 biped = _world.Objects.Get(data.Object).Position;
-            if (!data.IsDead && Vector3.DistanceSquared(center, biped) <= radius * radius)
+            if (!data.IsDead && Vector3.DistanceSquared(center, biped) <= radius * radius
+                && (((BipedTag)_world.Objects.GetDefinition(data.Object)).Flags & BipedFlags.CannotOpenDoorsAutomatically) == 0)
             {
                 return true;
             }

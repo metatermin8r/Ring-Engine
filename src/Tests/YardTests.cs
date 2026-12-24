@@ -118,4 +118,49 @@ public sealed class YardTests
         Assert.True(Gun().NextShot > 0, "The crew's gunner never fired.");
         Assert.True(Count(world, "(ai_living_count raiders)") < 3);
     }
+
+    [Fact]
+    public void AFriendSentIntoThePen_GoesToTheSwitch_OpensTheGate_AndGoesIn()
+    {
+        using World world = Start();
+        for (int i = 0; i < 60; i++)
+        {
+            world.Update();
+        }
+
+        // The pen is walled in and its gate is shut, so the only way in is by the switch in front of it.
+        Assert.Equal(0f, world.Evaluate("(device_get_position gate)").Value.AsReal);
+        Assert.Null(world.Evaluate("(pen)").Error);
+        DatumHandle friend = world.Evaluate("(list_get (ai_actors crew) 1)").Value.AsHandle;
+        for (int i = 0; i < 1500 && world.Objects.Get(friend).Position.Z < 25.5f; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Equal(1f, world.Evaluate("(device_get_position gate)").Value.AsReal);
+        Vector3 place = world.Objects.Get(friend).Position;
+        Assert.True(place.Z > 25.5f && place.X is > -9 and < 1, $"The friend is at {place}.");
+    }
+
+    [Fact]
+    public void AFriendSentUpToTheLookout_TakesTheLift()
+    {
+        using World world = Start();
+        for (int i = 0; i < 60; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Null(world.Evaluate("(up)").Error);
+        DatumHandle friend = world.Evaluate("(list_get (ai_actors crew) 0)").Value.AsHandle;
+        for (int i = 0; i < 1800 && (world.Objects.Get(friend).Position.Y < 5 || world.Objects.Get(friend).Position.X > -16.5f); i++)
+        {
+            world.Update();
+        }
+
+        // On the lookout, having ridden: it is four meters up and has not been hurt.
+        Vector3 place = world.Objects.Get(friend).Position;
+        Assert.True(place.Y > 5 && place.X < -16.5f, $"The friend is at {place}.");
+        Assert.True(world.Bipeds.IsAlive(friend));
+    }
 }

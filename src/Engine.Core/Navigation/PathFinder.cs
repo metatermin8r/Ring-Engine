@@ -19,7 +19,8 @@ public enum PathEnd
 public readonly record struct PathCorner(Vector3 Position, bool IsJump, int Lift = -1);
 
 /// <param name="Length">How far it is to the end of the whole path, not just the corners that fitted.</param>
-internal readonly record struct FoundPath(int CornerCount, PathEnd End, float Length);
+/// <param name="Reaches">True if the way gets to the goal, even if not all of its corners fitted.</param>
+internal readonly record struct FoundPath(int CornerCount, PathEnd End, float Length, bool Reaches = false);
 
 /// <summary>
 /// Something no path may cross, such as a shut door: a rectangle seen from above,
@@ -182,7 +183,7 @@ internal sealed class PathFinder : DtNavMeshQuery
             GetPortalPoints(_path[i], _path[i + 1], out RcVec3f end, out _, out _, out _);
             if (!AddLeg(from, Navmesh.ToNumerics(start), _path.AsSpan(legStart..i), corners[..^1], ref cornerCount))
             {
-                return new FoundPath(cornerCount, PathEnd.More, length);
+                return new FoundPath(cornerCount, PathEnd.More, length, reachesGoal && isWhole);
             }
 
             from = Navmesh.ToNumerics(end);
@@ -193,7 +194,7 @@ internal sealed class PathFinder : DtNavMeshQuery
         }
 
         bool fits = AddLeg(from, to, _path.AsSpan(legStart..count), corners, ref cornerCount);
-        return new FoundPath(cornerCount, !fits || !isWhole ? PathEnd.More : reachesGoal ? PathEnd.Goal : PathEnd.Nearest, length);
+        return new FoundPath(cornerCount, !fits || !isWhole ? PathEnd.More : reachesGoal ? PathEnd.Goal : PathEnd.Nearest, length, reachesGoal && isWhole);
     }
 
     private bool IsJump(long piece)

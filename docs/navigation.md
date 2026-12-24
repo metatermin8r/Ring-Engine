@@ -69,19 +69,32 @@ lift is on the lift wherever it goes, as in Halo 2, and so is a squad's move pos
 
 A [door](sandbox.md) that takes its position from a device group does not open for
 whoever comes. If its tag makes it a pathfinding obstacle and it is shut, nobody plans a
-way through it. When that leaves someone with no way at all to where they are going,
-they look for a switch that would open it: one in the same group, with power, that they
-can walk to. They go to the nearest, use it, wait for the door to open, and carry on.
+way through it. When that leaves someone with no way to where they are going, or only a
+long way round, they look for a switch that would open it: one in the same group, with
+power, that they can walk to. They go to it, use it, wait for the door to open, and
+carry on.
 
 This is our own. In Halo only a player works a control, and the nearest thing is the
 "press a button" step of Halo 2's lift link. So it is kept narrow:
 
-- Only when there is no other way. With a long way round, they take the long way.
-- Only a door marked `pathfinding_obstacle`. Any other shut door looks like open ground
-  to the search, as it always has, and they walk up to it and stop.
-- Anyone on foot does it, friend or enemy. To keep a gate shut against them, take the
-  power from its switch: a switch with no power opens nothing.
+- **Only when it is shorter.** A switch is judged by the walk to it, the walk on from
+  there with that door open, and 8 meters for stopping and waiting. It is used if
+  that comes to less than the way there is without it. Nobody asks at all unless the
+  way they have is more than half as long again as a straight line, plus those 8 meters.
+- **Only a door marked `pathfinding_obstacle` and `but_not_when_open`.** Any other shut
+  door looks like open ground to the search, as it always has, and they walk up to it
+  and stop.
+- **Anyone on foot does it, friend or enemy,** unless their biped's tag has
+  `cannot_use_switches`. That flag is ours. Such a biped uses no switch at a lift
+  either, and as a player is not offered one. To keep a gate shut against everyone,
+  take the power from its switch: a switch with no power opens nothing.
 - They wait up to ten seconds for the door, then think again.
+
+A switch is a post standing in the open, which the navmesh knows nothing of. Walkers go
+round one as they go round a crate.
+
+Halo's own flag for who opens doors is on the unit: `cannot_open_doors_automatically`.
+A biped with it does not open a [door that opens by itself](sandbox.md#doors).
 
 ## Worth knowing
 
@@ -133,8 +146,6 @@ the doorway can still plan a way out.
 
 - Walkable areas on things that move, such as a big lift's deck or a dropship's. A lift
   is only ridden from one end to the other.
-- Weighing a switch against a long way round. A switch is used only when there is no
-  other way.
 - Choosing to vault, smash or trample things in the way. A trooper that gets stuck on a
   crate just tries to jump onto it.
 - Two troopers that meet head-on at the same jump can block each other until both give up.

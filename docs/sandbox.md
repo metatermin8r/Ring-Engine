@@ -105,7 +105,8 @@ none, it stays where it is.
 
 - **It opens by itself,** by Halo's rule: every fourth tick it looks for a biped inside
   its radius and heads for open. Once it has been fully open for its open time, with
-  nobody near, it heads for shut. Any biped opens it, friend or enemy.
+  nobody near, it heads for shut. Any biped opens it, friend or enemy, unless its tag
+  has Halo's `cannot_open_doors_automatically` in its `flags`.
 - **It blocks while it is less than half open.** Then it stops walking, shots, sight and
   explosions, as solid scenery does. Half open or more, it stops nothing. Halo's doors
   block bone by bone, exactly where they are drawn. Nothing here does yet, so a door is

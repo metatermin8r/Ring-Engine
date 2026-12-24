@@ -128,14 +128,19 @@ a second buggy, one to drive it round the yard by their squad's move positions a
 to its gun. Once the player is driving, it places three raiders on the platform. It
 starts the yard's music, which `(quiet)` in the console stops.
 
-Behind where the player starts is a gate and a switch that share the device group
-`gate`: E at the switch opens and shuts it. Along from the gate is a lift up to a
+Behind where the player starts is a walled pen. Its gate and the switch on either side
+of it share the device group `gate`: E at a switch opens and shuts it. The gate's tag,
+`objects/machines/gate/gate.device_machine`, is the door with `pathfinding_obstacle` and
+`but_not_when_open` set, so nobody plans a way through it while it is shut, and a friend
+who has to get in [goes to the switch first](navigation.md#gates-that-a-switch-opens). Along from the gate is a lift up to a
 lookout, with a switch at its corner and another at the top, on the group `lift`. Stand
 on the lift to use the switch. Its tag sends it back down four seconds after it gets to
 the top. The player's two friends keep up with the player, by firing positions around
 the start and on the lookout: so they come up by the lift when the player is on the
-lookout, and press its switches themselves. `(up)` and `(down)` in the console send
-one of them up or down.
+lookout, and press its switches themselves. `(up)`, `(down)` and `(pen)` in the
+console send one of them up, down or into the pen. They stop the friends keeping up
+first, and `(follow)` starts that again. Type them once the level is running: before
+that, the level's own script has yet to run and will undo them.
 
 ## Not yet
 

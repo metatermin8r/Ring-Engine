@@ -116,6 +116,27 @@
       "position": [-18.5, 2.15, 22],
       "rotation": [0, 0, 0],
       "not_placed": []
+    },
+    {
+      "name": "pen_front",
+      "palette": 2,
+      "position": [-2.8, 1.5, 24],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "pen_left",
+      "palette": 2,
+      "position": [-9.4, 1.5, 27.8],
+      "rotation": [90, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "pen_right",
+      "palette": 2,
+      "position": [1.4, 1.5, 27.8],
+      "rotation": [90, 0, 0],
+      "not_placed": []
     }
   ],
   "crate_palette": [
@@ -175,10 +196,10 @@
           "respawn_max_actors": 0,
           "respawn_total": 0,
           "respawn_delay": [0, 0],
-          "attacking": ["a", "b"],
+          "attacking": ["a", "b", "c"],
           "attacking_search": [],
           "attacking_guard": [],
-          "defending": ["a", "b"],
+          "defending": ["a", "b", "c"],
           "defending_search": [],
           "defending_guard": [],
           "starting_locations": [
@@ -225,6 +246,14 @@
         {
           "position": [-18, 4.3, 23.6],
           "group_index": "b"
+        },
+        {
+          "position": [-3, 0, 27],
+          "group_index": "c"
+        },
+        {
+          "position": [-6, 0, 27.5],
+          "group_index": "c"
         }
       ]
     },
@@ -360,12 +389,15 @@
     },
     {
       "machine": "objects/machines/lift/lift.device_machine"
+    },
+    {
+      "machine": "objects/machines/gate/gate.device_machine"
     }
   ],
   "machines": [
     {
       "name": "gate",
-      "palette": 0,
+      "palette": 3,
       "position": [-8, 1.3, 24],
       "rotation": [0, 0, 0],
       "flags": ["does_not_operate_automatically"],
@@ -411,6 +443,16 @@
       "flags": ["does_not_operate_automatically"],
       "power_group": -1,
       "position_group": 1,
+      "not_placed": []
+    },
+    {
+      "name": "gate_switch_front",
+      "palette": 1,
+      "position": [-5.8, 0.55, 23.3],
+      "rotation": [0, 0, 0],
+      "flags": ["does_not_operate_automatically"],
+      "power_group": -1,
+      "position_group": 0,
       "not_placed": []
     }
   ],
@@ -463,5 +505,5 @@
     }
   ],
   "script_source": "levels/yard.rsc",
-  "script": "; Runs the yard, a level to drive and fight in.\n; After changing this file, run: Tool import-script data/levels/yard.rsc levels/yard\n\n; Your two friends may ride with you: they get in once you are driving, one at the gun and\n; one beside you, and out when you get out. Two more take the second buggy, one to drive\n; the rounds their squad is given and one at its gun.\n; Once you are driving, raiders turn up on the platform across the yard.\n(script startup yard\n  (sound_looping_start \"sound/music/yard\" none 0.5)\n  (ai_follow_target_players crew)\n  (ai_vehicle_enterable_distance buggy 20)\n  (ai_vehicle_enterable_actors buggy crew)\n  (ai_go_to_vehicle patrol patrol_buggy \"driver\")\n  (ai_go_to_vehicle patrol patrol_buggy \"gunner\")\n  (sleep_until (vehicle_test_seat_list buggy \"driver\" (players)) 15)\n  (ai_place raiders))\n\n; The gate behind where you start is worked by the switch beside it: the two share the device group \"gate\".\n; Further along is a lift up to a lookout, worked the same way by the switch at its corner, through the\n; group \"lift\". Stand on the lift to use the switch. It goes back down by itself four seconds after it\n; gets to the top, which is its tag's doing, and there is a second switch up there. Your friends keep up\n; with you, so they come up by the lift when you are on the lookout, and press its switches themselves.\n; Type (up) or (down) in the console to send one of them.\n(script static void up\n  (biped_walk_to (list_get (ai_actors crew) 0) -19 4.3 21))\n\n(script static void down\n  (biped_walk_to (list_get (ai_actors crew) 0) -6 0 20))\n\n; Type (quiet) in the console to stop the music, which plays its end.\n(script static void quiet\n  (sound_looping_stop \"sound/music/yard\"))\n\n; Type (everyone_out) in the console to empty both buggies.\n(script static void everyone_out\n  (ai_exit_vehicle crew)\n  (ai_exit_vehicle patrol)\n  (vehicle_unload buggy \"\"))\n"
+  "script": "; Runs the yard, a level to drive and fight in.\n; After changing this file, run: Tool import-script data/levels/yard.rsc levels/yard\n\n; Your two friends may ride with you: they get in once you are driving, one at the gun and\n; one beside you, and out when you get out. Two more take the second buggy, one to drive\n; the rounds their squad is given and one at its gun.\n; Once you are driving, raiders turn up on the platform across the yard.\n(script startup yard\n  (sound_looping_start \"sound/music/yard\" none 0.5)\n  (ai_follow_target_players crew)\n  (ai_vehicle_enterable_distance buggy 20)\n  (ai_vehicle_enterable_actors buggy crew)\n  (ai_go_to_vehicle patrol patrol_buggy \"driver\")\n  (ai_go_to_vehicle patrol patrol_buggy \"gunner\")\n  (sleep_until (vehicle_test_seat_list buggy \"driver\" (players)) 15)\n  (ai_place raiders))\n\n; The gate behind where you start leads into a walled pen, and is worked by the switch on either side of\n; it: the three share the device group \"gate\". Nobody plans a way through it while it is shut, so a friend\n; who has to get in goes to the switch first. Type (pen) in the console, once the level is running, to\n; send one in. Or go in yourself and shut it behind you: your friends follow.\n; Further along is a lift up to a lookout, worked the same way by the switch at its corner, through the\n; group \"lift\". Stand on the lift to use the switch. It goes back down by itself four seconds after it\n; gets to the top, which is its tag's doing, and there is a second switch up there. Your friends keep up\n; with you, so they come up by the lift when you are on the lookout, and press its switches themselves.\n; Type (up) or (down) in the console, once the level is running, to send one of them.\n; These three send a friend somewhere. They stop your friends keeping up with you first, or the friend\n; would come straight back. Type (follow) to have them keep up again.\n(script static void pen\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 1) -3 0 27))\n\n(script static void up\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 0) -19 4.3 21))\n\n(script static void down\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 0) -6 0 20))\n\n(script static void follow\n  (ai_follow_target_players crew))\n\n; Type (quiet) in the console to stop the music, which plays its end.\n(script static void quiet\n  (sound_looping_stop \"sound/music/yard\"))\n\n; Type (everyone_out) in the console to empty both buggies.\n(script static void everyone_out\n  (ai_exit_vehicle crew)\n  (ai_exit_vehicle patrol)\n  (vehicle_unload buggy \"\"))\n"
 }

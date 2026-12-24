@@ -12,6 +12,10 @@ public enum BipedFlags
     NotInstantlyKilledByMelee = 1 << 1,
     /// <summary>It only flinches or staggers at damage that says it pings resistant units. The name is Halo's.</summary>
     ResistsPings = 1 << 2,
+    /// <summary>A door that opens by itself does not open for it. The name is Halo's.</summary>
+    CannotOpenDoorsAutomatically = 1 << 3,
+    /// <summary>It never works a switch: not to open a gate in its way, not at a lift, and not as a player. This one is ours.</summary>
+    CannotUseSwitches = 1 << 4,
 }
 
 /// <summary>Something that walks: the player, and later everyone else.</summary>

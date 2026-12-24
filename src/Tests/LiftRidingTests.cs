@@ -45,6 +45,10 @@ public sealed class LiftRidingTests : IDisposable
             }
             """);
         _level.Write("long.scenery", """{ "tag": "scenery", "version": 1, "size": [1, 4, 48] }""");
+        _level.Write("clumsy.biped", """{ "tag": "biped", "version": 1, "default_team": "ally", "flags": ["cannot_use_switches"] }""");
+        _level.Write("clumsy.actor_variant", """
+            { "tag": "actor_variant", "version": 1, "actor_definition": "mind.actor", "unit": "clumsy.biped", "flags": ["cannot_use_ranged_weapons"] }
+            """);
         _level.AddFloor();
     }
 
@@ -322,15 +326,26 @@ public sealed class LiftRidingTests : IDisposable
 
     /// <summary>A wall right across the level with one doorway, a gate in it that only a switch opens, and a walker on the near side.</summary>
     /// <param name="switchAt">Where the switch stands.</param>
-    private (World World, DatumHandle Walker, DatumHandle Gate) StartAtGate(Vector3 switchAt)
+    /// <param name="hasWayRound">True if the wall stops 21 meters along one way, which leaves a long way round its end.</param>
+    /// <param name="who">The walker's actor variant.</param>
+    private (World World, DatumHandle Walker, DatumHandle Gate) StartAtGate(Vector3 switchAt, bool hasWayRound = false, string who = "soldier")
     {
         _level.AddElement("device_groups", ("name", "gate"), ("initial_value", 0f));
         _level.Place("scenery", "long.scenery", new Vector3(0, 2, -25.4f));
-        _level.Place("scenery", "long.scenery", new Vector3(0, 2, 25.4f));
+        if (hasWayRound)
+        {
+            _level.Place("scenery", "wall.scenery", new Vector3(0, 1.5f, 6.4f));
+            _level.Place("scenery", "wall.scenery", new Vector3(0, 1.5f, 16.4f));
+        }
+        else
+        {
+            _level.Place("scenery", "long.scenery", new Vector3(0, 2, 25.4f));
+        }
+
         int index = _level.Place("machines", "gate.device_machine", new Vector3(0, 1.3f, 0), "gate", new Vector3(90, 0, 0));
         _level.SetElement("machines", index, "position_group", 0);
         PlaceSwitch("opener", switchAt);
-        _level.AddSquad("friends", "walker0", "soldier.actor_variant", [(new Vector3(-6, HalfHeight, 0.9f), 0f)]);
+        _level.AddSquad("friends", "walker0", who + ".actor_variant", [(new Vector3(-6, HalfHeight, 0.9f), 0f)]);
         Assert.Empty(_level.GeneratePathfinding());
         _level.SetPlayer("player.biped", new Vector3(-20, 0, -20));
         World world = _level.Start();
@@ -382,6 +397,56 @@ public sealed class LiftRidingTests : IDisposable
 
         Assert.False(wentToSwitch);
         Assert.Equal(0, world.Devices.Get(gate).Position);
+    }
+
+    /// <summary>Sends the walker across, and says whether it went by the switch, by the gate, and round the end of the wall.</summary>
+    private (bool BySwitch, bool ByGate, bool RoundTheEnd) Cross(World world, DatumHandle walker, Vector3 switchAt)
+    {
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(6, 0, 0)));
+        (bool bySwitch, bool byGate, bool round) = (false, false, false);
+        for (int i = 0; i < 2400 && world.Navigation.Get(walker).State == WalkState.Walking; i++)
+        {
+            world.Update();
+            Vector3 at = Feet(world, walker);
+            bySwitch |= Vector3.Distance(at, switchAt) < 2;
+            byGate |= MathF.Abs(at.X) < 0.3f && MathF.Abs(at.Z) < 1.4f;
+            round |= at.Z > 21;
+        }
+
+        return (bySwitch, byGate, round);
+    }
+
+    [Fact]
+    public void SomeoneWithALongWayRound_OpensTheGate_BecauseThatIsShorter()
+    {
+        (World world, DatumHandle walker, DatumHandle gate) = StartAtGate(new Vector3(-3, 0, 5), hasWayRound: true);
+        Assert.Equal((true, true, false), Cross(world, walker, new Vector3(-3, 0, 5)));
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(walker).State);
+        Assert.Equal(1, world.Devices.Get(gate).Position);
+    }
+
+    [Fact]
+    public void SomeoneWithALongWayRound_TakesIt_WhenTheSwitchIsFurtherStill()
+    {
+        (World world, DatumHandle walker, DatumHandle gate) = StartAtGate(new Vector3(-25, 0, -25), hasWayRound: true);
+        Assert.Equal((false, false, true), Cross(world, walker, new Vector3(-25, 0, -25)));
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(walker).State);
+        Assert.Equal(0, world.Devices.Get(gate).Position);
+    }
+
+    [Fact]
+    public void SomeoneWhoseTagSaysTheyNeverWorkASwitch_TakesTheLongWay_OrStopsAtTheGate()
+    {
+        // The switch is right by the way round, so passing near it says nothing. What tells is that the gate stays shut.
+        (World world, DatumHandle walker, DatumHandle gate) = StartAtGate(new Vector3(-3, 0, 5), hasWayRound: true, who: "clumsy");
+        (_, bool byGate, bool roundTheEnd) = Cross(world, walker, new Vector3(-3, 0, 5));
+        Assert.Equal((false, true), (byGate, roundTheEnd));
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(walker).State);
+        Assert.Equal(0, world.Devices.Get(gate).Position);
+
+        // As the player, the same biped is not offered the switch either.
+        world.Objects.SetTransform(walker, new Vector3(-3, HalfHeight, 4), Quaternion.Identity);
+        Assert.True(world.Devices.FindControlInReach(walker).IsNone);
     }
 
     // ---- Following ----
