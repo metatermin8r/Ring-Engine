@@ -165,6 +165,10 @@ public struct BipedData
     public DatumHandle Vehicle;
     public int Seat;
 
+    /// <summary>The vehicle it last got out of, or none, and the tick it did. That vehicle cannot run it over straight away.</summary>
+    public DatumHandle LeftVehicle;
+    public int LeftVehicleAt;
+
     /// <summary>Until when a hit does not make it flinch again, and until when a stagger stops it doing anything.</summary>
     public int PingEnd;
     public int StaggerEnd;

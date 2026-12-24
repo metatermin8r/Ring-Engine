@@ -23,6 +23,7 @@
   "ai_destination_radius": 3.5,
   "ai_deceleration_distance": 12,
   "ai_throttle": [0.25, 0.7],
+  "collision_damage": null,
   "mass_points": [
     {
       "name": "front left",

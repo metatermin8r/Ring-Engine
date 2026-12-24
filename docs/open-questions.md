@@ -444,6 +444,27 @@ constitution if it needs it, then delete the entry here.
   that spins up or overheats, and putting the gunner's own weapon away. Seen in
   Builder through the test harness: a friend at the gun, the patrol's gunner, and the
   player's view at the gun. Nobody has played it.
+- **Review of collision damage.** Made without the developer. A new tag type,
+  `collision_damage`, which was decided, with these fields: `minimum_velocity` and
+  `friendly_scale` after Reach, `impact_speed` and `damage_scale` as Halo 3's range
+  mapped to a scale, and `push_scale`, which is ours. A hit is measured as the speed
+  the two close at, where Halo uses an acceleration. On `globals`:
+  `vehicle_killed_unit_damage`, Halo: Combat Evolved's name, and `collision_damage`.
+  On `vehicle`: `collision_damage`. On `actor`: `notice_vehicle_chance`, Halo: Combat
+  Evolved's, at 0.8. In the state block: the vehicle a biped last left and when, 8
+  bytes a biped. Rules chosen here: a hit needs the biped within 0.15 m of the
+  vehicle's box; the throw is half upwards and leaves them at the vehicle's speed,
+  which is what stops a second hit; three seconds' grace after getting out, which is
+  Halo: Combat Evolved's 90 ticks; anyone standing on the vehicle, riders and bodies
+  are never hit; the driver is blamed and the driver's difficulty scale applies; a
+  driverless vehicle hurts in full; actors look a second and a half ahead of a
+  vehicle and step a meter clear of its side; and they run where Halo's dive. The
+  game's numbers: 200 damage at 13 m/s or more, a tenth of it at 4 m/s, a quarter
+  for friends. Not built: the per-object mark for none, vehicles hitting each other,
+  crates that hurt, damage to a vehicle or its riders from a crash, drivers steering
+  round people, and a sound or effect for a hit. Not seen in Builder: it was played
+  through in tests only, where raiders in the yard dodged the buggy and one that was
+  chased was run down. Nobody has played it.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

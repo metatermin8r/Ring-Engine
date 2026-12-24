@@ -48,6 +48,18 @@ public sealed class VehicleSystem
     /// <summary>How near an actor has to be to get into a vehicle by itself, when a script has not said.</summary>
     internal const float UsualEnterableDistance = 12;
 
+    /// <summary>How near a vehicle's box someone has to be to count as touching it. Their body is kept just clear of it.</summary>
+    private const float Touching = 0.15f;
+
+    /// <summary>Someone whose feet are no lower than this below its top is standing on it, and is not in its way.</summary>
+    private const float StandingOnIt = 0.3f;
+
+    /// <summary>How long a vehicle cannot hurt someone who has just got out of it. Halo: Combat Evolved's 90 ticks.</summary>
+    private const float SecondsSparedAfterLeaving = 3;
+
+    /// <summary>How much of the throw is upwards. After Halo: Combat Evolved, which adds 0.8.</summary>
+    private const float Lift = 0.5f;
+
     /// <summary>A rider's middle is this far above where their feet go when they get out.</summary>
     private const float ExitDrop = 4;
 
@@ -101,6 +113,135 @@ public sealed class VehicleSystem
 
         return (body.Position + Vector3.Transform(place, body.Rotation), body.Rotation);
     }
+
+    // ---- Running into people ----
+
+    /// <summary>The rules for what a vehicle's hits do: its own, or else the ones the level's globals name. Null if there are none.</summary>
+    internal CollisionDamageTag? FindCollisionDamage(DatumHandle vehicle) =>
+        ((VehicleTag)_world.Objects.GetDefinition(vehicle)).CollisionDamage.Tag ?? _world.Level.Globals.CollisionDamage.Tag;
+
+    /// <summary>
+    /// Hurts and throws whoever a moving vehicle has run into. Their body is already
+    /// kept out of the vehicle's by the physics library, which carries them along in
+    /// front of it. This is what makes that cost them something. How much depends on
+    /// how fast the two came together, as the collision damage tag says. The throw
+    /// leaves them going as fast as the vehicle, so one hit is one hit.
+    /// As in Halo, someone who has just got out of it is spared, and so is anyone
+    /// standing on it. Whoever is driving is blamed.
+    /// </summary>
+    private void RunInto(ref VehicleData vehicle, VehicleTag tag)
+    {
+        CollisionDamageTag? rules = tag.CollisionDamage.Tag ?? _world.Level.Globals.CollisionDamage.Tag;
+        DamageEffectTag? damage = _world.Level.Globals.VehicleKilledUnitDamage.Tag;
+        if (rules is null || damage is null || vehicle.Velocity.Length() < rules.MinimumVelocity)
+        {
+            return;
+        }
+
+        DatumHandle handle = vehicle.Object;
+        (Vector3 velocity, Vector3 spin) = (vehicle.Velocity, vehicle.Spin);
+        ObjectData body = _world.Objects.Get(handle);
+        Vector3 half = tag.Size / 2;
+        DatumHandle driver = FindDriver(handle);
+        Team side = driver.IsNone ? Team.None : _world.Bipeds.Get(driver).Team;
+        float strength = driver.IsNone ? 1 : _world.Bipeds.FindDamageScale(driver);
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            BipedData biped = _world.State.Bipeds.Get(details);
+            if (biped.IsDead || biped.IsSeated
+                || (biped.LeftVehicle == handle && _world.Tick - biped.LeftVehicleAt < EngineInfo.ToTicks(SecondsSparedAfterLeaving)))
+            {
+                continue;
+            }
+
+            // Where they are as the vehicle sees it, to compare with its box.
+            var bipedTag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+            Vector3 place = _world.Objects.Get(biped.Object).Position;
+            Vector3 local = Vector3.Transform(place - body.Position, Quaternion.Conjugate(body.Rotation));
+            float halfHeight = bipedTag.Size.Y / 2;
+            if (local.Y - halfHeight > half.Y - StandingOnIt || local.Y + halfHeight < -half.Y)
+            {
+                continue;
+            }
+
+            var gap = new Vector2(local.X - Math.Clamp(local.X, -half.X, half.X), local.Z - Math.Clamp(local.Z, -half.Z, half.Z));
+            float distance = gap.Length();
+            if (distance > bipedTag.Radius + Touching)
+            {
+                continue;
+            }
+
+            // Which way they are from it: straight out from the side they are against, or from its middle if they are somehow inside.
+            Vector3 away = distance > 0.001f ? new Vector3(gap.X, 0, gap.Y) / distance : new Vector3(local.X, 0, local.Z);
+            away = away.LengthSquared() > 1e-6f ? Vector3.Normalize(Vector3.Transform(away, body.Rotation)) : Vector3.UnitY;
+
+            // How fast that part of the vehicle is coming at them.
+            float closing = Vector3.Dot(velocity + Vector3.Cross(spin, place - body.Position) - biped.Velocity, away);
+            float scale = rules.FindScale(closing) * strength;
+            if (!driver.IsNone && !_world.Actors.Allegiances.AreEnemies(side, biped.Team))
+            {
+                scale *= rules.FriendlyScale;
+            }
+
+            if (scale <= 0)
+            {
+                continue;
+            }
+
+            Vector3 thrown = (away + Vector3.UnitY * Lift) * (closing * rules.PushScale);
+            _world.Bipeds.Hurt(biped.Object, new DamageHit
+            {
+                Effect = damage,
+                Amount = Damage.Pick(_world, damage, 1) * scale,
+                Push = thrown * bipedTag.Mass,
+                Point = place,
+                Attacker = driver,
+                Team = side,
+            });
+        }
+    }
+
+    /// <summary>
+    /// True if a vehicle is about to run over someone standing at a place: it is going
+    /// fast enough to hurt, and within a second and a half will pass close enough to touch them.
+    /// </summary>
+    /// <param name="aside">Which way to step to get clear of it: across its path, to the side they are already on.</param>
+    internal bool IsBearingDownOn(DatumHandle vehicle, Vector3 place, float radius, out Vector3 aside)
+    {
+        aside = Vector3.Zero;
+        if (!IsVehicle(vehicle) || FindCollisionDamage(vehicle) is not CollisionDamageTag rules
+            || _world.Level.Globals.VehicleKilledUnitDamage.Tag is null)
+        {
+            return false;
+        }
+
+        Vector3 velocity = Get(vehicle).Velocity with { Y = 0 };
+        float speed = velocity.Length();
+        if (speed < Math.Max(rules.MinimumVelocity, rules.ImpactSpeed.Min) || speed < 0.1f)
+        {
+            return false;
+        }
+
+        var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle);
+        Vector3 heading = velocity / speed;
+        Vector3 to = (place - _world.Objects.Get(vehicle).Position) with { Y = 0 };
+        float ahead = Vector3.Dot(to, heading);
+        Vector3 off = to - heading * ahead;
+        float width = tag.Size.X / 2 + radius + DangerMargin;
+        if (ahead < 0 || ahead > tag.Size.Z / 2 + speed * SecondsOfWarning || off.Length() > width)
+        {
+            return false;
+        }
+
+        // Dead ahead of it, either side will do, so the right is picked.
+        Vector3 across = off.Length() > 0.05f ? off / off.Length() : new Vector3(-heading.Z, 0, heading.X);
+        aside = place + across * (width + DangerMargin - off.Length());
+        return true;
+    }
+
+    /// <summary>How far ahead of itself a vehicle is dangerous, as time, and how much room to leave beside it.</summary>
+    private const float SecondsOfWarning = 1.5f;
+    private const float DangerMargin = 1;
 
     // ---- Its weapon ----
 
@@ -234,6 +375,7 @@ public sealed class VehicleSystem
             DropRiders(ref vehicle, tag);
             LeaveWithTheDriver(ref vehicle);
             Step(ref vehicle, tag);
+            RunInto(ref vehicle, tag);
             AimWeapon(ref vehicle, tag);
         }
     }

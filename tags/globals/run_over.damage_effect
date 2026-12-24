@@ -1,0 +1,12 @@
+{
+  "tag": "damage_effect",
+  "version": 2,
+  "damage_lower_bound": 200,
+  "damage_upper_bound": [200, 200],
+  "push": 0,
+  "radius": 0,
+  "category": "vehicle",
+  "flags": [],
+  "side_effect": "none",
+  "modifiers": []
+}

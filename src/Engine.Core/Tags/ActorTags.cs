@@ -114,6 +114,9 @@ public sealed class ActorTag : Tag
     [TagField("The chance of running from a grenade.", Min = 0, Max = 1)]
     public float DiveFromGrenadeChance { get; private set; } = 0.8f;
 
+    [TagField("The chance of noticing a vehicle that is about to run it over, and getting out of the way.", Min = 0, Max = 1)]
+    public float NoticeVehicleChance { get; private set; } = 0.8f;
+
     [TagField("How long it watches the place where it lost an enemy before going to look.", Unit = "s", Min = 0, Max = 600)]
     public TagBounds UncoverDelayTime { get; private set; } = new(1, 2.5f);
 

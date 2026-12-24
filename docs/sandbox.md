@@ -268,6 +268,12 @@ not ground, and nothing lands on it.
 The heights become speeds when the level loads, from its gravity. The game's own
 `globals` starts to hurt from 6 m, does all it can from 14 m, and kills from 40 m.
 
+### Being run over
+
+A [vehicle](vehicles.md#running-into-people) hurts and throws whoever it runs into. The
+`globals` name the damage, `vehicle_killed_unit_damage`, and the `collision_damage` tag
+that says how fast a hit has to be and how much of the damage it does.
+
 ### Difficulty
 
 A level is easy, normal, hard or impossible from its start to its end. The `globals`

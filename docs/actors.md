@@ -48,7 +48,7 @@ knows the direction but guesses no further than 15 m.
 | Alert | Watches the place where it thinks something is |
 | Search | Goes there, then looks around nearby |
 | Fight | Shoots and throws grenades at an enemy it can see, moving between [firing positions](encounters.md) |
-| Avoid | Runs from a grenade, still shooting if it can |
+| Avoid | Runs from a grenade, or out of the way of a [vehicle](vehicles.md#running-into-people), still shooting if it can |
 | Cover | Goes to a firing position its enemy cannot see, and waits there |
 | Flee | Runs away without shooting back |
 | Cower | Does nothing for a while after running away |
@@ -81,8 +81,8 @@ so enemies miss first and then close in. These settings are on the `actor_varian
 the target is out of range, a friend is too close, or too few enemies would be hit.
 
 **Good sense.** The `actor` decides whether it holds its fire when a friend is in the way,
-fires a burst at the place where it lost sight of someone, and how often it runs from a
-grenade.
+fires a burst at the place where it lost sight of someone, how often it runs from a
+grenade, and how often it notices a vehicle about to run it over.
 
 **Where it stands.** These decide how an actor uses its squad's
 [firing positions](encounters.md):

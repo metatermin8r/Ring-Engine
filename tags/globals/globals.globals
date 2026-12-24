@@ -76,6 +76,8 @@
   "falling_damage": "globals/falling.damage_effect",
   "maximum_falling_distance": 40,
   "distance_damage": "globals/falling_too_far.damage_effect",
+  "vehicle_killed_unit_damage": "globals/run_over.damage_effect",
+  "collision_damage": "globals/default.collision_damage",
   "melee_hit_effect": "effects/melee_hit.effect",
   "navpoints": []
 }

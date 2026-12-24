@@ -206,6 +206,9 @@ public sealed class VehicleTag : Tag, IAppearance
     [TagField("The most an actor opens the throttle, from 0 to 1, and the least while it still has somewhere to go.", Min = 0, Max = 1)]
     public TagBounds AiThrottle { get; private set; } = new(0.25f, 0.7f);
 
+    [TagField("How hard it has to run into someone to hurt them, and how much. With none, the one the globals name.")]
+    public TagReference<CollisionDamageTag> CollisionDamage { get; private set; }
+
     [TagField("The balls it rests on.", MaxCount = Simulation.GameState.MaxMassPoints)]
     public TagBlock<VehicleMassPoint> MassPoints { get; private set; } = TagBlock<VehicleMassPoint>.Empty;
 

@@ -1,0 +1,9 @@
+{
+  "tag": "collision_damage",
+  "version": 1,
+  "minimum_velocity": 3,
+  "impact_speed": [4, 13],
+  "damage_scale": [0.1, 1],
+  "friendly_scale": 0.25,
+  "push_scale": 1.1
+}

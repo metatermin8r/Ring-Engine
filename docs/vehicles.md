@@ -34,6 +34,7 @@ its weapon.
 | `ground_depth`, `ground_damp_fraction` | How far a spring reaches below its mass point, and how quickly it settles. At rest it sits half way in |
 | `ground_normal_limits` | How steep the ground can be before its wheels only spin |
 | `air_friction`, `gravity_scale` | How much the air slows it, and how hard gravity pulls |
+| `collision_damage` | Its own rules for [running into people](#running-into-people). With none, the ones the globals name |
 | `ai_destination_radius` | An actor driving it counts as there once it is this near where it was going |
 | `ai_deceleration_distance` | How far from there an actor starts to slow down |
 | `ai_throttle` | The least and the most an actor opens the throttle, from 0 to 1 |
@@ -173,12 +174,51 @@ cannot run away, take cover or go looking for anyone, so it does none of those. 
 lost sight of an enemy, or only heard one, it keeps watching where they were. A driver
 does not fire, and goes on driving to its firing positions.
 
+## Running into people
+
+A vehicle that runs into someone on foot hurts them and throws them, by how fast the two
+came together.
+
+**The rules** are a `collision_damage` tag. The level's `globals` name the usual one, and
+a vehicle can name its own.
+
+| Field | Meaning |
+|---|---|
+| `minimum_velocity` | The vehicle must be going at least this fast, or nothing is hurt. So nobody is hurt by walking into something parked |
+| `impact_speed` | How fast the two come together: at the first speed a hit starts to hurt, and at the second it hurts as much as it can |
+| `damage_scale` | How much of the damage is done at the first speed, and at the second |
+| `friendly_scale` | Multiplies the damage when whoever is hit is on the driver's side |
+| `push_scale` | How hard they are thrown, compared with being carried off at the speed they were hit at |
+
+**The damage** is the `vehicle_killed_unit_damage` that the `globals` name, an ordinary
+damage effect. Its upper bound is what a hit at full speed does. With either that or the
+rules missing, being run into never hurts. The game's own globals kill a trooper at about
+13 m/s and do a quarter of that to a friend.
+
+**What happens.** Someone touching the vehicle's box is hit if the part of the vehicle
+they are against is coming at them faster than the first impact speed. They take the
+damage, with their shield first, and are thrown ahead of it and upwards. The throw leaves
+them going as fast as the vehicle, so one hit is one hit. Whoever is driving is blamed,
+which is how running over a friend counts against the player. A vehicle rolling along
+with nobody in it hurts as much, and nobody is blamed.
+
+**Who is spared.** As in Halo: Combat Evolved, someone who got out of that vehicle in the
+last three seconds. Anyone standing on it. Riders, and bodies.
+
+**Getting out of the way.** An actor on foot looks out for a vehicle that is going fast
+enough to hurt and will reach it within a second and a half. With its `actor` tag's
+`notice_vehicle_chance` it steps aside, across the vehicle's path, to whichever side it is
+already on. It makes up its mind once for each vehicle bearing down on it.
+
+Below the lowest speed, the physics library still shoves people along in front of a
+vehicle, as it always did.
+
 ## What it is to everything else
 
 - Shots, blows and people on foot are stopped by its box. Lines of sight are not.
 - It shoves crates and dropped weapons out of its way.
-- It does not hurt anyone it hits yet, and two vehicles pass through each other.
-- Actors on foot do not walk round it.
+- Two vehicles pass through each other.
+- Actors on foot do not walk round a parked one.
 
 ## Scripts
 
@@ -217,6 +257,9 @@ vehicle by name, as on anything placed.
 | `VehicleSystem` | Moves every vehicle, and seats and unseats riders |
 | `VehicleData` | Speed, spin, steering, who is in each seat, and its weapon and which way that points, in the state block |
 | `VehicleSystem.Arm`, `AimWeapon` | Makes the vehicle's weapon, and turns it after its gunner |
+| `VehicleSystem.RunInto` | Hurts and throws whoever a vehicle hits |
+| `CollisionDamageTag` | How hard a hit has to be, and how much it does |
+| `Combat.Avoid` | Has an actor step out of a vehicle's way, as it runs from a grenade |
 | `BipedSystem.Ride` | What a seated biped does each tick, firing included |
 | `BipedSystem.FindWeaponInUse` | Which weapon a biped would fire: its own, the vehicle's, or none |
 | `Riding` | Gets actors to their seats |
@@ -249,6 +292,15 @@ with them in the same tick.
   as, are all the first game's.
 - **Halo 3's gunners** favour what the driver is looking at when the driver is a
   player. Ours pick their own targets.
+- **Running people over** in Halo: Combat Evolved kills outright: a vehicle does the
+  globals' damage to any biped it touches unless it is slow and going the same way, or
+  the biped has just got out. From Halo 2 speed matters. Halo 3 puts the rules in a
+  `collision_damage` tag, named by the globals and by any object, and Reach adds the
+  lowest speed and the scale for friends. Ours is that tag with Reach's two fields,
+  the first game's name for the damage and its rule for someone who has just got out.
+  Halo measures a hit as an acceleration. Ours is the speed the two close at.
+- **Halo's actors** have a `notice_vehicle_chance`, as ours do. Its Marines dive.
+  Ours run, since there are no clips for diving.
 - **Getting in and out** take a clip each in Halo, and the rider leaves where the clip
   ends. Ours are instant.
 - **Halo throws riders out** and offers the flip at the same angles we do.
@@ -268,9 +320,11 @@ with them in the same tick.
 | Drivers that get out when danger comes near | To do next |
 | A vehicle that belongs to an encounter, so that whoever gets in joins it | A need for it |
 | Opening a vehicle to one kind of actor | Kinds of actor |
-| Actors on foot walking round a vehicle, and drivers keeping clear of each other | To do with running people over |
+| Actors on foot walking round a parked vehicle, and drivers steering round people and each other | To do next |
+| Vehicles that are solid to each other, and hurt each other and their riders when they crash | Health for vehicles |
+| Crates and other loose things that hurt who they hit | A need for it |
+| A sound and an effect for a hit | To do next |
 | Builder's views of who may get in and who has claimed which seat | To do next |
-| Running someone over, and vehicles hitting each other | The collision damage tag |
 | Wheels that turn and suspension that shows | Clips looked up by a mass point's depth, as in Halo |
 | Tanks, hover vehicles, fliers, boats and turrets | A need for each |
 | Mass points made from markers at import | A need for it |

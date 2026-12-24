@@ -389,13 +389,22 @@ internal sealed class Combat
         return false;
     }
 
-    // ---- Getting away from grenades ----
+    // ---- Getting away from grenades and vehicles ----
 
-    /// <summary>Looks out for grenades, and runs if one is too close. Returns true while it is running.</summary>
+    /// <summary>
+    /// Looks out for grenades, and runs if one is too close. Failing that, looks out
+    /// for a vehicle that is about to run it over, and steps out of its way. Returns
+    /// true while it is running.
+    /// </summary>
     public bool Avoid(ref ActorData actor, in BipedData biped, ActorTag tag, Vector3 place, int slot)
     {
         ref AttackData attack = ref actor.Attack;
-        if (!_world.Objects.Exists(attack.Danger))
+        float radius = ((BipedTag)_world.Objects.GetDefinition(biped.Object)).Radius;
+
+        // A grenade stops being a danger when it has gone off. A vehicle does when it is no longer coming.
+        if (!_world.Objects.Exists(attack.Danger)
+            || (_world.Objects.Get(attack.Danger).Type == ObjectType.Vehicle
+                && !_world.Vehicles.IsBearingDownOn(attack.Danger, place, radius, out _)))
         {
             (attack.Danger, attack.IsRunning) = (DatumHandle.None, 0);
         }
@@ -411,9 +420,32 @@ internal sealed class Combat
             {
                 _actors.Speech.Say(biped.Object, DialogueSlot.GrenadeSighted);
             }
+            else if (attack.Danger.IsNone && !biped.IsSeated)
+            {
+                attack.Danger = FindVehicle(place, radius, out Vector3 aside);
+                attack.IsRunning = !attack.Danger.IsNone && _world.State.Random.NextUnit() < tag.NoticeVehicleChance
+                    && _world.Navigation.TryFindPlace(aside, out Vector3 found) && _world.Navigation.Walk(biped.Object, found) ? 1 : 0;
+            }
         }
 
         return attack.IsRunning != 0;
+    }
+
+    /// <summary>The first vehicle that is about to run over someone standing at a place, or none.</summary>
+    /// <param name="aside">Where to go to be out of its way.</param>
+    private DatumHandle FindVehicle(Vector3 place, float radius, out Vector3 aside)
+    {
+        aside = Vector3.Zero;
+        foreach (DatumHandle details in _world.State.Vehicles)
+        {
+            DatumHandle vehicle = _world.State.Vehicles.Get(details).Object;
+            if (_world.Vehicles.IsBearingDownOn(vehicle, place, radius, out aside))
+            {
+                return vehicle;
+            }
+        }
+
+        return DatumHandle.None;
     }
 
     private DatumHandle FindDanger(in BipedData biped, Vector3 place)

@@ -129,6 +129,53 @@ public enum Difficulty
 /// it uses. Each row of its difficulty table has a value for every difficulty.
 /// For most rows 1 changes nothing; for the two that are added, 0 does.
 /// </summary>
+/// <summary>
+/// How hard something has to be run into before it is hurt, and how much. The idea
+/// is Halo 3's: a tag of its own, with a default named by the globals, that maps
+/// how hard a hit is to a scale on the damage. The lowest speed and the smaller
+/// scale for friends are Reach's. Halo measures the hit as an acceleration. Here it
+/// is the speed at which the two come together, which for something as heavy as a
+/// vehicle is the same thing.
+/// </summary>
+[Tag("collision_damage", 1)]
+public sealed class CollisionDamageTag : Tag
+{
+    [TagField("Whatever does the hitting must be going at least this fast, or nothing is hurt. So nobody is hurt by walking into something parked.", Unit = "m/s", Min = 0, Max = 1_000)]
+    public float MinimumVelocity { get; private set; } = 3;
+
+    [TagField("How fast the two come together: at the first of these a hit starts to hurt, and at the second it hurts as much as it can.", Unit = "m/s", Min = 0, Max = 1_000)]
+    public TagBounds ImpactSpeed { get; private set; } = new(4, 14);
+
+    [TagField("How much of the damage is done: this many times it at the first speed, and this many at the second.", Min = 0, Max = 1_000)]
+    public TagBounds DamageScale { get; private set; } = new(0.2f, 1);
+
+    [TagField("Multiplies the damage when whoever is hit is on the driver's side. 0 for none.", Min = 0, Max = 10)]
+    public float FriendlyScale { get; private set; } = 0.25f;
+
+    [TagField("How hard whoever is hit is thrown, compared with being carried off at the speed they were hit at.", Min = 0, Max = 10)]
+    public float PushScale { get; private set; } = 1.1f;
+
+    /// <summary>How many times the damage a hit at some speed does. 0 below the lowest speed that hurts.</summary>
+    public float FindScale(float speed)
+    {
+        if (speed < ImpactSpeed.Min || speed <= 0)
+        {
+            return 0;
+        }
+
+        float share = ImpactSpeed.Max > ImpactSpeed.Min ? Math.Clamp((speed - ImpactSpeed.Min) / (ImpactSpeed.Max - ImpactSpeed.Min), 0, 1) : 1;
+        return DamageScale.Min + (DamageScale.Max - DamageScale.Min) * share;
+    }
+
+    public override IEnumerable<(string Field, string Message)> FindWarnings()
+    {
+        if (ImpactSpeed.Max < ImpactSpeed.Min)
+        {
+            yield return ("impact_speed", "The second speed is lower than the first, so every hit that hurts at all hurts as much as it can.");
+        }
+    }
+}
+
 [Tag("globals", 1)]
 public sealed class GlobalsTag : Tag
 {
@@ -358,6 +405,12 @@ public sealed class GlobalsTag : Tag
 
     [TagField("Done every tick to whoever is falling that fast.")]
     public TagReference<DamageEffectTag> DistanceDamage { get; private set; }
+
+    [TagField("Done to whoever a vehicle runs into, as in Halo. How much of it depends on how hard they are hit, which the collision damage below says. With none, being run into never hurts.")]
+    public TagReference<DamageEffectTag> VehicleKilledUnitDamage { get; private set; }
+
+    [TagField("How hard a hit from a vehicle has to be to hurt, and how much. A vehicle can name its own. With none, being run into never hurts.")]
+    public TagReference<CollisionDamageTag> CollisionDamage { get; private set; }
 
     [TagField("Appears where a melee lands on something.")]
     public TagReference<EffectTag> MeleeHitEffect { get; private set; }

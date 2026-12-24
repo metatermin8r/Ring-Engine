@@ -14,6 +14,7 @@
   "non_combat_perception_time": 1,
   "surprise_distance": 4,
   "dive_from_grenade_chance": 0.8,
+  "notice_vehicle_chance": 0.8,
   "uncover_delay_time": [1, 2.5],
   "target_search_time": [15, 25],
   "pursuit_position_time": [1.5, 3],

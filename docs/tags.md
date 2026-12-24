@@ -34,10 +34,11 @@ they use.
 | `scenery` | Something that is part of a level and never moves |
 | `crate` | A loose object that can be moved around |
 | `biped`, `weapon`, `projectile`, `damage_effect`, `effect`, `device_machine` | See [the sandbox](sandbox.md) |
+| `vehicle`, `collision_damage` | Something to drive, and what it does to whoever it runs into. See [vehicles](vehicles.md). |
 | `actor`, `actor_variant` | How a character thinks, and its rank. See [actors](actors.md). |
 | `navmesh` | Where characters can walk in a level. [Generated](navigation.md), never edited by hand. |
 | `physics_settings` | Gravity, friction and similar values for a level |
-| `globals` | Values for the whole game: so far, what each difficulty changes, how far a fall hurts, and the kinds of marker scripts can show. See [the sandbox](sandbox.md). |
+| `globals` | Values for the whole game: so far, what each difficulty changes, how far a fall hurts, what being run over does, and the kinds of marker scripts can show. See [the sandbox](sandbox.md). |
 | `model` | A 3D shape and how its surfaces look, with its bones if it has any, made by importing |
 | `animation_graph` | A character's clips, slotted by what it is doing. See [animation](animation.md). |
 | `bitmap` | An image, made by importing |

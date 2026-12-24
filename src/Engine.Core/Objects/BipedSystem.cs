@@ -687,6 +687,7 @@ public sealed class BipedSystem
             return;
         }
 
+        (biped.LeftVehicle, biped.LeftVehicleAt) = (biped.Vehicle, _world.Tick);
         (biped.Vehicle, biped.Seat) = (DatumHandle.None, 0);
         (biped.Velocity, biped.IsOnGround, biped.AirStart) = (velocity, 0, _world.Tick);
         body.Position = place;
