@@ -8,5 +8,6 @@
   "category": "melee",
   "flags": [],
   "side_effect": "lethal_to_the_unsuspecting",
+  "damage_response": null,
   "modifiers": []
 }

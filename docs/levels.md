@@ -46,7 +46,8 @@ Triangles with no area are left out. Corners in the same place are joined.
 
 - **It is drawn** as any model is.
 - **Bipeds, crates and dropped weapons stand on it** and are stopped by it. It is one
-  fixed body in the physics, made before anything placed in the level.
+  fixed body in the physics, made before anything placed in the level, and one more for
+  each piece that can break.
 - **Shots, sight and explosions are stopped by it.** These are tested with our own code
   against its triangles, sorted into a grid when the level loads, and not by the physics
   library, so that two equally near surfaces always give the same answer: the level
@@ -54,9 +55,26 @@ Triangles with no area are left out. Corners in the same place are joined.
 - **Only the front of a face counts,** as in Halo. A wall is a shell and not a solid
   block, so something that did get inside one can come out, and is not held in.
 - **Characters find their way round it.** The pathfinding bakes it with the scenery.
-- **It is not an object.** It cannot be picked, moved or destroyed, and a hit on it
-  names no object. It never changes while a level runs, so nothing about it is in the
-  state block.
+- **It is not an object.** It cannot be picked or moved, and a hit on it names no
+  object. All that changes while a level runs is which of its glass has broken, and
+  that is one bit a piece in the state block. See [Glass](#glass).
+
+## Glass
+
+A piece of the level breaks if its material is marked for it. Open the level's model in
+Lifeworker, such as `levels/room/room.model`, and on the material set:
+
+| Field | Does |
+|---|---|
+| `breakable` | Pieces covered in it break when hit hard enough |
+| `see_through` | Characters see through it, though it stops them and their shots |
+| `opacity` | How solid a breakable piece looks. It is drawn in the material's `color` alone, with no image |
+
+Importing the level again keeps these. Each mesh in the file is one piece, so make each
+pane its own brush. A level can have 256 breakable pieces; any more stay solid. Where
+characters can walk is worked out with the glass in place and does not change when it
+breaks. How hard a hit it takes is `breakable_surface_vitality` in `globals`, and
+`breakable_surface_effect` appears where a piece breaks.
 
 ## Pathfinding and solid pieces
 
@@ -147,8 +165,9 @@ that, the level's own script has yet to run and will undo them.
 
 ## Not yet
 
-- **Marking a face** as drawn but not solid, see-through, invisible or stopping only the
-  player. Every face is drawn and stops everything. See `docs/open-questions.md`.
+- **Marking a face** as drawn but not solid, invisible or stopping only the player.
+  Apart from glass, every face is drawn and stops everything. See
+  `docs/open-questions.md`.
 - **Groups that move.** They are left out of the import.
 - **Lighting, portals, fog and weather.**
 - **Surface kinds,** for footsteps and impacts. Each triangle remembers its material, so

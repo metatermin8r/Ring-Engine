@@ -321,7 +321,8 @@ public sealed class TagTypes
         typeof(DialogueTag),
         typeof(PhysicsSettingsTag),
         typeof(GlobalsTag),
-        typeof(CollisionDamageTag));
+        typeof(CollisionDamageTag),
+        typeof(DamageResponseTag));
 
     public ImmutableArray<TagDefinition> All { get; }
 

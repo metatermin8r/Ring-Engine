@@ -43,6 +43,9 @@ public sealed class GameState
     /// <summary>The most markers that can point the player to places at once.</summary>
     public const int MaxNavpoints = 16;
 
+    /// <summary>The most pieces of a level that can break, as in Halo. Any more are solid for good.</summary>
+    public const int MaxBreakableSurfaces = 256;
+
     /// <summary>The most sounds started by scripts that can be playing at once.</summary>
     public const int MaxScriptSounds = 16;
 
@@ -74,7 +77,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 41;
+    private const int CurrentVersion = 43;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -91,7 +94,7 @@ public sealed class GameState
         // Physics comes last, because restoring it needs every object to be back already.
         _sections =
         [
-            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, ScriptSounds, LoopingSounds, Playbacks, _cinematic, Titles,
+            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, BrokenSurfaces, ScriptSounds, LoopingSounds, Playbacks, _cinematic, Titles,
             .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Conversations, DeviceGroups, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Devices.Sections, .. Vehicles.Sections,
             .. Scripts.Sections,
@@ -137,6 +140,9 @@ public sealed class GameState
 
     /// <summary>Markers that point the player to places.</summary>
     internal StateArray<NavpointData> Navpoints { get; } = new(MaxNavpoints);
+
+    /// <summary>One bit for each breakable piece of the level: set once it has broken.</summary>
+    internal StateArray<int> BrokenSurfaces { get; } = new(MaxBreakableSurfaces / 32);
 
     /// <summary>Sounds that scripts have started.</summary>
     internal StateArray<ScriptSoundData> ScriptSounds { get; } = new(MaxScriptSounds);

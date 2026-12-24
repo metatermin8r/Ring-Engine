@@ -153,7 +153,8 @@ its enemy the same way, but leave it its fear.
 seconds of someone else in the same encounter.
 
 **Rank.** A variant can have its own weapon, health, shield and damage. Actors reload, but
-never run out of ammunition.
+never run out of ammunition, and a weapon that heats up stops just short of overheating
+in their hands, as in Halo.
 
 **How deadly is it?** With the trooper's numbers, one guard usually needs about 10 seconds
 to kill a player who stands still, and 12 to 17 against one who keeps moving.

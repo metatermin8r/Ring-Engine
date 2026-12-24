@@ -152,7 +152,12 @@ public sealed class ActorSystem
     {
         ObjectData body = _world.Objects.Get(biped);
         ref ActorData actor = ref Actors[body.Details.Index];
-        actor = new ActorData { Variant = placement.Actor + 1, Vitality = 1 };
+        actor = new ActorData
+        {
+            Variant = placement.Actor + 1,
+            Vitality = 1,
+            HasNoGrenades = placement.Source is StartingLocation { GrenadeType: StartingGrenades.None } ? 1 : 0,
+        };
         MovePost(biped);
         ref BipedData data = ref _world.State.Bipeds.Get(body.Details);
         Renew(actor, ref data);
@@ -166,7 +171,9 @@ public sealed class ActorSystem
         (biped.Health, biped.Shield) = _world.Bipeds.FindVitality(biped.Object);
 
         // Every whole number in the range is equally likely.
-        biped.Grenades = (int)(grenades.Min + (grenades.Max - grenades.Min + 1) * _world.State.Random.NextUnit());
+        // The number is drawn even for one that starts with none, so that who has none never changes anyone else's luck.
+        int count = (int)(grenades.Min + (grenades.Max - grenades.Min + 1) * _world.State.Random.NextUnit());
+        biped.Grenades = actor.HasNoGrenades != 0 ? 0 : count;
     }
 
     /// <summary>Makes wherever a biped is now the place it belongs.</summary>

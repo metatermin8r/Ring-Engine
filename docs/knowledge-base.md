@@ -763,7 +763,7 @@ All simulation data lives in one fixed buffer made of fixed-capacity pools, and 
 - Add Halo CE’s “required for gameplay” flag to Ring’s effect tag, so an explosion’s damage never silently fails to spawn when the 256 slots are full; a flagged effect evicts an unflagged one in a fixed order. Determinism impact: a re-baseline only when a level first fills the pool. \[D\]
 - Ring’s 2,048 objects match Halo CE. Its 64 bipeds sit below Halo CE’s 256 actors but fit Bungie’s 20 to 25 actors a fight in Halo CE and about 40 in Reach, so keep 64 for now and give Flood-style swarms their own small pool, as Halo CE did, so infection forms never use biped slots. Pool sizes stay the developer’s call. \[D\]
 - Keep scenario limits as tag block maximum counts that Builder refuses past with a clear message. Do not copy Sapien’s fivefold editor allowance: Builder is the game, and a bigger editor pool would hide real overflows. Keep the check that placements plus the pool stay under the object maximum. \[D\]
-- Before Jolt’s 640 KB snapshot buffer overflows, collect garbage deterministically, the oldest loose dropped weapons and crates first in slot order and only those far from every player, judged from block state; then refuse new moving bodies rather than throw mid-save. \[D\]
+- Before Jolt’s 672 KB snapshot buffer overflows, collect garbage deterministically, the oldest loose dropped weapons and crates first in slot order and only those far from every player, judged from block state; then refuse new moving bodies rather than throw mid-save. \[D\]
 - Keep per-player-count throttles, like Halo 3’s and Reach’s throttle tag, wholly outside the block, since they change only what is drawn. \[D\]
 
 ## Main loop, fixed tick and determinism

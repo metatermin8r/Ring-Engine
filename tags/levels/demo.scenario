@@ -314,7 +314,9 @@
             {
               "position": [-3.5, 1, -8],
               "facing": 0,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             }
           ],
           "move_positions": [
@@ -351,7 +353,9 @@
             {
               "position": [3.5, 1, -8],
               "facing": 180,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             }
           ],
           "move_positions": [
@@ -394,17 +398,23 @@
             {
               "position": [0, 1, -12],
               "facing": 180,
-              "actor_type": 1
+              "actor_type": 1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             },
             {
               "position": [-2.5, 1, -11],
               "facing": 180,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             },
             {
               "position": [2.5, 1, -11],
               "facing": 180,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             }
           ],
           "move_positions": []
@@ -434,27 +444,37 @@
             {
               "position": [-2, 1, -17.4],
               "facing": 180,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             },
             {
               "position": [2, 1, -17.4],
               "facing": 180,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             },
             {
               "position": [0, 1, -18.4],
               "facing": 180,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             },
             {
               "position": [-4, 1, -18],
               "facing": 180,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             },
             {
               "position": [4, 1, -18],
               "facing": 180,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             }
           ],
           "move_positions": []
@@ -649,17 +669,23 @@
             {
               "position": [-4, 1, 9],
               "facing": 0,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             },
             {
               "position": [0, 1, 11],
               "facing": 0,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             },
             {
               "position": [3, 1, 12],
               "facing": 0,
-              "actor_type": -1
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
             }
           ],
           "move_positions": []

@@ -46,7 +46,7 @@ unusable.
 
 ## The state block
 
-It is 1,157 KB, always, however busy the level is:
+It is 1,192 KB, always, however busy the level is:
 
 | Part | Holds | Size |
 |---|---|---|
@@ -55,7 +55,7 @@ It is 1,157 KB, always, however busy the level is:
 | Navigation | Where each of the 64 bipeds is going, and how far it has got with a jump, a lift or a switch | 19 KB |
 | Actors | What each of the 64 bipeds thinks and remembers, what there is to hear, what was just said, how each squad, platoon and encounter is doing, which sides are joined, how each conversation is going, and what scripts have ordered each to do | 152 KB |
 | Scripts | See [RingScript](ringscript.md) | 210 KB |
-| Physics | Up to 512 crates and dropped weapons moving at once | 640 KB |
+| Physics | Up to 512 crates and dropped weapons moving at once, and the 256 pieces of a level that can break | 672 KB |
 
 **Places that are remembered ride with what they are on.** Every place the block keeps
 from one tick to the next is a *framed position*, as in Halo 2: a point in some object's

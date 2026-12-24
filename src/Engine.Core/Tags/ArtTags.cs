@@ -222,6 +222,15 @@ public sealed class ModelMaterial : TagStruct
     [TagField("Tints the emission image, or with no image makes the whole surface glow this color. Black for no glow.")]
     public TagColor EmissionColor { get; private set; } = new(0, 0, 0);
 
+    [TagField("In a level's walls: a piece covered in this breaks when it is hit hard enough, as Halo's glass does, and is gone until the level starts again. Each mesh of the level is one piece.")]
+    public bool Breakable { get; private set; }
+
+    [TagField("In a level's walls: characters can see through this, though it stops them and their shots.")]
+    public bool SeeThrough { get; private set; }
+
+    [TagField("How solid a breakable piece looks, where 1 hides what is behind it. It is drawn in the material's color alone.", Min = 0, Max = 1)]
+    public float Opacity { get; private set; } = 1;
+
     /// <summary>True if the surface glows at all.</summary>
     public bool Glows => EmissionColor.Red > 0 || EmissionColor.Green > 0 || EmissionColor.Blue > 0;
 }

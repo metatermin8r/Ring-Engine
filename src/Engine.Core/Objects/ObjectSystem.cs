@@ -311,7 +311,11 @@ public sealed class ObjectSystem
         {
             Placement? source = placement < 0 ? null : _world.Level.Placements[placement];
             var variant = source is { Actor: >= 0 } ? (ActorVariantTag)_world.Level.Actors[source.Value.Actor].Tag : null;
-            _world.Bipeds.Equip(handle, variant?.Weapon.Slot);
+            // What its starting location gives it comes before what its rank does, and that before what its body comes with.
+            ScenarioTag scenario = _world.Level.Scenario;
+            TagSlot? given = variant is not null && source!.Value.Source is StartingLocation { InitialWeapon: >= 0 } start
+                && start.InitialWeapon < scenario.WeaponPalette.Count ? scenario.WeaponPalette[start.InitialWeapon].Weapon.Slot : null;
+            _world.Bipeds.Equip(handle, given is not null && _world.Level.HasDefinition(given) ? given : variant?.Weapon.Slot);
             if (variant is not null)
             {
                 _world.Actors.Start(handle, source!.Value);

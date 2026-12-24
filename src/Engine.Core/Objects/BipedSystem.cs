@@ -526,7 +526,7 @@ public sealed class BipedSystem
         biped.LastHurt = wasFelt ? _world.Tick : biped.LastHurt;
         if (wasFelt && handle == _world.State.Player.Biped)
         {
-            _world.Hud.NoteHurt(_world.Objects.Get(handle).Position, biped, hit);
+            _world.Hud.NoteHurt(_world.Objects.Get(handle).Position, biped, hit, biped.Shield < shieldBefore, isFriendly);
         }
 
         if (wasFelt)
@@ -1348,10 +1348,25 @@ public sealed class BipedSystem
             MakeEffect(weaponTag.EmptyEffect);
         }
 
-        if (!pullsTrigger || isEmpty || _world.Tick < weapon.NextShot
+        // One that has overheated will not fire until it has cooled far enough.
+        (float heat, bool isOverheated) = FindHeat(weapon, weaponTag);
+        if (!pullsTrigger || isEmpty || isOverheated || _world.Tick < weapon.NextShot
             || weaponTag.Projectile.Slot is not TagSlot projectile)
         {
             return;
+        }
+
+        if (weaponTag.HeatGeneratedPerRound > 0)
+        {
+            // An actor's weapon stops just short of overheating, as in Halo, so it never has to wait for it.
+            heat += weaponTag.HeatGeneratedPerRound;
+            bool overheats = mind is null && heat >= weaponTag.OverheatedThreshold;
+            heat = Math.Min(heat, overheats ? 1 : Math.Max(weaponTag.OverheatedThreshold - 0.001f, 0));
+            (weapon.Heat, weapon.HeatTick, weapon.IsOverheated) = (heat, _world.Tick, overheats ? 1 : 0);
+            if (overheats)
+            {
+                MakeEffect(weaponTag.OverheatedEffect);
+            }
         }
 
         weapon.Rounds -= weaponTag.Magazine > 0 ? 1 : 0;
@@ -1565,6 +1580,8 @@ public sealed class BipedSystem
         _world.Actors.MakeNoise(NoiseVolume.Medium, struck.Point, biped.Object, isAtSource: false);
         if (struck.Handle.IsNone)
         {
+            // A wall of the level, or a piece of it that a blow can break.
+            _world.Breakables.Hurt(struck.Surface, damage.DamageUpperBound.Min);
             return;
         }
 
@@ -1687,6 +1704,12 @@ public sealed class BipedSystem
         _world.Physics.Remove(weapon);
         _world.State.Weapons.Get(_world.Objects.Get(weapon).Details).Owner = owner;
     }
+
+    /// <summary>How hot a weapon is right now, from 0 to 1, and whether it is overheated and so will not fire.</summary>
+    public (float Heat, bool IsOverheated) FindHeat(in WeaponData weapon, WeaponTag tag) =>
+        tag.HeatGeneratedPerRound <= 0
+            ? (0, false)
+            : tag.FindHeat(weapon.Heat, weapon.IsOverheated != 0, (_world.Tick - weapon.HeatTick) * EngineInfo.SecondsPerTick);
 
     private void Drop(ref BipedData biped, DatumHandle weapon, Vector3 velocity)
     {

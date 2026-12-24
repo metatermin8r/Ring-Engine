@@ -132,9 +132,14 @@ public sealed class LevelRenderer : IDisposable
         DatumHandle self = player?.Biped ?? DatumHandle.None;
         BipedData? body = self.IsNone ? null : world.Bipeds.Get(self);
         // The level's walls and floors never move, so they are drawn once, where they were made.
-        if (world.Level.Scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag { Model: { Slot.State: TagState.Loaded, Tag: ModelTag walls } } })
+        ModelTag? level = world.Level.Scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag { Model: { Slot.State: TagState.Loaded, Tag: ModelTag walls } } }
+            ? walls : null;
+        if (level is not null)
         {
-            DrawModel(walls, _bones, Matrix.Identity);
+            // Its breakable pieces are left out here, and drawn after everything else, so that what is behind them shows through.
+            _isDrawingLevel = true;
+            DrawModel(level, _bones, Matrix.Identity);
+            _isDrawingLevel = false;
         }
 
         (ModelTag Hands, Playing Playing)? arms = player?.FindFirstPerson();
@@ -182,6 +187,11 @@ public sealed class LevelRenderer : IDisposable
             }
 
             DrawObject(clock, handle, definition.Tag, look, isMissing: definition.State != TagState.Loaded);
+        }
+
+        if (level is not null && world.Level.Structure is StructureGrid grid)
+        {
+            DrawBreakables(world, grid, level);
         }
 
         _particles.Draw(clock, view, projection);
@@ -533,12 +543,87 @@ public sealed class LevelRenderer : IDisposable
             * Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
     }
 
+    // True while the level's own walls are being drawn, whose breakable pieces are drawn apart.
+    private bool _isDrawingLevel;
+
+    // The corners of each breakable piece of the level last drawn, ready to draw.
+    private StructureGrid? _panesOf;
+    private VertexPositionNormalTexture[][] _panes = [];
+
+    /// <summary>
+    /// Draws the pieces of the level that can break and have not, in their material's
+    /// color and as solid as it says, over what is behind them. A piece that has
+    /// broken is not drawn at all. They are drawn from the level's collision and not
+    /// its model, since that is what knows which piece is which.
+    /// </summary>
+    private void DrawBreakables(World world, StructureGrid grid, ModelTag model)
+    {
+        if (grid.Surfaces.IsEmpty)
+        {
+            return;
+        }
+
+        if (_panesOf != grid)
+        {
+            _panes = new VertexPositionNormalTexture[grid.Surfaces.Length][];
+            for (int i = 0; i < _panes.Length; i++)
+            {
+                var corners = new VertexPositionNormalTexture[grid.Surfaces[i].Triangles.Length * 3];
+                for (int t = 0; t < grid.Surfaces[i].Triangles.Length; t++)
+                {
+                    (System.Numerics.Vector3 a, System.Numerics.Vector3 b, System.Numerics.Vector3 c) = grid.GetCorners(grid.Surfaces[i].Triangles[t]);
+                    var normal = (Vector3)System.Numerics.Vector3.Normalize(System.Numerics.Vector3.Cross(b - a, c - a));
+                    corners[t * 3] = new VertexPositionNormalTexture(a, normal, Vector2.Zero);
+                    corners[t * 3 + 1] = new VertexPositionNormalTexture(b, normal, Vector2.Zero);
+                    corners[t * 3 + 2] = new VertexPositionNormalTexture(c, normal, Vector2.Zero);
+                }
+
+                _panes[i] = corners;
+            }
+
+            _panesOf = grid;
+        }
+
+        // Both sides, blended over what is there, and hiding nothing that is drawn afterwards.
+        RasterizerState before = _device.RasterizerState;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _device.BlendState = BlendState.NonPremultiplied;
+        _device.DepthStencilState = DepthStencilState.DepthRead;
+        _effect.World = Matrix.Identity;
+        _effect.TextureEnabled = false;
+        _effect.Texture = null;
+        for (int i = 0; i < _panes.Length; i++)
+        {
+            int material = grid.Surfaces[i].Material;
+            if (world.Breakables.IsBroken(i) || _panes[i].Length == 0 || (uint)material >= (uint)model.Materials.Count)
+            {
+                continue;
+            }
+
+            TagColor color = model.Materials[material].Color;
+            _effect.DiffuseColor = new Vector3(color.Red, color.Green, color.Blue);
+            _effect.Alpha = Math.Clamp(model.Materials[material].Opacity, 0, 1);
+            _effect.CurrentTechnique.Passes[0].Apply();
+            _device.DrawUserPrimitives(PrimitiveType.TriangleList, _panes[i], 0, _panes[i].Length / 3);
+        }
+
+        _effect.Alpha = 1;
+        _device.RasterizerState = before;
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
+    }
+
     private void DrawParts(ModelTag model, Mesh mesh)
     {
         foreach (ModelPart part in model.Parts)
         {
             Color color = Color.White;
             BitmapTag? bitmap = null;
+            if (_isDrawingLevel && part.Material >= 0 && part.Material < model.Materials.Count && model.Materials[part.Material].Breakable)
+            {
+                continue;
+            }
+
             if (part.Material >= 0 && part.Material < model.Materials.Count)
             {
                 ModelMaterial material = model.Materials[part.Material];

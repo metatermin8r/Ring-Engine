@@ -80,6 +80,7 @@ public sealed class StructureTests : IDisposable
         var accessors = new List<string>();
         var nodes = new List<string>();
         var shapes = new List<string>();
+        bool hasGlass = meshes.Any(mesh => mesh.Name.StartsWith("glass", StringComparison.Ordinal));
         foreach ((string meshName, var boxes) in meshes)
         {
             var corners = new List<float>();
@@ -105,7 +106,9 @@ public sealed class StructureTests : IDisposable
             float[] highs = [.. Enumerable.Range(0, 3).Select(axis => Enumerable.Range(0, corners.Count / 3).Max(i => corners[i * 3 + axis]))];
             string Numbers(float[] values) => string.Join(',', values.Select(value => value.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
             accessors.Add($"{{\"bufferView\":{views.Count - 1},\"componentType\":5126,\"count\":{corners.Count / 3},\"type\":\"VEC3\",\"min\":[{Numbers(lows)}],\"max\":[{Numbers(highs)}]}}");
-            shapes.Add($"{{\"name\":\"{meshName}\",\"primitives\":[{{\"attributes\":{{\"POSITION\":{accessors.Count - 1}}}}}]}}");
+            // A level with glass in it has two materials, and every mesh whose name starts with "glass" is covered in the second.
+            string material = hasGlass ? $",\"material\":{(meshName.StartsWith("glass", StringComparison.Ordinal) ? 1 : 0)}" : "";
+            shapes.Add($"{{\"name\":\"{meshName}\",\"primitives\":[{{\"attributes\":{{\"POSITION\":{accessors.Count - 1}}}{material}}}]}}");
             nodes.Add($"{{\"name\":\"{meshName}\",\"mesh\":{shapes.Count - 1}}}");
         }
 
@@ -113,6 +116,7 @@ public sealed class StructureTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, $"{{\"asset\":{{\"version\":\"2.0\"}},\"scene\":0,\"scenes\":[{{\"nodes\":[{string.Join(',', Enumerable.Range(0, nodes.Count))}]}}],"
             + $"\"nodes\":[{string.Join(',', nodes)}],\"meshes\":[{string.Join(',', shapes)}],"
+            + (hasGlass ? "\"materials\":[{\"name\":\"wall\"},{\"name\":\"glass\"}]," : "")
             + $"\"buffers\":[{{\"byteLength\":{bytes.Count},\"uri\":\"data:application/octet-stream;base64,{Convert.ToBase64String([.. bytes])}\"}}],"
             + $"\"bufferViews\":[{string.Join(',', views)}],\"accessors\":[{string.Join(',', accessors)}]}}");
         return file;
@@ -142,21 +146,21 @@ public sealed class StructureTests : IDisposable
         var library = new TagLibrary(empty, TagTypes.Engine);
         ImportResult result = Importer.ImportLevel(library, File_, Room, Source);
         Assert.Equal(
-            ["levels/room/floor_concrete.bitmap", "levels/room/wall_plaster.bitmap", "levels/room/metal_plate.bitmap",
+            ["levels/room/floor_concrete.bitmap", "levels/room/wall_plaster.bitmap", "levels/room/metal_plate.bitmap", "levels/room/glass.bitmap",
                 Room + ".model", Room + ".structure", Room + ".scenario", Room + ".navmesh"],
             result.Tags);
 
-        // Twelve brushes of the thirteen: eleven boxes of twelve triangles and a ramp of eight.
+        // Thirteen brushes of the fourteen: twelve boxes of twelve triangles and a ramp of eight.
         var structure = (StructureTag)library.Load(Room + ".structure")!.Tag;
         Assert.Null(structure.FindDataProblem());
-        Assert.Equal((12, 140, Source), (structure.PieceCount, structure.TriangleCount, structure.Source));
+        Assert.Equal((13, 152, Source), (structure.PieceCount, structure.TriangleCount, structure.Source));
         AssertNear(new Vector3(17, 4.5f, 21.5f), structure.Size);
         Assert.Equal(0, structure.PieceStarts[0]);
         Assert.Equal(12, structure.PieceStarts[1]);
 
         // Corners in the same place are one corner. A box has eight however its faces were written,
-        // and where two brushes touch at a corner they share it. Written out a face at a time there are 548.
-        Assert.Equal(78, structure.VertexCount);
+        // and where two brushes touch at a corner they share it. Written out a face at a time there are 572.
+        Assert.Equal(86, structure.VertexCount);
 
         // The group that moves was left out, and the import says which.
         string warning = Assert.Single(result.Warnings);
@@ -165,9 +169,12 @@ public sealed class StructureTests : IDisposable
         // What is drawn is an ordinary model, with the materials' names exactly as the file has them.
         var model = (ModelTag)library.Load(Room + ".model")!.Tag;
         Assert.Same(model, structure.Model.Tag);
-        Assert.Equal(["floor_concrete", "wall_plaster", "metal_plate"], model.Materials.Select(material => material.Name));
-        Assert.Equal(140, model.TriangleCount);
-        Assert.All(structure.Triangles.ToArray(), triangle => Assert.InRange(triangle.Material, 0, 2));
+        Assert.Equal(["floor_concrete", "wall_plaster", "metal_plate", "glass"], model.Materials.Select(material => material.Name));
+        Assert.Equal(152, model.TriangleCount);
+        Assert.All(structure.Triangles.ToArray(), triangle => Assert.InRange(triangle.Material, 0, 3));
+
+        // Nothing breaks until someone marks a material as breakable in the level's model.
+        Assert.Empty(structure.Grid!.Surfaces);
         Assert.Equal(1, structure.Triangles[12 * 2].Material);
 
         // And the level was made, since there was none, as Halo's Tool makes one.
@@ -191,7 +198,7 @@ public sealed class StructureTests : IDisposable
         Assert.Equal(before.Player.Slot, after.Player.Slot);
         Assert.Equal((before.Encounters.Count, before.Crates.Count), (after.Encounters.Count, after.Crates.Count));
         Assert.Contains(Room + ".navmesh", result.Tags);
-        Assert.Equal(140, Structure.TriangleCount);
+        Assert.Equal(152, Structure.TriangleCount);
 
         // A level can be named, and one that has other geometry keeps it.
         File.Copy(Path.Combine(_folder, "tags", "levels", "demo.scenario"), Path.Combine(_folder, "tags", "levels", "other.scenario"));
@@ -273,6 +280,150 @@ public sealed class StructureTests : IDisposable
         StructureGrid grid = structure.Grid!;
         Assert.Equal(3.6f, grid.Cast(new Vector3(6, 1.5f, 6), Vector3.UnitX, 100)!.Value.Distance, 3);
         Assert.Equal(2, grid.Cast(new Vector3(0, 1.5f, 6), Vector3.UnitX, 100)!.Value.Distance, 3);
+    }
+
+    // ---- Pieces that break ----
+
+    /// <summary>
+    /// Imports a level with a floor, a pane of glass standing across it and a small glass
+    /// platform in the air with a crate on it, and marks the glass as breakable and
+    /// see-through, as someone would in Lifeworker.
+    /// </summary>
+    private World StartWithGlass(out TagLibrary library)
+    {
+        string file = WriteLevelFile(
+            "glass",
+            ("floor", [(new Vector3(-10, -0.5f, -10), new Vector3(10, 0, 10), false)]),
+            ("glass_pane", [(new Vector3(-10, 0, -0.1f), new Vector3(10, 3, 0.1f), false)]),
+            ("glass_platform", [(new Vector3(4, 2, 4), new Vector3(6, 2.2f, 6), false)]));
+        Importer.ImportLevel(_library, file, "levels/glass/glass", "levels/glass.gltf");
+        string model = Path.Combine(_folder, "tags", "levels", "glass", "glass.model");
+        var tag = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(model))!;
+        System.Text.Json.Nodes.JsonNode glass = tag["materials"]!.AsArray().Single(material => (string?)material!["name"] == "glass")!;
+        (glass["breakable"], glass["see_through"], glass["opacity"]) = (true, true, 0.3);
+        File.WriteAllText(model, tag.ToJsonString());
+        File.WriteAllText(Path.Combine(_folder, "tags", "levels", "glass", "play.scenario"), """
+            {
+              "tag": "scenario", "version": 2,
+              "physics": "globals/default.physics_settings",
+              "structure": "levels/glass/glass.structure",
+              "player": "objects/characters/trooper/trooper.biped",
+              "player_starts": [ { "position": [0, 0.95, 5], "rotation": [0, 0, 0] } ],
+              "crate_palette": [ { "crate": "objects/crate/crate.crate" } ],
+              "crates": [ { "name": "box", "palette": 0, "position": [5, 2.7, 5], "rotation": [0, 0, 0] } ]
+            }
+            """);
+        library = new TagLibrary(Path.Combine(_folder, "tags"), TagTypes.Engine);
+        return new World(Level.Load(library.Load("levels/glass/play.scenario")!), new ScriptLog());
+    }
+
+    private static DatumHandle FindCrate(World world)
+    {
+        foreach (DatumHandle handle in world.Objects)
+        {
+            if (world.Objects.Get(handle).Type == ObjectType.Crate)
+            {
+                return handle;
+            }
+        }
+
+        return DatumHandle.None;
+    }
+
+    [Fact]
+    public void Glass_StopsShotsAndPeopleButNotSight_UntilAShotBreaksIt()
+    {
+        using World world = StartWithGlass(out _);
+        Assert.Equal(2, world.Breakables.Surfaces.Length);
+        Assert.Equal(new Vector3(0, 1.5f, 0), world.Breakables.Surfaces[0].Middle);
+        var eye = new Vector3(0, 1.5f, 5);
+
+        // A shot stops at the pane, and so would a blow. Someone looking sees straight through it.
+        RayHit shot = RayCaster.Cast(world, eye, -Vector3.UnitZ, 20, RayTarget.Solid)!.Value;
+        Assert.Equal((4.9f, 0, true), (MathF.Round(shot.Distance, 3), shot.Surface, shot.IsStructure));
+        Assert.Null(RayCaster.Cast(world, eye, -Vector3.UnitZ, 20, RayTarget.Sight));
+        Assert.Equal(-1, RayCaster.Cast(world, eye, -Vector3.UnitY, 20, RayTarget.Solid)!.Value.Surface);
+
+        // It stops whoever walks into it.
+        PlayerInput forward = PlayerInput.From(new Vector2(0, 1), 0, 0, PlayerButtons.None);
+        for (int i = 0; i < 150; i++)
+        {
+            world.Update(forward);
+        }
+
+        Assert.True(world.Objects.Get(world.Player.Biped).Position.Z > 0.3f);
+        Assert.False(world.Breakables.IsBroken(0));
+
+        // Less than it takes does nothing, however often. A rifle shot is enough, and then it is not there.
+        Assert.False(world.Breakables.Hurt(0, world.Level.Globals.BreakableSurfaceVitality - 1));
+        for (int i = 0; i < 20 && !world.Breakables.IsBroken(0); i++)
+        {
+            world.Update(PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.Fire));
+        }
+
+        Assert.True(world.Breakables.IsBroken(0));
+        Assert.False(world.Breakables.IsBroken(1));
+        Assert.Null(RayCaster.Cast(world, eye + new Vector3(3, 0, 0), -Vector3.UnitZ, 20, RayTarget.Solid));
+        for (int i = 0; i < 150; i++)
+        {
+            world.Update(forward);
+        }
+
+        Assert.True(world.Objects.Get(world.Player.Biped).Position.Z < -2);
+
+        // Starting the level again mends it.
+        world.Reset(0);
+        Assert.False(world.Breakables.IsBroken(0));
+        Assert.NotNull(RayCaster.Cast(world, eye + new Vector3(3, 0, 0), -Vector3.UnitZ, 20, RayTarget.Solid));
+    }
+
+    [Fact]
+    public void WhatRestsOnGlass_FallsWhenItBreaks_AndASnapshotPutsBothBack()
+    {
+        using World world = StartWithGlass(out TagLibrary library);
+        DatumHandle crate = FindCrate(world);
+        for (int i = 0; i < 180; i++)
+        {
+            world.Update();
+        }
+
+        // The crate lies on the platform, asleep.
+        Assert.Equal(2.7f, world.Objects.Get(crate).Position.Y, 1);
+        var snapshot = new byte[world.SnapshotSize];
+        world.Save(snapshot);
+
+        // A grenade's blast near the platform breaks it and not the pane, which is too far off.
+        var blast = (DamageEffectTag)library.Load("objects/weapons/grenade/frag.damage_effect")!.Tag;
+        Damage.Explode(world, blast, new Vector3(5, 0.5f, 8), 1, DatumHandle.None, Team.None);
+        Assert.True(world.Breakables.IsBroken(1));
+        Assert.False(world.Breakables.IsBroken(0));
+        for (int i = 0; i < 180; i++)
+        {
+            world.Update();
+        }
+
+        Assert.True(world.Objects.Get(crate).Position.Y < 1.2f, $"The crate is still at {world.Objects.Get(crate).Position}.");
+        ulong fallen = world.Checksum();
+
+        // Back at the snapshot the platform is whole and the crate is on it, and stays there.
+        Assert.True(world.TryRestore(snapshot));
+        Assert.False(world.Breakables.IsBroken(1));
+        for (int i = 0; i < 60; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Equal(2.7f, world.Objects.Get(crate).Position.Y, 1);
+
+        // And the same thing done again from there ends the same.
+        Assert.True(world.TryRestore(snapshot));
+        Damage.Explode(world, blast, new Vector3(5, 0.5f, 8), 1, DatumHandle.None, Team.None);
+        for (int i = 0; i < 180; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Equal(fallen, world.Checksum());
     }
 
     [Fact]
@@ -703,7 +854,7 @@ public sealed class StructureTests : IDisposable
     public void ADamagedStructure_IsReported_AndTheLevelStillLoads()
     {
         string file = Path.Combine(_folder, "tags", "levels", "room", "room.structure");
-        File.WriteAllText(file, File.ReadAllText(file).Replace("\"triangle_count\": 140", "\"triangle_count\": 141", StringComparison.Ordinal));
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"triangle_count\": 152", "\"triangle_count\": 153", StringComparison.Ordinal));
         var library = new TagLibrary(Path.Combine(_folder, "tags"), TagTypes.Engine);
         var structure = (StructureTag)library.Load(Room + ".structure")!.Tag;
         Assert.Contains("Import the level again", structure.FindDataProblem(), StringComparison.Ordinal);

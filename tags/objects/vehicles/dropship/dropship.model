@@ -8,49 +8,70 @@
       "color": [0.316, 0.359, 0.295],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "deck",
       "color": [0.452, 0.473, 0.504],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "stripe",
       "color": [0.952, 0.606, 0.13],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "dark",
       "color": [0.096, 0.108, 0.13],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "lamp",
       "color": [1, 0.874, 0.726],
       "bitmap": null,
       "emission": null,
-      "emission_color": [1, 0.874, 0.726]
+      "emission_color": [1, 0.874, 0.726],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "port light",
       "color": [1, 0.13, 0.073],
       "bitmap": null,
       "emission": null,
-      "emission_color": [1, 0.13, 0.073]
+      "emission_color": [1, 0.13, 0.073],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "starboard light",
       "color": [0.13, 1, 0.241],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0.13, 1, 0.241]
+      "emission_color": [0.13, 1, 0.241],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     }
   ],
   "parts": [

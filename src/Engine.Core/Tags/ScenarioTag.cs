@@ -1294,6 +1294,16 @@ public sealed class Squad : TagStruct
     public int FindMostSize() => Math.Max(FindSize(Difficulty.Normal), FindSize(Difficulty.Impossible));
 }
 
+/// <summary>What an actor has for grenades when a starting location says. Other kinds of grenade can join this list when there are any.</summary>
+public enum StartingGrenades
+{
+    /// <summary>What its actor comes with.</summary>
+    Default,
+
+    /// <summary>None at all.</summary>
+    None,
+}
+
 public sealed class StartingLocation : TagStruct, IPlacement
 {
     public StartingLocation()
@@ -1314,6 +1324,12 @@ public sealed class StartingLocation : TagStruct, IPlacement
 
     [TagField("Makes this one a different actor from the rest of its squad. -1 for the same.", IndexOf = nameof(ScenarioTag.ActorPalette))]
     public int ActorType { get; private set; } = -1;
+
+    [TagField("Gives whoever starts here this weapon instead of its own, as in Halo 2. -1 for its own.", IndexOf = nameof(ScenarioTag.WeaponPalette))]
+    public int InitialWeapon { get; private set; } = -1;
+
+    [TagField("What whoever starts here has for grenades, as in Halo 2.")]
+    public StartingGrenades GrenadeType { get; private set; }
 
     string IPlacement.Name => "";
 

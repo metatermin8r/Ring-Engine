@@ -8,21 +8,30 @@
       "color": [0.295, 0.369, 0.263],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "suit",
       "color": [0.096, 0.108, 0.13],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "visor",
       "color": [1, 0.706, 0.241],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     }
   ],
   "parts": [

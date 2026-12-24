@@ -260,6 +260,19 @@ internal sealed class TestLevel : IDisposable
         });
     }
 
+    /// <summary>Changes one field of one of a squad's starting locations, by the name it has in files.</summary>
+    public void SetStartingLocation(string encounter, string squad, int location, string field, object value)
+    {
+        TagField squads = Field("encounters").Element!.Fields.First(field => field.Name == "squads");
+        TagField locations = squads.Element!.Fields.First(field => field.Name == "starting_locations");
+        var block = (ITagBlock)locations.Get(
+            ((ScenarioTag)_document.Slot.Tag).Encounters.First(element => element.Name == encounter).Squads.First(element => element.Name == squad));
+        SetSquad(encounter, squad, "starting_locations", TagEdits.Replace(block, location, TagEdits.Set(locations.Element!, block[location], field, value)));
+    }
+
+    /// <summary>The place of a weapon in the level's weapon palette, adding it if need be.</summary>
+    public int FindWeaponPaletteEntry(string path) => FindPaletteEntry("weapon_palette", path);
+
     /// <summary>Changes one field of an encounter, by the name it has in files. Adds the encounter if need be.</summary>
     public void SetEncounter(string encounter, string field, object value) =>
         ChangeEncounter(encounter, element => TagEdits.Set(Field("encounters").Element!, element, field, value));

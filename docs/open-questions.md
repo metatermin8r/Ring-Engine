@@ -878,6 +878,67 @@ constitution if it needs it, then delete the entry here.
     and screen flash of a damage effect, and Halo's aim kick from a big hit. A
     flashlight's beam needs real lights, which wait on the shader decision.
   - *The state block* is still 1,157 KB. Its version is 41.
+- **Review of AI weapon handling.** Made without the developer, on 2026-12-24. The
+  three things decided on 2026-12-21 are in; trading and picking up weapons still wait.
+  - *Never running out* was built already.
+  - *Heat is new for every weapon,* players' included, since heat stopping at the
+    overheat point means nothing without it. The fields are Halo: Combat Evolved's:
+    `heat_generated_per_round`, `overheated_threshold`, `heat_recovery_threshold` and
+    `heat_loss_per_second`, with Halo 3's `overheated_heat_loss_per_second` and an
+    `overheated_effect`. Not built: Halo's heat detonation, battery age and misfires.
+  - *An actor's weapon stops a thousandth short of overheating,* so it never waits.
+  - *Heat is written down only when a shot is fired,* with the tick, and worked out
+    from that. So a weapon on the ground cools with nothing looking at it.
+  - *The dropship's gun now heats up,* to have one weapon that does: 0.06 a shot,
+    cooling 0.15 a second. Is that the weapon you would have chosen?
+  - *A starting location gets `initial_weapon`,* an entry of the level's weapon
+    palette, as in Halo 2. Halo 2 also has a second weapon; ours does not.
+  - *`grenade_type` is `default` or `none`.* Halo 2's is a list of its kinds of
+    grenade. Here a body or a rank names one grenade, so there are no kinds to list
+    yet. `none` survives `ai_renew`.
+- **Review of damage responses.** Made without the developer, on 2026-12-24.
+  - *The tag is Halo 3's idea with fewer parts:* a list of responses, each for
+    shielded hits, unshielded hits or all, with a screen flash and a camera shake.
+    Left out: rumble, since there are no controllers; Halo's flash types (lighten,
+    darken, invert and so on), since the display can only lay a color over the
+    picture; the fade curve; the directional flash; and the camera impulse.
+  - *The level notes one response at a time,* in the state block: which, when, and
+    whether it landed on a shield. The flash and shake are drawn from that note.
+  - *Which wins is Halo: Combat Evolved's rule:* a new one takes over unless the one
+    showing has a higher priority and longer left than the new one lasts.
+  - *The shake is not random.* It is three wobbles that never line up, so the same
+    moment always looks the same. Halo draws it from a generator of its own.
+  - *Default tags:* `globals/hit`, `globals/blast` for the grenade and a vehicle
+    blowing up, and `globals/friendly_fire`. The numbers are a first guess.
+  - *The red at the top and bottom* for a hit with no direction is still there, on
+    top of the flash. With responses in, should it go?
+  - *Not built:* the jolt to aim from a big hit. The view owns where the player
+    looks, so it needs the level to keep an offset that the view adds.
+- **Review of breakable glass.** Made without the developer, on 2026-12-24. The design
+  was decided on 2026-12-20.
+  - *What is breakable is a flag on the level model's material,* set in Lifeworker and
+    kept by an import. How a face is marked in Ptah is still parked, and nothing here
+    reads a name. `see_through` is the flag decided on 2026-12-20, added with it.
+  - *A piece is one mesh of the level,* or as much of it as is in a breakable material.
+  - *One number for every breakable piece:* `breakable_surface_vitality` in `globals`,
+    8, which a rifle shot of 9 breaks. The decision says health comes from the
+    material through `globals`; with one kind of breakable material there is one
+    number. It becomes a list when surfaces have kinds.
+  - *Damage is not added up.* One hit must do it all, as the one bit a piece has
+    allows. Damage modifiers do not apply: glass is not one of the six materials.
+  - *A blast is measured to the box around the piece,* and counts its least damage
+    at that distance, so no random number is spent on glass.
+  - *Glass is drawn in its material's color, see-through by `opacity`,* from the
+    level's collision and not its model, because that is what knows which piece is
+    which. So glass has no image on it.
+  - *Physics:* each piece is its own body, numbered after the level's. A broken one
+    moves to a layer that touches nothing. Jolt's saved state does not say which
+    layer, so it is set again from the bits after every restore.
+  - *The physics part of the state block grew from 640 to 672 KB* to have room for
+    256 more bodies, so the block is now 1,192 KB. Its version is 43.
+  - *The test room has a window* on its low wall, so that there is glass to try.
+  - *Not built:* shards or a sound of its own (it uses `breakable_surface_effect`,
+    which is empty), glass on objects, and Builder showing which pieces break.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

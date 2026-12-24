@@ -8,28 +8,40 @@
       "color": [0.359, 0.421, 0.295],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "frame",
       "color": [0.119, 0.13, 0.153],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "stripe",
       "color": [0.952, 0.606, 0.13],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "tyre",
       "color": [0.049, 0.049, 0.061],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     }
   ],
   "parts": [

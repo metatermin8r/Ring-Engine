@@ -1,0 +1,26 @@
+{
+  "tag": "damage_response",
+  "version": 1,
+  "responses": [
+    {
+      "response_type": "shielded",
+      "screen_flash_color": [0.55, 0.8, 1],
+      "screen_flash_maximum_intensity": 0.14,
+      "screen_flash_duration": 0.25,
+      "screen_flash_priority": "low",
+      "camera_shake_duration": 0.15,
+      "camera_shake_random_translation": 0.006,
+      "camera_shake_random_rotation": 0.35
+    },
+    {
+      "response_type": "unshielded",
+      "screen_flash_color": [1, 0.15, 0.1],
+      "screen_flash_maximum_intensity": 0.22,
+      "screen_flash_duration": 0.35,
+      "screen_flash_priority": "medium",
+      "camera_shake_duration": 0.25,
+      "camera_shake_random_translation": 0.015,
+      "camera_shake_random_rotation": 0.8
+    }
+  ]
+}

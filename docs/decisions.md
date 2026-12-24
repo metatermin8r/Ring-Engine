@@ -108,9 +108,10 @@ exit spots in a fixed order, as in Halo: Combat Evolved.
 - A vehicle's gun can name how an AI on it fires, as in Halo: Combat Evolved. Seat
   flags say who aims the vehicle's gun and who may fire their own weapon.
 - AI empty and reload magazines but never run out, and their heat stops at the
-  overheat point, as in Halo: Combat Evolved.
+  overheat point, as in Halo: Combat Evolved. **Built**: see [sandbox](sandbox.md).
 - One weapon per actor variant. A starting point can change the weapon and grenade
-  type, as in Halo 2. Trading weapons and picking them up wait.
+  type, as in Halo 2. **Built**: see [encounters](encounters.md). Trading weapons and
+  picking them up wait.
 - Builder shows which vehicles are open to AI, who has claimed which seat, and each
   actor's vehicle record.
 
@@ -232,7 +233,8 @@ screen flashes.
   reach. Solid scenery and shut machines block it, and the level and vehicles will when
   they exist. Crates, bipeds and loose weapons never shield anyone.
 
-**Breakable glass, as in Halo: Combat Evolved.** Goes in [sandbox](sandbox.md).
+**Breakable glass, as in Halo: Combat Evolved.** **Built**: see [sandbox](sandbox.md)
+and [levels](levels.md#glass). What was decided:
 
 - Each breakable piece has one bit in the state block, broken or not, up to 256 a
   level. Checkpoints keep it, and loading the level mends everything.
@@ -259,10 +261,11 @@ Evolved's order without its two quirks are in. What is left:
 - Shields that fail as they weaken, as a Marine's do. The sources read do not give the
   rule well enough to build it.
 - Stun and region damage, which wait for something to use them: models have no regions.
-- Screen flashes, rumble and shaking, in a separate damage response tag, as in Halo 3,
-  with one for shielded and one for unshielded hits. `globals` names a default and one
-  for friendly fire, as Reach does. The jolt to aim from a big hit stays on the damage
-  effect.
+- Screen flashes and shaking, in a separate damage response tag, as in Halo 3, with one
+  for shielded and one for unshielded hits. `globals` names a default and one for
+  friendly fire, as Reach does. **Built**: see [sandbox](sandbox.md). Rumble waits for
+  controllers. The jolt to aim from a big hit, which stays on the damage effect, is not
+  built.
 - The category choosing what characters say and how they die.
 - Halo 2's shared table of damage types can come later, as an option.
 
@@ -383,7 +386,7 @@ the state block, never what is drawn.
 - Decals reuse the slot least recently used. Sounds are dropped by priority.
 - Script stacks are checked in every build. An overflow stops only that thread, with a
   console error. A full thread or list pool is reported where the call was made.
-- Before the physics snapshot outgrows its 640 KB, the oldest loose weapons and crates
+- Before the physics snapshot outgrows its 672 KB, the oldest loose weapons and crates
   are removed, chosen from simulation state alone, as cleanup is. Then new moving
   bodies are refused, so a save never fails part way.
 

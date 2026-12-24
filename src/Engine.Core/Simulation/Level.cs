@@ -105,6 +105,7 @@ public sealed class Level
         // Things in the level can make other things: bipeds have weapons, which have projectiles, and so on.
         Define(scenario.Player.Slot);
         Define(Globals.MeleeHitEffect.Slot);
+        Define(Globals.BreakableSurfaceEffect.Slot);
         Define(Globals.CollisionDamage.Tag?.Effect.Slot);
         for (int i = 0; i < definitions.Count; i++)
         {
@@ -150,6 +151,12 @@ public sealed class Level
             {
                 // What an actor puts in the level is its body. With nothing chosen yet, there is nothing to create.
                 StartingLocation start = squad.StartingLocations[i % squad.StartingLocations.Count];
+                if ((uint)start.InitialWeapon < (uint)scenario.WeaponPalette.Count)
+                {
+                    // A weapon given by a starting location may be one nobody else in the level has.
+                    Define(scenario.WeaponPalette[start.InitialWeapon].Weapon.Slot);
+                }
+
                 int entry = start.ActorType >= 0 ? start.ActorType : squad.ActorType;
                 if (entry >= 0 && entry < scenario.ActorPalette.Count && scenario.ActorPalette[entry].Actor.Slot is TagSlot slot
                     && ((ActorVariantTag)slot.Tag).Unit.Slot is TagSlot body)
@@ -383,6 +390,9 @@ public sealed class Level
     /// <summary>The number of a tag in <see cref="Definitions"/>.</summary>
     internal int FindDefinition(TagSlot slot) => _numbers[slot];
 
+    /// <summary>True if the level can make one of these.</summary>
+    internal bool HasDefinition(TagSlot slot) => _numbers.ContainsKey(slot);
+
     private string ScriptText { get; init; } = "";
 
     /// <summary>Mistakes in the level's script. If there are any, the level runs without a script.</summary>
@@ -392,6 +402,45 @@ public sealed class Level
     public ulong Fingerprint { get; private init; }
 
     /// <param name="scenario">A scenario tag, which may hold unsaved edits.</param>
+    /// <summary>
+    /// Every damage response the level can show, in the order the scenario's tags
+    /// lead to them. The state block notes the last one by its place here.
+    /// </summary>
+    public ImmutableArray<DamageResponseTag> DamageResponses { get; private init; } = [];
+
+    /// <summary>The place of a damage response in <see cref="DamageResponses"/>, or -1.</summary>
+    internal int FindDamageResponse(DamageResponseTag? response) => response is null ? -1 : DamageResponses.IndexOf(response);
+
+    private static ImmutableArray<DamageResponseTag> FindDamageResponses(TagSlot scenario)
+    {
+        // Every tag the scenario leads to is looked at once, in the order of its fields.
+        var found = new List<DamageResponseTag>();
+        var seen = new HashSet<TagSlot> { scenario };
+        var left = new Queue<TagSlot>([scenario]);
+        while (left.TryDequeue(out TagSlot? slot))
+        {
+            if (slot.State != TagState.Loaded)
+            {
+                continue;
+            }
+
+            if (slot.Tag is DamageResponseTag response)
+            {
+                found.Add(response);
+            }
+
+            foreach (TagSlot next in slot.Definition.Struct.FindReferences(slot.Tag))
+            {
+                if (seen.Add(next))
+                {
+                    left.Enqueue(next);
+                }
+            }
+        }
+
+        return [.. found];
+    }
+
     public static Level Load(TagSlot scenario)
     {
         if (scenario.Tag is not ScenarioTag tag)
@@ -405,6 +454,7 @@ public sealed class Level
             Program = script.Program ?? Compile("", tag).Program!,
             ScriptText = tag.Script,
             ScriptErrors = script.Errors,
+            DamageResponses = FindDamageResponses(scenario),
             Fingerprint = FindFingerprint(scenario),
         };
     }

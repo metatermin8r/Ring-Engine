@@ -241,6 +241,11 @@ public struct WeaponData
     public int Rounds;
     public int SpareRounds;
 
+    /// <summary>How hot it was the last time it fired, from 0 to 1, the tick that was, and 1 if it overheated then and has not been seen to recover.</summary>
+    public float Heat;
+    public int HeatTick;
+    public int IsOverheated;
+
     public int NextShot;
 
     /// <summary>When it will finish reloading, or 0 if it is not.</summary>

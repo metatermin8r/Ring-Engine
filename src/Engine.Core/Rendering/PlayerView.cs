@@ -245,12 +245,44 @@ public sealed class PlayerView(WorldClock clock)
                 from = _watchFrom;
             }
 
-            return Matrix4x4.CreateLookAt(from, at, Vector3.UnitY);
+            return Matrix4x4.CreateLookAt(from, at, Vector3.UnitY) * FindShake();
         }
 
         Vector3 eye = FindEye();
         return Matrix4x4.CreateLookAt(
-            eye, eye + Vector3.Transform(-Vector3.UnitZ, Aim), Vector3.Transform(Vector3.UnitY, Aim));
+            eye, eye + Vector3.Transform(-Vector3.UnitZ, Aim), Vector3.Transform(Vector3.UnitY, Aim)) * FindShake();
+    }
+
+    /// <summary>
+    /// How far a hit has shaken the view right now, as a nudge to add after the view:
+    /// nothing once the shake has died away. It comes from the damage response the
+    /// level noted for the last hit, and is the view's own business: where shots go
+    /// is not shaken.
+    /// </summary>
+    internal Matrix4x4 FindShake()
+    {
+        World world = clock.World;
+        if (!IsActive || world.Hud.FindResponse() is not var (response, tick) || response.CameraShakeDuration <= 0)
+        {
+            return Matrix4x4.Identity;
+        }
+
+        float now = world.Tick + clock.Blend;
+        float left = 1 - (now - tick) / Math.Max(EngineInfo.ToTicks(response.CameraShakeDuration), 1);
+        if (left <= 0 || now < tick)
+        {
+            return Matrix4x4.Identity;
+        }
+
+        // Three wobbles that never line up stand in for a random number, so the same moment always looks the same.
+        float phase = (now - tick) * 1.3f;
+        float turn = response.CameraShakeRandomRotation * (MathF.PI / 180) * left;
+        float move = response.CameraShakeRandomTranslation * left;
+        return Matrix4x4.CreateFromYawPitchRoll(Wobble(phase, 1) * turn, Wobble(phase, 2) * turn, Wobble(phase, 3) * turn)
+            * Matrix4x4.CreateTranslation(Wobble(phase, 4) * move, Wobble(phase, 5) * move, 0);
+
+        static float Wobble(float phase, int which) =>
+            MathF.Sin(phase * (1.7f + which * 0.93f) + which * 2.1f) * MathF.Sin(phase * (0.57f + which * 0.31f) + which);
     }
 
     /// <summary>How far above a biped's eyes the third-person view passes, and how far behind them it is from.</summary>
@@ -434,6 +466,16 @@ public sealed class PlayerView(WorldClock clock)
         // as a fall, has no arrow, and reddens the top and bottom for a moment as every hit used to.
         float now = world.Tick + clock.Blend;
         int lastArrow = DrawHurtArrows(lines, position, size, now);
+
+        // The flash of the damage response the level noted for the last hit, fading away.
+        if (world.Hud.FindResponse() is var (response, hitTick) && response.ScreenFlashMaximumIntensity > 0)
+        {
+            float flashLeft = 1 - (now - hitTick) / Math.Max(EngineInfo.ToTicks(response.ScreenFlashDuration), 1);
+            if (flashLeft > 0 && now >= hitTick)
+            {
+                lines.AddRectFilled(position, position + size, ToColor(response.ScreenFlashColor, response.ScreenFlashMaximumIntensity * flashLeft));
+            }
+        }
         float hurt = biped.LastHurt == 0 || biped.LastHurt <= lastArrow ? 0 : Math.Clamp(1 - (now - biped.LastHurt) / 25, 0, 1);
         if (hurt > 0)
         {
@@ -510,6 +552,19 @@ public sealed class PlayerView(WorldClock clock)
         if (!isAmmoLow)
         {
             Flash(HudPart.Ammo, false, seconds);
+        }
+
+        // A weapon that heats up shows how hot it is, and says so while it is too hot to fire.
+        if (world.Bipeds.GetWeaponInUse(Biped) is var (hot, hotTag, _) && hotTag.HeatGeneratedPerRound > 0)
+        {
+            (float heat, bool isOverheated) = world.Bipeds.FindHeat(hot, hotTag);
+            var meter = new Vector2(Ui.Size(110), Ui.Size(6));
+            float share = heat / hotTag.OverheatedThreshold;
+            DrawBar(corner - new Vector2(meter.X, Ui.Size(44)), meter, share, isOverheated || share > 0.8f ? Alert : 0xFF60C0FF);
+            if (isOverheated)
+            {
+                Write(lines, "Overheated", middle + Ui.Size(0, 44), 0, Fade(Alert, 0.4f + 0.6f * FindFlash(seconds % SecondsOfPulse)));
+            }
         }
 
         // One grenade or none is shown in the warning color, as in Halo.

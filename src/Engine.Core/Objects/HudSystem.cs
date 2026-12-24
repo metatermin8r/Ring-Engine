@@ -90,6 +90,15 @@ public struct HudData
     public int HurtLeft;
     public int HurtRight;
 
+    /// <summary>
+    /// The damage response the player is being shown: one more than its place in the
+    /// level's list, or 0 for none. Then the tick of the hit, and 1 if it landed on
+    /// their shield. The flash and the shake are drawn from these.
+    /// </summary>
+    public int Response;
+    public int ResponseTick;
+    public int ResponseIsShielded;
+
     public const int GetOut = -1;
     public const int TurnOver = -2;
 }
@@ -174,8 +183,12 @@ public sealed class HudSystem
     /// turn afterwards, as Halo's does not. A hit from nowhere in particular, such as
     /// a fall, sets none.
     /// </summary>
-    internal void NoteHurt(Vector3 position, in BipedData biped, in DamageHit hit)
+    /// <param name="isShielded">True if the hit landed on their shield.</param>
+    /// <param name="isFriendly">True if it was a friend who did it.</param>
+    internal void NoteHurt(Vector3 position, in BipedData biped, in DamageHit hit, bool isShielded, bool isFriendly)
     {
+        NoteResponse(hit, isShielded, isFriendly);
+
         Vector3 from = -hit.Push;
         from.Y = 0;
         if (from.LengthSquared() < 1e-6f && _world.Objects.Exists(hit.Attacker) && hit.Attacker != biped.Object)
@@ -203,6 +216,49 @@ public sealed class HudSystem
                 (right > 0 ? ref hud.HurtRight : ref hud.HurtLeft) = _world.Tick;
             }
         }
+    }
+
+    /// <summary>
+    /// What the player is being shown for the last hit that had anything to show, and
+    /// the tick it landed. Null if there has been none.
+    /// </summary>
+    public (DamageResponse Response, int Tick)? FindResponse()
+    {
+        HudData hud = Data;
+        return (uint)(hud.Response - 1) < (uint)_world.Level.DamageResponses.Length
+            && _world.Level.DamageResponses[hud.Response - 1].Find(hud.ResponseIsShielded != 0) is DamageResponse response
+            ? (response, hud.ResponseTick)
+            : null;
+    }
+
+    /// <summary>
+    /// Notes which damage response a hit on the player calls for: a friend's hit takes
+    /// the one the globals name for that, and any other takes its damage effect's, or
+    /// failing that the globals' default. A new one takes over unless the one showing
+    /// matters more and has longer left than the new one lasts, as in Halo.
+    /// </summary>
+    private void NoteResponse(in DamageHit hit, bool isShielded, bool isFriendly)
+    {
+        GlobalsTag globals = _world.Level.Globals;
+        DamageResponseTag? tag = isFriendly && globals.FriendlyFireDamageResponse.Tag is DamageResponseTag friendly
+            ? friendly
+            : hit.Effect?.DamageResponse.Tag ?? globals.DefaultDamageResponse.Tag;
+        int index = _world.Level.FindDamageResponse(tag);
+        if (index < 0 || tag!.Find(isShielded) is not { Duration: > 0 } next)
+        {
+            return;
+        }
+
+        if (FindResponse() is var (showing, since))
+        {
+            int left = since + EngineInfo.ToTicks(showing.Duration) - _world.Tick;
+            if (showing.ScreenFlashPriority > next.ScreenFlashPriority && left > EngineInfo.ToTicks(next.Duration))
+            {
+                return;
+            }
+        }
+
+        (Data.Response, Data.ResponseTick, Data.ResponseIsShielded) = (index + 1, _world.Tick, isShielded ? 1 : 0);
     }
 
     /// <summary>The help text to show now, or null.</summary>

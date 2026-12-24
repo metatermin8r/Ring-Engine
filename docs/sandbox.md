@@ -38,7 +38,8 @@ biped ── weapon ── projectile ──┬── damage_effect   what it do
 | `damage_effect` | How much it hurts, what it does more or less to, how hard it pushes, and how far an explosion reaches |
 | `effect` | Bursts of particles, a [sound](sound.md), or both |
 | `device_machine` | A door: how fast it opens, when it opens by itself, and what it sounds like |
-| `globals` | Values for the whole game: so far, what each difficulty changes, how far a fall hurts, and kinds of marker |
+| `globals` | Values for the whole game: so far, what each difficulty changes, how far a fall hurts, the motion tracker, what breaks glass, and kinds of marker |
+| `damage_response` | What a player who is hit sees and feels: a flash over the picture and a shake of the view |
 
 A level needs a `player` and at least one player start. [Builder](builder.md) places
 starts, bipeds and weapons.
@@ -95,6 +96,24 @@ is a slow projectile with `detonation_damage` and an explosion.
   empty. One grenade or none is shown in red.
 - Weapons get less accurate while they keep firing, and settle when they stop. Short bursts
   hit more.
+- **A weapon can heat up**, as Halo's energy weapons do. Each shot adds
+  `heat_generated_per_round`. At `overheated_threshold` it overheats and will not fire
+  until it has cooled to `heat_recovery_threshold`. It cools by `heat_loss_per_second`,
+  or by `overheated_heat_loss_per_second` while overheated, whether or not anyone is
+  holding it. A bar by the ammunition count shows the heat. The dropship's gun heats
+  up: about four seconds of holding the trigger overheats it.
+- **A hit flashes the screen and shakes the view**, by a `damage_response` tag, as in
+  Halo 3. It has a part for hits on a shield and a part for hits on the body. A damage
+  effect names one, or the `globals` give a default, and a friend's hit takes the one
+  the `globals` name for that. A new flash takes over unless the one showing has a
+  higher priority and longer to go. Only the view shakes: shots still go where the
+  crosshair was.
+- **Glass in a level's walls breaks**, as in Halo: Combat Evolved. A shot, a blow or a
+  nearby explosion that does at least `breakable_surface_vitality` in one hit breaks
+  it, and less does nothing: it never cracks first. A broken piece stops nothing, is
+  not drawn, and whatever rested on it falls. Starting the level again mends it, and a
+  checkpoint keeps what was broken. Unbroken, characters see through glass that is
+  marked see-through, though it stops their shots. See [levels](levels.md).
 - Nothing can hit whoever fired it, until it has bounced.
 - Explosions fade with distance and are stopped by solid scenery, but not by crates.
 - Standing by a loose weapon shows what E would do: pick it up, or swap the one in

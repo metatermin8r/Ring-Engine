@@ -113,10 +113,12 @@ public sealed class ProjectileSystem
         _world.Effects.Create(tag.ImpactEffect.Slot, point, surface.Normal);
         if (tag.ImpactDamage.Tag is DamageEffectTag damage)
         {
+            float amount = Damage.Pick(_world, damage, 1) * projectile.DamageScale;
+            _world.Breakables.Hurt(surface.Surface, amount);
             Damage.Apply(_world, surface.Handle, new DamageHit
             {
                 Effect = damage,
-                Amount = Damage.Pick(_world, damage, 1) * projectile.DamageScale,
+                Amount = amount,
                 Push = direction * damage.Push,
                 Point = point,
                 IsDirect = true,

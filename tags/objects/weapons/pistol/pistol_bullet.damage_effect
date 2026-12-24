@@ -8,6 +8,7 @@
   "category": "bullet",
   "flags": ["can_cause_headshots"],
   "side_effect": "none",
+  "damage_response": null,
   "modifiers": [
     {
       "material": "heavy_armor",

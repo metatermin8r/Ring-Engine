@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Numerics;
 using Engine.Core.Tags;
 
@@ -14,6 +15,23 @@ namespace Engine.Core.Objects;
 /// that comes first in the tag. Only the front of a triangle counts, as in Halo, so
 /// something that did get behind a wall can come back out.
 /// </remarks>
+/// <summary>A piece of a level that can break: the triangles of one mesh that are covered in a breakable material.</summary>
+/// <param name="Material">Which of the level model's materials covers it.</param>
+/// <param name="Low">The lowest corner of the box around it.</param>
+/// <param name="High">And the highest.</param>
+/// <param name="Triangles">Its triangles, by their place in the structure.</param>
+public sealed record BreakableSurface(int Material, Vector3 Low, Vector3 High, ImmutableArray<int> Triangles)
+{
+    /// <summary>The middle of the box around it.</summary>
+    public Vector3 Middle => (Low + High) / 2;
+
+    /// <summary>How far its furthest corner is from its middle.</summary>
+    public float Radius => (High - Low).Length() / 2;
+
+    /// <summary>How far a point is from the box around it. 0 for a point inside.</summary>
+    public float FindDistance(Vector3 point) => Vector3.Max(Vector3.Max(Low - point, point - High), Vector3.Zero).Length();
+}
+
 public sealed class StructureGrid
 {
     /// <summary>How far outside its edges a triangle still counts as hit. It stops a line slipping between two that share an edge.</summary>
@@ -33,6 +51,10 @@ public sealed class StructureGrid
     private readonly int[] _starts;
     private readonly int[] _items;
 
+    // For each triangle: which breakable piece it is part of, or -1, and whether characters see through it.
+    private readonly short[] _surface;
+    private readonly bool[] _isSeeThrough;
+
     private StructureGrid(StructureTag structure)
     {
         _vertices = structure.Vertices.ToArray();
@@ -50,6 +72,8 @@ public sealed class StructureGrid
             Vector3 a = _vertices[_triangles[i].A];
             _normals[i] = Vector3.Normalize(Vector3.Cross(_vertices[_triangles[i].B] - a, _vertices[_triangles[i].C] - a));
         }
+
+        (_surface, _isSeeThrough, Surfaces) = FindSurfaces(structure, _vertices, _triangles);
 
         // A little room all round, so that a triangle lying on the edge is inside.
         (_low, _high) = (low - new Vector3(0.01f), high + new Vector3(0.01f));
@@ -117,6 +141,77 @@ public sealed class StructureGrid
     /// <summary>How many triangles there are.</summary>
     public int TriangleCount => _triangles.Length;
 
+    /// <summary>The pieces that can break, in the order of the level's meshes. A piece's place here is its bit in the state block.</summary>
+    public ImmutableArray<BreakableSurface> Surfaces { get; }
+
+    /// <summary>The breakable piece a triangle is part of, or -1.</summary>
+    public int FindSurface(int triangle) => _surface[triangle];
+
+    /// <summary>The corners of a triangle, counter-clockwise seen from its front.</summary>
+    public (Vector3 A, Vector3 B, Vector3 C) GetCorners(int triangle) =>
+        (_vertices[_triangles[triangle].A], _vertices[_triangles[triangle].B], _vertices[_triangles[triangle].C]);
+
+    /// <summary>True if a breakable piece's bit is set.</summary>
+    public static bool IsBroken(ReadOnlySpan<int> broken, int surface) =>
+        (uint)(surface >> 5) < (uint)broken.Length && (broken[surface >> 5] & (1 << (surface & 31))) != 0;
+
+    /// <summary>
+    /// Sorts the triangles into breakable pieces. The materials are the level model's:
+    /// each mesh of the level with any triangles in a breakable material is one piece,
+    /// made of just those triangles. Past the most a level can have, the rest are solid.
+    /// </summary>
+    private static (short[] Surface, bool[] IsSeeThrough, ImmutableArray<BreakableSurface> Surfaces) FindSurfaces(
+        StructureTag structure, Vector3[] vertices, StructureTriangle[] triangles)
+    {
+        var surface = new short[triangles.Length];
+        var isSeeThrough = new bool[triangles.Length];
+        Array.Fill(surface, (short)-1);
+        var surfaces = ImmutableArray.CreateBuilder<BreakableSurface>();
+        if (structure.Model is not { Slot.State: TagState.Loaded, Tag: ModelTag model })
+        {
+            return (surface, isSeeThrough, surfaces.ToImmutable());
+        }
+
+        ReadOnlySpan<int> starts = structure.PieceStarts;
+        for (int piece = 0; piece < starts.Length; piece++)
+        {
+            int end = piece + 1 < starts.Length ? starts[piece + 1] : triangles.Length;
+            var found = new List<int>();
+            for (int i = starts[piece]; i < end; i++)
+            {
+                if ((uint)triangles[i].Material < (uint)model.Materials.Count)
+                {
+                    ModelMaterial material = model.Materials[triangles[i].Material];
+                    isSeeThrough[i] = material.SeeThrough;
+                    if (material.Breakable)
+                    {
+                        found.Add(i);
+                    }
+                }
+            }
+
+            if (found.Count == 0 || surfaces.Count == Simulation.GameState.MaxBreakableSurfaces)
+            {
+                continue;
+            }
+
+            var low = new Vector3(float.MaxValue);
+            var high = new Vector3(float.MinValue);
+            foreach (int i in found)
+            {
+                surface[i] = (short)surfaces.Count;
+                foreach (int corner in (ReadOnlySpan<int>)[triangles[i].A, triangles[i].B, triangles[i].C])
+                {
+                    (low, high) = (Vector3.Min(low, vertices[corner]), Vector3.Max(high, vertices[corner]));
+                }
+            }
+
+            surfaces.Add(new BreakableSurface(triangles[found[0]].Material, low, high, [.. found]));
+        }
+
+        return (surface, isSeeThrough, surfaces.ToImmutable());
+    }
+
     /// <summary>Makes the grid for a structure, or returns null if it has no triangles or is damaged.</summary>
     public static StructureGrid? Make(StructureTag structure) =>
         structure.TriangleCount > 0 && structure.FindDataProblem() is null ? new StructureGrid(structure) : null;
@@ -125,7 +220,10 @@ public sealed class StructureGrid
     /// <param name="direction">Must have a length of 1.</param>
     /// <param name="radius">Above 0, casts a ball of this size and not a thin line.</param>
     /// <returns>How far along the line, which way the surface faces there, and which triangle. Null if it meets none.</returns>
-    public (float Distance, Vector3 Normal, int Triangle)? Cast(Vector3 origin, Vector3 direction, float distance, float radius = 0)
+    /// <param name="broken">The level's bits for which breakable pieces have broken. A broken piece is not there.</param>
+    /// <param name="isSight">True to pass through what characters can see through.</param>
+    public (float Distance, Vector3 Normal, int Triangle)? Cast(
+        Vector3 origin, Vector3 direction, float distance, float radius = 0, ReadOnlySpan<int> broken = default, bool isSight = false)
     {
         // Only the part of the line that is inside the grid, or within a ball's reach of it, can hit anything.
         float enter = 0;
@@ -190,6 +288,11 @@ public sealed class StructureGrid
                         {
                             // Of two equally near, the earlier triangle wins, whichever box it was found in.
                             int triangle = _items[i];
+                            if ((isSight && _isSeeThrough[triangle]) || (_surface[triangle] >= 0 && IsBroken(broken, _surface[triangle])))
+                            {
+                                continue;
+                            }
+
                             if (CastAt(triangle, origin, direction, best, radius) is var (at, facing)
                                 && (at < best || found < 0 || triangle < found))
                             {

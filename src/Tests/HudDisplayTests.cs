@@ -208,6 +208,118 @@ public sealed class HudDisplayTests : IDisposable
         Assert.Equal(0, world.Hud.FindHurtTick(HurtEdge.Left));
     }
 
+    // ---- Damage responses ----
+
+    /// <summary>Starts with a shielded player, and globals that name a default response and one for a friend's hit.</summary>
+    private World StartWithResponses()
+    {
+        _level.Write("hit.damage_response", """
+            {
+              "tag": "damage_response", "version": 1, "responses": [
+                { "response_type": "shielded", "screen_flash_maximum_intensity": 0.2, "screen_flash_duration": 0.25 },
+                { "response_type": "unshielded", "screen_flash_maximum_intensity": 0.5, "screen_flash_duration": 0.5,
+                  "camera_shake_duration": 0.5, "camera_shake_random_translation": 0.05, "camera_shake_random_rotation": 2 }
+              ]
+            }
+            """);
+        _level.Write("big.damage_response", """
+            {
+              "tag": "damage_response", "version": 1, "responses": [
+                { "response_type": "all", "screen_flash_maximum_intensity": 1, "screen_flash_duration": 2, "screen_flash_priority": "high" }
+              ]
+            }
+            """);
+        _level.Write("friend.damage_response", """
+            { "tag": "damage_response", "version": 1, "responses": [ { "screen_flash_maximum_intensity": 0.1, "screen_flash_duration": 0.2 } ] }
+            """);
+        _level.Write("quiet.damage_response", """{ "tag": "damage_response", "version": 1, "responses": [ { } ] }""");
+        _level.Write("big.damage_effect", """{ "tag": "damage_effect", "version": 2, "damage_response": "big.damage_response" }""");
+        _level.Write("quiet.damage_effect", """{ "tag": "damage_effect", "version": 2, "damage_response": "quiet.damage_response" }""");
+        _level.Write("test.globals", """
+            { "tag": "globals", "version": 1, "default_damage_response": "hit.damage_response", "friendly_fire_damage_response": "friend.damage_response" }
+            """);
+        _level.Write("shielded.biped", """{ "tag": "biped", "version": 1, "health": 100, "shield": 50, "weapon": "carrier.weapon" }""");
+
+        // A damage effect is only part of the level if something in it leads there.
+        _level.Write("big.projectile", """{ "tag": "projectile", "version": 1, "impact_damage": "big.damage_effect", "detonation_damage": "quiet.damage_effect" }""");
+        _level.Write("carrier.weapon", """{ "tag": "weapon", "version": 3, "projectile": "big.projectile" }""");
+        _level.Set("globals", _level.Field("globals").MakeReference(_level.FindTag("test.globals")));
+        _level.SetPlayer("shielded.biped", Vector3.Zero);
+        World world = _level.Start();
+        Run(world, 30, Walk());
+        return world;
+    }
+
+    private DamageHit Hit(string effect, Team team = Team.Enemy) =>
+        new() { Effect = (DamageEffectTag)_level.FindTag(effect).Tag!, Amount = 1, Team = team };
+
+    [Fact]
+    public void AHit_ShowsTheResponseForAShieldOrABody_FromItsDamageEffectOrTheGlobals()
+    {
+        World world = StartWithResponses();
+        DatumHandle player = world.Player.Biped;
+        Assert.Equal(4, world.Level.DamageResponses.Length);
+        Assert.Null(world.Hud.FindResponse());
+
+        // With nothing named by the hit, the globals' default: its part for a shield while there is one.
+        world.Bipeds.Hurt(player, 1, Vector3.Zero, DatumHandle.None);
+        Assert.Equal((0.2f, world.Tick), (world.Hud.FindResponse()!.Value.Response.ScreenFlashMaximumIntensity, world.Hud.FindResponse()!.Value.Tick));
+
+        // And its part for the body once the shield is gone.
+        world.Bipeds.Hurt(player, 60, Vector3.Zero, DatumHandle.None);
+        Run(world, 5, Walk());
+        world.Bipeds.Hurt(player, 1, Vector3.Zero, DatumHandle.None);
+        Assert.Equal((0.5f, world.Tick), (world.Hud.FindResponse()!.Value.Response.ScreenFlashMaximumIntensity, world.Hud.FindResponse()!.Value.Tick));
+
+        // A friend's hit takes the globals' response for that, whatever the damage effect names.
+        Run(world, 60, Walk());
+        world.Bipeds.Hurt(player, Hit("big.damage_effect", Team.Ally));
+        Assert.Equal(0.1f, world.Hud.FindResponse()!.Value.Response.ScreenFlashMaximumIntensity);
+
+        // An enemy's takes the damage effect's own.
+        Run(world, 60, Walk());
+        world.Bipeds.Hurt(player, Hit("big.damage_effect"));
+        Assert.Equal(1, world.Hud.FindResponse()!.Value.Response.ScreenFlashMaximumIntensity);
+        int big = world.Tick;
+
+        // One that matters less does not take over while the big one has longer to go than it lasts.
+        Run(world, 30, Walk());
+        world.Bipeds.Hurt(player, 1, Vector3.Zero, DatumHandle.None);
+        Assert.Equal(big, world.Hud.FindResponse()!.Value.Tick);
+
+        // Nor does one with nothing to show ever take over. Near the big one's end, the small one does.
+        world.Bipeds.Hurt(player, Hit("quiet.damage_effect"));
+        Assert.Equal(big, world.Hud.FindResponse()!.Value.Tick);
+        Run(world, 70, Walk());
+        world.Bipeds.Hurt(player, 1, Vector3.Zero, DatumHandle.None);
+        Assert.Equal(world.Tick, world.Hud.FindResponse()!.Value.Tick);
+    }
+
+    [Fact]
+    public void AHitThatShakes_ShakesOnlyTheView_AndOnlyForAWhile()
+    {
+        World world = StartWithResponses();
+        var clock = new WorldClock(world);
+        var view = new PlayerView(clock);
+        Assert.True(view.Enter());
+        Assert.Equal(Matrix4x4.Identity, view.FindShake());
+
+        // On the shield there is no shake in this response. On the body there is.
+        world.Bipeds.Hurt(world.Player.Biped, 60, Vector3.Zero, DatumHandle.None);
+        Assert.Equal(Matrix4x4.Identity, view.FindShake());
+        world.Bipeds.Hurt(world.Player.Biped, 1, Vector3.Zero, DatumHandle.None);
+        Run(world, 6, Walk());
+        ulong shaken = world.Checksum();
+        Matrix4x4 shake = view.FindShake();
+        Assert.NotEqual(Matrix4x4.Identity, shake);
+        Assert.True(shake.Translation.Length() is > 0 and < 0.08f, $"It moved the view {shake.Translation.Length()} m.");
+        Assert.Equal(shake, view.FindShake());
+        Assert.Equal(shaken, world.Checksum());
+
+        Run(world, 30, Walk());
+        Assert.Equal(Matrix4x4.Identity, view.FindShake());
+    }
+
     // ---- Flashing, and what scripts switch ----
 
     [Fact]

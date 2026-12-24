@@ -8,21 +8,30 @@
       "color": [0.186, 0.197, 0.23],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "leaf",
       "color": [0.421, 0.473, 0.545],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "stripe",
       "color": [0.952, 0.606, 0.13],
       "bitmap": null,
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     }
   ],
   "parts": [

@@ -31,6 +31,7 @@ public sealed class World : IDisposable
         Vehicles = new VehicleSystem(this);
         Player = new PlayerSystem(this);
         Hud = new HudSystem(this);
+        Breakables = new BreakableSystem(this);
         ScriptSounds = new ScriptSoundSystem(this);
         LoopingSounds = new LoopingSoundSystem(this);
         Recordings = new RecordingSystem(this);
@@ -64,6 +65,8 @@ public sealed class World : IDisposable
     public PlayerSystem Player { get; }
 
     public HudSystem Hud { get; }
+
+    public BreakableSystem Breakables { get; }
 
     public ScriptSoundSystem ScriptSounds { get; }
 

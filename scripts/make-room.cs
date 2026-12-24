@@ -23,6 +23,7 @@ string target = args.Length > 0 ? args[0] : Path.Combine("data", "levels", "room
     ("floor_concrete", new(0.46f, 0.46f, 0.44f), new(0.38f, 0.38f, 0.37f)),
     ("wall_plaster", new(0.72f, 0.68f, 0.6f), new(0.6f, 0.56f, 0.5f)),
     ("metal_plate", new(0.34f, 0.4f, 0.46f), new(0.24f, 0.28f, 0.33f)),
+    ("glass", new(0.62f, 0.8f, 0.86f), new(0.62f, 0.8f, 0.86f)),
 ];
 int Material(string name) => Array.FindIndex(materials, material => material.Name == name);
 
@@ -87,6 +88,10 @@ Add("World", "platform", Box(new(3, 0, 2.5f), new(7, 1.5f, 6.5f), "wall_plaster"
 Add("World", "ramp", Ramp(new(-1, 0, 3.5f), new(3, 1.5f, 5.5f), "wall_plaster", top: "metal_plate"));
 Add("World", "cover", Box(new(-3, 0, 1.5f), new(-1, 1, 2.1f), "metal_plate"));
 Add("World", "pillar", Box(new(-4.5f, 0, -3.5f), new(-3.5f, 4, -2.5f), "wall_plaster"));
+
+// A window standing on the low wall. After importing, its material is marked breakable and
+// see-through in the level's model, which an import keeps from then on.
+Add("World", "window", Box(new(-3, 1, 1.7f), new(-1, 2.4f, 1.9f), "glass"));
 
 // A door in the doorway. It moves, so an import leaves it out.
 Add("Door", "door leaf", Box(new(-1, 0, -8.4f), new(1, 2.6f, -8.1f), "metal_plate"));

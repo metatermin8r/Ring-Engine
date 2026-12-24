@@ -1,0 +1,16 @@
+{
+  "tag": "damage_response",
+  "version": 1,
+  "responses": [
+    {
+      "response_type": "all",
+      "screen_flash_color": [1, 0.85, 0.6],
+      "screen_flash_maximum_intensity": 0.4,
+      "screen_flash_duration": 0.6,
+      "screen_flash_priority": "high",
+      "camera_shake_duration": 0.7,
+      "camera_shake_random_translation": 0.06,
+      "camera_shake_random_rotation": 3
+    }
+  ]
+}

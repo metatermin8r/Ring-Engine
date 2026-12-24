@@ -290,6 +290,24 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("How long reloading takes.", Unit = "s", Min = 0, Max = 30)]
     public float ReloadTime { get; private set; } = 1.6f;
 
+    [TagField("How much hotter each shot makes it, where 1 is as hot as it can get. 0 for a weapon that never heats up.", Min = 0, Max = 1)]
+    public float HeatGeneratedPerRound { get; private set; }
+
+    [TagField("As hot as this, it overheats: it will not fire until it has cooled to the recovery threshold.", Min = 0.01f, Max = 1)]
+    public float OverheatedThreshold { get; private set; } = 1;
+
+    [TagField("An overheated weapon fires again once it is cooler than this.", Min = 0, Max = 1)]
+    public float HeatRecoveryThreshold { get; private set; } = 0.3f;
+
+    [TagField("How fast it cools while it is not overheated.", Unit = "per s", Min = 0, Max = 100)]
+    public float HeatLossPerSecond { get; private set; } = 0.5f;
+
+    [TagField("How fast it cools while it is overheated, as in Halo 3. 0 for the same.", Unit = "per s", Min = 0, Max = 100)]
+    public float OverheatedHeatLossPerSecond { get; private set; }
+
+    [TagField("Appears when it overheats.")]
+    public TagReference<EffectTag> OverheatedEffect { get; private set; }
+
     [TagField("How loud each shot is.")]
     public NoiseVolume FiringNoise { get; private set; } = NoiseVolume.Loud;
 
@@ -327,6 +345,31 @@ public sealed class WeaponTag : Tag, IAppearance
     public TagReference<EffectTag> ReadyEffect { get; private set; }
 
     public ObjectShape Shape => ObjectShape.Box;
+
+    /// <summary>
+    /// How hot a weapon is now, and whether it is still overheated, given how hot it
+    /// was when its heat was last written down and how long ago that was. Heat is
+    /// only written down when a shot is fired, so a weapon lying on the ground cools
+    /// without anything looking at it.
+    /// </summary>
+    /// <param name="seconds">How long ago it was written down.</param>
+    public (float Heat, bool IsOverheated) FindHeat(float heat, bool isOverheated, float seconds)
+    {
+        if (isOverheated)
+        {
+            // It cools at its overheated rate down to where it recovers, and at its usual rate after that.
+            float slow = OverheatedHeatLossPerSecond > 0 ? OverheatedHeatLossPerSecond : HeatLossPerSecond;
+            float toRecover = slow > 0 ? Math.Max(heat - HeatRecoveryThreshold, 0) / slow : float.MaxValue;
+            if (seconds < toRecover)
+            {
+                return (heat - slow * seconds, true);
+            }
+
+            (heat, seconds) = (Math.Min(heat, HeatRecoveryThreshold), seconds - toRecover);
+        }
+
+        return (Math.Max(heat - HeatLossPerSecond * seconds, 0), false);
+    }
 }
 
 public enum ProjectileFuse
@@ -423,6 +466,9 @@ public sealed class DamageEffectTag : Tag
 
     [TagField("Something more that it does.")]
     public DamageSideEffect SideEffect { get; private set; }
+
+    [TagField("What a player hit by it sees and feels, as in Halo 3. With none, the one the globals name.")]
+    public TagReference<DamageResponseTag> DamageResponse { get; private set; }
 
     [TagField("Materials it does more or less to. Any material not listed takes it as it is.", MaxCount = 32)]
     public TagBlock<DamageModifier> Modifiers { get; private set; } = TagBlock<DamageModifier>.Empty;

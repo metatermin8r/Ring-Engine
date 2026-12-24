@@ -8,5 +8,6 @@
   "category": "grenade",
   "flags": [],
   "side_effect": "none",
+  "damage_response": "globals/blast.damage_response",
   "modifiers": []
 }

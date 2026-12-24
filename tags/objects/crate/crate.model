@@ -8,14 +8,20 @@
       "color": [1, 1, 1],
       "bitmap": "objects/crate/crate_planks.bitmap",
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "frame",
       "color": [1, 1, 1],
       "bitmap": "objects/crate/crate_frame.bitmap",
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     }
   ],
   "parts": [

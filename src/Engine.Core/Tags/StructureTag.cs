@@ -30,9 +30,12 @@ public sealed class StructureTag : Tag
 
     private const int VertexSize = 12;
 
-    private readonly Lazy<StructureGrid?> _grid;
-
-    public StructureTag() => _grid = new Lazy<StructureGrid?>(() => StructureGrid.Make(this));
+    // Made the first time it is needed, and again if the model's tag has been read again since:
+    // which pieces break comes from the model's materials.
+    private readonly Lock _gridLock = new();
+    private StructureGrid? _grid;
+    private Tag? _gridModel;
+    private bool _hasGrid;
 
     [TagField("The file it was imported from.", IsImported = true)]
     public string Source { get; private set; } = "";
@@ -67,7 +70,22 @@ public sealed class StructureTag : Tag
         MemoryMarshal.Cast<byte, int>(Collision.Bytes.Slice(VertexCount * VertexSize + TriangleCount * StructureTriangle.SizeInBytes, PieceCount * sizeof(int)));
 
     /// <summary>The triangles sorted for quick tests against lines, or null if there are none or they are damaged. Made the first time it is needed.</summary>
-    public StructureGrid? Grid => _grid.Value;
+    public StructureGrid? Grid
+    {
+        get
+        {
+            lock (_gridLock)
+            {
+                Tag? model = Model.Slot?.Tag;
+                if (!_hasGrid || !ReferenceEquals(model, _gridModel))
+                {
+                    (_grid, _gridModel, _hasGrid) = (StructureGrid.Make(this), model, true);
+                }
+
+                return _grid;
+            }
+        }
+    }
 
     public override string? FindDataProblem()
     {

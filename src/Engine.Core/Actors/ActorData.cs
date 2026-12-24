@@ -56,6 +56,9 @@ public struct ActorData
     /// <summary>Which actor variant it is: an index into <see cref="Level.Actors"/>, plus 1. 0 if this biped has no mind of its own.</summary>
     internal int Variant;
 
+    /// <summary>1 for one whose starting location gave it no grenades, so that being renewed gives it none either.</summary>
+    internal int HasNoGrenades;
+
     public Alertness Alertness;
     public ActorAction Action;
 

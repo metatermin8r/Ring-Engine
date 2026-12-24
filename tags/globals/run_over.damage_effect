@@ -8,5 +8,6 @@
   "category": "vehicle",
   "flags": [],
   "side_effect": "none",
+  "damage_response": null,
   "modifiers": []
 }

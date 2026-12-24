@@ -141,6 +141,86 @@ public enum Difficulty
 /// together at if what hit them is far heavier, as a vehicle is, and little of it
 /// if it is lighter, as a small crate is.
 /// </summary>
+/// <summary>Which hits one part of a damage response is for.</summary>
+public enum DamageResponseType
+{
+    /// <summary>Hits that land on a shield.</summary>
+    Shielded,
+
+    /// <summary>Hits that land on the body.</summary>
+    Unshielded,
+
+    /// <summary>Either.</summary>
+    All,
+}
+
+/// <summary>Which of two screen flashes wins. A new one takes over unless the one showing matters more and has longer to go, as in Halo.</summary>
+public enum ScreenFlashPriority
+{
+    Low,
+    Medium,
+    High,
+}
+
+/// <summary>What the player sees and feels for one kind of hit.</summary>
+public sealed class DamageResponse : TagStruct
+{
+    [TagField("Which hits this is for. The first part in the list that fits a hit is the one used.")]
+    public DamageResponseType ResponseType { get; private set; } = DamageResponseType.All;
+
+    [TagField("Laid over the whole picture when the hit lands, fading away.")]
+    public TagColor ScreenFlashColor { get; private set; } = new(1, 1, 1);
+
+    [TagField("How strong the flash is at its start, where 1 hides the picture. 0 for no flash.", Min = 0, Max = 1)]
+    public float ScreenFlashMaximumIntensity { get; private set; }
+
+    [TagField("How long the flash takes to fade away.", Unit = "s", Min = 0, Max = 30)]
+    public float ScreenFlashDuration { get; private set; } = 0.3f;
+
+    [TagField("How much this flash matters against one that is already showing.")]
+    public ScreenFlashPriority ScreenFlashPriority { get; private set; }
+
+    [TagField("How long the view shakes, dying away. 0 for no shake.", Unit = "s", Min = 0, Max = 30)]
+    public float CameraShakeDuration { get; private set; }
+
+    [TagField("How far the shake moves the view at its start.", Unit = "m", Min = 0, Max = 5)]
+    public float CameraShakeRandomTranslation { get; private set; }
+
+    [TagField("How far the shake turns the view at its start.", Unit = "°", Min = 0, Max = 90)]
+    public float CameraShakeRandomRotation { get; private set; }
+
+    /// <summary>How long any of it lasts.</summary>
+    public float Duration => Math.Max(ScreenFlashMaximumIntensity > 0 ? ScreenFlashDuration : 0, CameraShakeDuration);
+}
+
+/// <summary>
+/// What the player sees and feels when they are hit: a flash over the picture and a
+/// shake of the view. It is a tag of its own, as in Halo 3, so that many damage
+/// effects can share one. None of it changes the level: it is drawn from the note
+/// the level keeps of the last hit.
+/// </summary>
+[Tag("damage_response", 1)]
+public sealed class DamageResponseTag : Tag
+{
+    [TagField("One part for hits on a shield and one for hits on the body, or one for both.", MaxCount = 4)]
+    public TagBlock<DamageResponse> Responses { get; private set; } = TagBlock<DamageResponse>.Empty;
+
+    /// <summary>The part for a hit that did or did not land on a shield, or null if there is none.</summary>
+    public DamageResponse? Find(bool isShielded)
+    {
+        for (int i = 0; i < Responses.Count; i++)
+        {
+            DamageResponseType type = Responses[i].ResponseType;
+            if (type == DamageResponseType.All || (type == DamageResponseType.Shielded) == isShielded)
+            {
+                return Responses[i];
+            }
+        }
+
+        return null;
+    }
+}
+
 [Tag("collision_damage", 1)]
 public sealed class CollisionDamageTag : Tag
 {
@@ -427,6 +507,18 @@ public sealed class GlobalsTag : Tag
 
     [TagField("Appears where a melee lands on something.")]
     public TagReference<EffectTag> MeleeHitEffect { get; private set; }
+
+    [TagField("A breakable piece of a level breaks when one hit does it at least this much damage. It never cracks first, as in Halo.", Min = 0, Max = 100_000)]
+    public float BreakableSurfaceVitality { get; private set; } = 8;
+
+    [TagField("Appears in the middle of a piece that breaks.")]
+    public TagReference<EffectTag> BreakableSurfaceEffect { get; private set; }
+
+    [TagField("What the player sees and feels when hit by a damage effect that names no response of its own.")]
+    public TagReference<DamageResponseTag> DefaultDamageResponse { get; private set; }
+
+    [TagField("The same when it was a friend who hit them, whatever the damage effect names, as in Halo: Reach. With none, a friend's hit is like any other.")]
+    public TagReference<DamageResponseTag> FriendlyFireDamageResponse { get; private set; }
 
     [TagField("How far the motion tracker reaches, measured along the ground.", Unit = "m", Min = 1, Max = 1_000)]
     public float MotionSensorRange { get; private set; } = 25;

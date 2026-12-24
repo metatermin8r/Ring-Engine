@@ -27,9 +27,9 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
 
     /// <summary>
     /// Space for Jolt's state. A tight pile of 512 crates was measured at 205 KB.
-    /// This also has to fit up to 2,048 bodies that are not moving.
+    /// This also has to fit up to 2,048 bodies that are not moving, and the 256 pieces of a level that can break.
     /// </summary>
-    private const int Capacity = 640 * 1024;
+    private const int Capacity = 672 * 1024;
 
     private const int MaxBodyPairs = 8192;
     private const int MaxContacts = 4096;
@@ -42,8 +42,16 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     /// <summary>Not for bodies: says what a walking biped is stopped by.</summary>
     private const ushort WalkingLayer = 3;
 
+    /// <summary>For a piece of the level that has broken: nothing touches it. Its body stays, so that going back to a checkpoint finds the same bodies.</summary>
+    private const ushort BrokenLayer = 4;
+
+    private const int LayerCount = 5;
+
     /// <summary>The body of the level's walls and floors. Objects' bodies are numbered below this, by their place in the pool.</summary>
     private const uint StructureBody = GameState.MaxObjects;
+
+    /// <summary>The body of one of the level's breakable pieces. They follow the structure's, in the order of the pieces.</summary>
+    private static uint SurfaceBody(int surface) => StructureBody + 1 + (uint)surface;
 
     private readonly World _world;
     private readonly Entry[] _entries = new Entry[GameState.MaxObjects];
@@ -68,8 +76,12 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     // The level's walls and floors. Its shape takes a while to make, so it is kept from one
     // start of the level to the next, for as long as the level's structure is the same tag.
     private StructureTag? _structure;
+    private StructureGrid? _structureGrid;
     private IntPtr _structureShape;
+    private IntPtr[] _surfaceShapes = [];
+    private bool _hasStructureShapes;
     private bool _hasStructureBody;
+    private int _surfaceBodies;
 
     public PhysicsSystem(World world)
     {
@@ -415,6 +427,7 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     public void Read(ReadOnlySpan<byte> source)
     {
         MatchBodiesToObjects();
+        MatchSurfaces();
         var length = (int)MemoryMarshal.Read<long>(source);
         fixed (byte* bytes = source[sizeof(long)..])
         {
@@ -517,11 +530,75 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     {
         StructureTag? wanted = _world.Level?.Scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag tag }
             && tag.TriangleCount > 0 && tag.FindDataProblem() is null ? tag : null;
-        if (_hasStructureBody && wanted == _structure)
+        StructureGrid? grid = wanted?.Grid;
+        if ((_hasStructureBody || _surfaceBodies > 0) && wanted == _structure && grid == _structureGrid)
+        {
+            MatchSurfaces();
+            return;
+        }
+
+        RemoveStructureBodies();
+        if (wanted != _structure || grid != _structureGrid)
+        {
+            ReleaseStructureShape();
+            (_structure, _structureGrid) = (wanted, grid);
+        }
+
+        if (wanted is null || grid is null)
         {
             return;
         }
 
+        if (!_hasStructureShapes)
+        {
+            // Everything that never breaks is one shape, and each piece that can is a shape of its own.
+            _structureShape = MakeMesh(wanted, grid, -1);
+            _surfaceShapes = new IntPtr[grid.Surfaces.Length];
+            for (int i = 0; i < _surfaceShapes.Length; i++)
+            {
+                _surfaceShapes[i] = MakeMesh(wanted, grid, i);
+            }
+
+            _hasStructureShapes = true;
+        }
+
+        // Always in the same order, so that the bodies are the same ones every time the level starts.
+        _hasStructureBody = _structureShape != IntPtr.Zero;
+        if (_hasStructureBody)
+        {
+            AddStructureBody(StructureBody, _structureShape);
+        }
+
+        for (int i = 0; i < _surfaceShapes.Length; i++)
+        {
+            AddStructureBody(SurfaceBody(i), _surfaceShapes[i]);
+        }
+
+        _surfaceBodies = _surfaceShapes.Length;
+        MatchSurfaces();
+    }
+
+    private void AddStructureBody(uint body, IntPtr shape)
+    {
+        BodyCreationSettings settings = default;
+        JoltPhysics.BodyCreationSettings_SetDefault(&settings);
+        settings.Position = ToJoltPosition(Vector3.Zero);
+        settings.Rotation = ToJolt(Quaternion.Identity);
+        settings.Shape = shape;
+        settings.Friction = Settings.Friction;
+        settings.Restitution = Settings.Bounciness;
+        settings.MotionType = MotionType.Static;
+        settings.ObjectLayer = FixedLayer;
+        if (JoltPhysics.BodyInterface_CreateBodyWithID(Bodies, body, &settings) == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("Jolt would not create a body for the level's structure.");
+        }
+
+        JoltPhysics.BodyInterface_AddBody(Bodies, body, Activation.DontActivate);
+    }
+
+    private void RemoveStructureBodies()
+    {
         if (_hasStructureBody)
         {
             JoltPhysics.BodyInterface_RemoveBody(Bodies, StructureBody);
@@ -529,51 +606,78 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
             _hasStructureBody = false;
         }
 
-        if (wanted != _structure)
+        for (int i = 0; i < _surfaceBodies; i++)
         {
-            ReleaseStructureShape();
-            _structure = wanted;
+            JoltPhysics.BodyInterface_RemoveBody(Bodies, SurfaceBody(i));
+            JoltPhysics.BodyInterface_DestroyBody(Bodies, SurfaceBody(i));
         }
 
-        if (wanted is null)
+        _surfaceBodies = 0;
+    }
+
+    /// <summary>
+    /// Makes each breakable piece solid or not, as the state block says it is. Jolt's
+    /// own saved state does not say which, so this follows every restore.
+    /// </summary>
+    private void MatchSurfaces()
+    {
+        ReadOnlySpan<int> broken = _world.State.BrokenSurfaces.Items;
+        for (int i = 0; i < _surfaceBodies; i++)
+        {
+            JoltPhysics.BodyInterface_SetObjectLayer(Bodies, SurfaceBody(i), StructureGrid.IsBroken(broken, i) ? BrokenLayer : FixedLayer);
+        }
+    }
+
+    /// <summary>
+    /// Makes one breakable piece of the level solid, or not. When it breaks, whatever
+    /// is lying near it is woken, so that what rested on it falls.
+    /// </summary>
+    public void SetSurface(int surface, bool isBroken, Vector3 middle, float radius)
+    {
+        if ((uint)surface >= (uint)_surfaceBodies)
         {
             return;
         }
 
-        if (_structureShape == IntPtr.Zero)
+        JoltPhysics.BodyInterface_SetObjectLayer(Bodies, SurfaceBody(surface), isBroken ? BrokenLayer : FixedLayer);
+        float reach = radius + 2;
+        foreach (Entry entry in _entries)
         {
-            _structureShape = MakeMesh(wanted);
+            if (isBroken && entry.Kind == BodyKind.Moving
+                && Vector3.DistanceSquared(_world.Objects.Get(entry.Handle).Position, middle) <= reach * reach)
+            {
+                JoltPhysics.BodyInterface_ActivateBody(Bodies, BodyId(entry.Handle));
+            }
         }
-
-        BodyCreationSettings settings = default;
-        JoltPhysics.BodyCreationSettings_SetDefault(&settings);
-        settings.Position = ToJoltPosition(Vector3.Zero);
-        settings.Rotation = ToJolt(Quaternion.Identity);
-        settings.Shape = _structureShape;
-        settings.Friction = Settings.Friction;
-        settings.Restitution = Settings.Bounciness;
-        settings.MotionType = MotionType.Static;
-        settings.ObjectLayer = FixedLayer;
-        if (JoltPhysics.BodyInterface_CreateBodyWithID(Bodies, StructureBody, &settings) == IntPtr.Zero)
-        {
-            throw new InvalidOperationException("Jolt would not create a body for the level's structure.");
-        }
-
-        JoltPhysics.BodyInterface_AddBody(Bodies, StructureBody, Activation.DontActivate);
-        _hasStructureBody = true;
     }
 
     /// <summary>
-    /// Makes Jolt's shape for a structure: its triangles as they are. Only the front of
-    /// a triangle stops anything, as in Halo, and Jolt counts corners the same way round
-    /// as we do, counter-clockwise seen from the front.
+    /// Makes Jolt's shape for part of a structure: its triangles as they are. Only the
+    /// front of a triangle stops anything, as in Halo, and Jolt counts corners the same
+    /// way round as we do, counter-clockwise seen from the front.
     /// </summary>
-    private static IntPtr MakeMesh(StructureTag structure)
+    /// <param name="surface">Which breakable piece to make, or -1 for everything that never breaks.</param>
+    /// <returns>The shape, or nothing if that part has no triangles.</returns>
+    private static IntPtr MakeMesh(StructureTag structure, StructureGrid grid, int surface)
     {
         ReadOnlySpan<Vector3> vertices = structure.Vertices;
-        ReadOnlySpan<StructureTriangle> triangles = structure.Triangles;
+        ReadOnlySpan<StructureTriangle> all = structure.Triangles;
+        var triangles = new List<StructureTriangle>();
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (grid.FindSurface(i) == surface)
+            {
+                triangles.Add(all[i]);
+            }
+        }
+
+        if (triangles.Count == 0)
+        {
+            return IntPtr.Zero;
+        }
+
         var points = new Vec3[vertices.Length];
-        var corners = new IndexedTriangle[triangles.Length];
+        var corners = new IndexedTriangle[triangles.Count];
         for (int i = 0; i < points.Length; i++)
         {
             points[i] = ToJolt(vertices[i]);
@@ -604,6 +708,13 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
             JoltPhysics.Shape_Destroy(_structureShape);
             _structureShape = IntPtr.Zero;
         }
+
+        foreach (IntPtr shape in _surfaceShapes)
+        {
+            JoltPhysics.Shape_Destroy(shape);
+        }
+
+        (_surfaceShapes, _hasStructureShapes) = ([], false);
     }
 
     // ---- Helpers ----
@@ -736,12 +847,13 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
 
         // One thread is plenty for this many bodies, and leaves one less thing that could vary.
         _jobs = JoltPhysics.JobSystemSingleThreaded_Create(2048);
-        _broadLayers = JoltPhysics.BroadPhaseLayerInterfaceTable_Create(4, 2);
-        _layerPairs = JoltPhysics.ObjectLayerPairFilterTable_Create(4);
-        foreach (ushort layer in (ReadOnlySpan<ushort>)[FixedLayer, MovingLayer, BipedLayer, WalkingLayer])
+        _broadLayers = JoltPhysics.BroadPhaseLayerInterfaceTable_Create(LayerCount, 2);
+        _layerPairs = JoltPhysics.ObjectLayerPairFilterTable_Create(LayerCount);
+        foreach (ushort layer in (ReadOnlySpan<ushort>)[FixedLayer, MovingLayer, BipedLayer, WalkingLayer, BrokenLayer])
         {
+            // What is broken sits with what never moves, and is told to touch nothing below.
             JoltPhysics.BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(
-                _broadLayers, layer, layer == FixedLayer ? (byte)0 : (byte)1);
+                _broadLayers, layer, layer is FixedLayer or BrokenLayer ? (byte)0 : (byte)1);
         }
 
         JoltPhysics.ObjectLayerPairFilterTable_EnableCollision(_layerPairs, MovingLayer, FixedLayer);
@@ -750,11 +862,11 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         JoltPhysics.ObjectLayerPairFilterTable_EnableCollision(_layerPairs, WalkingLayer, FixedLayer);
         JoltPhysics.ObjectLayerPairFilterTable_EnableCollision(_layerPairs, WalkingLayer, MovingLayer);
         JoltPhysics.ObjectLayerPairFilterTable_EnableCollision(_layerPairs, WalkingLayer, BipedLayer);
-        _layerFilter = JoltPhysics.ObjectVsBroadPhaseLayerFilterTable_Create(_broadLayers, 2, _layerPairs, 4);
+        _layerFilter = JoltPhysics.ObjectVsBroadPhaseLayerFilterTable_Create(_broadLayers, 2, _layerPairs, LayerCount);
 
         _system = JoltPhysics.PhysicsSystem_Create();
         JoltPhysics.PhysicsSystem_Init(
-            _system, GameState.MaxObjects + 1, 0, MaxBodyPairs, MaxContacts, _broadLayers, _layerFilter, _layerPairs);
+            _system, GameState.MaxObjects + 1 + GameState.MaxBreakableSurfaces, 0, MaxBodyPairs, MaxContacts, _broadLayers, _layerFilter, _layerPairs);
         _walkingBroadFilter = JoltPhysics.PhysicsSystem_GetDefaultBroadPhaseLayerFilter(_system, WalkingLayer);
         _walkingFilter = JoltPhysics.PhysicsSystem_GetDefaultLayerFilter(_system, WalkingLayer);
         _bodyFilter = JoltPhysics.BodyFilter_Create(
@@ -780,13 +892,7 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
             }
         }
 
-        if (_hasStructureBody)
-        {
-            JoltPhysics.BodyInterface_RemoveBody(Bodies, StructureBody);
-            JoltPhysics.BodyInterface_DestroyBody(Bodies, StructureBody);
-            _hasStructureBody = false;
-        }
-
+        RemoveStructureBodies();
         foreach (IntPtr shape in _shapes.Values)
         {
             JoltPhysics.Shape_Destroy(shape);

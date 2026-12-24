@@ -78,6 +78,7 @@ internal static class Damage
 
         // A grenade thrown by someone who is only playfighting throws things about and hurts nobody.
         scale = world.Actors.Squads.IsPlayfighting(owner) ? 0 : scale;
+        world.Breakables.Blast(damage, center, scale);
 
         foreach (DatumHandle handle in world.Objects)
         {

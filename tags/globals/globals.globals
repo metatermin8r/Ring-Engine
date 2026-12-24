@@ -81,6 +81,10 @@
   "vehicle_environment_collision_damage": "globals/vehicle_crash.damage_effect",
   "collision_damage": "globals/default.collision_damage",
   "melee_hit_effect": "effects/melee_hit.effect",
+  "breakable_surface_vitality": 8,
+  "breakable_surface_effect": null,
+  "default_damage_response": "globals/hit.damage_response",
+  "friendly_fire_damage_response": "globals/friendly_fire.damage_response",
   "motion_sensor_range": 25,
   "motion_sensor_speed": 1.5,
   "navpoints": []

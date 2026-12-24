@@ -382,7 +382,7 @@ public sealed class Senses
         }
 
         Vector3 direction = step / distance;
-        if (_world.Level.Structure?.Cast(from, direction, distance) is not null)
+        if (_world.Level.Structure?.Cast(from, direction, distance, 0, _world.Breakables.Broken, isSight: true) is not null)
         {
             // A wall of the level is in the way.
             return false;

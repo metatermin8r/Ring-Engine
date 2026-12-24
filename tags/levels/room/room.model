@@ -8,21 +8,40 @@
       "color": [1, 1, 1],
       "bitmap": "levels/room/floor_concrete.bitmap",
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "wall_plaster",
       "color": [1, 1, 1],
       "bitmap": "levels/room/wall_plaster.bitmap",
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
     },
     {
       "name": "metal_plate",
       "color": [1, 1, 1],
       "bitmap": "levels/room/metal_plate.bitmap",
       "emission": null,
-      "emission_color": [0, 0, 0]
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "opacity": 1
+    },
+    {
+      "name": "glass",
+      "color": [0.62, 0.8, 0.86],
+      "bitmap": "levels/room/glass.bitmap",
+      "emission": null,
+      "emission_color": [0, 0, 0],
+      "breakable": true,
+      "see_through": true,
+      "opacity": 0.35
     }
   ],
   "parts": [
@@ -40,13 +59,18 @@
       "material": 2,
       "first_triangle": 124,
       "triangle_count": 16
+    },
+    {
+      "material": 3,
+      "first_triangle": 140,
+      "triangle_count": 12
     }
   ],
   "size": [17, 4.5, 21.5],
-  "vertex_count": 282,
-  "triangle_count": 140,
+  "vertex_count": 306,
+  "triangle_count": 152,
   "nodes": [],
   "turn_around": false,
   "markers": [],
-  "geometry": { "bytes": 10704, "hash": "d346f835f9779655" }
+  "geometry": { "bytes": 11616, "hash": "d032e979fc96ca1b" }
 }

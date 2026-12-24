@@ -8,7 +8,9 @@ namespace Engine.Core.Objects;
 /// <param name="Point">Where the line met the surface. With a radius, where the middle of the ball was.</param>
 /// <param name="Normal">Which way the surface faces where it was hit.</param>
 /// <param name="IsStructure">True if it was the level's structure that was hit.</param>
-public readonly record struct RayHit(DatumHandle Handle, float Distance, Vector3 Point, Vector3 Normal, bool IsStructure = false);
+/// <param name="Surface">The breakable piece of the level that was hit, or -1.</param>
+public readonly record struct RayHit(
+    DatumHandle Handle, float Distance, Vector3 Point, Vector3 Normal, bool IsStructure = false, int Surface = -1);
 
 public enum RayTarget
 {
@@ -48,8 +50,12 @@ public static class RayCaster
         DatumHandle ignoreToo = default)
     {
         // The level's walls and floors stop everything, and are in view of everyone.
-        RayHit? nearest = world.Level.Structure?.Cast(origin, direction, distance, radius) is var (wallDistance, wallNormal, _)
-            ? new RayHit(DatumHandle.None, wallDistance, origin + direction * wallDistance, wallNormal, IsStructure: true)
+        // A piece that has broken is not there, and sight passes through what can be seen through.
+        StructureGrid? walls = world.Level.Structure;
+        RayHit? nearest = walls?.Cast(origin, direction, distance, radius, world.Breakables.Broken, target == RayTarget.Sight)
+            is var (wallDistance, wallNormal, triangle)
+            ? new RayHit(
+                DatumHandle.None, wallDistance, origin + direction * wallDistance, wallNormal, IsStructure: true, walls!.FindSurface(triangle))
             : null;
         foreach (DatumHandle handle in world.Objects)
         {

@@ -51,7 +51,7 @@ or back is then a matter of switching sets.
 | `respawn_min_actors`, `respawn_max_actors`, `respawn_total`, `respawn_delay` | Topping it up. See below. |
 | `attacking`, `attacking_search`, `attacking_guard` | The groups of firing positions to fight from, look from and guard at |
 | `defending`, `defending_search`, `defending_guard` | The same, once a script has told the squad to defend |
-| `starting_locations` | `position`, `facing`, and an `actor_type` for one who differs from the rest |
+| `starting_locations` | `position`, `facing`, and an `actor_type` for one who differs from the rest. As in Halo 2, `initial_weapon` gives whoever starts there another weapon from the level's weapon palette, and `grenade_type` can be `none` for one with no grenades |
 | `move_positions` | `position`, `facing`, `weight`, and how long to stay (`time`) |
 
 If `count` is more than there are starting locations, the locations are used again, as in
