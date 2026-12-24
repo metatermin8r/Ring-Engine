@@ -30,9 +30,13 @@ public enum AnimationAction
     AimStill,
 }
 
-/// <summary>How a hit is answered with a clip. The names are Halo's: these two are s-kill and h-kill. Its pings are not here yet.</summary>
+/// <summary>How a hit is answered with a clip. The names are Halo's: s-ping, h-ping, s-kill and h-kill.</summary>
 public enum DamageKind
 {
+    /// <summary>A light hit that it lives through: a flinch, laid over whatever it is doing.</summary>
+    SoftPing,
+    /// <summary>A heavy hit that it lives through: a stagger of the whole body, which stops it for a moment.</summary>
+    HardPing,
     /// <summary>Killed by something like a pistol shot: it crumples.</summary>
     SoftKill,
     /// <summary>Killed by something like a rocket: it is thrown.</summary>
@@ -144,12 +148,14 @@ public sealed class AnimationGraphTag : Tag
     public AnimationGraphTag() => _damage = new Lazy<int[][]>(MakeDamageTable);
 
     /// <summary>
-    /// The clip a character dies with, or -1 if it has none at all. When the exact
+    /// The clip a character answers a hit with, or -1 if it has none. When the exact
     /// one is missing another is used, in Halo 2's order: the same part hit from
     /// another side, then the parts nearer the middle of the body, a foot giving
-    /// way to its leg and then the gut, a hand to its arm and then the chest. Then,
-    /// which is ours, the other kind of death in the same order, and last of all
-    /// any clip for dying that it has. So one clip is enough.
+    /// way to its leg and then the gut, a hand to its arm and then the chest. The
+    /// rest is ours. For dying, the other kind of death is tried in the same
+    /// order, and then any clip for dying, so one is enough. A stagger with no
+    /// clip makes do with a flinch. A flinch never becomes a stagger, and neither
+    /// is ever answered with a clip for dying.
     /// </summary>
     /// <remarks>
     /// Looked up in a table that is worked out once for the whole graph, not searched
@@ -227,7 +233,14 @@ public sealed class AnimationGraphTag : Tag
 
         int Resolve(int[] filled, DamageKind kind, DamageDirection direction, DamageRegion region)
         {
-            foreach (DamageKind tried in kinds.OrderBy(other => other == kind ? 0 : 1))
+            DamageKind[] tries = kind switch
+            {
+                DamageKind.SoftKill => [kind, DamageKind.HardKill],
+                DamageKind.HardKill => [kind, DamageKind.SoftKill],
+                DamageKind.HardPing => [kind, DamageKind.SoftPing],
+                _ => [kind],
+            };
+            foreach (DamageKind tried in tries)
             {
                 foreach (DamageRegion part in FindRegions(region))
                 {
@@ -241,12 +254,12 @@ public sealed class AnimationGraphTag : Tag
                 }
             }
 
-            // Any clip for dying is better than being left standing.
-            foreach (int clip in filled)
+            // Any clip for dying is better than being left standing. A hit it lives through can go unanswered.
+            for (int i = FindDamageSlot(DamageKind.SoftKill, 0, 0); i < filled.Length && kind >= DamageKind.SoftKill; i++)
             {
-                if (clip >= 0)
+                if (filled[i] >= 0)
                 {
-                    return clip;
+                    return filled[i];
                 }
             }
 
@@ -254,8 +267,14 @@ public sealed class AnimationGraphTag : Tag
         }
     }
 
-    /// <summary>A kind of death's name as it is written in a clip's name, which is Halo's: s-kill or h-kill.</summary>
-    public static string GetName(DamageKind kind) => kind == DamageKind.SoftKill ? "s-kill" : "h-kill";
+    /// <summary>A kind of answer's name as it is written in a clip's name, which is Halo's: s-ping, h-ping, s-kill or h-kill.</summary>
+    public static string GetName(DamageKind kind) => kind switch
+    {
+        DamageKind.SoftPing => "s-ping",
+        DamageKind.HardPing => "h-ping",
+        DamageKind.SoftKill => "s-kill",
+        _ => "h-kill",
+    };
 
     /// <summary>A part's name as it is written in a clip's name: LeftArm is left-arm.</summary>
     public static string GetName(DamageRegion region) => GetName(region.ToString());
@@ -507,7 +526,7 @@ public sealed class AnimationUnit : TagStruct
     [TagField("The clips for this stance, by what is in hand.", MaxCount = 16, IsImported = true)]
     public TagBlock<AnimationWeapon> Weapons { get; private set; } = TagBlock<AnimationWeapon>.Empty;
 
-    [TagField("The clips that answer a hit, whatever is in hand: so far, the ones it dies with. A clip named stand s-kill front gut goes here.", MaxCount = 176, IsImported = true)]
+    [TagField("The clips that answer a hit, whatever is in hand: flinching, staggering and dying. A clip named stand s-kill front gut goes here.", MaxCount = 176, IsImported = true)]
     public TagBlock<AnimationDamageSlot> Damage { get; private set; } = TagBlock<AnimationDamageSlot>.Empty;
 }
 

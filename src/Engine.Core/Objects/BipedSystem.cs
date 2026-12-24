@@ -160,9 +160,9 @@ public sealed class BipedSystem
 
             ForgetLostWeapons(ref biped);
             Recharge(ref biped, tag);
-            if (IsPlayingCustom(biped))
+            if (IsPlayingCustom(biped) || (_world.Tick < biped.StaggerEnd && biped.Object != _world.State.Player.Biped))
             {
-                // It is busy doing what a script told it to. It can still look, be pushed and be hurt.
+                // It is busy doing what a script told it to, or reeling from a hit. It can still look, be pushed and be hurt.
                 (biped.Move, biped.Buttons) = (Vector2.Zero, PlayerButtons.None);
             }
 
@@ -458,9 +458,14 @@ public sealed class BipedSystem
         {
             if (wasFelt)
             {
-                // A hit that takes a quarter of its health at once is a bad one.
+                // A hit that takes enough of its health at once to stagger it is a bad one.
                 _world.Actors.Speech.Say(handle, hurt <= 0 ? DialogueSlot.PainShield
-                    : hurt >= mostHealth / 4 ? DialogueSlot.PainBodyMajor : DialogueSlot.PainBodyMinor);
+                    : hurt >= mostHealth * tag.HardPingThreshold ? DialogueSlot.PainBodyMajor : DialogueSlot.PainBodyMinor);
+            }
+
+            if (hurt > 0)
+            {
+                Flinch(ref biped, tag, hit, hurt / mostHealth);
             }
 
             _world.Actors.NoticePain(handle, hit.Attacker);
@@ -521,6 +526,7 @@ public sealed class BipedSystem
         biped.Shield = 0;
         (biped.Move, biped.Buttons, biped.LastButtons, biped.Orders) = (Vector2.Zero, PlayerButtons.None, PlayerButtons.None, BipedOrders.None);
         (biped.MeleeHit, biped.MeleeEnd, biped.MeleeTarget) = (0, 0, DatumHandle.None);
+        (biped.PingEnd, biped.StaggerEnd) = (0, 0);
         (biped.Overlay, biped.Custom, biped.CustomGraph, biped.CustomFlags) = (0, 0, 0, CustomAnimationFlags.None);
         (biped.LastAnimation, biped.LastAnimationStart) = (biped.Animation, biped.AnimationStart);
         (biped.Animation, biped.AnimationStart) = (clip + 1, _world.Tick);
@@ -529,10 +535,43 @@ public sealed class BipedSystem
     }
 
     /// <summary>
-    /// The clip a biped dies with, or -1 if its character has none. It goes by the
-    /// part that was hit and by the side the hit came from, as in Halo.
+    /// Has a biped flinch or stagger at a hit that got through to its body, as in
+    /// Halo, if its character has a clip for that. A flinch is laid over whatever
+    /// it is doing. A stagger also stops it for a while, unless a player has the
+    /// controls.
     /// </summary>
-    private int FindDeathClip(in BipedData biped, BipedTag tag, in DamageHit hit, bool isHard)
+    /// <param name="share">How much of its health the hit took, from 0 to 1.</param>
+    private void Flinch(ref BipedData biped, BipedTag tag, in DamageHit hit, float share)
+    {
+        DamageEffectTag? effect = hit.Effect;
+        bool isHard = share >= tag.HardPingThreshold;
+        if (effect?.Has(DamageFlags.DoesNotPingUnits) == true || IsPlayingCustom(biped)
+            || ((tag.Flags & BipedFlags.ResistsPings) != 0 && effect?.Has(DamageFlags.PingsResistantUnits) != true)
+            || (!isHard && (share < tag.SoftPingThreshold || _world.Tick < biped.PingEnd)))
+        {
+            return;
+        }
+
+        int clip = FindDamageClip(biped, tag, hit, isHard ? DamageKind.HardPing : DamageKind.SoftPing);
+        if (clip < 0)
+        {
+            return;
+        }
+
+        (biped.Overlay, biped.OverlayStart) = (clip + 1, _world.Tick);
+        biped.PingEnd = _world.Tick + EngineInfo.ToTicks(isHard ? tag.HardPingInterruptTime : tag.SoftPingInterruptTime);
+        biped.StaggerEnd = isHard ? biped.PingEnd : biped.StaggerEnd;
+    }
+
+    /// <summary>The clip a biped dies with, or -1 if its character has none.</summary>
+    private int FindDeathClip(in BipedData biped, BipedTag tag, in DamageHit hit, bool isHard) =>
+        FindDamageClip(biped, tag, hit, isHard ? DamageKind.HardKill : DamageKind.SoftKill);
+
+    /// <summary>
+    /// The clip a biped answers a hit with, or -1 if its character has none. It goes
+    /// by the part that was hit and by the side the hit came from, as in Halo.
+    /// </summary>
+    private int FindDamageClip(in BipedData biped, BipedTag tag, in DamageHit hit, DamageKind kind)
     {
         if (tag.AnimationGraph.Tag is not AnimationGraphTag graph)
         {
@@ -552,8 +591,7 @@ public sealed class BipedSystem
         DamageDirection direction = MathF.Abs(along) >= MathF.Abs(across)
             ? along >= 0 ? DamageDirection.Front : DamageDirection.Back
             : across > 0 ? DamageDirection.Right : DamageDirection.Left;
-        return graph.FindDamage(
-            AnimationGraphTag.Standing, isHard ? DamageKind.HardKill : DamageKind.SoftKill, direction, part?.DamagePart ?? DamageRegion.Gut);
+        return graph.FindDamage(AnimationGraphTag.Standing, kind, direction, part?.DamagePart ?? DamageRegion.Gut);
     }
 
     // ---- Bodies ----

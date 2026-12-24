@@ -346,10 +346,26 @@ constitution if it needs it, then delete the entry here.
   the 64 places for bipeds are full the oldest body goes, and bodies otherwise share
   those places with the living; that a script's kill is a hard death; that a back
   kill by melee is a hard death from behind; and that the trooper's head counts as
-  the head and the rest of it as the gut. Not built: flinching, clips for dying in
+  the head and the rest of it as the gut. Not built: clips for dying in
   the air and landing dead, Halo's limp bodies, ragdolls, `ai_kill_silent`, and any
   cleanup of dropped weapons. Bodies were seen lying in Builder through the test
   harness. A death was not caught part way through its clip, and nobody has played it.
+- **Review of flinching.** Halo's soft and hard pings, in the slots that death clips
+  use. Made without the developer: four fields and a flag on `biped` with Halo's
+  names, which are `soft_ping_threshold` (0), `soft_ping_interrupt_time` (0.2 s),
+  `hard_ping_threshold` (0.25, which is what already counted as a major pain),
+  `hard_ping_interrupt_time` (0.6 s) and `resists_pings`; two damage flags with
+  Halo's names, `pings_resistant_units` and `does_not_ping_units`; that a threshold
+  is a share of the biped's health taken from its body by one hit, so a hit a shield
+  takes whole is not felt; that the soft interrupt time is how long before it can
+  flinch again, and the hard one how long it is stopped, which Halo does not explain;
+  that a staggered biped can still turn; that a player is never stopped; that both are
+  laid over what is playing, and the clip decides which bones it takes; that a stagger
+  with no clip makes do with a flinch and never the other way about; that a character
+  with no such clip is never stopped either; and that a script's clip is not
+  interrupted. Not built: Halo's flag that stops a unit turning during a ping, a
+  flinch for the player's own view, and resetting an actor's aim after a stagger, as
+  Halo 3 does. Not seen in Builder: a still picture did not catch one.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

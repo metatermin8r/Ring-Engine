@@ -61,6 +61,10 @@ public enum DamageFlags
     SkipsShields = 1 << 4,
     /// <summary>A player who hurts or kills a friend with it is not blamed. For accidents, as in Halo 3.</summary>
     CannotCauseBetrayals = 1 << 5,
+    /// <summary>It makes even a biped that resists pings flinch or stagger. The name is Halo's.</summary>
+    PingsResistantUnits = 1 << 6,
+    /// <summary>Nobody flinches or staggers at it, however much it hurts. The name is Halo's.</summary>
+    DoesNotPingUnits = 1 << 7,
 }
 
 /// <summary>How much more or less a damage effect does to one material.</summary>

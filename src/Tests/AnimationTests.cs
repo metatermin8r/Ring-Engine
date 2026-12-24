@@ -225,13 +225,17 @@ public sealed class AnimationTests : IDisposable
         WriteRig("clips/stand s-kill front gut.gltf");
         WriteRig("clips/Stand H-Kill Back Left-Arm.gltf");
         WriteRig("clips/stand s-kill up gut.gltf");
+        WriteRig("clips/stand s-ping left right-foot.gltf");
         ImportResult result = Importer.ImportAnimations(NewLibrary(), Path.Combine(_folder, "clips"), "rig", "clips");
 
         // A side there is no such thing as names no slot.
         Assert.Contains("'stand s-kill up gut'", Assert.Single(result.Warnings));
         var graph = (AnimationGraphTag)NewLibrary().Load("rig.animation_graph")!.Tag;
         Assert.Equal(
-            [(DamageKind.HardKill, DamageDirection.Back, DamageRegion.LeftArm), (DamageKind.SoftKill, DamageDirection.Front, DamageRegion.Gut)],
+            [
+                (DamageKind.HardKill, DamageDirection.Back, DamageRegion.LeftArm), (DamageKind.SoftKill, DamageDirection.Front, DamageRegion.Gut),
+                (DamageKind.SoftPing, DamageDirection.Left, DamageRegion.RightFoot),
+            ],
             graph.Units[0].Damage.Select(slot => (slot.Kind, slot.Direction, slot.Region)));
         Assert.Equal("stand s-kill front gut", graph.Animations[graph.FindDamage("stand", DamageKind.SoftKill, DamageDirection.Left, DamageRegion.Head)].Name);
 
@@ -239,6 +243,7 @@ public sealed class AnimationTests : IDisposable
         Assert.Equal("stand h-kill back left-arm", graph.Animations[graph.FindDamage("stand", DamageKind.HardKill, DamageDirection.Front, DamageRegion.LeftHand)].Name);
         Assert.Equal("stand s-kill front gut", graph.Animations[graph.FindDamage("stand", DamageKind.HardKill, DamageDirection.Front, DamageRegion.Gut)].Name);
         Assert.Equal("s-kill", AnimationGraphTag.GetName(DamageKind.SoftKill));
+        Assert.Equal("h-ping", AnimationGraphTag.GetName(DamageKind.HardPing));
         Assert.Equal("left-arm", AnimationGraphTag.GetName(DamageRegion.LeftArm));
         Assert.Empty(NewLibrary().ValidateAll());
     }

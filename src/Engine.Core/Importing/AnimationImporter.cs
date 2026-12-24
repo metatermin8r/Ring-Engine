@@ -294,7 +294,7 @@ public sealed partial class Importer
                 continue;
             }
 
-            // A clip for dying is named for no weapon: stance, kind, side and part, such as "stand s-kill front gut".
+            // A clip that answers a hit is named for no weapon: stance, kind, side and part, such as "stand s-kill front gut".
             if (words.Length == 4 && FindDamageKind(words[1]) is DamageKind kind
                 && Enum.TryParse(Plain(words[2]), ignoreCase: true, out DamageDirection direction) && Enum.IsDefined(direction)
                 && Enum.TryParse(Plain(words[3]), ignoreCase: true, out DamageRegion region) && Enum.IsDefined(region))
@@ -380,9 +380,11 @@ public sealed partial class Importer
     /// <summary>A word of a clip's name without its dashes, so that left-arm is the part LeftArm.</summary>
     private static string Plain(string word) => word.Replace("-", "", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal);
 
-    /// <summary>The kind of death a word of a clip's name stands for, by Halo's names, or null.</summary>
+    /// <summary>The kind of answer to a hit that a word of a clip's name stands for, by Halo's names, or null.</summary>
     private static DamageKind? FindDamageKind(string word) => Plain(word).ToLowerInvariant() switch
     {
+        "sping" => DamageKind.SoftPing,
+        "hping" => DamageKind.HardPing,
         "skill" => DamageKind.SoftKill,
         "hkill" => DamageKind.HardKill,
         _ => null,

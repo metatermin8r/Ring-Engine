@@ -10,6 +10,8 @@ public enum BipedFlags
     ImmuneToFallingDamage = 1 << 0,
     /// <summary>A melee from behind hurts it like any other, and does not kill it outright.</summary>
     NotInstantlyKilledByMelee = 1 << 1,
+    /// <summary>It only flinches or staggers at damage that says it pings resistant units. The name is Halo's.</summary>
+    ResistsPings = 1 << 2,
 }
 
 /// <summary>Something that walks: the player, and later everyone else.</summary>
@@ -138,6 +140,18 @@ public sealed class BipedTag : Tag, IAppearance
 
     [TagField("A number for its voice, as Halo's units have. A conversation line with a sound for this number is said with that sound.", Min = 0, Max = 999)]
     public int DialogueVariantNumber { get; private set; }
+
+    [TagField("A hit that takes at least this much of its health makes it flinch, if its character has a clip for that. The names of these four are Halo's.", Min = 0, Max = 10)]
+    public float SoftPingThreshold { get; private set; }
+
+    [TagField("How long after a flinch before another hit can make it flinch again.", Unit = "s", Min = 0, Max = 60)]
+    public float SoftPingInterruptTime { get; private set; } = 0.2f;
+
+    [TagField("A hit that takes at least this much of its health makes it stagger, and cry out louder. More than 1 for never.", Min = 0, Max = 10)]
+    public float HardPingThreshold { get; private set; } = 0.25f;
+
+    [TagField("How long a stagger stops it doing anything but turn. A player is never stopped.", Unit = "s", Min = 0, Max = 60)]
+    public float HardPingInterruptTime { get; private set; } = 0.6f;
 
     [TagField("A blow that takes this much of its health by itself kills it the hard way: with a louder cry, and a clip for being thrown and not for crumpling. The name is Halo's.", Min = 0, Max = 1)]
     public float HardDeathThreshold { get; private set; } = 0.5f;

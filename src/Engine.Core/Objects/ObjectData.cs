@@ -159,6 +159,10 @@ public struct BipedData
     /// <summary>What scripts have said about it.</summary>
     public BipedOrders Orders;
 
+    /// <summary>Until when a hit does not make it flinch again, and until when a stagger stops it doing anything.</summary>
+    public int PingEnd;
+    public int StaggerEnd;
+
     /// <summary>One more than the tick it died, or 0 while it is alive. A dead biped is a body: it lies where it fell until it is cleared away.</summary>
     public int Died;
 

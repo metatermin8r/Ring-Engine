@@ -63,5 +63,9 @@
   "first_person_hands": "objects/characters/trooper/arms.model",
   "dialogue": "sound/dialog/sergeant/sergeant.dialogue",
   "dialogue_variant_number": 0,
+  "soft_ping_threshold": 0,
+  "soft_ping_interrupt_time": 0.2,
+  "hard_ping_threshold": 0.25,
+  "hard_ping_interrupt_time": 0.6,
   "hard_death_threshold": 0.5
 }

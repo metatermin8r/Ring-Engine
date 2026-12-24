@@ -111,12 +111,12 @@ public sealed class Level
 
         Definitions = [.. definitions];
 
-        // Which clip each character dies with is worked out here, once, and not while the level runs.
+        // Which clip each character answers a hit with is worked out here, once, and not while the level runs.
         foreach (TagSlot slot in definitions)
         {
             if (slot.Tag is BipedTag { AnimationGraph.Tag: AnimationGraphTag graph })
             {
-                graph.FindDamage(AnimationGraphTag.Standing, DamageKind.SoftKill, DamageDirection.Front, DamageRegion.Gut);
+                graph.FindDamage(AnimationGraphTag.Standing, DamageKind.SoftPing, DamageDirection.Front, DamageRegion.Gut);
             }
         }
 

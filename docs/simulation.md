@@ -43,12 +43,12 @@ unusable.
 
 ## The state block
 
-It is 1,122 KB, always, however busy the level is:
+It is 1,123 KB, always, however busy the level is:
 
 | Part | Holds | Size |
 |---|---|---|
 | Objects | 2,048 of any kind, scenery included | 96 KB |
-| Details | 64 bipeds with the clip each is playing, 256 weapons, 256 projectiles, 256 effects, 32 machines | 28 KB |
+| Details | 64 bipeds, living or dead, with the clip each is playing, 256 weapons, 256 projectiles, 256 effects, 32 machines | 29 KB |
 | Navigation | Where each of the 64 bipeds is going | 12 KB |
 | Actors | What each of the 64 bipeds thinks and remembers, what there is to hear, what was just said, how each squad, platoon and encounter is doing, which sides are joined, and how each conversation is going | 131 KB |
 | Scripts | See [RingScript](ringscript.md) | 210 KB |

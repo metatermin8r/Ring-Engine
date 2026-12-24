@@ -194,6 +194,26 @@ hand if the biped has its own.
 
 Actors do not melee yet.
 
+### Flinching and staggering
+
+A hit that gets through to a biped's body can show, as Halo's pings do. A light one is a
+flinch: a [clip](animation.md) laid over whatever the biped is doing. A heavy one is a
+stagger, which also stops the biped moving, firing or throwing for a moment. It can still
+turn. A player who is staggered sees the clip on their body and is not stopped.
+
+| Field on `biped` | Meaning |
+|---|---|
+| `soft_ping_threshold` | A hit that takes at least this much of its health is a flinch. 0, so any hit to the body |
+| `soft_ping_interrupt_time` | How long after a flinch before another hit can make it flinch again. A fifth of a second, so that automatic fire does not leave it twitching |
+| `hard_ping_threshold` | A hit that takes at least this much is a stagger, and gets the louder cry of pain. A quarter. More than 1 for never |
+| `hard_ping_interrupt_time` | How long a stagger stops it. 0.6 seconds |
+| `resists_pings`, a flag | It only flinches or staggers at damage flagged `pings_resistant_units` |
+
+A damage effect flagged `does_not_ping_units` never makes anyone flinch. A hit that a
+shield takes whole is not felt, and nor is one taken while a script's clip is playing.
+A biped whose character has no clip for it takes its hits without a sign, and is never
+stopped.
+
 ### Dying, and bodies
 
 A biped that dies stays in the level as a body, as in Halo. It drops what it was holding,
@@ -330,8 +350,8 @@ win a tie with any object.
 ## Not here yet
 
 Characters [fight back](actors.md) and take cover, and [move their limbs](animation.md) to run, fire, reload
-and aim, and leave a [body](#dying-and-bodies) when they die. Bodies are stiff: there are
-no ragdolls, and no clips for flinching at a hit.
+and aim, flinch when they are hit, and leave a [body](#dying-and-bodies) when they die.
+Bodies are stiff: there are no ragdolls.
 There is no crouching, and actors do not melee. Of Halo's damage rules, shields that
 fail as they weaken, stun, parts that can be shot off and the screen's response to a hit
 are not built. Of Halo's devices there are only doors:

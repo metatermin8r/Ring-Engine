@@ -151,6 +151,38 @@
       "key_frame_index": -1
     },
     {
+      "name": "stand s-ping front gut",
+      "frame_count": 9,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "stand s-ping back gut",
+      "frame_count": 9,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "stand h-ping front gut",
+      "frame_count": 19,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "stand h-ping back gut",
+      "frame_count": 19,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
       "name": "stand s-kill front gut",
       "frame_count": 28,
       "frames_per_second": 30,
@@ -245,28 +277,52 @@
       ],
       "damage": [
         {
-          "kind": "soft_kill",
+          "kind": "soft_ping",
           "direction": "front",
           "region": "gut",
           "animation": 10
         },
         {
-          "kind": "soft_kill",
+          "kind": "soft_ping",
           "direction": "back",
           "region": "gut",
           "animation": 11
         },
         {
+          "kind": "hard_ping",
+          "direction": "front",
+          "region": "gut",
+          "animation": 12
+        },
+        {
+          "kind": "hard_ping",
+          "direction": "back",
+          "region": "gut",
+          "animation": 13
+        },
+        {
+          "kind": "soft_kill",
+          "direction": "front",
+          "region": "gut",
+          "animation": 14
+        },
+        {
+          "kind": "soft_kill",
+          "direction": "back",
+          "region": "gut",
+          "animation": 15
+        },
+        {
           "kind": "soft_kill",
           "direction": "front",
           "region": "head",
-          "animation": 12
+          "animation": 16
         },
         {
           "kind": "hard_kill",
           "direction": "front",
           "region": "gut",
-          "animation": 13
+          "animation": 17
         }
       ]
     }
@@ -274,5 +330,5 @@
   "first_person": [],
   "device_position": -1,
   "device_power": -1,
-  "frames": { "bytes": 271600, "hash": "161ff2d44f0b2c29" }
+  "frames": { "bytes": 307504, "hash": "7c227b84cf47f0cf" }
 }

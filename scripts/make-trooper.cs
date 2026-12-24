@@ -107,6 +107,17 @@ Dictionary<string, Quaternion> Whole(Dictionary<string, Quaternion> some)
     return (pose, -0.87f * down);
 }
 
+// Reeling from a heavy hit: the back bends away from it, the knees give, and it comes upright again.
+(Dictionary<string, Quaternion> Turns, float Lift) Stagger(float part, float way)
+{
+    float reel = Swell(part);
+    var pose = Whole(Hold());
+    (pose["spine"], pose["head"]) = (Turn(24 * way * reel), Turn(13 * way * reel));
+    (pose["r thigh"], pose["l thigh"]) = (Turn(-22 * reel), Turn(-12 * reel));
+    (pose["r calf"], pose["l calf"]) = (Turn(34 * reel), Turn(20 * reel));
+    return (pose, -0.07f * reel);
+}
+
 static float Wave(float part) => MathF.Sin(part * MathF.Tau);
 static float Swell(float part) => MathF.Sin(part * MathF.PI);
 static Vector3 Mix(Vector3 a, Vector3 b, float share) => Vector3.Lerp(a, b, Math.Clamp(share, 0, 1));
@@ -179,6 +190,13 @@ var clips = new List<(string Name, int Frames, Func<float, (Dictionary<string, Q
     ("stand rifle surprise-front", 19, part => (new() { ["spine"] = Turn(14 * Swell(part)), ["head"] = Turn(9 * Swell(part)) }, 0)),
     ("stand rifle berserk", 37, part => (new() { ["spine"] = Turn(-14 * Swell(part)), ["head"] = Turn(0, 26 * Wave(part * 3) * Swell(part)) }, 0)),
     ("stand rifle panic", 31, part => (new() { ["spine"] = Turn(-10 * Swell(part)), ["head"] = Turn(0, 32 * Wave(part * 2) * Swell(part)) }, 0)),
+
+    // Being hit and living. A flinch is laid over whatever else is playing, so it turns only the back and the
+    // head. A stagger is the whole body, and stops the trooper while it plays. Hit from in front it goes back.
+    ("stand s-ping front gut", 9, part => (new() { ["spine"] = Turn(11 * Swell(part)), ["head"] = Turn(7 * Swell(part)) }, 0)),
+    ("stand s-ping back gut", 9, part => (new() { ["spine"] = Turn(-11 * Swell(part)), ["head"] = Turn(-8 * Swell(part)) }, 0)),
+    ("stand h-ping front gut", 19, part => Stagger(part, 1)),
+    ("stand h-ping back gut", 19, part => Stagger(part, -1)),
 
     // Dying. Named for the kind of death, the side the hit came from and the part it landed on, with no weapon:
     // these are played whatever is in hand. Each ends lying on the ground, and its last frame is held.
