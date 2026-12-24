@@ -134,6 +134,9 @@ checkpoint.
 | `(show_hud false)` | Hides the whole display, except for text |
 | `(hud_show_health false)`, `hud_show_shield`, `hud_show_crosshair`, `hud_show_motion_sensor` | Hides one part |
 | `(hud_blink_health true)`, `hud_blink_shield`, `hud_blink_motion_sensor` | Sets one part flashing, to point it out to the player, until told to stop |
+| `(unit_set_desired_flashlight_state guard true)`, `(unit_get_current_flashlight_state guard)` | Turns a biped's flashlight on or off, and asks whether it is on |
+| `(unit_set_active_camo guard true 2)` | Camouflages a biped, or uncovers it, fading over that many seconds. 0 for the usual three |
+| `(cheat_active_camouflage true)` | Camouflages the player. For trying a level out |
 | `(hud_set_objective_text clear_room)` | Makes a message the objective, and shows it for a few seconds |
 | `(hud_set_help_text hint)` | Makes a message the help text |
 | `(show_hud_help_text true)` | Shows the help text, or hides it |

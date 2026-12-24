@@ -94,7 +94,43 @@ $recipes = @(
         @{ Gain = 0.12; Decay = 60; Tone = 220 }) },
     @{ File = 'music/yard_end'; Seconds = 1.8; Versions = 1; Layers = @(
         @{ Gain = 0.5; Decay = 0.7; Tone = 110; ToneEnd = 55 },
-        @{ Gain = 0.25; Decay = 0.6; Tone = 165; ToneEnd = 82 }) }
+        @{ Gain = 0.25; Decay = 0.6; Tone = 165; ToneEnd = 82 }) },
+
+    # Glass breaking: a crack, and bits ringing as they land.
+    @{ File = 'effects/glass_break'; Seconds = 0.70; Versions = 2; Layers = @(
+        @{ Gain = 1.0; Decay = 0.020; HighPass = 2500 },
+        @{ Gain = 0.5; Decay = 0.050; Tone = 3300 },
+        @{ Gain = 0.4; Decay = 0.060; Start = 0.08; Tone = 4400 },
+        @{ Gain = 0.35; Decay = 0.070; Start = 0.19; Tone = 5200 },
+        @{ Gain = 0.3; Decay = 0.090; Start = 0.33; Tone = 3900 },
+        @{ Gain = 0.3; Decay = 0.150; Start = 0.05; HighPass = 5000 }) },
+
+    # The player's warning sounds. All but the first go round, so each is as long as one round of it.
+    @{ File = 'hud/shield_hit'; Seconds = 0.20; Versions = 1; Layers = @(
+        @{ Gain = 0.8; Decay = 0.040; Tone = 950; ToneEnd = 380 },
+        @{ Gain = 0.4; Decay = 0.020; LowPass = 5000; HighPass = 1200 }) },
+    @{ File = 'hud/shield_charging'; Seconds = 1.0; Versions = 1; Layers = @(
+        @{ Gain = 0.35; Decay = 60; Tone = 220 },
+        @{ Gain = 0.2; Decay = 60; Tone = 330 },
+        @{ Gain = 0.1; Decay = 60; Tone = 440 }) },
+    @{ File = 'hud/shield_low'; Seconds = 0.60; Versions = 1; Layers = @(
+        @{ Gain = 0.6; Decay = 0.060; Tone = 880 }) },
+    @{ File = 'hud/shield_empty'; Seconds = 0.40; Versions = 1; Layers = @(
+        @{ Gain = 0.6; Decay = 0.050; Tone = 1100 },
+        @{ Gain = 0.6; Decay = 0.050; Start = 0.20; Tone = 830 }) },
+    @{ File = 'hud/health_low'; Seconds = 0.90; Versions = 1; Layers = @(
+        @{ Gain = 1.0; Decay = 0.050; Tone = 62; ToneEnd = 44 },
+        @{ Gain = 0.8; Decay = 0.060; Start = 0.24; Tone = 56; ToneEnd = 40 },
+        @{ Gain = 0.2; Decay = 0.030; LowPass = 200 }) },
+
+    # A weapon that works by heat: its shot, and the hiss when it overheats.
+    @{ File = 'weapons/coil/fire'; Seconds = 0.22; Versions = 3; Layers = @(
+        @{ Gain = 0.9; Decay = 0.045; Tone = 760; ToneEnd = 240 },
+        @{ Gain = 0.5; Decay = 0.030; Tone = 1520; ToneEnd = 480 },
+        @{ Gain = 0.3; Decay = 0.025; LowPass = 4000; HighPass = 900 }) },
+    @{ File = 'weapons/coil/overheat'; Seconds = 0.80; Versions = 1; Layers = @(
+        @{ Gain = 0.9; Decay = 0.280; HighPass = 3200 },
+        @{ Gain = 0.3; Decay = 0.200; Tone = 300; ToneEnd = 140 }) }
 )
 
 # Adds up the layers of a recipe. Pitch makes every tone and filter that much higher.

@@ -110,6 +110,27 @@ public struct BipedData
     /// <summary>The last tick a hit held up its shield's return.</summary>
     public int LastShieldHit;
 
+    /// <summary>How stunned it is, from 0 to 1, and the tick that ends. Past that tick it is not stunned at all, whatever this says.</summary>
+    public float Stun;
+    public int StunEnd;
+
+    /// <summary>How much slower it turns just now for being stunned, from 0 to 1.</summary>
+    public float TurnPenalty;
+
+    /// <summary>1 while its flashlight is on, and how much of its charge is used, from 0 to 1.</summary>
+    public int IsLightOn;
+    public float LightUsed;
+
+    /// <summary>
+    /// How camouflaged it is, from 0 for plain to see to 1 for all but invisible. Then 1
+    /// while it is meant to be camouflaged, the tick that ends or 0 for no end, and how
+    /// many seconds a full fade takes, or 0 for the usual.
+    /// </summary>
+    public float Camo;
+    public int IsCamoWanted;
+    public int CamoEnd;
+    public float CamoSeconds;
+
     /// <summary>1 when standing on something.</summary>
     public int IsOnGround;
 
@@ -246,6 +267,9 @@ public struct WeaponData
     public int HeatTick;
     public int IsOverheated;
 
+    /// <summary>How much of its battery is used, from 0 to 1. Halo calls this its age. It never comes back.</summary>
+    public float Age;
+
     public int NextShot;
 
     /// <summary>When it will finish reloading, or 0 if it is not.</summary>
@@ -336,6 +360,10 @@ public struct PlayerData
 
     /// <summary>When they will come back, or 0 if that has not been decided.</summary>
     public int Return;
+
+    /// <summary>How far big hits have jolted their aim in all, in radians. It is added to where their controls point.</summary>
+    public float KickYaw;
+    public float KickPitch;
 
     /// <summary>1 while walking into another biped takes it over.</summary>
     public int BumpPossession;

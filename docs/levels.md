@@ -74,7 +74,8 @@ Importing the level again keeps these. Each mesh in the file is one piece, so ma
 pane its own brush. A level can have 256 breakable pieces; any more stay solid. Where
 characters can walk is worked out with the glass in place and does not change when it
 breaks. How hard a hit it takes is `breakable_surface_vitality` in `globals`, and
-`breakable_surface_effect` appears where a piece breaks.
+`breakable_surface_effect` appears where a piece breaks: shards and a crash, in the
+repository's own. Builder draws a box round each piece that can break.
 
 ## Pathfinding and solid pieces
 

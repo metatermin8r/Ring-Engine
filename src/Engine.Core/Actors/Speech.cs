@@ -62,6 +62,12 @@ internal sealed class Speech(World world)
     }
 
     /// <summary>Has a biped say its line for a situation, unless it is busy speaking or someone beside it just spoke.</summary>
+    /// <summary>Says a line if the speaker's character has one for it, and a plainer line if not.</summary>
+    internal void Say(DatumHandle biped, DialogueSlot slot, DialogueSlot otherwise) =>
+        Say(biped, slot != otherwise && world.Objects.Exists(biped) && world.Objects.Get(biped) is { Type: ObjectType.Biped } body
+            && world.Level.Definitions[body.Definition].Tag is BipedTag { Dialogue.Tag: DialogueTag dialogue } && dialogue.Find(slot) is not null
+            ? slot : otherwise);
+
     internal void Say(DatumHandle biped, DialogueSlot slot)
     {
         if (world.State.IsSpeechOff != 0 || Count == Lines.Length || !world.Objects.Exists(biped))
@@ -97,7 +103,7 @@ internal sealed class Speech(World world)
                 return;
             }
 
-            if (isGrunt || slot == DialogueSlot.PainBodyMajor)
+            if (isGrunt || slot is DialogueSlot.PainBodyMajor or DialogueSlot.PainFalling)
             {
                 actor.NextGrunt = tick + EngineInfo.ToTicks(SecondsBetweenGrunts);
             }
@@ -116,7 +122,8 @@ internal sealed class Speech(World world)
 
             (actor.NextSpeech, actor.SpeechPriority) = (tick + Math.Max(EngineInfo.ToTicks(seconds), 1), priority);
         }
-        else if (slot is not (DialogueSlot.DeathQuiet or DialogueSlot.DeathViolent))
+        else if (slot is not (DialogueSlot.DeathQuiet or DialogueSlot.DeathViolent or DialogueSlot.DeathFalling
+            or DialogueSlot.DeathAgonizing or DialogueSlot.DeathFlying))
         {
             // Nobody keeps track of when a biped with no mind last spoke, so it only gets its last words.
             return;
@@ -178,14 +185,16 @@ internal sealed class Speech(World world)
 
         // A grunt at a small hit gives way to anything worth saying.
         DialogueSlot.PainShield or DialogueSlot.PainBodyMinor => 1,
-        DialogueSlot.PainBodyMajor or DialogueSlot.Surprise => 3,
+        DialogueSlot.PainBodyMajor or DialogueSlot.PainFalling or DialogueSlot.Surprise => 3,
         DialogueSlot.Flee or DialogueSlot.FleeLeaderDied or DialogueSlot.Berserk => 4,
-        DialogueSlot.DeathQuiet or DialogueSlot.DeathViolent => 5,
+        DialogueSlot.DeathQuiet or DialogueSlot.DeathViolent or DialogueSlot.DeathFalling or DialogueSlot.DeathAgonizing
+            or DialogueSlot.DeathFlying => 5,
         _ => 2,
     };
 
     /// <summary>True for what each says for itself, such as pain. Anything else, one of an encounter says for all.</summary>
     private static bool IsItsOwn(DialogueSlot slot) => slot is DialogueSlot.PainBodyMinor or DialogueSlot.PainBodyMajor
         or DialogueSlot.PainShield or DialogueSlot.DeathQuiet or DialogueSlot.DeathViolent or DialogueSlot.Surprise
+        or DialogueSlot.PainFalling or DialogueSlot.DeathFalling or DialogueSlot.DeathAgonizing or DialogueSlot.DeathFlying
         or DialogueSlot.Flee or DialogueSlot.FleeLeaderDied or DialogueSlot.Berserk;
 }

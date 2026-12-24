@@ -87,6 +87,16 @@ Four rules decide who gets to speak:
 - **One says it for all.** When a squad sees the player, one of them calls it out and the
   rest of the encounter stays quiet for a moment. Pain, panic and dying are each actor's own.
 - **Bipeds with no mind only cry out as they die.** That includes the player.
+- **What did the damage chooses some lines,** as in Halo. Someone hurt or killed by a
+  fall says `pain_falling` or `death_falling`, by fire `death_agonizing`, and by a hit
+  hard enough to throw them `death_flying`. Whoever killed them says the
+  `killed_enemy_` line for it: `bullet`, `energy`, `sniper`, `grenade`, `explosion`,
+  `melee`, `flame`, `shotgun`, `vehicle` or `mounted_weapon`. A character with no such
+  line says its plain one, so none of them has to be written.
+- **The player's warning sounds** are five that `globals` name, as Halo's player has:
+  one each time their shield is hit, and one going round while it comes back, while it
+  is below a quarter, while it is gone, and while their health is below a quarter.
+  They come from nowhere in particular and are not part of the level.
 
 ## What the level knows about a sound
 

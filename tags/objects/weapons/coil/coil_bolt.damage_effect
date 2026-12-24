@@ -1,0 +1,18 @@
+{
+  "tag": "damage_effect",
+  "version": 2,
+  "damage_lower_bound": 0,
+  "damage_upper_bound": [7, 7],
+  "push": 12,
+  "radius": 0,
+  "category": "energy",
+  "flags": [],
+  "side_effect": "none",
+  "damage_response": null,
+  "active_camouflage_damage": 0.3,
+  "permanent_camera_impulse_angle": 0,
+  "stun": 0.4,
+  "maximum_stun": 1,
+  "stun_time": 0.2,
+  "modifiers": []
+}

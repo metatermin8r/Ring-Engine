@@ -1,0 +1,18 @@
+{
+  "tag": "damage_effect",
+  "version": 2,
+  "damage_lower_bound": 10,
+  "damage_upper_bound": [70, 70],
+  "push": 40,
+  "radius": 3.5,
+  "category": "high_explosive",
+  "flags": [],
+  "side_effect": "none",
+  "damage_response": "globals/blast.damage_response",
+  "active_camouflage_damage": 1,
+  "permanent_camera_impulse_angle": 3,
+  "stun": 1,
+  "maximum_stun": 1,
+  "stun_time": 0.8,
+  "modifiers": []
+}

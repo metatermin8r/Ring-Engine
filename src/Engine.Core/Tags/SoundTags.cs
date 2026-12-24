@@ -197,6 +197,22 @@ public enum DialogueSlot
     FriendBetrayed,
     /// <summary>On its side forgiving a player it had turned on, once it sees them again.</summary>
     Forgiven,
+
+    // What did the damage chooses these, as in Halo. A character with no line for one says the plain line instead.
+    PainFalling,
+    DeathFalling,
+    DeathAgonizing,
+    DeathFlying,
+    KilledEnemyBullet,
+    KilledEnemyEnergy,
+    KilledEnemySniper,
+    KilledEnemyGrenade,
+    KilledEnemyExplosion,
+    KilledEnemyMelee,
+    KilledEnemyFlame,
+    KilledEnemyShotgun,
+    KilledEnemyVehicle,
+    KilledEnemyMountedWeapon,
 }
 
 /// <summary>What a character says in each situation. A biped names the one it speaks with.</summary>
@@ -287,6 +303,48 @@ public sealed class DialogueTag : Tag
     [TagField("On its side forgiving a player it had turned on, once it sees them again.")]
     public TagReference<SoundTag> Forgiven { get; private set; }
 
+    [TagField("On being hurt by a fall. With none, its usual line for being hurt.")]
+    public TagReference<SoundTag> PainFalling { get; private set; }
+
+    [TagField("On dying of a fall. With none of these four, its usual line for dying.")]
+    public TagReference<SoundTag> DeathFalling { get; private set; }
+
+    [TagField("On dying by fire.")]
+    public TagReference<SoundTag> DeathAgonizing { get; private set; }
+
+    [TagField("On dying of a hit hard enough to throw it.")]
+    public TagReference<SoundTag> DeathFlying { get; private set; }
+
+    [TagField("On killing an enemy with a bullet. With none of these ten, its usual line for killing an enemy.")]
+    public TagReference<SoundTag> KilledEnemyBullet { get; private set; }
+
+    [TagField("With an energy weapon, which Halo calls plasma.")]
+    public TagReference<SoundTag> KilledEnemyEnergy { get; private set; }
+
+    [TagField("With a sniper's shot.")]
+    public TagReference<SoundTag> KilledEnemySniper { get; private set; }
+
+    [TagField("With a grenade.")]
+    public TagReference<SoundTag> KilledEnemyGrenade { get; private set; }
+
+    [TagField("With an explosion of another kind.")]
+    public TagReference<SoundTag> KilledEnemyExplosion { get; private set; }
+
+    [TagField("With a blow.")]
+    public TagReference<SoundTag> KilledEnemyMelee { get; private set; }
+
+    [TagField("With fire.")]
+    public TagReference<SoundTag> KilledEnemyFlame { get; private set; }
+
+    [TagField("With a shotgun.")]
+    public TagReference<SoundTag> KilledEnemyShotgun { get; private set; }
+
+    [TagField("By running them over.")]
+    public TagReference<SoundTag> KilledEnemyVehicle { get; private set; }
+
+    [TagField("With a vehicle's gun.")]
+    public TagReference<SoundTag> KilledEnemyMountedWeapon { get; private set; }
+
     /// <summary>The sound for a situation, or null if it has no line for it.</summary>
     public SoundTag? Find(DialogueSlot slot) => slot switch
     {
@@ -318,6 +376,20 @@ public sealed class DialogueTag : Tag
         DialogueSlot.FriendKilledByFriendlyPlayer => FriendKilledByFriendlyPlayer.Tag,
         DialogueSlot.FriendBetrayed => FriendBetrayed.Tag,
         DialogueSlot.Forgiven => Forgiven.Tag,
+        DialogueSlot.PainFalling => PainFalling.Tag,
+        DialogueSlot.DeathFalling => DeathFalling.Tag,
+        DialogueSlot.DeathAgonizing => DeathAgonizing.Tag,
+        DialogueSlot.DeathFlying => DeathFlying.Tag,
+        DialogueSlot.KilledEnemyBullet => KilledEnemyBullet.Tag,
+        DialogueSlot.KilledEnemyEnergy => KilledEnemyEnergy.Tag,
+        DialogueSlot.KilledEnemySniper => KilledEnemySniper.Tag,
+        DialogueSlot.KilledEnemyGrenade => KilledEnemyGrenade.Tag,
+        DialogueSlot.KilledEnemyExplosion => KilledEnemyExplosion.Tag,
+        DialogueSlot.KilledEnemyMelee => KilledEnemyMelee.Tag,
+        DialogueSlot.KilledEnemyFlame => KilledEnemyFlame.Tag,
+        DialogueSlot.KilledEnemyShotgun => KilledEnemyShotgun.Tag,
+        DialogueSlot.KilledEnemyVehicle => KilledEnemyVehicle.Tag,
+        DialogueSlot.KilledEnemyMountedWeapon => KilledEnemyMountedWeapon.Tag,
         _ => null,
     };
 }

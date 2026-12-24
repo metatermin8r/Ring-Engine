@@ -48,6 +48,8 @@
   "melee_damage": null,
   "grenade": null,
   "grenade_count": 4,
+  "flashlight_time": 0,
+  "flashlight_recharge_time": 20,
   "death_effect": "effects/death.effect",
   "animation_graph": null,
   "footsteps": null,

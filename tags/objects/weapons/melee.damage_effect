@@ -9,5 +9,10 @@
   "flags": [],
   "side_effect": "lethal_to_the_unsuspecting",
   "damage_response": null,
+  "active_camouflage_damage": 0,
+  "permanent_camera_impulse_angle": 0,
+  "stun": 0,
+  "maximum_stun": 1,
+  "stun_time": 0,
   "modifiers": []
 }

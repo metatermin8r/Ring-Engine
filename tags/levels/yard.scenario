@@ -660,8 +660,20 @@
       "flight_entries": []
     }
   ],
-  "weapon_palette": [],
-  "weapons": [],
+  "weapon_palette": [
+    {
+      "weapon": "objects/weapons/coil/coil.weapon"
+    }
+  ],
+  "weapons": [
+    {
+      "name": "coil",
+      "palette": 0,
+      "position": [-6.5, 0.4, 22.5],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    }
+  ],
   "machine_palette": [
     {
       "machine": "objects/machines/door/door.device_machine"

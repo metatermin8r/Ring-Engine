@@ -193,8 +193,8 @@ immunity flag and soft and hard landings are in. What is left:
 **The HUD.** **Partly built**: see [RingScript](ringscript.md) and
 [sandbox](sandbox.md). The prompt, text, navpoints, the timer and the training checks
 are in the state block. The motion tracker, damage arrows and flashing are drawn from
-it. The flashlight and camouflage are not built, nor are warning sounds, shaking and
-screen flashes.
+it. The flashlight's state and meter, camouflage, the jolt to aim and the player's
+warning sounds are built too. Left: the flashlight's beam, which needs real lights.
 
 - In the state block: what the action button would do, which the prompt shows; the
   flashlight and its charge; camouflage; what scripts set, such as text, navpoints and
@@ -260,13 +260,14 @@ Evolved's order without its two quirks are in. What is left:
 
 - Shields that fail as they weaken, as a Marine's do. The sources read do not give the
   rule well enough to build it.
-- Stun and region damage, which wait for something to use them: models have no regions.
+- Stun is **built**: see [sandbox](sandbox.md). Region damage waits: models have no
+  regions.
 - Screen flashes and shaking, in a separate damage response tag, as in Halo 3, with one
   for shielded and one for unshielded hits. `globals` names a default and one for
-  friendly fire, as Reach does. **Built**: see [sandbox](sandbox.md). Rumble waits for
-  controllers. The jolt to aim from a big hit, which stays on the damage effect, is not
-  built.
-- The category choosing what characters say and how they die.
+  friendly fire, as Reach does. **Built**: see [sandbox](sandbox.md), as is the jolt to
+  aim from a big hit, which stays on the damage effect. Rumble waits for controllers.
+- The category choosing what characters say as they die, and what whoever killed them
+  says. **Built**: see [sound](sound.md).
 - Halo 2's shared table of damage types can come later, as an option.
 
 **Pickups, as in Halo: Combat Evolved.** Goes in [sandbox](sandbox.md). Overshields,

@@ -41,6 +41,7 @@ public sealed class PlayerView(WorldClock clock)
         (ImGuiKey.F, PlayerButtons.Melee),
         (ImGuiKey.LeftCtrl, PlayerButtons.Crouch),
         (ImGuiKey.C, PlayerButtons.Crouch),
+        (ImGuiKey.V, PlayerButtons.Flashlight),
     ];
 
     private DatumHandle _biped;
@@ -77,7 +78,13 @@ public sealed class PlayerView(WorldClock clock)
     public DatumHandle Biped => IsActive ? clock.World.Player.Biped : DatumHandle.None;
 
     /// <summary>Which way the player is looking. This is ahead of the simulation, so looking around never lags.</summary>
-    public Quaternion Aim => Quaternion.CreateFromYawPitchRoll(_yaw, _pitch, 0);
+    public Quaternion Aim => Quaternion.CreateFromYawPitchRoll(AimYaw, AimPitch, 0);
+
+    // Where the controls point, plus however far big hits have jolted the aim. The level keeps the jolt, so
+    // that it is the same in a replay: the view only adds it, as the level does to what the controls say.
+    private float AimYaw => _yaw + (IsActive ? clock.World.Player.AimKick.Yaw : 0);
+
+    private float AimPitch => Math.Clamp(_pitch + (IsActive ? clock.World.Player.AimKick.Pitch : 0), -HighestLook, HighestLook);
 
     /// <summary>Starts playing as the biped the player controls. Returns false if there isn't one.</summary>
     public bool Enter()
@@ -124,7 +131,8 @@ public sealed class PlayerView(WorldClock clock)
         {
             // A script has stopped them looking around, so the view stays with the biped.
             BipedData data = clock.World.Bipeds.Get(Biped);
-            (_yaw, _pitch, look) = (data.Yaw, data.Pitch, Vector2.Zero);
+            (float kickYaw, float kickPitch) = clock.World.Player.AimKick;
+            (_yaw, _pitch, look) = (data.Yaw - kickYaw, data.Pitch - kickPitch, Vector2.Zero);
         }
 
         _yaw -= look.X * LookSpeed;
@@ -522,6 +530,21 @@ public sealed class PlayerView(WorldClock clock)
             top.Y += Ui.Size(7 + 5);
         }
 
+        // The flashlight's meter shows while it is on, and flashes when a quarter or less is left, as in Halo.
+        float lightFlash = Flash(HudPart.Light, biped.IsLightOn != 0 && biped.LightUsed >= 0.75f, seconds);
+        if (biped.IsLightOn != 0)
+        {
+            DrawBar(top, bar with { X = bar.X / 2, Y = Ui.Size(5) }, 1 - biped.LightUsed, Mix(0xFFA0F0FF, Alert, lightFlash), lightFlash);
+            Write(lines, "Light", top + new Vector2(bar.X / 2 + Ui.Size(8), -Ui.Size(6)), -1, Fade(White, 0.7f), 0.8f);
+            top.Y += Ui.Size(5 + 5);
+        }
+
+        if (biped.Camo > 0.02f)
+        {
+            Write(lines, string.Create(CultureInfo.InvariantCulture, $"Camouflage {biped.Camo * 100:0}%"),
+                new Vector2(middle.X, top.Y + Ui.Size(2)), 0, Fade(0xFFFFC860, 0.5f + 0.5f * biped.Camo), 0.85f);
+        }
+
         // How much more the vehicle they are in can take, if it can be destroyed at all.
         if (IsRiding && world.Objects.GetDefinition(Vehicle) is VehicleTag { Health: > 0 })
         {
@@ -538,6 +561,7 @@ public sealed class PlayerView(WorldClock clock)
             // nearly empty, and a word of warning shows with each flash, as Halo's "Reload" does.
             bool isReloading = weapon.ReloadDone != 0;
             isAmmoLow = !isReloading && weapon.Rounds <= weaponTag.Magazine * LowAmmo;
+
             warning = !isAmmoLow || weapon.Rounds > 0 ? null : weapon.SpareRounds > 0 ? "Reload" : "No ammunition";
             float ammoFlash = Flash(HudPart.Ammo, isAmmoLow, seconds);
             Write(lines, isReloading
@@ -552,6 +576,16 @@ public sealed class PlayerView(WorldClock clock)
         if (!isAmmoLow)
         {
             Flash(HudPart.Ammo, false, seconds);
+        }
+
+        // A weapon with a battery shows how much of it is left, and says so when it is gone.
+        if (world.Bipeds.GetWeaponInUse(Biped) is var (worn, wornTag, _) && wornTag.AgeGeneratedPerRound > 0)
+        {
+            Write(lines, string.Create(CultureInfo.InvariantCulture, $"{(1 - worn.Age) * 100:0}%"), corner, 1, worn.Age >= 0.9f ? Alert : White);
+            if (worn.Age >= 1)
+            {
+                Write(lines, "No charge", middle + Ui.Size(0, 44), 0, Alert);
+            }
         }
 
         // A weapon that heats up shows how hot it is, and says so while it is too hot to fire.
@@ -628,6 +662,7 @@ public sealed class PlayerView(WorldClock clock)
         Health,
         Ammo,
         Tracker,
+        Light,
     }
 
     private const uint Alert = 0xFF4040FF;
@@ -644,7 +679,7 @@ public sealed class PlayerView(WorldClock clock)
     private const int PulsesInARound = 3;
 
     // When each part began to flash, in seconds of the level's time, or NaN while it is not. The display's own memory.
-    private readonly float[] _flashStart = [float.NaN, float.NaN, float.NaN, float.NaN];
+    private readonly float[] _flashStart = [float.NaN, float.NaN, float.NaN, float.NaN, float.NaN];
 
     /// <summary>How bright a flashing part is right now, from 0 to 1. A part starts its first pulse the moment it begins to flash.</summary>
     private float Flash(HudPart part, bool isOn, float seconds)
@@ -788,7 +823,7 @@ public sealed class PlayerView(WorldClock clock)
 
         float range = world.Level.Globals.MotionSensorRange;
         Vector3 from = clock.GetTransform(Biped).Position;
-        Vector3 ahead = Vector3.Transform(-Vector3.UnitZ, Quaternion.CreateFromYawPitchRoll(_yaw, 0, 0));
+        Vector3 ahead = Vector3.Transform(-Vector3.UnitZ, Quaternion.CreateFromYawPitchRoll(AimYaw, 0, 0));
         var right = new Vector3(-ahead.Z, 0, ahead.X);
         for (int age = Looks - 1; age >= 0; age--)
         {
@@ -1011,7 +1046,8 @@ public sealed class PlayerView(WorldClock clock)
         if (_biped != Biped && !Biped.IsNone)
         {
             BipedData data = clock.World.Bipeds.Get(Biped);
-            (_yaw, _pitch) = (data.Yaw, data.Pitch);
+            (float kickYaw, float kickPitch) = clock.World.Player.AimKick;
+            (_yaw, _pitch) = (data.Yaw - kickYaw, data.Pitch - kickPitch);
             _biped = Biped;
         }
     }

@@ -508,6 +508,33 @@ public sealed class GlobalsTag : Tag
     [TagField("Appears where a melee lands on something.")]
     public TagReference<EffectTag> MeleeHitEffect { get; private set; }
 
+    [TagField("Played once to a player whose shield is hit. These five are the warning sounds Halo's player has. None of them comes from a place.")]
+    public TagReference<SoundTag> ShieldHitSound { get; private set; }
+
+    [TagField("Goes round while their shield is coming back.")]
+    public TagReference<SoundTag> ShieldChargingSound { get; private set; }
+
+    [TagField("Goes round while their shield is below a quarter, and not gone.")]
+    public TagReference<SoundTag> ShieldLowSound { get; private set; }
+
+    [TagField("Goes round while their shield is gone.")]
+    public TagReference<SoundTag> ShieldEmptySound { get; private set; }
+
+    [TagField("Goes round while their health is below a quarter.")]
+    public TagReference<SoundTag> HealthLowSound { get; private set; }
+
+    [TagField("Someone fully stunned moves this much slower: 1 stops them. Halo's stun penalties.", Min = 0, Max = 1)]
+    public float StunMovementPenalty { get; private set; } = 0.7f;
+
+    [TagField("And an actor fully stunned turns this much slower. A player's aim is their own.", Min = 0, Max = 1)]
+    public float StunTurningPenalty { get; private set; } = 0.7f;
+
+    [TagField("And jumps this much less high.", Min = 0, Max = 1)]
+    public float StunJumpingPenalty { get; private set; } = 0.7f;
+
+    [TagField("Nobody stays stunned longer than this, however often they are hit.", Unit = "s", Min = 0, Max = 30)]
+    public float MaximumStunTime { get; private set; } = 1.2f;
+
     [TagField("A breakable piece of a level breaks when one hit does it at least this much damage. It never cracks first, as in Halo.", Min = 0, Max = 100_000)]
     public float BreakableSurfaceVitality { get; private set; } = 8;
 

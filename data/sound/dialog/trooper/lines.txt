@@ -53,6 +53,12 @@ berserk: That's it! Come here!
 berserk: Enough!
 killed_enemy: Got one!
 killed_enemy: He's down.
+killed_enemy_grenade: Grenade got him!
+killed_enemy_melee: Stay down!
+killed_enemy_vehicle: Ran him down!
+pain_falling: Oof! My legs!
+death_falling: Aaaah!
+death_flying: Whoa!
 friend_died: Man down!
 friend_died: We lost one!
 hurt_friend_player: Hey! Watch your fire!

@@ -937,8 +937,51 @@ constitution if it needs it, then delete the entry here.
   - *The physics part of the state block grew from 640 to 672 KB* to have room for
     256 more bodies, so the block is now 1,192 KB. Its version is 43.
   - *The test room has a window* on its low wall, so that there is glass to try.
-  - *Not built:* shards or a sound of its own (it uses `breakable_surface_effect`,
-    which is empty), glass on objects, and Builder showing which pieces break.
+  - *Not built:* glass on objects.
+- **Review of the HUD, damage, glass and weapon leftovers.** Made without the
+  developer, on 2026-12-24.
+  - *Battery age* is Halo: Combat Evolved's: a shot adds to it, it never comes back,
+    and it slows firing and cooling and brings misfires. A drained battery will not
+    fire at all. The five fields keep Halo's names. An actor's never wears, as decided.
+  - *Heat detonation* is Halo's threshold and fraction. The weapon is destroyed and
+    its `detonation_damage_effect` goes off at the holder's hands, sparing nobody.
+    Only a weapon in someone's hands can, never a vehicle's.
+  - *The random numbers* are drawn in Halo's order, misfire then detonation, and only
+    by a weapon that has those fields set, so nothing else's luck changes.
+  - *The coil gun* is new content to try these on: a plain box by the yard's start,
+    with its own sounds by recipe. Is it wanted, and is its name?
+  - *Stun* is Halo's: hits add up to a cap, time adds up to the globals' cap, and it
+    ends at once. It slows running by the movement penalty and an actor's turning by
+    the turning penalty. Halo scales jumps by the turning penalty and never reads the
+    jumping one; here jumps use the jumping penalty. A player's turning is not
+    slowed: where they look is theirs. Flyers are not slowed.
+  - *Whether stun applies to actors in Halo's campaign is not known.* Here it applies
+    to everyone. All three penalties are 0.7 and the cap is 1.2 s.
+  - *The lines chosen by category* are Halo's: `pain_falling`, `death_falling`,
+    `death_agonizing`, `death_flying` and ten `killed_enemy_` lines. A character
+    without one says its plain line. Halo's `hurt_enemy_` lines are not in.
+  - *"Thrown" means a push of 4 m/s or more.* Halo's test is an acceleration of 2.
+  - *The jolt to aim* is kept by the level as an offset that is added to where the
+    controls point, and the view adds the same. Its direction is ours: half to all of
+    the angle upwards, and up to half sideways. Halo's is not published.
+  - *Camouflage:* Halo's value from 0 to 1, with a three-second fade where Halo's is
+    four. A shot's ding is on the weapon, 0.3 unless set, and never takes the last
+    0.05, as in Halo. How Halo's sight reads the value is unknown: here seeing is
+    multiplied by what is left to see. The tracker hides whoever is more hidden than
+    not. A lit flashlight cancels it, as Halopedia says of Halo.
+  - *Who is camouflaged:* a rank's flag, as in Halo; `unit_set_active_camo`, Halo 3's;
+    and `cheat_active_camouflage`, Halo's cheat, as a function. No pickup yet.
+  - *Someone camouflaged is drawn a tenth solid.* Their own arms are not faded.
+  - *The flashlight* has a time and a recharge time on the biped, 60 s and 20 s on the
+    trooper. Halo's unit has power-on, power-off and lifespan. V turns it on. It is a
+    new button in the recorded controls, which does not change old recordings.
+  - *Warning sounds* are the five Halo's player has, named in `globals` and made by
+    recipe. They are played by the display from the level, and nothing about them is
+    kept. Halo latches eight states; the three it does not use for the player are out.
+  - *Glass* now throws shards and makes a sound, through `breakable_surface_effect`.
+    Builder boxes each breakable piece while editing.
+  - *The state block* is 1,195 KB, 3 KB more for what each biped and weapon now keeps.
+    Its version is 44.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

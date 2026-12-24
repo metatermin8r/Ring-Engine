@@ -69,6 +69,8 @@
   "melee_damage": "objects/weapons/melee.damage_effect",
   "grenade": "objects/weapons/grenade/frag.projectile",
   "grenade_count": 4,
+  "flashlight_time": 0,
+  "flashlight_recharge_time": 20,
   "death_effect": "effects/death.effect",
   "animation_graph": "objects/characters/trooper/trooper.animation_graph",
   "footsteps": "effects/footstep.effect",

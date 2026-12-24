@@ -170,6 +170,12 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("How many grenades it starts with.", Min = 0, Max = 99)]
     public int GrenadeCount { get; private set; } = 4;
 
+    [TagField("How long its flashlight lasts from full, as in Halo: Combat Evolved. 0 for one with no flashlight.", Unit = "s", Min = 0, Max = 3_600)]
+    public float FlashlightTime { get; private set; }
+
+    [TagField("How long its flashlight takes to charge again from empty, while it is off.", Unit = "s", Min = 0.1f, Max = 3_600)]
+    public float FlashlightRechargeTime { get; private set; } = 20;
+
     [TagField("Appears where it dies.")]
     public TagReference<EffectTag> DeathEffect { get; private set; }
 
@@ -308,6 +314,36 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("Appears when it overheats.")]
     public TagReference<EffectTag> OverheatedEffect { get; private set; }
 
+    [TagField("Hotter than this, each shot may blow the weapon up in its holder's hands, as in Halo. Above the overheated threshold it can never be reached. 0 for never.", Min = 0, Max = 1)]
+    public float HeatDetonationThreshold { get; private set; }
+
+    [TagField("How likely each shot above that is to blow it up.", Min = 0, Max = 1)]
+    public float HeatDetonationFraction { get; private set; }
+
+    [TagField("Done to everything near a weapon that blows up.")]
+    public TagReference<DamageEffectTag> DetonationDamageEffect { get; private set; }
+
+    [TagField("Appears where a weapon blows up.")]
+    public TagReference<EffectTag> DetonationEffect { get; private set; }
+
+    [TagField("How much of its battery each shot uses, where 1 is all of it. Halo calls a battery's wear its age. A drained battery never comes back. 0 for a weapon with no battery.", Min = 0, Max = 1)]
+    public float AgeGeneratedPerRound { get; private set; }
+
+    [TagField("A drained battery slows cooling by this much of itself, and a half-drained one by half as much.", Min = 0, Max = 1)]
+    public float AgeHeatRecoveryPenalty { get; private set; }
+
+    [TagField("A drained battery makes the wait between shots longer by this much of itself.", Min = 0, Max = 10)]
+    public float AgeRateOfFirePenalty { get; private set; }
+
+    [TagField("With more of the battery used than this, a shot may misfire: it costs heat and battery and nothing comes out. 1 for never.", Min = 0, Max = 1)]
+    public float AgeMisfireStart { get; private set; } = 1;
+
+    [TagField("How likely a misfire is with the battery fully drained. Less before that, down to none at the start above.", Min = 0, Max = 1)]
+    public float AgeMisfireChance { get; private set; }
+
+    [TagField("How much of their camouflage each shot takes off whoever fires it, where 1 is all of it. It never takes the last of it, and it grows back.", Min = 0, Max = 1)]
+    public float ActiveCamoDing { get; private set; } = 0.3f;
+
     [TagField("How loud each shot is.")]
     public NoiseVolume FiringNoise { get; private set; } = NoiseVolume.Loud;
 
@@ -353,8 +389,11 @@ public sealed class WeaponTag : Tag, IAppearance
     /// without anything looking at it.
     /// </summary>
     /// <param name="seconds">How long ago it was written down.</param>
-    public (float Heat, bool IsOverheated) FindHeat(float heat, bool isOverheated, float seconds)
+    /// <param name="age">How much of its battery is used, which slows cooling.</param>
+    public (float Heat, bool IsOverheated) FindHeat(float heat, bool isOverheated, float seconds, float age = 0)
     {
+        // A worn battery cools more slowly, which is the same as less time having gone by.
+        seconds *= Math.Max(1 - AgeHeatRecoveryPenalty * age, 0);
         if (isOverheated)
         {
             // It cools at its overheated rate down to where it recovers, and at its usual rate after that.
@@ -469,6 +508,21 @@ public sealed class DamageEffectTag : Tag
 
     [TagField("What a player hit by it sees and feels, as in Halo 3. With none, the one the globals name.")]
     public TagReference<DamageResponseTag> DamageResponse { get; private set; }
+
+    [TagField("How much of their camouflage a hit takes off whoever it hurts, where 1 is all of it. It grows back.", Min = 0, Max = 1)]
+    public float ActiveCamouflageDamage { get; private set; }
+
+    [TagField("Jolts the aim of a player it hurts by up to this much, for good, as a big hit does in Halo. It changes where their next shot goes.", Unit = "°", Min = 0, Max = 45)]
+    public float PermanentCameraImpulseAngle { get; private set; }
+
+    [TagField("How much each hit stuns whoever it hurts, where 1 slows them as much as the globals allow. Hits add up, as in Halo.", Min = 0, Max = 1)]
+    public float Stun { get; private set; }
+
+    [TagField("Hits by this never stun anyone more than this, however many land.", Min = 0, Max = 1)]
+    public float MaximumStun { get; private set; } = 1;
+
+    [TagField("How much longer each hit keeps them stunned.", Unit = "s", Min = 0, Max = 30)]
+    public float StunTime { get; private set; }
 
     [TagField("Materials it does more or less to. Any material not listed takes it as it is.", MaxCount = 32)]
     public TagBlock<DamageModifier> Modifiers { get; private set; } = TagBlock<DamageModifier>.Empty;

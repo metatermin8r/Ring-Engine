@@ -427,11 +427,77 @@ public sealed class BipedSystem
     /// <param name="yaw">In radians, like <paramref name="pitch"/>.</param>
     internal static void Turn(ref BipedData biped, BipedTag tag, float yaw, float pitch)
     {
-        float most = tag.TurnSpeed * (MathF.PI / 180) * EngineInfo.SecondsPerTick;
+        float most = tag.TurnSpeed * (MathF.PI / 180) * EngineInfo.SecondsPerTick * (1 - biped.TurnPenalty);
         float turn = MathF.IEEERemainder(yaw - biped.Yaw, MathF.Tau);
         biped.Yaw = MathF.IEEERemainder(biped.Yaw + Math.Clamp(turn, -most, most), MathF.Tau);
         biped.Pitch += Math.Clamp(pitch - biped.Pitch, -most, most);
     }
+
+    /// <summary>How long camouflage takes to come or go, in seconds, unless a script says otherwise. Halo's takes four.</summary>
+    private const float SecondsToCamouflage = 3;
+
+    /// <summary>The least camouflage a shot leaves, so that firing never quite gives the shooter away for nothing.</summary>
+    private const float LeastCamouflageAfterAShot = 0.05f;
+
+    /// <summary>
+    /// The flashlight, as in Halo: Combat Evolved: its button turns it on and off, it
+    /// runs down while it is on, goes out when it is empty, and charges while it is off.
+    /// </summary>
+    private void UpdateLight(ref BipedData biped, BipedTag tag)
+    {
+        if (tag.FlashlightTime <= 0)
+        {
+            (biped.IsLightOn, biped.LightUsed) = (0, 0);
+            return;
+        }
+
+        if (IsPressed(biped, PlayerButtons.Flashlight))
+        {
+            biped.IsLightOn = biped.IsLightOn == 0 && biped.LightUsed < 1 ? 1 : 0;
+        }
+
+        biped.LightUsed = Math.Clamp(
+            biped.LightUsed + (biped.IsLightOn != 0 ? 1 / tag.FlashlightTime : -1 / tag.FlashlightRechargeTime) * EngineInfo.SecondsPerTick, 0, 1);
+        biped.IsLightOn = biped.LightUsed >= 1 ? 0 : biped.IsLightOn;
+    }
+
+    /// <summary>Turns a biped's flashlight on or off, as a script does. One with no flashlight, or an empty one, stays dark.</summary>
+    internal void SetLight(DatumHandle handle, bool isOn)
+    {
+        ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
+        biped.IsLightOn = isOn && ((BipedTag)_world.Objects.GetDefinition(handle)).FlashlightTime > 0 && biped.LightUsed < 1 ? 1 : 0;
+    }
+
+    /// <summary>Camouflage comes and goes a little each tick, towards what is wanted, and wears off when its time is up.</summary>
+    private void UpdateCamouflage(ref BipedData biped)
+    {
+        if (biped.CamoEnd != 0 && _world.Tick >= biped.CamoEnd)
+        {
+            (biped.IsCamoWanted, biped.CamoEnd) = (0, 0);
+        }
+
+        float step = EngineInfo.SecondsPerTick / (biped.CamoSeconds > 0 ? biped.CamoSeconds : SecondsToCamouflage);
+        biped.Camo = biped.IsCamoWanted != 0 ? Math.Min(biped.Camo + step, 1) : Math.Max(biped.Camo - step, 0);
+    }
+
+    /// <summary>Camouflages a biped, or uncovers it, as Halo's active camouflage does.</summary>
+    /// <param name="seconds">How long it lasts, or 0 for until it is turned off.</param>
+    /// <param name="fadeSeconds">How long it takes to come or go, or 0 for the usual.</param>
+    internal void SetCamouflage(DatumHandle handle, bool isOn, float seconds = 0, float fadeSeconds = 0)
+    {
+        ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
+        (biped.IsCamoWanted, biped.CamoSeconds) = (isOn ? 1 : 0, Math.Max(fadeSeconds, 0));
+        biped.CamoEnd = isOn && seconds > 0 ? _world.Tick + EngineInfo.ToTicks(seconds) : 0;
+    }
+
+    /// <summary>
+    /// How much of a biped there is to see, from 1 for all of it down to 0 for none.
+    /// Camouflage hides it, and its own flashlight gives it away, as in Halo.
+    /// </summary>
+    public static float FindVisibility(in BipedData biped) => biped.IsLightOn != 0 ? 1 : 1 - biped.Camo;
+
+    /// <summary>How stunned a biped is right now, from 0 to 1. It does not fade: when its time is up it is over.</summary>
+    public float FindStun(in BipedData biped) => _world.Tick < biped.StunEnd ? biped.Stun : 0;
 
     /// <summary>Hurts a biped by a plain amount, with nothing known about what did it.</summary>
     /// <param name="attacker">Whoever did it, or none if that is not clear.</param>
@@ -524,6 +590,26 @@ public sealed class BipedSystem
 
         bool wasFelt = biped.Shield < shieldBefore || hurt > 0;
         biped.LastHurt = wasFelt ? _world.Tick : biped.LastHurt;
+        if (wasFelt && effect is not null)
+        {
+            // Being hit shows up someone who is camouflaged, by as much as this kind of hit does.
+            biped.Camo = Math.Max(biped.Camo - effect.ActiveCamouflageDamage, 0);
+            if (effect.PermanentCameraImpulseAngle > 0 && handle == _world.State.Player.Biped)
+            {
+                _world.Player.Kick(effect.PermanentCameraImpulseAngle * (MathF.PI / 180));
+            }
+        }
+
+        if (wasFelt && effect is { Stun: > 0, StunTime: > 0 })
+        {
+            // Each hit adds to how stunned it is, up to what this kind of hit can do, and to how long, up to what the globals allow.
+            float before = FindStun(biped);
+            biped.Stun = Math.Max(before, Math.Min(before + effect.Stun, effect.MaximumStun));
+            biped.StunEnd = Math.Min(
+                Math.Max(biped.StunEnd, _world.Tick) + EngineInfo.ToTicks(effect.StunTime),
+                _world.Tick + EngineInfo.ToTicks(_world.Level.Globals.MaximumStunTime));
+        }
+
         if (wasFelt && handle == _world.State.Player.Biped)
         {
             _world.Hud.NoteHurt(_world.Objects.Get(handle).Position, biped, hit, biped.Shield < shieldBefore, isFriendly);
@@ -539,8 +625,10 @@ public sealed class BipedSystem
             if (wasFelt)
             {
                 // A hit that takes enough of its health at once to stagger it is a bad one.
-                _world.Actors.Speech.Say(handle, hurt <= 0 ? DialogueSlot.PainShield
-                    : hurt >= mostHealth * tag.HardPingThreshold ? DialogueSlot.PainBodyMajor : DialogueSlot.PainBodyMinor);
+                DialogueSlot pain = hurt <= 0 ? DialogueSlot.PainShield
+                    : hurt >= mostHealth * tag.HardPingThreshold ? DialogueSlot.PainBodyMajor : DialogueSlot.PainBodyMinor;
+                _world.Actors.Speech.Say(
+                    handle, hurt > 0 && effect?.Category == DamageCategory.Falling ? DialogueSlot.PainFalling : pain, pain);
             }
 
             if (hurt > 0)
@@ -558,6 +646,9 @@ public sealed class BipedSystem
 
     /// <summary>How much of its health is left to one that cannot die, however hard it is hit.</summary>
     private const float LeastHealthOfTheUndying = 0.01f;
+
+    /// <summary>A hit that would send someone off at least this fast has thrown them, for what they shout as they die.</summary>
+    private const float ThrownSpeed = 4;
 
     /// <summary>Kills a biped, whatever it is made of. Does nothing to one that is dead already.</summary>
     /// <param name="isSilent">True for no sound, no clip and nobody taking notice: it is simply gone.</param>
@@ -597,11 +688,33 @@ public sealed class BipedSystem
             return;
         }
 
-        _world.Actors.Speech.Say(handle, isHard ? DialogueSlot.DeathViolent : DialogueSlot.DeathQuiet);
+        // What did it chooses what is said, as in Halo: by the one who dies, and by whoever killed them.
+        // A character with no line for that says what it always did.
+        DamageCategory category = hit.Effect?.Category ?? DamageCategory.None;
+        DialogueSlot death = isHard ? DialogueSlot.DeathViolent : DialogueSlot.DeathQuiet;
+        _world.Actors.Speech.Say(handle, category switch
+        {
+            DamageCategory.Falling => DialogueSlot.DeathFalling,
+            DamageCategory.Flame => DialogueSlot.DeathAgonizing,
+            _ => hit.Push.Length() / tag.Mass >= ThrownSpeed ? DialogueSlot.DeathFlying : death,
+        }, death);
         if (attacker != handle && _world.Objects.Exists(attacker) && _world.Objects.Get(attacker).Type == ObjectType.Biped
             && _world.Actors.Allegiances.AreEnemies(biped.Team, Get(attacker).Team))
         {
-            _world.Actors.Speech.Say(attacker, DialogueSlot.KilledEnemy);
+            _world.Actors.Speech.Say(attacker, category switch
+            {
+                DamageCategory.Bullet => DialogueSlot.KilledEnemyBullet,
+                DamageCategory.Energy => DialogueSlot.KilledEnemyEnergy,
+                DamageCategory.Sniper => DialogueSlot.KilledEnemySniper,
+                DamageCategory.Grenade => DialogueSlot.KilledEnemyGrenade,
+                DamageCategory.HighExplosive => DialogueSlot.KilledEnemyExplosion,
+                DamageCategory.Melee => DialogueSlot.KilledEnemyMelee,
+                DamageCategory.Flame => DialogueSlot.KilledEnemyFlame,
+                DamageCategory.Shotgun => DialogueSlot.KilledEnemyShotgun,
+                DamageCategory.Vehicle => DialogueSlot.KilledEnemyVehicle,
+                DamageCategory.MountedWeapon => DialogueSlot.KilledEnemyMountedWeapon,
+                _ => DialogueSlot.KilledEnemy,
+            }, DialogueSlot.KilledEnemy);
         }
 
         Vector3 position = _world.Objects.Get(handle).Position;
@@ -1040,9 +1153,17 @@ public sealed class BipedSystem
         // After a hard landing it stays put until it has recovered.
         bool isRecovering = biped.Landing == Landing.Hard && _world.Tick < biped.LandingEnd;
 
+        // Stunned, it is slower in every way until the time is up, and then at once it is not, as in Halo.
+        GlobalsTag globals = _world.Level.Globals;
+        float stun = FindStun(biped);
+        biped.TurnPenalty = stun * globals.StunTurningPenalty;
+        UpdateLight(ref biped, tag);
+        UpdateCamouflage(ref biped);
+
         // Speed up, slow down or turn towards where it wants to go. A melee can pull it towards someone.
         UpdateCrouch(ref biped, tag);
-        Vector2 move = (isRecovering ? Vector2.Zero : biped.Move) * (tag.RunSpeed + (Math.Min(tag.CrouchSpeed, tag.RunSpeed) - tag.RunSpeed) * biped.Crouch);
+        Vector2 move = (isRecovering ? Vector2.Zero : biped.Move) * (tag.RunSpeed + (Math.Min(tag.CrouchSpeed, tag.RunSpeed) - tag.RunSpeed) * biped.Crouch)
+            * (1 - stun * globals.StunMovementPenalty);
         Vector3 wanted = isRecovering ? Vector3.Zero : FindLunge(biped, tag) ?? Vector3.Transform(
             new Vector3(move.X, 0, -move.Y), Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0));
         Vector3 walking = biped.Velocity - ground;
@@ -1063,7 +1184,7 @@ public sealed class BipedSystem
         walking += change;
         bool jumps = biped.IsOnGround != 0 && !isRecovering && IsPressed(biped, PlayerButtons.Jump);
         bool isRising = biped.Velocity.Y - ground.Y > 0.1f;
-        float up = jumps ? ground.Y + MathF.Sqrt(2 * gravity * tag.JumpHeight)
+        float up = jumps ? ground.Y + MathF.Sqrt(2 * gravity * tag.JumpHeight * (1 - stun * globals.StunJumpingPenalty))
             : biped.IsOnGround != 0 && !isRising ? ground.Y
             : biped.Velocity.Y;
         Vector3 velocity = new(walking.X + ground.X, up - gravity * Tick, walking.Z + ground.Z);
@@ -1342,15 +1463,16 @@ public sealed class BipedSystem
             return;
         }
 
-        // A click for each pull of the trigger, however long it is held.
-        if (isEmpty && IsPressed(biped, PlayerButtons.Fire))
+        // A click for each pull of the trigger, however long it is held. A battery that is used up is as good as empty.
+        bool isDrained = weaponTag.AgeGeneratedPerRound > 0 && weapon.Age >= 1;
+        if ((isEmpty || isDrained) && IsPressed(biped, PlayerButtons.Fire))
         {
             MakeEffect(weaponTag.EmptyEffect);
         }
 
         // One that has overheated will not fire until it has cooled far enough.
         (float heat, bool isOverheated) = FindHeat(weapon, weaponTag);
-        if (!pullsTrigger || isEmpty || isOverheated || _world.Tick < weapon.NextShot
+        if (!pullsTrigger || isEmpty || isDrained || isOverheated || _world.Tick < weapon.NextShot
             || weaponTag.Projectile.Slot is not TagSlot projectile)
         {
             return;
@@ -1369,8 +1491,26 @@ public sealed class BipedSystem
             }
         }
 
+        // The battery wears with each shot, and a worn one fires more slowly. An actor's never wears, as its ammunition never runs out.
         weapon.Rounds -= weaponTag.Magazine > 0 ? 1 : 0;
-        weapon.NextShot = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / weaponTag.ShotsPerSecond), 1);
+        weapon.Age = mind is null ? Math.Min(weapon.Age + weaponTag.AgeGeneratedPerRound, 1) : weapon.Age;
+        weapon.NextShot = _world.Tick
+            + Math.Max(EngineInfo.ToTicks(1 / weaponTag.ShotsPerSecond * (1 + weaponTag.AgeRateOfFirePenalty * weapon.Age)), 1);
+        if (weaponTag.AgeMisfireChance > 0 && weapon.Age > weaponTag.AgeMisfireStart)
+        {
+            // A misfire has cost its heat and battery already, and nothing comes out.
+            float worn = (weapon.Age - weaponTag.AgeMisfireStart) / Math.Max(1 - weaponTag.AgeMisfireStart, 0.0001f);
+            if (_world.State.Random.NextUnit() < weaponTag.AgeMisfireChance * worn)
+            {
+                MakeEffect(weaponTag.EmptyEffect);
+                return;
+            }
+        }
+
+        // Firing shows up someone who is camouflaged, though never quite all the way.
+        ref BipedData shooter = ref Pool.Get(_world.Objects.Get(biped.Object).Details);
+        shooter.Camo = Math.Max(shooter.Camo - weaponTag.ActiveCamoDing, Math.Min(shooter.Camo, LeastCamouflageAfterAShot));
+
         Vector3 eye = from;
         TagBounds error = weaponTag.ErrorAngle;
         float spread = mind?.ProjectileError > 0
@@ -1389,6 +1529,24 @@ public sealed class BipedSystem
         }
 
         _world.Effects.Create(weaponTag.FiringEffect.Slot, eye + Vector3.Transform(barrel, aim), Vector3.Transform(-Vector3.UnitZ, aim));
+
+        // Too hot, a weapon in someone's hands may blow up, as in Halo. An actor's never gets that hot.
+        if (isHeld && weaponTag.HeatDetonationThreshold > 0 && heat >= weaponTag.HeatDetonationThreshold
+            && _world.State.Random.NextUnit() < weaponTag.HeatDetonationFraction)
+        {
+            Vector3 where = from + Vector3.Transform(HandPosition, aim);
+            ref BipedData holder = ref Pool.Get(_world.Objects.Get(biped.Object).Details);
+            (holder.Weapon, holder.SpareWeapon) = holder.Weapon == handle ? (holder.SpareWeapon, DatumHandle.None) : (holder.Weapon, holder.SpareWeapon);
+            _world.Objects.Destroy(handle);
+            _world.Effects.Create(weaponTag.DetonationEffect.Slot, where, Vector3.UnitY);
+            if (weaponTag.DetonationDamageEffect.Tag is DamageEffectTag blast)
+            {
+                // Nobody is spared, least of all whoever was holding it.
+                Damage.Explode(_world, blast, where, 1, DatumHandle.None, Team.None);
+            }
+
+            return;
+        }
 
         // One of the weapon's effects, where the weapon is.
         void MakeEffect(TagReference<EffectTag> effect)
@@ -1709,7 +1867,7 @@ public sealed class BipedSystem
     public (float Heat, bool IsOverheated) FindHeat(in WeaponData weapon, WeaponTag tag) =>
         tag.HeatGeneratedPerRound <= 0
             ? (0, false)
-            : tag.FindHeat(weapon.Heat, weapon.IsOverheated != 0, (_world.Tick - weapon.HeatTick) * EngineInfo.SecondsPerTick);
+            : tag.FindHeat(weapon.Heat, weapon.IsOverheated != 0, (_world.Tick - weapon.HeatTick) * EngineInfo.SecondsPerTick, weapon.Age);
 
     private void Drop(ref BipedData biped, DatumHandle weapon, Vector3 velocity)
     {

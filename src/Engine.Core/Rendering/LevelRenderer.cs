@@ -305,9 +305,31 @@ public sealed class LevelRenderer : IDisposable
     private void DrawObject(WorldClock clock, DatumHandle handle, Tag tag, IAppearance look, bool isMissing)
     {
         _shade = tag is VehicleTag && clock.World.Vehicles.IsWreck(handle) ? WreckShade : 1;
+
+        // Someone camouflaged is drawn mostly see-through, and so is what they carry.
+        World world = clock.World;
+        DatumHandle wearer = tag is BipedTag ? handle
+            : tag is WeaponTag && world.State.Weapons.Get(world.Objects.Get(handle).Details).Owner is { IsNone: false } owner
+                && world.Objects.Exists(owner) && world.Objects.Get(owner).Type == ObjectType.Biped ? owner : DatumHandle.None;
+        float camo = wearer.IsNone ? 0 : world.Bipeds.Get(wearer).Camo;
+        if (camo > 0)
+        {
+            _device.BlendState = BlendState.NonPremultiplied;
+            (_effect.Alpha, _skinned.Alpha) = (1 - camo * MostCamouflage, 1 - camo * MostCamouflage);
+        }
+
         DrawShaded(clock, handle, tag, look, isMissing);
+        if (camo > 0)
+        {
+            _device.BlendState = BlendState.Opaque;
+            (_effect.Alpha, _skinned.Alpha) = (1, 1);
+        }
+
         _shade = 1;
     }
+
+    /// <summary>How much of someone fully camouflaged is hidden. A little always shows, or they could not be found at all.</summary>
+    private const float MostCamouflage = 0.9f;
 
     private const float WreckShade = 0.25f;
 

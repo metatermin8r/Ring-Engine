@@ -1,0 +1,27 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/effects/glass_break_1.wav",
+  "sound_class": "unit_dialog",
+  "minimum_distance": 5,
+  "maximum_distance": 45,
+  "random_pitch_bounds": [0.97, 1.03],
+  "gain": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "glass_break_1",
+      "gain": 1,
+      "start": 0,
+      "length": 30870
+    },
+    {
+      "name": "glass_break_2",
+      "gain": 1,
+      "start": 30870,
+      "length": 30870
+    }
+  ],
+  "samples": { "bytes": 61740, "hash": "c7947f337317245e" }
+}

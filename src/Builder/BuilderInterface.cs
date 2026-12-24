@@ -1076,6 +1076,7 @@ public sealed class BuilderInterface
         DrawPositions(lines, view * projection);
         DrawJumps(lines, view * projection);
         DrawFlightHints(lines, view * projection);
+        DrawBreakables(lines, view * projection);
         DrawWalks(lines, view * projection);
         DrawSenses(lines, view * projection);
         DrawSpeech(lines, view * projection);
@@ -1379,6 +1380,33 @@ public sealed class BuilderInterface
     private const float FlightPointHeight = 2;
 
     /// <summary>Draws each flight hint as the line a flyer follows along it, with a dot at each of its points.</summary>
+    /// <summary>Draws a box round each piece of the level that can break: pale for one that is whole, red for one that has broken.</summary>
+    private void DrawBreakables(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        ReadOnlySpan<BreakableSurface> surfaces = _editor!.World.Breakables.Surfaces;
+        for (int i = 0; i < surfaces.Length; i++)
+        {
+            (Vector3 low, Vector3 high) = (surfaces[i].Low, surfaces[i].High);
+            uint color = _editor.World.Breakables.IsBroken(i) ? 0xC04040FF : 0xC0FFE0A0;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                // From each corner, the edges that lead to the corner one step further along each axis.
+                var from = new Vector3((corner & 1) != 0 ? high.X : low.X, (corner & 2) != 0 ? high.Y : low.Y, (corner & 4) != 0 ? high.Z : low.Z);
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    if ((corner & (1 << axis)) == 0)
+                    {
+                        Vector3 to = from;
+                        to[axis] = high[axis];
+                        DrawLine(lines, camera, from, to, color, 1.5f);
+                    }
+                }
+            }
+
+            DrawText(lines, camera, surfaces[i].Middle, color, _editor.World.Breakables.IsBroken(i) ? "broken" : "breakable");
+        }
+    }
+
     private void DrawFlightHints(ImDrawListPtr lines, Matrix4x4 camera)
     {
         const uint Color = 0xFFE0C040;

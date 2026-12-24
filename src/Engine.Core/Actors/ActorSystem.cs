@@ -162,6 +162,11 @@ public sealed class ActorSystem
         ref BipedData data = ref _world.State.Bipeds.Get(body.Details);
         Renew(actor, ref data);
         Squads.Join(ref actor, ref data, placement.Encounter, placement.Squad);
+        if ((GetTags(actor).Variant.Flags & ActorVariantFlags.ActiveCamouflage) != 0)
+        {
+            // Fully hidden from the first tick, not fading in while everyone watches.
+            (data.IsCamoWanted, data.Camo) = (1, 1);
+        }
     }
 
     /// <summary>Makes an actor as good as new: full health and shield, and its grenades back.</summary>

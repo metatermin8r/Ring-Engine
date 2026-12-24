@@ -16,6 +16,9 @@ public enum PlayerButtons : ushort
 
     /// <summary>Held, not pressed: crouched for as long as it is down.</summary>
     Crouch = 1 << 7,
+
+    /// <summary>Turns the flashlight on, or off.</summary>
+    Flashlight = 1 << 8,
 }
 
 /// <summary>

@@ -139,6 +139,12 @@ cutscene's script still runs. While one plays, Enter skips it.
 can begin. Who the player is comes from the scenario's `player` field, which is set in
 Lifeworker.
 
+## Glass
+
+While editing, each piece of the level that can break has a pale box round it and the
+word "breakable". One that has broken in the running level is red and says "broken".
+Which pieces break is set on the level model's materials: see [levels](levels.md#glass).
+
 ## Recording
 
 Press F9 while playing to start recording what you do, as Halo's editor records

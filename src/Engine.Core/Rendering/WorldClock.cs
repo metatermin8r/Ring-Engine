@@ -91,6 +91,7 @@ public sealed class WorldClock(World world)
             Listener.HearEffects(World);
             Listener.HearScriptSounds(World);
             Listener.HearLoopingSounds(World);
+            Listener.HearWarnings(World);
             Listener.HearConversations(World);
             Speech.Collect(World, Listener);
             _waiting -= SecondsPerTick;
@@ -114,6 +115,7 @@ public sealed class WorldClock(World world)
         Listener.HearEffects(World);
         Listener.HearScriptSounds(World);
         Listener.HearLoopingSounds(World);
+        Listener.HearWarnings(World);
         Listener.HearConversations(World);
         Speech.Collect(World, Listener);
         (IsSkipping, SecondsSinceSkip, _waiting) = (false, 0, 0);

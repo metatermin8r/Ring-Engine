@@ -34,6 +34,48 @@ internal static class PlaceVerbs
                 context.World.Player.SetBumpPossession(arguments[0].AsBoolean);
                 return ScriptValue.Void;
             }),
+        new("cheat_active_camouflage", ScriptType.Void, [ScriptType.Boolean],
+            "Camouflages the player, or uncovers them. For trying a level out.",
+            (context, arguments) =>
+            {
+                if (context.World.Player.Biped is { IsNone: false } player)
+                {
+                    context.World.Bipeds.SetCamouflage(player, arguments[0].AsBoolean);
+                }
+
+                return ScriptValue.Void;
+            }),
+        new("unit_set_active_camo", ScriptType.Void, [ScriptType.Object, ScriptType.Boolean, ScriptType.Real],
+            "Camouflages a biped, or uncovers it, taking this many seconds to fade. 0 for the usual time.",
+            (context, arguments) =>
+            {
+                DatumHandle unit = context.GetObject(arguments[0]);
+                if (!unit.IsNone && context.World.Objects.Get(unit).Type == ObjectType.Biped)
+                {
+                    context.World.Bipeds.SetCamouflage(unit, arguments[1].AsBoolean, 0, arguments[2].AsReal);
+                }
+
+                return ScriptValue.Void;
+            }),
+        new("unit_set_desired_flashlight_state", ScriptType.Void, [ScriptType.Object, ScriptType.Boolean],
+            "Turns a biped's flashlight on or off. One with no flashlight stays dark.",
+            (context, arguments) =>
+            {
+                DatumHandle unit = context.GetObject(arguments[0]);
+                if (!unit.IsNone && context.World.Objects.Get(unit).Type == ObjectType.Biped)
+                {
+                    context.World.Bipeds.SetLight(unit, arguments[1].AsBoolean);
+                }
+
+                return ScriptValue.Void;
+            }),
+        new("unit_get_current_flashlight_state", ScriptType.Boolean, [ScriptType.Object], "True if a biped's flashlight is on.",
+            (context, arguments) =>
+            {
+                DatumHandle unit = context.GetObject(arguments[0]);
+                return ScriptValue.FromBoolean(
+                    !unit.IsNone && context.World.Objects.Get(unit).Type == ObjectType.Biped && context.World.Bipeds.Get(unit).IsLightOn != 0);
+            }),
         new("list_count", ScriptType.Short, [ScriptType.ObjectList], "How many objects are in a list.",
             (context, arguments) =>
             {

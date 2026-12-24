@@ -1,0 +1,21 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/hud/shield_low.wav",
+  "sound_class": "unit_dialog",
+  "minimum_distance": 5,
+  "maximum_distance": 45,
+  "random_pitch_bounds": [0.97, 1.03],
+  "gain": 0.4,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "shield_low",
+      "gain": 1,
+      "start": 0,
+      "length": 26460
+    }
+  ],
+  "samples": { "bytes": 26460, "hash": "78a473890de9a322" }
+}

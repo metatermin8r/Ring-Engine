@@ -102,6 +102,32 @@ is a slow projectile with `detonation_damage` and an explosion.
   or by `overheated_heat_loss_per_second` while overheated, whether or not anyone is
   holding it. A bar by the ammunition count shows the heat. The dropship's gun heats
   up: about four seconds of holding the trigger overheats it.
+- **A weapon can have a battery**, which Halo calls its age. Each shot uses
+  `age_generated_per_round` of it, and it never comes back. A worn battery fires more
+  slowly (`age_rate_of_fire_penalty`), cools more slowly (`age_heat_recovery_penalty`),
+  and past `age_misfire_start` may misfire: the shot costs heat and battery and
+  nothing comes out. The display shows what is left. An actor's battery never wears.
+- **A weapon that gets too hot can blow up** in its holder's hands. Past
+  `heat_detonation_threshold`, each shot has `heat_detonation_fraction` of a chance to,
+  doing `detonation_damage_effect` to everything near. An actor's weapon never gets
+  that hot. The coil gun near the yard's start has heat, a battery and this.
+- **A hit can stun**, as in Halo. A damage effect's `stun` is added by each hit, up to
+  its `maximum_stun`, and each hit adds `stun_time`, up to `maximum_stun_time` in
+  `globals`. Someone stunned runs, jumps and, if an actor, turns slower, by the three
+  penalties in `globals`. When the time is up it ends at once.
+- **A big hit jolts the player's aim**: a damage effect's
+  `permanent_camera_impulse_angle`, mostly upwards. It is for good, so the next shot
+  goes where the jolt left the crosshair.
+- **Camouflage** hides a biped, as Halo's active camouflage does. It fades in and out
+  over three seconds. Each shot takes off the weapon's `active_camo_ding`, though never
+  the last twentieth, and each hit takes off the damage effect's
+  `active_camouflage_damage`. It grows back. An actor sees someone camouflaged that
+  much less well, and fully camouflaged not at all. More hidden than not, they are off
+  the motion tracker. A rank with `active_camouflage` starts hidden.
+- **The flashlight** (V) runs for a biped's `flashlight_time`, goes out when it is
+  empty, and charges while it is off, as in Halo: Combat Evolved. Its meter shows
+  while it is on. With it on, camouflage hides nothing. It casts no light yet: that
+  needs real lights.
 - **A hit flashes the screen and shakes the view**, by a `damage_response` tag, as in
   Halo 3. It has a part for hits on a shield and a part for hits on the body. A damage
   effect names one, or the `globals` give a default, and a friend's hit takes the one

@@ -58,6 +58,9 @@ public enum ActorVariantFlags
     CanShootWhileFlying = 1 << 0,
     HasUnlimitedGrenades = 1 << 1,
     CannotUseRangedWeapons = 1 << 2,
+
+    /// <summary>It is camouflaged from the start, as a rank can be in Halo.</summary>
+    ActiveCamouflage = 1 << 3,
 }
 
 /// <summary>When an actor crouches to make itself a smaller target. The names are Halo's.</summary>

@@ -34,6 +34,23 @@ public sealed class PlayerSystem
 
     private ref PlayerData Data => ref _world.State.Player;
 
+    /// <summary>How far big hits have jolted the player's aim in all, in radians. The view adds this to where the controls point.</summary>
+    public (float Yaw, float Pitch) AimKick => (Data.KickYaw, Data.KickPitch);
+
+    private const float HighestLook = MathF.PI / 2 - 0.01f;
+
+    /// <summary>
+    /// Jolts the player's aim, as a big hit does in Halo: mostly upwards, and a little
+    /// to one side. It is for good, so it changes where their next shot goes, which is
+    /// why it happens here and not in the view.
+    /// </summary>
+    /// <param name="angle">The most it moves by, in radians.</param>
+    internal void Kick(float angle)
+    {
+        Data.KickPitch += angle * (0.5f + 0.5f * _world.State.Random.NextUnit());
+        Data.KickYaw += angle * (_world.State.Random.NextUnit() - 0.5f);
+    }
+
     /// <summary>Turns taking over whoever the player walks into on or off.</summary>
     public void SetBumpPossession(bool isOn) => Data.BumpPossession = isOn ? 1 : 0;
 
@@ -91,8 +108,8 @@ public sealed class PlayerSystem
         CinematicSystem cinematics = _world.Cinematics;
         if (cinematics.IsLookOn)
         {
-            biped.Yaw = now.YawRadians;
-            biped.Pitch = now.PitchRadians;
+            biped.Yaw = now.YawRadians + Data.KickYaw;
+            biped.Pitch = Math.Clamp(now.PitchRadians + Data.KickPitch, -HighestLook, HighestLook);
         }
 
         if (!cinematics.IsInputOn)

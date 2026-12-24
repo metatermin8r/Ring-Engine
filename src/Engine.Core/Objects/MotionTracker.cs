@@ -60,7 +60,9 @@ public static class MotionTracker
             if (data.Type == ObjectType.Biped)
             {
                 BipedData biped = world.Bipeds.Get(handle);
-                if (!biped.IsDead && !biped.IsSeated && (biped.Velocity.LengthSquared() >= fastEnough || IsNoisy(world, handle, biped)))
+                // Someone more camouflaged than not does not show, as in Halo's campaign.
+                if (!biped.IsDead && !biped.IsSeated && BipedSystem.FindVisibility(biped) >= 0.5f
+                    && (biped.Velocity.LengthSquared() >= fastEnough || IsNoisy(world, handle, biped)))
                 {
                     blips[count++] = new Blip(data.Position, world.Actors.Allegiances.AreEnemies(self.Team, biped.Team), false);
                 }

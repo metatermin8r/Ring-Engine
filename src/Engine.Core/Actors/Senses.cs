@@ -280,7 +280,8 @@ public sealed class Senses
 
             int index = FindProp(actor, other.Object);
             Vector3 place = _world.Objects.Get(other.Object).Position;
-            float clarity = FindClarity(tag, range, eye, biped.Yaw, place);
+            // Someone camouflaged is that much harder to make out, and fully camouflaged cannot be seen at all.
+            float clarity = FindClarity(tag, range, eye, biped.Yaw, place) * BipedSystem.FindVisibility(other);
             if (clarity > 0 && !hasLooked)
             {
                 FindBlockers(eye, range);

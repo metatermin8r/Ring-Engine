@@ -154,7 +154,12 @@ seconds of someone else in the same encounter.
 
 **Rank.** A variant can have its own weapon, health, shield and damage. Actors reload, but
 never run out of ammunition, and a weapon that heats up stops just short of overheating
-in their hands, as in Halo.
+in their hands, as in Halo. A battery never wears in their hands either. A rank with the
+`active_camouflage` flag starts camouflaged.
+
+**Camouflage.** How well an actor makes someone out is multiplied by how much of them
+there is to see: all of them with no camouflage, none with it full. So someone fully
+hidden is never noticed by sight, and firing or being hit shows them up for a while.
 
 **How deadly is it?** With the trooper's numbers, one guard usually needs about 10 seconds
 to kill a player who stands still, and 12 to 17 against one who keeps moving.

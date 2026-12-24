@@ -42,6 +42,15 @@ public sealed class SoundListener
     /// <summary>The voices of looping sounds, one for each slot.</summary>
     private const uint LoopVoice = 0xFFFE0000;
 
+    /// <summary>The voices of the player's warning sounds: their shield coming back, low and gone, and their health low.</summary>
+    private const uint WarningVoice = 0xFFFD0000;
+
+    // Which of the four warnings was going round when the player was last looked at, how much shield
+    // they had then, and the last tick looked at. None of it is part of the level.
+    private readonly bool[] _warning = new bool[4];
+    private float _shieldBefore;
+    private int _warnedAt = -1;
+
     /// <summary>What plays the sounds, or null to play nothing and only keep track.</summary>
     public SoundPlayer? Sounds { get; set; }
 
@@ -251,6 +260,71 @@ public sealed class SoundListener
             if (_heard.Count < _heard.Capacity)
             {
                 _heard.Add(new HeardSound(path, place, 0, volume));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Keeps the player's warning sounds going, as Halo's unit display does: a sound
+    /// each time their shield is hit, and one going round while it comes back, while
+    /// it is low, while it is gone, and while their health is low. They are worked out
+    /// from the level each tick and nothing about them is kept in it, so after going
+    /// back to a checkpoint they are whatever that moment calls for. Call after every tick.
+    /// </summary>
+    public void HearWarnings(World world)
+    {
+        Tags.GlobalsTag globals = world.Level.Globals;
+        DatumHandle player = world.Player.Biped;
+        Span<bool> wanted = stackalloc bool[4];
+        if (!player.IsNone)
+        {
+            BipedData biped = world.Bipeds.Get(player);
+            (float mostHealth, float mostShield) = world.Bipeds.FindVitality(player);
+            bool isNext = world.Tick == _warnedAt + 1;
+            if (isNext && biped.Shield < _shieldBefore && globals.ShieldHitSound.Tag is { Permutations.Count: > 0 } hit)
+            {
+                Note(globals.ShieldHitSound.Slot!.Path, Play(hit, Position, world.Tick, (uint)player.Index).Volume);
+            }
+
+            wanted[0] = isNext && mostShield > 0 && biped.Shield > _shieldBefore && biped.Shield < mostShield;
+            wanted[1] = mostShield > 0 && biped.Shield > 0 && biped.Shield < mostShield * 0.25f && !wanted[0];
+            wanted[2] = mostShield > 0 && biped.Shield <= 0;
+            wanted[3] = biped.Health < mostHealth * 0.25f;
+            _shieldBefore = biped.Shield;
+        }
+
+        _warnedAt = world.Tick;
+        for (int i = 0; i < wanted.Length; i++)
+        {
+            Tags.TagReference<Tags.SoundTag> named = i switch
+            {
+                0 => globals.ShieldChargingSound,
+                1 => globals.ShieldLowSound,
+                2 => globals.ShieldEmptySound,
+                _ => globals.HealthLowSound,
+            };
+            bool isOn = wanted[i] && named.Tag is { Permutations.Count: > 0 };
+            if (isOn == _warning[i])
+            {
+                continue;
+            }
+
+            _warning[i] = isOn;
+            Sounds?.Stop(WarningVoice | (uint)i);
+            if (isOn)
+            {
+                Tags.SoundTag sound = named.Tag!;
+                float volume = sound.Gain * sound.Permutations[0].Gain;
+                Sounds?.Play(sound, 0, volume, 0, 1, WarningVoice | (uint)i, loops: true);
+                Note(named.Slot!.Path, volume);
+            }
+        }
+
+        void Note(string path, float volume)
+        {
+            if (_heard.Count < _heard.Capacity)
+            {
+                _heard.Add(new HeardSound(path, Position, 0, volume));
             }
         }
     }
