@@ -197,8 +197,104 @@ public sealed class NavigationSystem
         biped.Move = Vector2.Zero;
     }
 
+    /// <summary>How near a corner on the way a vehicle has to pass to count as having turned it.</summary>
+    private const float CloseEnoughDriving = 2.5f;
+
+    /// <summary>Further off its line than this, a driver slows right down to bring the vehicle round.</summary>
+    private const float SharpTurn = MathF.PI / 3;
+
+    /// <summary>
+    /// Takes a seated biped where it was told to walk. A driver finds its way as it
+    /// would on foot, from where the vehicle is, and works the vehicle along it: it
+    /// looks at the next corner, which is what a vehicle steers by, and opens the
+    /// throttle, less on a sharp turn and as it nears the end. The way was made for
+    /// someone on foot, so a vehicle cuts corners and may scrape what it passes.
+    /// Anyone else in a vehicle cannot go anywhere, and gives up.
+    /// </summary>
+    private void Drive(PathFinder finder, ref WalkData walk, ref BipedData biped, ref int visited)
+    {
+        DatumHandle vehicle = biped.Vehicle;
+        if (!_world.Objects.Exists(vehicle) || _world.Vehicles.FindDriver(vehicle) != biped.Object)
+        {
+            Finish(ref walk, ref biped, WalkState.GaveUp);
+            return;
+        }
+
+        var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle);
+        ObjectData body = _world.Objects.Get(vehicle);
+        Vector3 feet = body.Position - new Vector3(0, tag.Size.Y / 2 + 0.5f, 0);
+        CheckProgress(ref walk, feet);
+        if (_world.Tick >= walk.LastProgress + EngineInfo.ToTicks(SecondsToGiveUp))
+        {
+            Finish(ref walk, ref biped, WalkState.GaveUp);
+            return;
+        }
+
+        if (_world.Tick >= walk.NextSearch && visited < SearchLimit)
+        {
+            if (!Search(finder, ref walk, feet))
+            {
+                Finish(ref walk, ref biped, WalkState.GaveUp);
+                return;
+            }
+
+            visited += finder.Visited;
+        }
+
+        if (walk.CornerCount == 0)
+        {
+            return;
+        }
+
+        // Corners it has passed, and the end of the way, which it only has to come near.
+        Vector3 to = Flat(walk.Corners[walk.NextCorner].Position - feet);
+        bool isLast = walk.NextCorner == walk.CornerCount - 1 && walk.End != PathEnd.More;
+        while (to.Length() < (isLast ? tag.AiDestinationRadius : CloseEnoughDriving))
+        {
+            if (walk.Corners[walk.NextCorner].IsJump != 0)
+            {
+                // A vehicle cannot take a jump made for someone on foot.
+                Finish(ref walk, ref biped, WalkState.GaveUp);
+                return;
+            }
+
+            if (walk.NextCorner == walk.CornerCount - 1)
+            {
+                if (walk.End == PathEnd.More)
+                {
+                    (walk.CornerCount, walk.NextCorner, walk.NextSearch) = (0, 0, _world.Tick);
+                    return;
+                }
+
+                Finish(ref walk, ref biped, walk.End == PathEnd.Goal ? WalkState.Arrived : WalkState.GaveUp);
+                return;
+            }
+
+            walk.NextCorner++;
+            to = Flat(walk.Corners[walk.NextCorner].Position - feet);
+            isLast = walk.NextCorner == walk.CornerCount - 1 && walk.End != PathEnd.More;
+        }
+
+        float distance = to.Length();
+        Vector3 forward = Vector3.Transform(-Vector3.UnitZ, body.Rotation);
+        float wanted = MathF.Atan2(-to.X, -to.Z);
+        float off = MathF.Abs(MathF.IEEERemainder(wanted - MathF.Atan2(-forward.X, -forward.Z), MathF.Tau));
+        TagBounds throttle = tag.AiThrottle;
+        float open = off > SharpTurn ? throttle.Min
+            : isLast && tag.AiDecelerationDistance > 0 ? Math.Clamp(distance / tag.AiDecelerationDistance, throttle.Min, throttle.Max)
+            : throttle.Max;
+        (biped.Yaw, biped.Pitch) = (wanted, 0);
+        biped.Move = new Vector2(0, open);
+    }
+
     private void Walk(PathFinder finder, ref WalkData walk, ref BipedData biped, ref int visited)
     {
+        if (biped.IsSeated)
+        {
+            Drive(finder, ref walk, ref biped, ref visited);
+            return;
+        }
+
         var tag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
         Vector3 feet = _world.Objects.Get(biped.Object).Position - new Vector3(0, tag.Size.Y / 2, 0);
         if (walk.Jump != JumpStage.None)

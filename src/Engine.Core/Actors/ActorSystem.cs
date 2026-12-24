@@ -44,7 +44,11 @@ public sealed class ActorSystem
         Speech = new Speech(world);
         Allegiances = new Allegiances(world);
         Conversations = new Conversations(world, _senses);
+        Riding = new Riding(world, Squads);
     }
+
+    /// <summary>Gets actors into vehicles.</summary>
+    internal Riding Riding { get; }
 
     /// <summary>The level's conversations, and how each is going.</summary>
     public Conversations Conversations { get; }
@@ -256,7 +260,17 @@ public sealed class ActorSystem
                 // Let go of the controls. Whatever it does now presses them again, and so does walking.
                 biped.Move = Vector2.Zero;
                 biped.Buttons = PlayerButtons.None;
+
+                // A vehicle steers towards where its driver looks, so a driver's eyes stay on the road
+                // whatever else it would have turned to look at. Navigation points them where it is going.
+                bool isDriving = biped.IsSeated && _world.Vehicles.FindDriver(biped.Vehicle) == biped.Object;
+                (float yaw, float pitch) = (biped.Yaw, biped.Pitch);
                 Act(ref actor, ref biped, variant, tag, details.Index);
+                if (isDriving && biped.IsSeated)
+                {
+                    (biped.Yaw, biped.Pitch) = (yaw, pitch);
+                }
+
                 Speech.Idle(ref actor, biped, tag, details.Index);
             }
         }
@@ -293,6 +307,13 @@ public sealed class ActorSystem
         var bodyTag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
         Vector3 feet = FindFeet(body, bodyTag);
         Vector3 eye = body.Position + new Vector3(0, BipedSystem.EyeOffset(bodyTag), 0);
+
+        // On its way to a vehicle, it does nothing else until it is in.
+        if (Riding.Board(ref actor, ref biped))
+        {
+            return;
+        }
+
         int target = FindTarget(actor, body.Position);
         Vector3? threat = target < 0 ? null : actor.Props[target].Position;
         Morale.React(ref actor, biped.Object, tag, Positions.Feel(ref actor, biped), threat ?? body.Position);
@@ -313,7 +334,10 @@ public sealed class ActorSystem
             return;
         }
 
-        if (Morale.Flee(ref actor, ref biped, bodyTag, variant, tag, feet, threat))
+        // Someone riding in a vehicle that another is driving goes where it goes. It cannot run away,
+        // take cover or go looking for anyone, so it does none of those, and fights from where it sits.
+        bool ridesAlong = biped.IsSeated && _world.Vehicles.FindDriver(biped.Vehicle) != biped.Object;
+        if (!ridesAlong && Morale.Flee(ref actor, ref biped, bodyTag, variant, tag, feet, threat))
         {
             return;
         }
@@ -335,6 +359,11 @@ public sealed class ActorSystem
                 Squads.Settle(ref actor, biped, feet);
             }
 
+            if ((_world.Tick + slot) % Riding.TicksBetweenLooks == 0)
+            {
+                Riding.LookForRide(ref actor, biped);
+            }
+
             StandGuard(ref actor, ref biped, bodyTag, tag, feet, eye, slot);
             return;
         }
@@ -346,7 +375,7 @@ public sealed class ActorSystem
             Morale.Provoke(ref actor, biped.Object, tag, body.Position, prop.Position);
         }
 
-        if (actor.IsBerserk == 0 && Positions.TakeCover(ref actor, ref biped, bodyTag, variant, tag, feet, eye, prop))
+        if (actor.IsBerserk == 0 && !ridesAlong && Positions.TakeCover(ref actor, ref biped, bodyTag, variant, tag, feet, eye, prop))
         {
             return;
         }
@@ -382,7 +411,7 @@ public sealed class ActorSystem
         }
 
         // It has lost them, or has only heard them.
-        if (actor.Action is not (ActorAction.Alert or ActorAction.Search))
+        if (actor.Action is not (ActorAction.Alert or ActorAction.Search) || (ridesAlong && actor.Action == ActorAction.Search))
         {
             if (actor.Action is ActorAction.Fight or ActorAction.Charge)
             {
@@ -410,7 +439,7 @@ public sealed class ActorSystem
                 // It is not allowed to go and look, so that is that.
                 prop = default;
             }
-            else if (_world.Tick >= actor.WatchEnd && actor.IsBerserk == 0 && !Positions.CanPursue(biped, tag))
+            else if (_world.Tick >= actor.WatchEnd && (ridesAlong || (actor.IsBerserk == 0 && !Positions.CanPursue(biped, tag))))
             {
                 // It is in no state to go after anyone yet, so it keeps watching.
                 actor.WatchEnd = _world.Tick + EngineInfo.ToTicks(0.5f);

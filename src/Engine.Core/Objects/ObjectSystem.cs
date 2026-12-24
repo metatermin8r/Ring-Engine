@@ -75,7 +75,9 @@ public sealed class ObjectSystem
                 break;
             case ObjectType.Vehicle:
                 _world.Vehicles.Empty(handle);
+                DatumHandle mounted = _world.State.Vehicles.Get(data.Details).Weapon;
                 _world.State.Vehicles.Free(data.Details);
+                Destroy(mounted);
                 break;
         }
 
@@ -109,6 +111,7 @@ public sealed class ObjectSystem
         {
             ref VehicleData vehicle = ref _world.State.Vehicles.Get(data.Details);
             (vehicle.Velocity, vehicle.Spin, vehicle.RightingEnd) = (Vector3.Zero, Vector3.Zero, 0);
+            _world.Vehicles.Settle(handle);
         }
 
         _world.Physics.Teleport(handle, from);
@@ -307,6 +310,10 @@ public sealed class ObjectSystem
             {
                 _world.Actors.Start(handle, source!.Value);
             }
+        }
+        else if (type == ObjectType.Vehicle)
+        {
+            _world.Vehicles.Arm(handle);
         }
 
         return handle;

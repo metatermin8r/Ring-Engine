@@ -352,7 +352,7 @@ win a tie with any object.
 Characters [fight back](actors.md) and take cover, and [move their limbs](animation.md) to run, fire, reload
 and aim, flinch when they are hit, and leave a [body](#dying-and-bodies) when they die.
 Bodies are stiff: there are no ragdolls.
-There is a [vehicle](vehicles.md) to drive, which nobody but the player uses yet.
+There is a [vehicle](vehicles.md) to drive and fight from, for the player and for actors.
 There is no crouching, and actors do not melee. Of Halo's damage rules, shields that
 fail as they weaken, stun, parts that can be shot off and the screen's response to a hit
 are not built. Of Halo's devices there are only doors:

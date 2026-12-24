@@ -234,7 +234,7 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("How long it takes to settle again.", Unit = "s", Min = 0, Max = 60)]
     public float ErrorDecelerationTime { get; private set; } = 0.4f;
 
-    [TagField("Shots before it must be reloaded.", Min = 1, Max = 1_000)]
+    [TagField("Shots before it must be reloaded. 0 for a weapon that needs no ammunition and never runs out, such as a vehicle's.", Min = 0, Max = 1_000)]
     public int Magazine { get; private set; } = 32;
 
     [TagField("Shots carried besides those in the magazine.", Min = 0, Max = 10_000)]
@@ -245,6 +245,9 @@ public sealed class WeaponTag : Tag, IAppearance
 
     [TagField("How loud each shot is.")]
     public NoiseVolume FiringNoise { get; private set; } = NoiseVolume.Loud;
+
+    [TagField("An actor firing this weapon fires as this rank does, whatever its own rank says, as in Halo. For a vehicle's weapon. With none, it fires as it always does.")]
+    public TagReference<ActorVariantTag> ActorFiringParameters { get; private set; }
 
     [TagField("Done to what a melee with this weapon hits. With none, whoever holds it uses their own.")]
     public TagReference<DamageEffectTag> MeleeDamage { get; private set; }

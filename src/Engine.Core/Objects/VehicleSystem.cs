@@ -42,6 +42,12 @@ public sealed class VehicleSystem
     private const float RightingSeconds = 0.6f;
     private const float RightingLift = 3;
 
+    /// <summary>How long passengers stay in a vehicle whose driver has got out.</summary>
+    private const float SecondsWithoutADriver = 0.5f;
+
+    /// <summary>How near an actor has to be to get into a vehicle by itself, when a script has not said.</summary>
+    internal const float UsualEnterableDistance = 12;
+
     /// <summary>A rider's middle is this far above where their feet go when they get out.</summary>
     private const float ExitDrop = 4;
 
@@ -77,12 +83,143 @@ public sealed class VehicleSystem
         return DatumHandle.None;
     }
 
-    /// <summary>Where the middle of whoever is in a seat goes, and which way the vehicle faces.</summary>
+    /// <summary>
+    /// Where the middle of whoever is in a seat goes, and which way the vehicle faces.
+    /// A gunner's seat goes round with the vehicle's weapon, so that its gunner stays behind it.
+    /// </summary>
     public (Vector3 Position, Quaternion Rotation) FindSeat(DatumHandle vehicle, int seat)
     {
         ObjectData body = _world.Objects.Get(vehicle);
         var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle);
-        return (body.Position + Vector3.Transform(tag.Seats[seat].Position, body.Rotation), body.Rotation);
+        Vector3 place = tag.Seats[seat].Position;
+        VehicleData data = Get(vehicle);
+        if (!data.Weapon.IsNone && seat == tag.FindSeat(VehicleSeatType.Gunner))
+        {
+            Vector3 pivot = tag.Weapons[0].Position;
+            place = pivot + Vector3.Transform(place - pivot, Quaternion.CreateFromYawPitchRoll(data.WeaponYaw, 0, 0));
+        }
+
+        return (body.Position + Vector3.Transform(place, body.Rotation), body.Rotation);
+    }
+
+    // ---- Its weapon ----
+
+    /// <summary>
+    /// Gives a new vehicle the weapon its tag says is part of it, as Halo makes a
+    /// vehicle's weapons along with it. The object system calls this, and makes the
+    /// weapon (Law 5). With no room for another weapon, the vehicle goes without.
+    /// </summary>
+    internal void Arm(DatumHandle vehicle)
+    {
+        var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle);
+        if (tag.Weapons.Count == 0 || tag.Weapons[0].Weapon.Slot is not TagSlot slot)
+        {
+            return;
+        }
+
+        ObjectData body = _world.Objects.Get(vehicle);
+        DatumHandle weapon = _world.Objects.Create(_world.Level.FindDefinition(slot), body.Position, body.Rotation);
+        if (weapon.IsNone)
+        {
+            return;
+        }
+
+        // It belongs to the vehicle, so it is not a loose object: nothing can pick it up or knock it about.
+        _world.Physics.Remove(weapon);
+        _world.State.Weapons.Get(_world.Objects.Get(weapon).Details).Owner = vehicle;
+        ref VehicleData data = ref Pool.Get(body.Details);
+        data.Weapon = weapon;
+        PlaceWeapon(data, tag);
+    }
+
+    /// <summary>
+    /// The vehicle's weapon, if a rider is the one who works it: whoever is in the
+    /// first gunner's seat. None for anyone else.
+    /// </summary>
+    internal DatumHandle FindWeapon(in BipedData rider)
+    {
+        if (!rider.IsSeated || !IsVehicle(rider.Vehicle))
+        {
+            return DatumHandle.None;
+        }
+
+        DatumHandle weapon = Get(rider.Vehicle).Weapon;
+        var tag = (VehicleTag)_world.Objects.GetDefinition(rider.Vehicle);
+        return rider.Seat - 1 == tag.FindSeat(VehicleSeatType.Gunner) && _world.Objects.Exists(weapon) ? weapon : DatumHandle.None;
+    }
+
+    /// <summary>True if a rider's seat lets them use the weapon in their hands.</summary>
+    internal bool AllowsWeapons(in BipedData rider) =>
+        rider.IsSeated && IsVehicle(rider.Vehicle)
+        && _world.Objects.GetDefinition(rider.Vehicle) is VehicleTag tag && (uint)(rider.Seat - 1) < (uint)tag.Seats.Count
+        && (tag.Seats[rider.Seat - 1].Flags & VehicleSeatFlags.AllowsWeapons) != 0;
+
+    /// <summary>
+    /// Turns a vehicle's weapon towards where its gunner looks, no faster than the
+    /// gunner's seat allows and no further, as in Halo. With no gunner it stays
+    /// as it was left.
+    /// </summary>
+    private void AimWeapon(ref VehicleData vehicle, VehicleTag tag)
+    {
+        if (vehicle.Weapon.IsNone)
+        {
+            return;
+        }
+
+        if (!_world.Objects.Exists(vehicle.Weapon))
+        {
+            vehicle.Weapon = DatumHandle.None;
+            return;
+        }
+
+        int seat = tag.FindSeat(VehicleSeatType.Gunner);
+        if (seat >= 0 && _world.Bipeds.IsAlive(vehicle.Riders[seat]))
+        {
+            const float Radians = MathF.PI / 180;
+            VehicleSeat limits = tag.Seats[seat];
+
+            // Which way the gunner looks, as seen from the vehicle.
+            Vector3 look = Vector3.Transform(-Vector3.UnitZ, BipedSystem.AimRotation(_world.Bipeds.Get(vehicle.Riders[seat])));
+            look = Vector3.Transform(look, Quaternion.Conjugate(_world.Objects.Get(vehicle.Object).Rotation));
+            float yaw = MathF.Atan2(-look.X, -look.Z);
+            float pitch = Math.Clamp(MathF.Asin(Math.Clamp(look.Y, -1, 1)), limits.PitchRange.Min * Radians, limits.PitchRange.Max * Radians);
+            float mostYaw = limits.YawRate > 0 ? limits.YawRate * Radians * EngineInfo.SecondsPerTick : MathF.Tau;
+            float mostPitch = limits.PitchRate > 0 ? limits.PitchRate * Radians * EngineInfo.SecondsPerTick : MathF.Tau;
+            if (limits.YawMinimum != 0 || limits.YawMaximum != 0)
+            {
+                // It cannot go all the way round, so it turns back the way it came and not through the stop.
+                yaw = Math.Clamp(yaw, limits.YawMinimum * Radians, limits.YawMaximum * Radians);
+                vehicle.WeaponYaw += Math.Clamp(yaw - vehicle.WeaponYaw, -mostYaw, mostYaw);
+            }
+            else
+            {
+                float turn = MathF.IEEERemainder(yaw - vehicle.WeaponYaw, MathF.Tau);
+                vehicle.WeaponYaw = MathF.IEEERemainder(vehicle.WeaponYaw + Math.Clamp(turn, -mostYaw, mostYaw), MathF.Tau);
+            }
+
+            vehicle.WeaponPitch += Math.Clamp(pitch - vehicle.WeaponPitch, -mostPitch, mostPitch);
+        }
+
+        PlaceWeapon(vehicle, tag);
+    }
+
+    /// <summary>Puts a vehicle's weapon where it is mounted, pointing the way it has been turned.</summary>
+    private void PlaceWeapon(in VehicleData vehicle, VehicleTag tag)
+    {
+        ObjectData body = _world.Objects.Get(vehicle.Object);
+        ref ObjectData weapon = ref _world.State.Objects.Get(vehicle.Weapon);
+        weapon.Position = body.Position + Vector3.Transform(tag.Weapons[0].Position, body.Rotation);
+        weapon.Rotation = body.Rotation * Quaternion.CreateFromYawPitchRoll(vehicle.WeaponYaw, vehicle.WeaponPitch, 0);
+    }
+
+    /// <summary>Call when a vehicle has been put somewhere else, so that its weapon goes with it at once.</summary>
+    internal void Settle(DatumHandle vehicle)
+    {
+        VehicleData data = Get(vehicle);
+        if (_world.Objects.Exists(data.Weapon))
+        {
+            PlaceWeapon(data, (VehicleTag)_world.Objects.GetDefinition(vehicle));
+        }
     }
 
     // ---- Moving ----
@@ -95,7 +232,9 @@ public sealed class VehicleSystem
             ref VehicleData vehicle = ref Pool.Get(details);
             var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle.Object);
             DropRiders(ref vehicle, tag);
+            LeaveWithTheDriver(ref vehicle);
             Step(ref vehicle, tag);
+            AimWeapon(ref vehicle, tag);
         }
     }
 
@@ -475,6 +614,163 @@ public sealed class VehicleSystem
                 Exit(rider);
             }
         }
+    }
+
+    /// <summary>
+    /// Has passengers that think for themselves get out of a vehicle whose driver has
+    /// left, as in Halo 2. So friends riding with the player get out when the player does.
+    /// </summary>
+    private void LeaveWithTheDriver(ref VehicleData vehicle)
+    {
+        if (!FindDriver(vehicle.Object).IsNone)
+        {
+            (vehicle.HadDriver, vehicle.DriverGone) = (1, 0);
+            return;
+        }
+
+        if (vehicle.HadDriver == 0)
+        {
+            return;
+        }
+
+        vehicle.DriverGone = vehicle.DriverGone == 0 ? _world.Tick : vehicle.DriverGone;
+        if (_world.Tick - vehicle.DriverGone < EngineInfo.ToTicks(SecondsWithoutADriver))
+        {
+            return;
+        }
+
+        (vehicle.HadDriver, vehicle.DriverGone) = (0, 0);
+        for (int i = 0; i < GameState.MaxSeats; i++)
+        {
+            DatumHandle rider = vehicle.Riders[i];
+            if (!rider.IsNone && _world.Actors.Get(rider).IsActive && rider != _world.State.Player.Biped)
+            {
+                Exit(rider);
+            }
+        }
+    }
+
+    // ---- What scripts and actors ask ----
+
+    /// <summary>True for a vehicle that is the right way up enough to get into.</summary>
+    public bool IsUpright(DatumHandle vehicle) =>
+        IsVehicle(vehicle) && Get(vehicle).RightingEnd == 0 && Vector3.Transform(Vector3.UnitY, _world.Objects.Get(vehicle).Rotation).Y >= Tilted;
+
+    /// <summary>True if a seat's label has some text in it, whatever the case, as Halo matches seats. No text matches every seat.</summary>
+    private static bool Matches(VehicleSeat seat, string label) => label.Length == 0 || seat.Label.Contains(label, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The first empty seat whose label has some text in it, or -1.</summary>
+    /// <param name="type">Only a seat of this type, or null for any.</param>
+    public int FindFreeSeat(DatumHandle vehicle, string label, VehicleSeatType? type = null)
+    {
+        if (!IsVehicle(vehicle))
+        {
+            return -1;
+        }
+
+        var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle);
+        VehicleData data = Get(vehicle);
+        for (int i = 0; i < tag.Seats.Count; i++)
+        {
+            if (data.Riders[i].IsNone && Matches(tag.Seats[i], label) && (type is null || tag.Seats[i].Type == type))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Whoever is in the first seat of a type, or none.</summary>
+    public DatumHandle FindRider(DatumHandle vehicle, VehicleSeatType type)
+    {
+        if (!IsVehicle(vehicle))
+        {
+            return DatumHandle.None;
+        }
+
+        var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle);
+        VehicleData data = Get(vehicle);
+        for (int i = 0; i < tag.Seats.Count; i++)
+        {
+            if (tag.Seats[i].Type == type)
+            {
+                return _world.Objects.Exists(data.Riders[i]) ? data.Riders[i] : DatumHandle.None;
+            }
+        }
+
+        return DatumHandle.None;
+    }
+
+    /// <summary>True if someone is in a seat whose label has some text in it.</summary>
+    public bool IsInSeat(DatumHandle vehicle, string label, DatumHandle unit)
+    {
+        if (!IsVehicle(vehicle) || unit.IsNone)
+        {
+            return false;
+        }
+
+        var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle);
+        VehicleData data = Get(vehicle);
+        for (int i = 0; i < tag.Seats.Count; i++)
+        {
+            if (data.Riders[i] == unit && Matches(tag.Seats[i], label))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Puts a unit straight into the first empty seat whose label has some text in it. False if there is none, or it cannot ride.</summary>
+    internal bool Load(DatumHandle vehicle, string label, DatumHandle unit) =>
+        FindFreeSeat(vehicle, label) is >= 0 and int seat && Enter(unit, vehicle, seat);
+
+    /// <summary>Gets everyone out of the seats whose labels have some text in them. Returns how many got out.</summary>
+    internal int Unload(DatumHandle vehicle, string label)
+    {
+        if (!IsVehicle(vehicle))
+        {
+            return 0;
+        }
+
+        var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle);
+        int count = 0;
+        for (int i = 0; i < tag.Seats.Count; i++)
+        {
+            DatumHandle rider = Get(vehicle).Riders[i];
+            if (Matches(tag.Seats[i], label) && Exit(rider))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Lets actors get into a vehicle by themselves, or stops them. As in Halo, a new vehicle is closed to them.</summary>
+    /// <param name="distance">How near they must be, or null to leave that as it was.</param>
+    /// <param name="team">Their side, or null to leave that as it was.</param>
+    /// <param name="ai">Their encounter or squad as scripts number it, or null to leave that as it was.</param>
+    internal void SetEnterable(DatumHandle vehicle, bool isEnterable, float? distance = null, Team? team = null, int? ai = null)
+    {
+        if (!IsVehicle(vehicle))
+        {
+            return;
+        }
+
+        ref VehicleData data = ref Pool.Get(_world.Objects.Get(vehicle).Details);
+        if (!isEnterable)
+        {
+            (data.IsEnterable, data.EnterableDistance, data.EnterableTeam, data.EnterableAi) = (0, 0, Team.None, 0);
+            return;
+        }
+
+        data.IsEnterable = 1;
+        data.EnterableDistance = distance ?? data.EnterableDistance;
+        data.EnterableTeam = team ?? data.EnterableTeam;
+        data.EnterableAi = ai + 1 ?? data.EnterableAi;
     }
 
     /// <summary>Call when a vehicle is removed: whoever was in it is left where they sat.</summary>

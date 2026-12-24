@@ -177,6 +177,10 @@ public struct ActorData
     /// <summary>The firing position it has gone to, to keep up with whoever its encounter follows: an index into its encounter's, plus 1. 0 for none.</summary>
     internal int FollowPosition;
 
+    /// <summary>The vehicle it is on its way to get into, or none, and which seat: one more than its place among the vehicle's seats.</summary>
+    internal DatumHandle VehicleGoal;
+    internal int SeatGoal;
+
     internal AttackData Attack;
 
     /// <summary>Everyone it is keeping track of.</summary>

@@ -266,8 +266,11 @@ public sealed class SoundTests : IDisposable
 
         foreach (string path in library.ListFiles().Where(path => path.EndsWith(".weapon", StringComparison.Ordinal)))
         {
+            // One that needs no ammunition, such as a vehicle's, is never empty, reloaded or taken in hand.
             var weapon = (WeaponTag)library.Load(path)!.Tag;
-            Assert.False(weapon.FiringEffect.IsNone || weapon.EmptyEffect.IsNone || weapon.ReloadingEffect.IsNone || weapon.ReadyEffect.IsNone, path);
+            bool isCarried = weapon.Magazine > 0;
+            Assert.False(
+                weapon.FiringEffect.IsNone || (isCarried && (weapon.EmptyEffect.IsNone || weapon.ReloadingEffect.IsNone || weapon.ReadyEffect.IsNone)), path);
         }
     }
 }

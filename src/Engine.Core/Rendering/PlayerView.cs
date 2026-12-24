@@ -175,6 +175,10 @@ public sealed class PlayerView(WorldClock clock)
     /// <summary>True while the player rides in a vehicle, and so sees it from behind and not through their own eyes, as in Halo.</summary>
     public bool IsRiding => IsActive && !Vehicle.IsNone;
 
+    /// <summary>How far above a vehicle's weapon its gunner's view passes, and how far behind it the view is from.</summary>
+    private const float GunnerViewHeight = 0.65f;
+    private const float GunnerViewDistance = 4.5f;
+
     public Matrix4x4 FindViewMatrix()
     {
         if (FindScriptedView() is CameraView scripted)
@@ -190,6 +194,14 @@ public sealed class PlayerView(WorldClock clock)
             Vector3 target = clock.GetTransform(Vehicle).Position + new Vector3(0, size.Y / 2 + 0.7f, 0);
             Vector3 back = Vector3.Transform(Vector3.UnitZ, Aim);
             float distance = size.Z * 1.3f + 2.5f;
+
+            // A gunner looks along the vehicle's weapon, from nearer, so that what is in the middle of the view is what it points at.
+            DatumHandle mounted = world.Bipeds.FindWeaponInUse(world.Bipeds.Get(Biped));
+            if (!mounted.IsNone && mounted != world.Bipeds.Get(Biped).Weapon)
+            {
+                target = clock.GetTransform(mounted).Position + Vector3.Transform(new Vector3(0, GunnerViewHeight, 0), Aim);
+                distance = GunnerViewDistance;
+            }
 
             // Not through a wall.
             if (RayCaster.Cast(world, target, back, distance + 0.3f, RayTarget.Scenery) is RayHit wall)
@@ -385,8 +397,9 @@ public sealed class PlayerView(WorldClock clock)
         }
 
         Vector2 corner = position + size - Ui.Size(24, 30);
-        if (world.Bipeds.GetWeapon(Biped) is var (weapon, _))
+        if (world.Bipeds.GetWeaponInUse(Biped) is var (weapon, weaponTag, _) && weaponTag.Magazine > 0)
         {
+            // A weapon that needs no ammunition has none to count.
             Write(lines, weapon.ReloadDone != 0
                 ? "Reloading"
                 : string.Create(CultureInfo.InvariantCulture, $"{weapon.Rounds} / {weapon.SpareRounds}"), corner, 1);
@@ -416,7 +429,12 @@ public sealed class PlayerView(WorldClock clock)
             {
                 HudData.GetOut => "E: get out",
                 HudData.TurnOver => "E: turn it back over",
-                _ => (uint)seat < (uint)vehicle.Seats.Count && vehicle.Seats[seat].Type == VehicleSeatType.Driver ? "E: drive" : "E: get in",
+                _ => (uint)seat >= (uint)vehicle.Seats.Count ? "E: get in" : vehicle.Seats[seat].Type switch
+                {
+                    VehicleSeatType.Driver => "E: drive",
+                    VehicleSeatType.Gunner => "E: man the gun",
+                    _ => "E: get in",
+                },
             }, middle + Ui.Size(0, 70), 0);
         }
 

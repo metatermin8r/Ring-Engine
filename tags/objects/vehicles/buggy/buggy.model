@@ -28,27 +28,27 @@
     {
       "material": 0,
       "first_triangle": 0,
-      "triangle_count": 36
+      "triangle_count": 48
     },
     {
       "material": 1,
-      "first_triangle": 36,
-      "triangle_count": 96
+      "first_triangle": 48,
+      "triangle_count": 108
     },
     {
       "material": 2,
-      "first_triangle": 132,
+      "first_triangle": 156,
       "triangle_count": 12
     },
     {
       "material": 3,
-      "first_triangle": 144,
+      "first_triangle": 168,
       "triangle_count": 48
     }
   ],
-  "size": [2.3, 1.74, 4],
-  "vertex_count": 384,
-  "triangle_count": 192,
+  "size": [2.3, 2.65, 4],
+  "vertex_count": 432,
+  "triangle_count": 216,
   "nodes": [
     {
       "name": "hull",
@@ -57,5 +57,5 @@
   ],
   "turn_around": false,
   "markers": [],
-  "geometry": { "bytes": 17768, "hash": "6a7a57878002bde2" }
+  "geometry": { "bytes": 19976, "hash": "1e7859c7a705ea54" }
 }

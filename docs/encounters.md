@@ -274,6 +274,7 @@ Scripts name a whole encounter, `yard`, or one squad or platoon of it, `yard/gat
 | `ai_is_attacking` | Whether any squad named is attacking, and not defending |
 | `object_cannot_take_damage`, `object_can_take_damage` | Stop anything hurting the bipeds in a list, or let them be hurt again |
 | `ai_cannot_die`, `object_cannot_die` | Make actors, or one biped, able to be hurt but not killed, except by a script. From Halo 2 and 3 |
+| `ai_go_to_vehicle`, `ai_exit_vehicle`, `ai_vehicle_enterable_distance` and their relatives | Getting actors into and out of [vehicles](vehicles.md) |
 | `ai_conversation` | Starts a [conversation](#conversations). False if it could not begin, unless it keeps trying |
 | `ai_conversation_stop` | Stops one that is going or trying to begin |
 | `ai_conversation_advance` | Lets one go on past a line that waits to be told |

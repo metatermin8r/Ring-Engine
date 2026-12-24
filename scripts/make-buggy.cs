@@ -7,8 +7,10 @@
 //
 // It is made around its middle, which is where a vehicle is placed, and faces -Z, the
 // engine's forward. Its wheels are where its tag's mass points are: a meter either side,
-// 1.45 meters fore and aft, and 0.45 below the middle. It has no clips: nothing on it
-// moves yet. Running it again writes the same file. Everything is in meters.
+// 1.45 meters fore and aft, and 0.45 below the middle. Behind the seats is a deck for a
+// gunner to stand on and a post for the gun, which is a weapon of its own and so is not
+// in this model. It has no clips: nothing on it moves yet. Running it again writes the
+// same file. Everything is in meters.
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -38,6 +40,10 @@ string target = args.Length > 0 ? args[0] : Path.Combine("data", "objects", "veh
     ("hull", new(-0.82f, 0.35f, 0.7f), new(0.08f, 1.0f, 0.08f), 1),
     ("hull", new(0.82f, 0.35f, 0.7f), new(0.08f, 1.0f, 0.08f), 1),
     ("hull", new(0, 0.85f, 0.7f), new(1.72f, 0.08f, 0.08f), 1),
+
+    // The gunner's deck, and the post the gun turns on.
+    ("hull", new(0, 0.2f, 1.25f), new(1.5f, 0.2f, 1.3f), 0),
+    ("hull", new(0, 1.05f, 1.25f), new(0.1f, 1.5f, 0.1f), 1),
 
     // The screen's frame and a stripe down the nose.
     ("hull", new(0, 0.4f, -0.85f), new(1.6f, 0.4f, 0.06f), 1),

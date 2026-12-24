@@ -211,4 +211,4 @@ Evolved, by name where possible. The values are our own.
 | Not here yet | Waiting for |
 |---|---|
 | Melee, crouching, diving | Animation, in Phase 8 |
-| Noticing and using vehicles | Phase 10 |
+| Noticing vehicles as dangerous, and getting out of one when danger nears | Later in Phase 10. Getting in, driving and firing from seats are in [vehicles](vehicles.md) |

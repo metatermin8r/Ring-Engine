@@ -112,8 +112,178 @@
   "crates": [],
   "biped_palette": [],
   "bipeds": [],
-  "actor_palette": [],
-  "encounters": [],
+  "actor_palette": [
+    {
+      "actor": "objects/characters/trooper/trooper.actor_variant"
+    }
+  ],
+  "encounters": [
+    {
+      "name": "crew",
+      "team_index": "ally",
+      "flags": [],
+      "search_behavior": "normal",
+      "squads": [
+        {
+          "name": "pair",
+          "actor_type": 0,
+          "count": 2,
+          "insane_count": -1,
+          "initial_state": "none",
+          "return_state": "none",
+          "flags": [],
+          "squad_delay_time": 0,
+          "platoon": -1,
+          "maneuver_to_squad": -1,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
+          "attacking": [],
+          "attacking_search": [],
+          "attacking_guard": [],
+          "defending": [],
+          "defending_search": [],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [3, 1, 23],
+              "facing": 0,
+              "actor_type": -1
+            },
+            {
+              "position": [5, 1, 23.5],
+              "facing": 0,
+              "actor_type": -1
+            }
+          ],
+          "move_positions": []
+        }
+      ],
+      "platoons": [],
+      "firing_positions": []
+    },
+    {
+      "name": "patrol",
+      "team_index": "ally",
+      "flags": [],
+      "search_behavior": "normal",
+      "squads": [
+        {
+          "name": "pair",
+          "actor_type": 0,
+          "count": 2,
+          "insane_count": -1,
+          "initial_state": "moving_loop",
+          "return_state": "moving_loop",
+          "flags": [],
+          "squad_delay_time": 0,
+          "platoon": -1,
+          "maneuver_to_squad": -1,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
+          "attacking": [],
+          "attacking_search": [],
+          "attacking_guard": [],
+          "defending": [],
+          "defending_search": [],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [17, 1, 16],
+              "facing": 0,
+              "actor_type": -1
+            },
+            {
+              "position": [17, 1, 18],
+              "facing": 0,
+              "actor_type": -1
+            }
+          ],
+          "move_positions": [
+            {
+              "position": [20, 0, -20],
+              "facing": 0,
+              "weight": 1,
+              "time": [0, 0]
+            },
+            {
+              "position": [-19, 0, -21],
+              "facing": 0,
+              "weight": 1,
+              "time": [0, 0]
+            },
+            {
+              "position": [-19, 0, 19],
+              "facing": 0,
+              "weight": 1,
+              "time": [0, 0]
+            },
+            {
+              "position": [20, 0, 16],
+              "facing": 0,
+              "weight": 1,
+              "time": [0, 0]
+            }
+          ]
+        }
+      ],
+      "platoons": [],
+      "firing_positions": []
+    },
+    {
+      "name": "raiders",
+      "team_index": "enemy",
+      "flags": ["not_initially_created"],
+      "search_behavior": "normal",
+      "squads": [
+        {
+          "name": "three",
+          "actor_type": 0,
+          "count": 3,
+          "insane_count": -1,
+          "initial_state": "none",
+          "return_state": "none",
+          "flags": [],
+          "squad_delay_time": 0,
+          "platoon": -1,
+          "maneuver_to_squad": -1,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
+          "attacking": [],
+          "attacking_search": [],
+          "attacking_guard": [],
+          "defending": [],
+          "defending_search": [],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [12, 1.4, -13],
+              "facing": 180,
+              "actor_type": -1
+            },
+            {
+              "position": [14, 1.4, -15],
+              "facing": 180,
+              "actor_type": -1
+            },
+            {
+              "position": [16, 1.4, -13],
+              "facing": 180,
+              "actor_type": -1
+            }
+          ],
+          "move_positions": []
+        }
+      ],
+      "platoons": [],
+      "firing_positions": []
+    }
+  ],
   "weapon_palette": [],
   "weapons": [],
   "machine_palette": [],
@@ -130,9 +300,16 @@
       "position": [0, 1.2, 20],
       "rotation": [0, 0, 0],
       "not_placed": []
+    },
+    {
+      "name": "patrol_buggy",
+      "palette": 0,
+      "position": [20, 1.2, 14],
+      "rotation": [0, 0, 0],
+      "not_placed": []
     }
   ],
-  "navmesh": null,
+  "navmesh": "levels/yard.navmesh",
   "jump_hints": [],
   "trigger_volumes": [],
   "cutscene_flags": [],
@@ -141,6 +318,6 @@
   "hud_messages": [],
   "ai_conversations": [],
   "references": [],
-  "script_source": "",
-  "script": ""
+  "script_source": "levels/yard.rsc",
+  "script": "; Runs the yard, a level to drive and fight in.\n; After changing this file, run: Tool import-script data/levels/yard.rsc levels/yard\n\n; Your two friends may ride with you: they get in once you are driving, one at the gun and\n; one beside you, and out when you get out. Two more take the second buggy, one to drive\n; the rounds their squad is given and one at its gun.\n; Once you are driving, raiders turn up on the platform across the yard.\n(script startup yard\n  (ai_vehicle_enterable_distance buggy 20)\n  (ai_vehicle_enterable_actors buggy crew)\n  (ai_go_to_vehicle patrol patrol_buggy \"driver\")\n  (ai_go_to_vehicle patrol patrol_buggy \"gunner\")\n  (sleep_until (vehicle_test_seat_list buggy \"driver\" (players)) 15)\n  (ai_place raiders))\n\n; Type (everyone_out) in the console to empty both buggies.\n(script static void everyone_out\n  (ai_exit_vehicle crew)\n  (ai_exit_vehicle patrol)\n  (vehicle_unload buggy \"\"))\n"
 }

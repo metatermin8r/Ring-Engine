@@ -1,7 +1,8 @@
 # Vehicles
 
-A vehicle is something to get into and drive. There is one kind so far, a buggy on four
-wheels, and one seat that matters, the driver's. The model follows Halo: Combat Evolved:
+A vehicle is something to get into, drive and fight from. There is one kind so far, a
+buggy on four wheels with a gun on the back. The player drives it and mans its gun, and
+so do actors. The model follows Halo: Combat Evolved:
 a vehicle is a set of mass points on springs, and nothing else holds it up. The numbers
 and the buggy are our own.
 
@@ -12,11 +13,15 @@ dotnet run --project src/Builder -c Release -- levels/yard.scenario
 ```
 
 Press Tab to play, walk up to the buggy and press E. W and S drive and reverse, the mouse
-steers, Space brakes and E gets out.
+steers, Space brakes and E gets out. Once you are driving, your two friends get in, one at
+the gun and one beside you, and raiders turn up on the platform across the yard. Two more
+troopers take a second buggy round the yard, one driving and one at its gun. To work the
+gun yourself, walk round to the back of the buggy and press E there.
 
 ## The tag
 
-A `vehicle` tag has a body, how it drives, the mass points it rests on and its seats.
+A `vehicle` tag has a body, how it drives, the mass points it rests on, its seats and
+its weapon.
 
 | Field | Meaning |
 |---|---|
@@ -29,6 +34,9 @@ A `vehicle` tag has a body, how it drives, the mass points it rests on and its s
 | `ground_depth`, `ground_damp_fraction` | How far a spring reaches below its mass point, and how quickly it settles. At rest it sits half way in |
 | `ground_normal_limits` | How steep the ground can be before its wheels only spin |
 | `air_friction`, `gravity_scale` | How much the air slows it, and how hard gravity pulls |
+| `ai_destination_radius` | An actor driving it counts as there once it is this near where it was going |
+| `ai_deceleration_distance` | How far from there an actor starts to slow down |
+| `ai_throttle` | The least and the most an actor opens the throttle, from 0 to 1 |
 
 **A mass point** is a ball the vehicle rests on. Each has a `position`, a `radius`, a
 `relative_mass` and:
@@ -43,7 +51,22 @@ Give a vehicle points on its roof as well as its wheels, or it will sink into th
 when it lands upside down. The buggy has two, as skids.
 
 **A seat** has a `label`, a `type` (`driver`, `gunner` or `passenger`), a `position` for
-the middle of whoever sits there, and an `entry_distance`.
+the middle of whoever sits there, an `entry_distance`, and:
+
+| Field | Meaning |
+|---|---|
+| `flags` | `allows_weapons`: whoever sits here can fire and reload the weapon in their hands |
+| `yaw_rate`, `pitch_rate` | For a gunner's seat: how fast the vehicle's weapon turns to where its gunner looks. 0 for at once |
+| `pitch_range` | How far down and up it can point |
+| `yaw_minimum`, `yaw_maximum` | How far it can turn to the right and to the left. Both 0 for all the way round |
+
+**A weapon** in the `weapons` list is a `weapon` tag and a `position`: where it turns
+about, and where its shots start. There can be one. It is an ordinary weapon tag, so
+what it fires, how fast and how accurately are set as for a rifle. A `magazine` of 0
+makes a weapon that needs no ammunition and never runs out or reloads, which is how
+Halo's vehicle guns are. Its `actor_firing_parameters` names a rank, and an actor at the
+gun fires as that rank does and not as its own: how long its bursts are, how far it can
+shoot and how well.
 
 These are part of the level, like weapons, and not art. Where a rider sits and where the
 wheels are come from this tag and never from the model.
@@ -76,7 +99,10 @@ run into.
 - **Getting in.** Stand within a seat's `entry_distance` and press E. A free seat is
   offered, the driver's before the others. A weapon within reach comes first.
 - **Riding.** A rider goes where the seat goes. Its own body is out of the way until it
-  gets out. It can look about, and not yet fire, throw or strike.
+  gets out. It can look about. As in Halo, nobody throws or strikes from a seat.
+- **Firing.** In a seat that allows weapons, a rider fires, reloads and swaps the weapon
+  in their hands. A driver's seat usually does not allow it. A gunner fires the
+  vehicle's weapon and not their own.
 - **Driving.** Whoever is in the driver's seat drives. The vehicle reads the same
   controls a biped walks by, so anything that can work a biped's controls can drive.
 - **Getting out.** E again. The rider is put on the ground beside its seat, on its own
@@ -87,23 +113,101 @@ run into.
 
 The player sees the vehicle from behind while riding, with their own body in the seat.
 
+## Its weapon
+
+A vehicle's weapon is made along with it, as in Halo, and is a weapon object like any
+other. It belongs to the vehicle: nobody can pick it up, and it goes when the vehicle
+does. If the level has no room for another weapon, the vehicle goes without.
+
+Whoever is in the first gunner's seat works it. It turns towards where they look, no
+faster than the seat's rates and no further than its limits, so it lags a quick turn and
+stops short of pointing into the vehicle. Its shots start where it is mounted and go the
+way it points, which is not quite where the gunner looks until it has caught up. The
+gunner's seat goes round with it, so the gunner stays behind it. With nobody at it, it
+stays as it was left.
+
+A shot fired from a seat, by the gun or by a rider's own weapon, passes through the
+vehicle it came from until it bounces. It can still hit the other riders.
+
+The player at the gun sees along it from just behind and above, with the middle of the
+view where it points. There is no ammunition to show.
+
 ## Turned over
 
 A vehicle tipped right over throws its riders out. An empty one tipped past about 45° can
 be turned back: stand by it and press E. It is lifted and spun upright over about half a
 second, as Halo's flip is.
 
+## Actors in vehicles
+
+**Getting in.** An actor gets into a vehicle because a script sends it, or because a
+script has opened the vehicle to it. Either way it walks to the ground beside its seat and
+gets in when it is within reach. It keeps the vehicle and the seat it is making for on its
+own record in the state block, as Halo 3 does, so a checkpoint taken on the way keeps
+them. It gives up if the vehicle goes, tips over or fills, or there is no way there.
+
+**Opened to actors.** As in Halo, a new vehicle is closed to them. Once a script opens
+it, an actor with nobody to fight that is near enough makes for a seat:
+
+- One on the player's side never takes the driver's seat, and only gets in once there is
+  a driver. So friends ride with the player and leave the driving to them.
+- Anyone else takes the driver's seat if it is empty, and otherwise rides with whoever
+  has it or is on the way to it.
+
+**Driving.** A driver goes wherever it would have walked: back to its post, round its
+squad's move positions, after whoever its encounter follows, to a firing position. It
+finds its way as it would on foot and works the vehicle along it, looking at the next
+corner, which is what a vehicle steers by. It opens the throttle less on a sharp turn and
+as it nears the end. The way was made for someone on foot, so a vehicle cuts corners and
+may scrape what it passes. A driver's eyes stay on the road: it does not turn to look at
+things as it would on foot.
+
+**Getting out.** Passengers that think for themselves get out half a second after the
+driver does, as in Halo 2, so friends get out when the player does. A script can have
+actors get out at any time.
+
+**Fighting.** An actor at the gun, or in a seat that allows weapons, shoots at what it
+would have shot at on foot. An actor that takes a vehicle by itself prefers the gunner's
+seat to any other but the driver's. Someone riding in a vehicle that another is driving
+cannot run away, take cover or go looking for anyone, so it does none of those. Having
+lost sight of an enemy, or only heard one, it keeps watching where they were. A driver
+does not fire, and goes on driving to its firing positions.
+
 ## What it is to everything else
 
 - Shots, blows and people on foot are stopped by its box. Lines of sight are not.
 - It shoves crates and dropped weapons out of its way.
 - It does not hurt anyone it hits yet, and two vehicles pass through each other.
-- Actors take no notice of it: they neither drive nor walk round it.
+- Actors on foot do not walk round it.
 
 ## Scripts
 
-There are no functions for vehicles yet. `object_create`, `object_destroy`,
-`object_teleport` and the list functions work on one by name, as on anything placed.
+The names and meanings are Halo: Combat Evolved's. A seat is named by any part of its
+label, whatever the case, and `""` means every seat.
+
+| Function | What it does |
+|---|---|
+| `(unit_enter_vehicle <unit> buggy "driver")` | Puts a unit straight into the first empty seat with that name |
+| `(unit_exit_vehicle <unit>)` | Gets it out |
+| `(vehicle_load_magic buggy "" (ai_actors crew))` | Puts a list of units straight into seats. Gives how many got one |
+| `(vehicle_unload buggy "passenger")` | Gets everyone out of those seats. Gives how many got out |
+| `(vehicle_driver buggy)`, `(vehicle_gunner buggy)` | Whoever is in that seat, or none |
+| `(vehicle_riders buggy)` | A list of everyone in it |
+| `(vehicle_test_seat buggy "driver" <unit>)`, `vehicle_test_seat_list` | Whether a unit, or any of a list, is in a seat with that name |
+| `(ai_go_to_vehicle crew buggy "")` | Sends actors to get in. Any already on their way to a vehicle carry on |
+| `(ai_go_to_vehicle_override crew buggy "")` | The same, but those go to this one instead |
+| `(ai_going_to_vehicle buggy)` | How many are still on their way. 0 straight after sending some means it is tipped over |
+| `(ai_exit_vehicle crew)` | Has actors get out, and give up getting into anything |
+| `(ai_vehicle_enterable_distance buggy 20)` | Opens it to actors this near |
+| `(ai_vehicle_enterable_team buggy enemy)` | Opens it to one side only |
+| `(ai_vehicle_enterable_actors buggy crew)` | Opens it to one encounter or squad only |
+| `(ai_vehicle_enterable_disable buggy)` | Closes it again |
+
+The three that open a vehicle add up: with a side and a distance set, an actor has to be
+on that side and that near. With no distance set, 12 m is used.
+
+`object_create`, `object_destroy`, `object_teleport` and the list functions work on a
+vehicle by name, as on anything placed.
 
 ## How it works
 
@@ -111,8 +215,13 @@ There are no functions for vehicles yet. `object_create`, `object_destroy`,
 |---|---|
 | `VehicleTag` | The tag |
 | `VehicleSystem` | Moves every vehicle, and seats and unseats riders |
-| `VehicleData` | Speed, spin, steering and who is in each seat, in the state block |
-| `BipedSystem.Ride` | What a seated biped does each tick |
+| `VehicleData` | Speed, spin, steering, who is in each seat, and its weapon and which way that points, in the state block |
+| `VehicleSystem.Arm`, `AimWeapon` | Makes the vehicle's weapon, and turns it after its gunner |
+| `BipedSystem.Ride` | What a seated biped does each tick, firing included |
+| `BipedSystem.FindWeaponInUse` | Which weapon a biped would fire: its own, the vehicle's, or none |
+| `Riding` | Gets actors to their seats |
+| `NavigationSystem.Drive` | Works a vehicle along its driver's path |
+| `VehicleVerbs` | The script functions |
 
 A level holds up to 16 vehicles, each with up to 8 seats and 16 mass points. Vehicles
 move after machines and before bipeds, as Halo 2's early movers do, so that riders go
@@ -130,18 +239,38 @@ with them in the same tick.
 - **Steering towards the camera,** all four wheels steering with the rear ones opposite,
   and the jump button as the brake are the first game's jeep.
 - **Seats** in Halo have many flags, camera settings and a built-in gunner. Ours have a
-  type and a place. Halo's seat has no entry distance until its second game.
+  type, a place, one of the flags and the aiming fields. Halo's seat has no entry
+  distance until its second game. Halo marks a seat as the driver's and the gunner's
+  with two flags, so one seat can be both, as on its hover bike. Ours has one type.
+- **A vehicle's weapons** in Halo are a list of up to four weapon tags, made with the
+  vehicle and put on its model's markers. Ours is one, placed by the tag. That the
+  gun follows its gunner at the seat's rates and within its limits, that a weapon with
+  no magazine needs no ammunition, and that a weapon names the rank an actor fires it
+  as, are all the first game's.
+- **Halo 3's gunners** favour what the driver is looking at when the driver is a
+  player. Ours pick their own targets.
 - **Getting in and out** take a clip each in Halo, and the rider leaves where the clip
   ends. Ours are instant.
 - **Halo throws riders out** and offers the flip at the same angles we do.
+- **Halo's actors in vehicles** go to firing positions much as they do on foot, and
+  ours do the same through the same code. Halo's driving settings are a block of
+  about a dozen on the vehicle tag. Ours has three of them, under Halo 2's names.
+- **That friends never take the wheel** is the first game's, where they only ride and
+  man the gun. That enemies drive is every game's.
 
 | Not here yet | Waiting for |
 |---|---|
 | Clips for sitting, getting in and getting out | To do next |
-| Firing from a seat, and a vehicle's own gun | To do next |
-| Actors that drive, ride and get out of the way | To do next: the design is decided |
+| A seat that both drives and fires, and more than one weapon on a vehicle | A vehicle that needs it |
+| A gunner that favours what a player at the wheel is looking at | To do next |
+| A gun that spins up or overheats | Heat on weapons |
+| The gunner's own weapon put away while at the gun | Clips for sitting |
+| Drivers that get out when danger comes near | To do next |
+| A vehicle that belongs to an encounter, so that whoever gets in joins it | A need for it |
+| Opening a vehicle to one kind of actor | Kinds of actor |
+| Actors on foot walking round a vehicle, and drivers keeping clear of each other | To do with running people over |
+| Builder's views of who may get in and who has claimed which seat | To do next |
 | Running someone over, and vehicles hitting each other | The collision damage tag |
-| Script functions for seats and loading | To do with actors in vehicles |
 | Wheels that turn and suspension that shows | Clips looked up by a mass point's depth, as in Halo |
 | Tanks, hover vehicles, fliers, boats and turrets | A need for each |
 | Mass points made from markers at import | A need for it |

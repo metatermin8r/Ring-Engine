@@ -321,6 +321,28 @@ public struct VehicleData
     /// <summary>Until when it is being turned back onto its wheels. 0 for not at all.</summary>
     public int RightingEnd;
 
+    /// <summary>
+    /// Whether actors may get in by themselves, and which: 1 if a script has said so,
+    /// how near they must be or 0 for the usual, their side or none for any, and one
+    /// more than their encounter or squad as scripts number them, or 0 for any.
+    /// </summary>
+    public int IsEnterable;
+    public float EnterableDistance;
+    public Team EnterableTeam;
+    public int EnterableAi;
+
+    /// <summary>1 once someone has driven it, until it is empty. And the tick its driver left, or 0 while it has one.</summary>
+    public int HadDriver;
+    public int DriverGone;
+
+    /// <summary>
+    /// The weapon that is part of it, or none, and which way that points from
+    /// straight ahead of the vehicle, in radians: to the left, and upwards.
+    /// </summary>
+    public DatumHandle Weapon;
+    public float WeaponYaw;
+    public float WeaponPitch;
+
     /// <summary>Who is in each seat, in the order of its tag's seats. None for an empty one.</summary>
     public VehicleRiders Riders;
 }

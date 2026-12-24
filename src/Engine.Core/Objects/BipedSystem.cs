@@ -61,6 +61,38 @@ public sealed class BipedSystem
             : (_world.State.Weapons.Get(_world.Objects.Get(weapon).Details), (WeaponTag)_world.Objects.GetDefinition(weapon));
     }
 
+    /// <summary>
+    /// The weapon a biped would fire now, or none. On foot that is the one in its
+    /// hands. In a gunner's seat it is the vehicle's, and in any other seat it is
+    /// the one in its hands only if the seat allows that.
+    /// </summary>
+    internal DatumHandle FindWeaponInUse(in BipedData biped)
+    {
+        if (!biped.IsSeated)
+        {
+            return biped.Weapon;
+        }
+
+        DatumHandle mounted = _world.Vehicles.FindWeapon(biped);
+        return !mounted.IsNone ? mounted : _world.Vehicles.AllowsWeapons(biped) ? biped.Weapon : DatumHandle.None;
+    }
+
+    /// <summary>The same, with its tag, and whether it is a vehicle's. Null if there is none.</summary>
+    public (WeaponData Data, WeaponTag Tag, bool IsMounted)? GetWeaponInUse(DatumHandle biped)
+    {
+        BipedData data = Get(biped);
+        DatumHandle weapon = FindWeaponInUse(data);
+        return weapon.IsNone
+            ? null
+            : (_world.State.Weapons.Get(_world.Objects.Get(weapon).Details), (WeaponTag)_world.Objects.GetDefinition(weapon), weapon != data.Weapon);
+    }
+
+    /// <summary>The vehicle a living biped is riding in, or none.</summary>
+    internal DatumHandle FindVehicle(DatumHandle handle) =>
+        _world.Objects.Exists(handle) && _world.Objects.Get(handle).Type == ObjectType.Biped && Get(handle) is { IsSeated: true } rider
+            ? rider.Vehicle
+            : DatumHandle.None;
+
     /// <summary>How far a biped's eyes are above its middle.</summary>
     public static float EyeOffset(BipedTag tag) => Math.Min(tag.EyeHeight, tag.Size.Y) - tag.Size.Y / 2;
 
@@ -665,8 +697,9 @@ public sealed class BipedSystem
     /// <summary>
     /// What a biped does while it sits in a vehicle: it goes where its seat goes,
     /// and can look about and get out. Its controls are still its own, and if it
-    /// is in the driver's seat the vehicle reads them. It cannot yet fire, throw
-    /// or strike from a seat.
+    /// is in the driver's seat the vehicle reads them. A gunner fires the vehicle's
+    /// weapon, and anyone in a seat that allows it fires their own. As in Halo,
+    /// nobody throws or strikes from a seat.
     /// </summary>
     private void Ride(ref BipedData biped, BipedTag tag)
     {
@@ -697,12 +730,31 @@ public sealed class BipedSystem
         body.Position = _world.Vehicles.FindSeat(biped.Vehicle, biped.Seat - 1).Position;
         body.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
         CarryWeapons(biped, tag);
+        FireFromSeat(ref biped, tag);
 
         // It sits still as far as its clips know, and goes as fast as the vehicle as far as anything it drops does.
         (biped.Velocity, biped.IsOnGround) = (Vector3.Zero, 1);
         Animate(ref biped, tag);
         biped.Velocity = _world.Vehicles.Get(biped.Vehicle).Velocity;
         biped.LastButtons = biped.Buttons;
+    }
+
+    private void FireFromSeat(ref BipedData biped, BipedTag tag)
+    {
+        ActorVariantTag? mind = _world.Actors.FindMind(biped.Object);
+        DatumHandle mounted = _world.Vehicles.FindWeapon(biped);
+        if (!mounted.IsNone)
+        {
+            // It fires from where it is mounted, the way it points, which is not quite where its gunner looks until it has caught up.
+            ObjectData mount = _world.Objects.Get(mounted);
+            var mountedTag = (WeaponTag)_world.Objects.GetDefinition(mounted);
+            Use(biped, tag, mind is null ? null : mountedTag.ActorFiringParameters.Tag ?? mind, mounted, mount.Position, mount.Rotation, isHeld: false);
+        }
+        else if (!biped.Weapon.IsNone && _world.Vehicles.AllowsWeapons(biped))
+        {
+            SwapWeapons(ref biped, tag);
+            UseHeldWeapon(biped, tag, mind);
+        }
     }
 
     // ---- Bodies ----
@@ -970,12 +1022,7 @@ public sealed class BipedSystem
             return;
         }
 
-        if (IsPressed(biped, PlayerButtons.SwapWeapon) && !biped.SpareWeapon.IsNone)
-        {
-            StopReloading(biped.Weapon);
-            (biped.Weapon, biped.SpareWeapon) = (biped.SpareWeapon, biped.Weapon);
-            MakeWeaponEffect(biped, tag, ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).ReadyEffect);
-        }
+        SwapWeapons(ref biped, tag);
 
         // The player is shown what the button would do, so that is worked out whether it is pressed or not.
         bool isPlayer = biped.Object == _world.State.Player.Biped;
@@ -1042,11 +1089,37 @@ public sealed class BipedSystem
         }
     }
 
-    /// <param name="mind">The rank of the actor using it, or null for a player.</param>
-    private void UseHeldWeapon(in BipedData biped, BipedTag tag, ActorVariantTag? mind)
+    private void SwapWeapons(ref BipedData biped, BipedTag tag)
     {
-        ref WeaponData weapon = ref _world.State.Weapons.Get(_world.Objects.Get(biped.Weapon).Details);
-        var weaponTag = (WeaponTag)_world.Objects.GetDefinition(biped.Weapon);
+        if (IsPressed(biped, PlayerButtons.SwapWeapon) && !biped.SpareWeapon.IsNone)
+        {
+            StopReloading(biped.Weapon);
+            (biped.Weapon, biped.SpareWeapon) = (biped.SpareWeapon, biped.Weapon);
+            MakeWeaponEffect(biped, tag, ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).ReadyEffect);
+        }
+    }
+
+    /// <param name="mind">The rank of the actor using it, or null for a player.</param>
+    private void UseHeldWeapon(in BipedData biped, BipedTag tag, ActorVariantTag? mind) =>
+        Use(biped, tag, mind, biped.Weapon, FindEye(biped, tag), AimRotation(biped), isHeld: true);
+
+    /// <summary>
+    /// Reloads and fires a weapon as its user's buttons say. One in the hands fires
+    /// from the eyes, so that shots go where it is aimed. A vehicle's fires from
+    /// where it is mounted.
+    /// </summary>
+    /// <param name="mind">The rank of the actor using it, or null for a player.</param>
+    /// <param name="from">Where its shots start, and which way they go.</param>
+    /// <param name="isHeld">False for a vehicle's weapon, which moves nobody's arms.</param>
+    private void Use(
+        in BipedData biped, BipedTag tag, ActorVariantTag? mind, DatumHandle handle, Vector3 from, Quaternion aim, bool isHeld)
+    {
+        ref WeaponData weapon = ref _world.State.Weapons.Get(_world.Objects.Get(handle).Details);
+        var weaponTag = (WeaponTag)_world.Objects.GetDefinition(handle);
+
+        // One with no magazine needs no ammunition, so it is never empty and never reloads.
+        bool isEmpty = weaponTag.Magazine > 0 && weapon.Rounds == 0;
+        Vector3 barrel = isHeld ? FindBarrel(weaponTag) : new Vector3(0, 0, -weaponTag.Size.Z / 2);
 
         // It gets less accurate for as long as it keeps firing, and settles between shots that are far apart.
         // The tick it is ready again still counts, because that is when the next shot of a burst comes.
@@ -1072,31 +1145,34 @@ public sealed class BipedSystem
         bool pullsTrigger = weaponTag.IsAutomatic
             ? (biped.Buttons & PlayerButtons.Fire) != 0
             : IsPressed(biped, PlayerButtons.Fire);
-        bool wantsReload = IsPressed(biped, PlayerButtons.Reload) || (pullsTrigger && weapon.Rounds == 0);
+        bool wantsReload = IsPressed(biped, PlayerButtons.Reload) || (pullsTrigger && isEmpty);
         if (wantsReload && weapon.Rounds < weaponTag.Magazine && (weapon.SpareRounds > 0 || mind is not null))
         {
             weapon.ReloadDone = _world.Tick + Math.Max(EngineInfo.ToTicks(weaponTag.ReloadTime), 1);
-            MakeWeaponEffect(biped, tag, weaponTag.ReloadingEffect);
-            _world.Bipeds.PlayOver(biped.Object, AnimationAction.Reload1);
+            MakeEffect(weaponTag.ReloadingEffect);
+            if (isHeld)
+            {
+                _world.Bipeds.PlayOver(biped.Object, AnimationAction.Reload1);
+            }
+
             return;
         }
 
         // A click for each pull of the trigger, however long it is held.
-        if (weapon.Rounds == 0 && IsPressed(biped, PlayerButtons.Fire))
+        if (isEmpty && IsPressed(biped, PlayerButtons.Fire))
         {
-            MakeWeaponEffect(biped, tag, weaponTag.EmptyEffect);
+            MakeEffect(weaponTag.EmptyEffect);
         }
 
-        if (!pullsTrigger || weapon.Rounds == 0 || _world.Tick < weapon.NextShot
+        if (!pullsTrigger || isEmpty || _world.Tick < weapon.NextShot
             || weaponTag.Projectile.Slot is not TagSlot projectile)
         {
             return;
         }
 
-        weapon.Rounds--;
+        weapon.Rounds -= weaponTag.Magazine > 0 ? 1 : 0;
         weapon.NextShot = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / weaponTag.ShotsPerSecond), 1);
-        Vector3 eye = FindEye(biped, tag);
-        Quaternion aim = AimRotation(biped);
+        Vector3 eye = from;
         TagBounds error = weaponTag.ErrorAngle;
         float spread = mind?.ProjectileError > 0
             ? _world.Actors.Get(biped.Object).Attack.Error
@@ -1108,11 +1184,21 @@ public sealed class BipedSystem
         }
 
         _world.Actors.MakeNoise(weaponTag.FiringNoise, eye, biped.Object, isAtSource: true);
-        _world.Bipeds.PlayOver(biped.Object, AnimationAction.Fire1);
-        _world.Effects.Create(
-            weaponTag.FiringEffect.Slot,
-            eye + Vector3.Transform(FindBarrel(weaponTag), aim),
-            Vector3.Transform(-Vector3.UnitZ, aim));
+        if (isHeld)
+        {
+            _world.Bipeds.PlayOver(biped.Object, AnimationAction.Fire1);
+        }
+
+        _world.Effects.Create(weaponTag.FiringEffect.Slot, eye + Vector3.Transform(barrel, aim), Vector3.Transform(-Vector3.UnitZ, aim));
+
+        // One of the weapon's effects, where the weapon is.
+        void MakeEffect(TagReference<EffectTag> effect)
+        {
+            if (effect.Slot is TagSlot slot)
+            {
+                _world.Effects.Create(slot, from + Vector3.Transform(isHeld ? HandPosition : Vector3.Zero, aim), Vector3.Transform(-Vector3.UnitZ, aim));
+            }
+        }
     }
 
     // ---- Melee ----

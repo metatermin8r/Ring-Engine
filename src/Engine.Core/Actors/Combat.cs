@@ -42,6 +42,17 @@ internal sealed class Combat
         Vector3 eye, in Prop prop, bool isMoving, bool isBlind)
     {
         ref AttackData attack = ref actor.Attack;
+
+        // The weapon it would fire. In a vehicle that may be the vehicle's, which fires from where it is
+        // mounted and can say how an actor fires it, as in Halo. Or there may be none it can use from its seat.
+        DatumHandle inUse = _world.Bipeds.FindWeaponInUse(biped);
+        WeaponTag? weaponTag = inUse.IsNone ? null : (WeaponTag)_world.Objects.GetDefinition(inUse);
+        if (!inUse.IsNone && inUse != biped.Weapon)
+        {
+            eye = _world.Objects.Get(inUse).Position;
+            variant = weaponTag!.ActorFiringParameters.Tag ?? variant;
+        }
+
         Hardness hardness = FindHardness(biped);
         if (attack.Target != prop.Unit)
         {
@@ -58,17 +69,18 @@ internal sealed class Combat
 
         Pattern pattern = FindPattern(attack, variant, isMoving);
         attack.Error = variant.ProjectileError * pattern.Error * hardness.ProjectileError;
-        if (!isBlind && TryThrow(ref actor, ref biped, body, variant, eye, prop, hardness))
+        if (!isBlind && !biped.IsSeated && TryThrow(ref actor, ref biped, body, variant, eye, prop, hardness))
         {
             return;
         }
 
-        if (_world.Bipeds.GetWeapon(biped.Object) is not var (weapon, weaponTag) || weaponTag.Projectile.Tag is not ProjectileTag shot
-            || (variant.Flags & ActorVariantFlags.CannotUseRangedWeapons) != 0)
+        if (weaponTag?.Projectile.Tag is not ProjectileTag shot || (variant.Flags & ActorVariantFlags.CannotUseRangedWeapons) != 0)
         {
             ActorSystem.Face(ref biped, body, eye, prop.Position);
             return;
         }
+
+        WeaponData weapon = _world.State.Weapons.Get(_world.Objects.Get(inUse).Details);
 
         bool isInBurst = _world.Tick < attack.BurstEnd;
         Vector3 aim = isInBurst ? FindAim(attack, variant, shot, eye, prop, hardness) : prop.Position;

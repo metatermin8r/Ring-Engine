@@ -34,6 +34,7 @@ public static class RayCaster
     /// <param name="direction">Must have a length of 1.</param>
     /// <param name="radius">Above 0, casts a ball of this size and not a thin line.</param>
     /// <param name="ignore">An object to pass straight through.</param>
+    /// <param name="ignoreToo">And another.</param>
     public static RayHit? Cast(
         World world,
         Vector3 origin,
@@ -41,7 +42,8 @@ public static class RayCaster
         float distance = float.MaxValue,
         RayTarget target = RayTarget.Visible,
         float radius = 0,
-        DatumHandle ignore = default)
+        DatumHandle ignore = default,
+        DatumHandle ignoreToo = default)
     {
         // The level's walls and floors stop everything, and are in view of everyone.
         RayHit? nearest = world.Level.Structure?.Cast(origin, direction, distance, radius) is var (wallDistance, wallNormal, _)
@@ -50,7 +52,7 @@ public static class RayCaster
         foreach (DatumHandle handle in world.Objects)
         {
             ref readonly ObjectData data = ref world.State.Objects.Get(handle);
-            if (handle == ignore || world.Level.Definitions[data.Definition].Tag is not IAppearance look
+            if (handle == ignore || (handle == ignoreToo && !ignoreToo.IsNone) || world.Level.Definitions[data.Definition].Tag is not IAppearance look
                 || !IsTarget(world, data, look, target))
             {
                 continue;

@@ -404,6 +404,46 @@ constitution if it needs it, then delete the entry here.
   [vehicles](vehicles.md), above all actors in vehicles, guns, clips for seats,
   and running anyone over. Driven in Builder through the test harness, and not by a
   person, so how it feels is unknown.
+- **Review of actors in vehicles.** Sixteen of Halo: Combat Evolved's script functions,
+  actors that walk to a seat, and a driver that goes where it would have walked. Made
+  without the developer: three driving settings on the `vehicle` tag, the destination
+  radius and the slowing distance under Halo 2's names and the least and most
+  throttle as one pair; that a driver takes its way from the navmesh made for people
+  on foot, counts a corner as turned within 2.5 m, and slows right down when more
+  than 60° off its line; that a driver does not turn to look at anything; that an
+  actor on its way to a vehicle does nothing else, fight included, and gives up if
+  there is no way; that an actor on the player's side never takes the driver's seat
+  by itself and only gets in once there is a driver, and anyone else takes the wheel
+  first; that the three ways of opening a vehicle add up, with 12 m when no distance
+  is given; that passengers leave half a second after the driver; that
+  `vehicle_load_magic` and `vehicle_unload` give how many were moved, which Halo
+  leaves unsaid; that seat names match by any part, whatever the case; and the yard's
+  crew, patrol, second buggy and script. Not built: `ai_vehicle_encounter`,
+  `ai_vehicle_enterable_actor_type`, drivers that get out when danger nears, and
+  Builder's views of seats. Seen in Builder through the test harness: a friend in
+  the passenger's seat and the patrol driving. Nobody has played it.
+- **Review of firing from seats and the vehicle's gun.** Made without the developer.
+  On the `vehicle` tag: a `weapons` list that holds one weapon and where it is
+  mounted, where Halo has up to four and takes their places from model markers; on a
+  seat, the `allows_weapons` flag and Halo: Combat Evolved's `yaw_rate`,
+  `pitch_rate`, `pitch_range`, `yaw_minimum` and `yaw_maximum`, with our own
+  defaults. On the `weapon` tag: a `magazine` of 0 now means it needs no ammunition,
+  and `actor_firing_parameters` names the rank an actor fires it as. In the state
+  block: the vehicle's weapon handle and its two angles, 12 bytes a vehicle. Rules
+  chosen here: the gun is a real weapon object owned by its vehicle; only the first
+  gunner's seat works it, and a seat cannot both drive and fire; shots start at the
+  mount and go the way the gun points, not where the gunner looks; the gunner's seat
+  goes round with the gun; a shot from a seat passes through its own vehicle until
+  it bounces but can hit fellow riders; nobody throws or strikes from a seat; an
+  actor that takes a vehicle by itself prefers the gunner's seat; an actor reaches a
+  seat on the vehicle's middle line from its end; and a rider that is not driving
+  never flees, takes cover or searches, and keeps watching where an enemy was. The
+  buggy's gun reuses the rifle's bullet and is drawn as a plain box. The player's
+  view at the gun is 4.5 m behind it and 0.65 m above. Not built: Halo 3's gunner
+  favouring what a player driver looks at, drivers leaving when danger nears, a gun
+  that spins up or overheats, and putting the gunner's own weapon away. Seen in
+  Builder through the test harness: a friend at the gun, the patrol's gunner, and the
+  player's view at the gun. Nobody has played it.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

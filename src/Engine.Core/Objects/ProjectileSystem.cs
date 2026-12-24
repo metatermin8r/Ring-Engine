@@ -72,9 +72,12 @@ public sealed class ProjectileSystem
             }
 
             Vector3 direction = projectile.Velocity / speed;
+            // Until it bounces it cannot hit whoever fired it, nor the vehicle they fired it from.
+            bool isFresh = projectile.HasBounced == 0;
             RayHit? hit = RayCaster.Cast(
                 _world, position, direction, speed * left, RayTarget.Solid, tag.Radius,
-                projectile.HasBounced != 0 ? DatumHandle.None : projectile.Owner);
+                isFresh ? projectile.Owner : DatumHandle.None,
+                isFresh ? _world.Bipeds.FindVehicle(projectile.Owner) : DatumHandle.None);
             if (hit is not RayHit surface)
             {
                 position += projectile.Velocity * left;

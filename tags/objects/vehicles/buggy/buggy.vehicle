@@ -20,6 +20,9 @@
   "ground_normal_limits": [0.5, 0.7],
   "air_friction": 0.05,
   "gravity_scale": 1,
+  "ai_destination_radius": 3.5,
+  "ai_deceleration_distance": 12,
+  "ai_throttle": [0.25, 0.7],
   "mass_points": [
     {
       "name": "front left",
@@ -86,14 +89,44 @@
     {
       "label": "driver",
       "type": "driver",
-      "position": [-0.5, 0.75, 0.15],
-      "entry_distance": 2.5
+      "position": [-0.5, 0.5, 0.15],
+      "entry_distance": 2.5,
+      "flags": [],
+      "yaw_rate": 240,
+      "pitch_rate": 180,
+      "pitch_range": [-15, 60],
+      "yaw_minimum": 0,
+      "yaw_maximum": 0
+    },
+    {
+      "label": "gunner",
+      "type": "gunner",
+      "position": [0, 1.25, 1.8],
+      "entry_distance": 3,
+      "flags": [],
+      "yaw_rate": 240,
+      "pitch_rate": 180,
+      "pitch_range": [-12, 60],
+      "yaw_minimum": 0,
+      "yaw_maximum": 0
     },
     {
       "label": "passenger",
       "type": "passenger",
-      "position": [0.5, 0.75, 0.15],
-      "entry_distance": 2.5
+      "position": [0.5, 0.5, 0.15],
+      "entry_distance": 2.5,
+      "flags": ["allows_weapons"],
+      "yaw_rate": 240,
+      "pitch_rate": 180,
+      "pitch_range": [-15, 60],
+      "yaw_minimum": 0,
+      "yaw_maximum": 0
+    }
+  ],
+  "weapons": [
+    {
+      "weapon": "objects/vehicles/buggy/gun.weapon",
+      "position": [0, 1.88, 1.25]
     }
   ]
 }

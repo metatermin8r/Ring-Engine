@@ -279,8 +279,9 @@ public sealed class LevelRenderer : IDisposable
         ProjectileData data = world.State.Projectiles.Get(world.Objects.Get(handle).Details);
         float age = world.Tick + clock.Blend - (data.End - EngineInfo.ToTicks(tag.Lifetime));
         if (age >= TicksToEase || data.HasBounced != 0 || !world.Objects.Exists(data.Owner)
-            || world.Bipeds.GetWeapon(data.Owner) is not var (_, weapon))
+            || world.Bipeds.GetWeaponInUse(data.Owner) is not var (_, weapon, isMounted) || isMounted)
         {
+            // A vehicle's weapon really does fire from its barrel.
             return System.Numerics.Vector3.Zero;
         }
 

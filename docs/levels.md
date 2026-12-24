@@ -122,6 +122,11 @@ ramp to jump from, a row of pillars to weave through, three walls and a buggy be
 where the player starts. It is made of the test shapes and has no walls and floors of
 its own. It has its own determinism check too.
 
+Its script, `data/levels/yard.rsc`, opens the buggy to the player's two friends, who ride
+along once the player is driving, one of them at its gun. It sends two more troopers to
+a second buggy, one to drive it round the yard by their squad's move positions and one
+to its gun. Once the player is driving, it places three raiders on the platform.
+
 ## Not yet
 
 - **Marking a face** as drawn but not solid, see-through, invisible or stopping only the

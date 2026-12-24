@@ -78,6 +78,25 @@ public sealed class VehicleMassPoint : TagStruct
     public float FrictionPerpendicularScale { get; private set; } = 1;
 }
 
+/// <summary>What a seat lets its rider do.</summary>
+[Flags]
+public enum VehicleSeatFlags
+{
+    None = 0,
+    /// <summary>Whoever sits here can fire and reload the weapon in their hands, as in Halo. A gunner works the vehicle's weapon and not their own.</summary>
+    AllowsWeapons = 1 << 0,
+}
+
+/// <summary>A weapon that is part of a vehicle, worked by whoever is in its gunner's seat.</summary>
+public sealed class VehicleWeapon : TagStruct
+{
+    [TagField("The weapon. One with a magazine of 0 never runs out.")]
+    public TagReference<WeaponTag> Weapon { get; private set; }
+
+    [TagField("Where it turns about, from the middle of the vehicle: to the right, up and back. Its shots start here.", Unit = "m", Min = -100, Max = 100)]
+    public Vector3 Position { get; private set; }
+}
+
 /// <summary>Somewhere to sit in a vehicle.</summary>
 public sealed class VehicleSeat : TagStruct
 {
@@ -92,6 +111,24 @@ public sealed class VehicleSeat : TagStruct
 
     [TagField("How near to it someone on foot has to be to get in.", Unit = "m", Min = 0.1f, Max = 100)]
     public float EntryDistance { get; private set; } = 2.5f;
+
+    [TagField("Things to turn on.")]
+    public VehicleSeatFlags Flags { get; private set; }
+
+    [TagField("For a gunner's seat: how fast the vehicle's weapon turns to where its gunner looks. 0 for at once.", Unit = "°/s", Min = 0, Max = 10_000)]
+    public float YawRate { get; private set; } = 240;
+
+    [TagField("And how fast it tips up and down. 0 for at once.", Unit = "°/s", Min = 0, Max = 10_000)]
+    public float PitchRate { get; private set; } = 180;
+
+    [TagField("How far down and up it can point, from level.", Unit = "°", Min = -90, Max = 90)]
+    public TagBounds PitchRange { get; private set; } = new(-15, 60);
+
+    [TagField("How far it can turn to the right of straight ahead, as a negative angle. With both this and the next at 0, it turns all the way round.", Unit = "°", Min = -180, Max = 0)]
+    public float YawMinimum { get; private set; }
+
+    [TagField("How far it can turn to the left of straight ahead.", Unit = "°", Min = 0, Max = 180)]
+    public float YawMaximum { get; private set; }
 }
 
 /// <summary>
@@ -160,11 +197,37 @@ public sealed class VehicleTag : Tag, IAppearance
     [TagField("Gravity pulls on it this many times as hard as on anything else.", Min = 0, Max = 10)]
     public float GravityScale { get; private set; } = 1;
 
+    [TagField("An actor driving it counts as there once it is this near where it was going.", Unit = "m", Min = 0.5f, Max = 1_000)]
+    public float AiDestinationRadius { get; private set; } = 3.5f;
+
+    [TagField("How far from there an actor starts to slow down.", Unit = "m", Min = 0, Max = 1_000)]
+    public float AiDecelerationDistance { get; private set; } = 12;
+
+    [TagField("The most an actor opens the throttle, from 0 to 1, and the least while it still has somewhere to go.", Min = 0, Max = 1)]
+    public TagBounds AiThrottle { get; private set; } = new(0.25f, 0.7f);
+
     [TagField("The balls it rests on.", MaxCount = Simulation.GameState.MaxMassPoints)]
     public TagBlock<VehicleMassPoint> MassPoints { get; private set; } = TagBlock<VehicleMassPoint>.Empty;
 
-    [TagField("Where riders sit. The first driver's seat is the one that steers.", MaxCount = Simulation.GameState.MaxSeats)]
+    [TagField("Where riders sit. The first driver's seat is the one that steers, and the first gunner's seat works its weapon.", MaxCount = Simulation.GameState.MaxSeats)]
     public TagBlock<VehicleSeat> Seats { get; private set; } = TagBlock<VehicleSeat>.Empty;
+
+    [TagField("The weapon that is part of it. Halo allows four; one is all that is worked so far.", MaxCount = 1)]
+    public TagBlock<VehicleWeapon> Weapons { get; private set; } = TagBlock<VehicleWeapon>.Empty;
+
+    /// <summary>The place among its seats of the first of a type, or -1.</summary>
+    public int FindSeat(VehicleSeatType type)
+    {
+        for (int i = 0; i < Seats.Count; i++)
+        {
+            if (Seats[i].Type == type)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
 
     public ObjectShape Shape => ObjectShape.Box;
 
@@ -182,6 +245,14 @@ public sealed class VehicleTag : Tag, IAppearance
         if (!Seats.Any(seat => seat.Type == VehicleSeatType.Driver))
         {
             yield return ("seats", "It has no driver's seat, so nobody can drive it.");
+        }
+
+        bool hasWeapon = Weapons.Any(weapon => weapon.Weapon.Slot is not null);
+        if (hasWeapon != Seats.Any(seat => seat.Type == VehicleSeatType.Gunner))
+        {
+            yield return hasWeapon
+                ? ("weapons", "It has a weapon but no gunner's seat, so nobody can fire it.")
+                : ("seats", "It has a gunner's seat but no weapon, so whoever sits there has nothing to fire.");
         }
     }
 }

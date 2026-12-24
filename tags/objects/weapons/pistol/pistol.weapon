@@ -21,6 +21,7 @@
   "spare_ammo": 50,
   "reload_time": 1.3,
   "firing_noise": "medium",
+  "actor_firing_parameters": null,
   "melee_damage": "objects/weapons/melee.damage_effect",
   "damage_pyramid_width": 40,
   "damage_pyramid_height": 30,
