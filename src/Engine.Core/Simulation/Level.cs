@@ -90,6 +90,7 @@ public sealed class Level
             point.Position, Angles.ToQuaternion(point.Rotation),
             point.FieldOfView > 0 ? point.FieldOfView * (MathF.PI / 180) : CameraView.UsualFieldOfView))];
         ScriptSounds = [.. scenario.References.Select(reference => reference.Sound.Tag)];
+        ScriptLoops = [.. scenario.References.Select(reference => reference.SoundLooping.Tag)];
         Conversations = [.. scenario.AiConversations.Select((conversation, number) => new ConversationInfo(
             number, conversation, [.. conversation.Participants.Select(FindParticipant)]))];
         ScriptGraphs = [.. scenario.References.Select(reference => reference.AnimationGraph.Tag)];
@@ -251,6 +252,9 @@ public sealed class Level
     /// <summary>The sounds the script names, in the scenario's order. Null for one whose tag could not be read.</summary>
     public ImmutableArray<SoundTag?> ScriptSounds { get; }
 
+    /// <summary>The looping sounds the script names, in the same order as <see cref="ScriptSounds"/>. Null where the scenario names something else.</summary>
+    public ImmutableArray<SoundLoopingTag?> ScriptLoops { get; }
+
     /// <summary>The level's conversations, in the scenario's order, with what their participants name looked up.</summary>
     public ImmutableArray<ConversationInfo> Conversations { get; }
 
@@ -411,7 +415,9 @@ public sealed class Level
         && AreSame(Program.NavpointNames, next.Program.NavpointNames) && AreSame(Program.SoundNames, next.Program.SoundNames)
         && AreSame(Program.CameraNames, next.Program.CameraNames) && AreSame(Program.TitleNames, next.Program.TitleNames)
         && AreSame(Program.GraphNames, next.Program.GraphNames)
-        && AreSame(Program.ConversationNames, next.Program.ConversationNames);
+        && AreSame(Program.ConversationNames, next.Program.ConversationNames)
+        && AreSame(Program.DeviceGroupNames, next.Program.DeviceGroupNames)
+        && AreSame(Program.LoopingNames, next.Program.LoopingNames);
 
     private static bool AreSame(ImmutableDictionary<string, int> names, ImmutableDictionary<string, int> others) =>
         names.Count == others.Count
@@ -444,7 +450,9 @@ public sealed class Level
             collectsReferences ? null : Number(scenario.References.Select(reference => reference.SoundName)), collectsReferences,
             Number(scenario.CameraPoints.Select(point => point.Name)), Number(scenario.CutsceneTitles.Select(title => title.Name)),
             collectsReferences ? null : Number(scenario.References.Select(reference => reference.GraphName)),
-            Number(scenario.AiConversations.Select(conversation => conversation.Name)));
+            Number(scenario.AiConversations.Select(conversation => conversation.Name)),
+            Number(scenario.DeviceGroups.Select(group => group.Name)),
+            collectsReferences ? null : Number(scenario.References.Select(reference => reference.LoopingName)));
     }
 
     /// <summary>Each name with its place in its block. Of two with one name, the first is the one scripts get.</summary>

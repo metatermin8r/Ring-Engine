@@ -80,6 +80,21 @@ so enemies miss first and then close in. These settings are on the `actor_varian
 **Grenades.** Every `grenade_check_time` it decides whether to throw one. It does not if
 the target is out of range, a friend is too close, or too few enemies would be hit.
 
+**Melee.** A rank with a `melee_range` runs at an enemy it can see that comes within it,
+and strikes when it is close enough, as in Halo: Combat Evolved. It swings on the run,
+because a blow is harder the faster whoever throws it is going. It gives up if the enemy
+gets beyond `melee_abort_range`, if it loses sight of them, or after the actor's
+`melee_charge_time`, and then waits `melee_attack_delay` before trying again. Berserk,
+it uses `berserk_melee_range` and `berserk_melee_abort_range` if they are set. The blow
+is the biped's own, the same as a player's: see [the sandbox](sandbox.md).
+
+**Crouching.** An actor crouches to be a smaller target when its `defensive_crouch_type`
+says: `danger` for a few seconds after it is hurt, `low_shields` while its shield is
+under half, `any_target` whenever it is fighting someone it can see. With
+`crouch_when_guarding` it crouches while it stands guard, and with
+`crouch_when_in_line_of_fire` while a friend who has just fired is aiming past it, the
+player included. It only crouches standing still, and stands to go anywhere.
+
 **Good sense.** The `actor` decides whether it holds its fire when a friend is in the way,
 fires a burst at the place where it lost sight of someone, how often it runs from a
 grenade, and how often it notices a vehicle about to run it over.
@@ -210,5 +225,5 @@ Evolved, by name where possible. The values are our own.
 
 | Not here yet | Waiting for |
 |---|---|
-| Melee, crouching, diving | Animation, in Phase 8 |
+| Diving, leaping into a melee, and crouching to move | Clips for them |
 | Noticing vehicles as dangerous, and getting out of one when danger nears | Later in Phase 10. Getting in, driving and firing from seats are in [vehicles](vehicles.md) |

@@ -114,7 +114,10 @@ clips, and a fourth that [reaches for the weapon](#hands-that-reach-the-weapon):
 In a file, Halo's names are used as they are: `stand rifle fire-1`, `stand rifle
 aim-still`. The first word is the set: `stand`, or the label of a [vehicle's seat](vehicles.md#seats),
 such as `driver rifle idle`. In a seat's set, `enter` and `exit` are laid over on getting
-in and out. A `melee` clip is laid over when a [melee](sandbox.md) starts, and `land-soft`
+in and out. The `crouch` set is used while a biped is [crouched](sandbox.md#crouching),
+and a character with none uses its standing clips. In the standing set, `airborne-dead`
+is what a body killed in the air plays until it lands, and `landing-dead` what it plays
+then, both Halo's names. A character with neither falls by where it was hit. A `melee` clip is laid over when a [melee](sandbox.md) starts, and `land-soft`
 or `land-hard` when a biped comes down. A clip that is laid over should only have keys on the bones it is about.
 
 ## Clips that scripts play

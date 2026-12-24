@@ -177,6 +177,13 @@ public struct ActorData
     /// <summary>The firing position it has gone to, to keep up with whoever its encounter follows: an index into its encounter's, plus 1. 0 for none.</summary>
     internal int FollowPosition;
 
+    /// <summary>Until when it is running at an enemy to strike them, or 0 if it is not. And the tick it may next try.</summary>
+    internal int MeleeEnd;
+    internal int NextMelee;
+
+    /// <summary>What a script has told it to look at until told otherwise, or none.</summary>
+    internal DatumHandle LookAt;
+
     /// <summary>The vehicle it is on its way to get into, or none, and which seat: one more than its place among the vehicle's seats.</summary>
     internal DatumHandle VehicleGoal;
     internal int SeatGoal;
@@ -324,6 +331,9 @@ internal struct EncounterData
 
     /// <summary>The side a script has put it on, or none for the side its tag gives.</summary>
     public Team Team;
+
+    /// <summary>1 while a script has it playfighting: its actors fight as ever, and nothing they do hurts anyone.</summary>
+    public int IsPlayfighting;
 }
 
 /// <summary>Whom an encounter follows.</summary>
@@ -345,6 +355,9 @@ internal enum FollowKind
 /// </summary>
 public struct AllegianceData
 {
+    /// <summary>1 once it has mended after being broken, until someone on the side that forgave has said so to the player.</summary>
+    public int OwesWord;
+
     public int IsUsed;
     public Team First;
     public Team Second;

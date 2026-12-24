@@ -125,7 +125,11 @@ its own. It has its own determinism check too.
 Its script, `data/levels/yard.rsc`, opens the buggy to the player's two friends, who ride
 along once the player is driving, one of them at its gun. It sends two more troopers to
 a second buggy, one to drive it round the yard by their squad's move positions and one
-to its gun. Once the player is driving, it places three raiders on the platform.
+to its gun. Once the player is driving, it places three raiders on the platform. It
+starts the yard's music, which `(quiet)` in the console stops.
+
+Behind where the player starts is a gate and a switch that share the device group
+`gate`: E at the switch opens and shuts it.
 
 ## Not yet
 

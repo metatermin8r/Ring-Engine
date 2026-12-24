@@ -46,6 +46,9 @@ public sealed class GameState
     /// <summary>The most sounds started by scripts that can be playing at once.</summary>
     public const int MaxScriptSounds = 16;
 
+    /// <summary>How many looping sounds scripts can have going at once.</summary>
+    public const int MaxLoopingSounds = 8;
+
     /// <summary>The most cutscene titles that can be on the screen at once.</summary>
     public const int MaxTitles = 4;
 
@@ -54,6 +57,9 @@ public sealed class GameState
 
     /// <summary>The most conversations in a level, and participants in one, as in Halo.</summary>
     public const int MaxConversations = 128;
+
+    /// <summary>How many device groups a level can have.</summary>
+    public const int MaxDeviceGroups = 64;
     public const int MaxConversationParticipants = 8;
     internal const int MaxProjectiles = 256;
     internal const int MaxEffects = 256;
@@ -65,7 +71,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 31;
+    private const int CurrentVersion = 32;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -82,8 +88,8 @@ public sealed class GameState
         // Physics comes last, because restoring it needs every object to be back already.
         _sections =
         [
-            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, ScriptSounds, _cinematic, Titles,
-            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Conversations, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, ScriptSounds, LoopingSounds, _cinematic, Titles,
+            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Conversations, DeviceGroups, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Devices.Sections, .. Vehicles.Sections,
             .. Scripts.Sections,
             physics,
@@ -132,6 +138,9 @@ public sealed class GameState
     /// <summary>Sounds that scripts have started.</summary>
     internal StateArray<ScriptSoundData> ScriptSounds { get; } = new(MaxScriptSounds);
 
+    /// <summary>The looping sounds scripts have asked for and not yet stopped.</summary>
+    internal StateArray<LoopingSoundData> LoopingSounds { get; } = new(MaxLoopingSounds);
+
     internal DatumPool<ObjectData> Objects { get; } = new(MaxObjects);
 
     internal DatumPool<BipedData> Bipeds { get; } = new(MaxBipeds);
@@ -156,6 +165,9 @@ public sealed class GameState
 
     /// <summary>How each conversation is going. The same order as the scenario's.</summary>
     internal StateArray<ConversationData> Conversations { get; } = new(MaxConversations);
+
+    /// <summary>What each of the level's device groups is at, in the order the level lists them.</summary>
+    internal StateArray<Objects.DeviceGroupData> DeviceGroups { get; } = new(MaxDeviceGroups);
 
     /// <summary>What there is to hear this tick.</summary>
     internal StateArray<Noise> Noises { get; } = new(MaxNoises);

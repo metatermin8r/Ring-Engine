@@ -1,0 +1,10 @@
+{
+  "tag": "sound_looping",
+  "version": 1,
+  "start": "sound/music/yard_start.sound",
+  "loop": "sound/music/yard_loop.sound",
+  "end": "sound/music/yard_end.sound",
+  "alternate_loop": null,
+  "alternate_end": null,
+  "gain": 0.6
+}

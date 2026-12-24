@@ -520,6 +520,7 @@
       "text": "A crate has been left for you"
     }
   ],
+  "device_groups": [],
   "ai_conversations": [
     {
       "name": "ready",
@@ -605,11 +606,13 @@
   "references": [
     {
       "sound": "sound/effects/door_open.sound",
-      "animation_graph": null
+      "animation_graph": null,
+      "sound_looping": null
     },
     {
       "sound": null,
-      "animation_graph": "objects/characters/trooper/trooper.animation_graph"
+      "animation_graph": "objects/characters/trooper/trooper.animation_graph",
+      "sound_looping": null
     }
   ],
   "script_source": "levels/room/room.rsc",

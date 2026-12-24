@@ -511,6 +511,45 @@ constitution if it needs it, then delete the entry here.
   entering from outside by a clip, a sitting hit volume, a wreck model. Seen in
   Builder through the test harness: the crew sitting and the gunner at the gun, and
   the States view of both buggies. A wreck was not seen. Nobody has played it.
+- **Review of the sandbox and AI batch.** Eight pieces, all made without the developer.
+  - *Script functions.* `ai_kill_silent` removes actors at once with no clip, line,
+    effect or notice to their friends, dropping what they carried. `ai_playfight` is
+    our reading, since Halo does not say what it does: nothing a playfighting
+    encounter's actors do hurts, though it still pushes. `ai_look_at_object` gives
+    way to fighting and to getting out of the way, and `ai_stop_looking` ends it.
+  - *Lines.* Four situations on `dialogue`: `hurt_friend_player`,
+    `friend_killed_by_friendly_player` and `friend_betrayed` are Halo's names, and
+    `forgiven` is ours. A witness is the nearest living actor of the side within 30 m
+    with a clear view. A forgiveness line waits for one who can see the player.
+  - *Dying in the air.* Two animation actions, `airborne-dead` and `landing-dead`,
+    Halo's names, looked up in a character's first set of standing clips.
+  - *The trooper's hold.* The rifle is held in at the middle of the chest so that the
+    left hand reaches a marker on the fore-end. Seen from across the yard only.
+  - *Actor melee.* Halo: Combat Evolved's `melee_range`, `melee_abort_range` and the
+    berserk pair on the rank, and `melee_attack_delay` and `melee_charge_time` on the
+    actor. Not built: the leap, and Halo's fudge factor. An actor swings at 0.8 of its
+    weapon's reach, on the run. The troopers melee within 2.5 m.
+  - *Crouching.* On `biped`: `crouching_height`, `crouching_eye_height`,
+    `crouch_speed`, `crouch_transition_time`, with our own numbers. A new button, on
+    Left Ctrl and C. Crouching lowers the eyes and what can be hit and seen, and
+    slows. It does not change what a biped bumps into, so nobody gets under anything
+    by it, and nothing is lifted in the air as Halo's crouch jump does. On `actor`:
+    Halo's `defensive_crouch_type` without its shield and Flood kinds, and the flags
+    `crouch_when_guarding` and `crouch_when_in_line_of_fire`. "Danger" is read as hurt
+    in the last three seconds. Actors never move crouched.
+  - *Switches and device groups.* A `device_groups` list on the scenario, up to 64, and
+    `power_group` and `position_group` on a placed machine, all Halo's. On the machine
+    tag one `control_type` field stands for both the "player can use" flag and the
+    kind that were decided, with `call_value`. A machine in a position group never
+    works itself. A switch stays solid and drawn at every position. Reach is 2.2 m.
+    A new script type, `device_group`, and Halo's four functions.
+  - *Looping sounds.* A `sound_looping` tag with start, loop, end, one alternate loop
+    and end, and gain: no detail sounds and no weighted loop pieces. A new sound class,
+    `music`. A new script type and Halo's four functions, with the tag listed in the
+    scenario's references by `import-script`. Up to 8 at once. A looping sound from an
+    object keeps the loudness and side it started with as the listener moves. The
+    yard's music is on by default at half loudness.
+  In the state block for all of it: about 2 KB more. Nobody has played any of it.
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

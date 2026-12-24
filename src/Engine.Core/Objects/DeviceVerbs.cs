@@ -23,6 +23,25 @@ internal static class DeviceVerbs
                 Check(context, "device_set_position_immediate", arguments[0], context.World.Devices.SetPosition(Find(context, arguments[0]), arguments[1].AsReal, isImmediate: true));
                 return ScriptValue.Void;
             }),
+        new("device_group_get", ScriptType.Real, [ScriptType.DeviceGroup], "What a device group is at, from 0 to 1.",
+            (context, arguments) => ScriptValue.FromReal(context.World.Devices.GetGroup(arguments[0].Bits))),
+        new("device_group_set", ScriptType.Boolean, [ScriptType.DeviceGroup, ScriptType.Real],
+            "Changes a device group. Every machine that takes its position from it heads there. False if it may no longer change.",
+            (context, arguments) => ScriptValue.FromBoolean(context.World.Devices.SetGroup(arguments[0].Bits, arguments[1].AsReal, isImmediate: false))),
+        new("device_group_set_immediate", ScriptType.Void, [ScriptType.DeviceGroup, ScriptType.Real],
+            "Changes a device group, and puts every machine that takes its position from it there at once.",
+            (context, arguments) =>
+            {
+                context.World.Devices.SetGroup(arguments[0].Bits, arguments[1].AsReal, isImmediate: true);
+                return ScriptValue.Void;
+            }),
+        new("device_group_change_only_once_more_set", ScriptType.Void, [ScriptType.DeviceGroup, ScriptType.Boolean],
+            "Says whether a device group may change only once more and then never again.",
+            (context, arguments) =>
+            {
+                context.World.Devices.SetGroupChangesOnce(arguments[0].Bits, arguments[1].AsBoolean);
+                return ScriptValue.Void;
+            }),
         new("device_get_position", ScriptType.Real, [ScriptType.ObjectName],
             "How open a named machine is, from 0 to 1. 0 if that is not a machine.",
             (context, arguments) => ScriptValue.FromReal(

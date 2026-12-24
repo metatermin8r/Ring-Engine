@@ -215,8 +215,40 @@
       "key_frame_index": -1
     },
     {
+      "name": "stand rifle airborne-dead",
+      "frame_count": 1,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "stand rifle landing-dead",
+      "frame_count": 14,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
       "name": "wave",
       "frame_count": 73,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "crouch rifle idle",
+      "frame_count": 61,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "crouch rifle move-front",
+      "frame_count": 23,
       "frames_per_second": 30,
       "left_foot_frame_index": -1,
       "right_foot_frame_index": -1,
@@ -343,6 +375,14 @@
             {
               "action": "panic",
               "animation": 9
+            },
+            {
+              "action": "airborne_dead",
+              "animation": 18
+            },
+            {
+              "action": "landing_dead",
+              "animation": 19
             }
           ],
           "ik_points": [
@@ -405,6 +445,28 @@
       ]
     },
     {
+      "label": "crouch",
+      "weapons": [
+        {
+          "label": "rifle",
+          "grip_marker": "grip",
+          "hand_marker": "right hand",
+          "animations": [
+            {
+              "action": "idle",
+              "animation": 21
+            },
+            {
+              "action": "move_front",
+              "animation": 22
+            }
+          ],
+          "ik_points": []
+        }
+      ],
+      "damage": []
+    },
+    {
       "label": "driver",
       "weapons": [
         {
@@ -414,15 +476,15 @@
           "animations": [
             {
               "action": "idle",
-              "animation": 19
+              "animation": 23
             },
             {
               "action": "enter",
-              "animation": 22
+              "animation": 26
             },
             {
               "action": "exit",
-              "animation": 23
+              "animation": 27
             }
           ],
           "ik_points": []
@@ -440,15 +502,15 @@
           "animations": [
             {
               "action": "idle",
-              "animation": 20
-            },
-            {
-              "action": "enter",
               "animation": 24
             },
             {
+              "action": "enter",
+              "animation": 28
+            },
+            {
               "action": "exit",
-              "animation": 25
+              "animation": 29
             }
           ],
           "ik_points": []
@@ -466,15 +528,15 @@
           "animations": [
             {
               "action": "idle",
-              "animation": 21
+              "animation": 25
             },
             {
               "action": "enter",
-              "animation": 26
+              "animation": 30
             },
             {
               "action": "exit",
-              "animation": 27
+              "animation": 31
             }
           ],
           "ik_points": []
@@ -487,5 +549,5 @@
   "first_person_ik_points": [],
   "device_position": -1,
   "device_power": -1,
-  "frames": { "bytes": 476608, "hash": "749d462a3268dbe6" }
+  "frames": { "bytes": 540032, "hash": "1f1baab412c6c9e6" }
 }

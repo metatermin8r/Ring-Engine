@@ -81,12 +81,25 @@ public sealed class SoundPlayer : IDisposable
         }
     }
 
+    /// <summary>Changes how loud whatever a voice is saying is, from 0 to 1.</summary>
+    public void SetVolume(uint voice, float volume)
+    {
+        for (int i = 0; i < _playing.Count; i++)
+        {
+            if (voice != 0 && _playing[i].Voice == voice)
+            {
+                _playing[i].Sound.Volume = Math.Clamp(volume * Settings.Gain, 0, 1);
+            }
+        }
+    }
+
     /// <summary>Plays one version of a sound.</summary>
     /// <param name="volume">From 0 to 1.</param>
     /// <param name="pan">From -1 for the left to 1 for the right.</param>
     /// <param name="pitch">1 is as recorded, 2 an octave up, and 0.5 an octave down.</param>
     /// <param name="voice">Whose voice it is, or 0 for nobody's. A voice only says one thing at a time: this cuts off whatever it was saying.</param>
-    public void Play(SoundTag sound, int version, float volume, float pan, float pitch, uint voice = 0)
+    /// <param name="loops">True to go round until the voice is stopped or says something else.</param>
+    public void Play(SoundTag sound, int version, float volume, float pan, float pitch, uint voice = 0, bool loops = false)
     {
         for (int i = _playing.Count - 1; i >= 0; i--)
         {
@@ -140,6 +153,7 @@ public sealed class SoundPlayer : IDisposable
         playing.Volume = volume;
         playing.Pitch = Math.Clamp(MathF.Log2(Math.Max(pitch, 0.01f)), -1, 1);
         playing.Pan = Math.Clamp(pan, -1, 1);
+        playing.IsLooped = loops;
         try
         {
             playing.Play();

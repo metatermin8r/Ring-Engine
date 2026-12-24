@@ -243,6 +243,9 @@ Scripts name a whole encounter, `yard`, or one squad or platoon of it, `yard/gat
 |---|---|
 | `ai_place` | Places the actors. Doing it again places another lot. |
 | `ai_erase`, `ai_erase_all`, `ai_kill` | Remove them without a trace, or kill them |
+| `ai_kill_silent` | Kills them without a sound, a clip or anyone taking notice: they are simply gone, but count as dead |
+| `ai_playfight` | Has an encounter playfight, or fight in earnest again. While it does, nothing its actors do hurts anyone |
+| `ai_look_at_object`, `ai_stop_looking` | Has one actor look at an object until told otherwise. Fighting comes first |
 | `ai_living_count` | How many are alive |
 | `ai_living_fraction` | The share of those placed so far that are alive, 0 to 1 |
 | `ai_strength` | The health left among those placed so far, 0 to 1 |

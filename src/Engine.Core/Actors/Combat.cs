@@ -391,6 +391,137 @@ internal sealed class Combat
         return false;
     }
 
+    // ---- Crouching ----
+
+    /// <summary>How long after being hurt an actor that crouches from danger stays down, and how recently a friend must have fired to count as shooting.</summary>
+    private const float SecondsOfDanger = 3;
+    private const float SecondsSinceShot = 1;
+
+    /// <summary>How far along a friend's aim an actor in the way crouches.</summary>
+    private const float LineOfFireReach = 25;
+
+    /// <summary>
+    /// True if an actor should be crouched now, as its tag says: to be a smaller
+    /// target, while it guards, or because a friend is shooting past it. It only
+    /// crouches standing still, and stands to go anywhere.
+    /// </summary>
+    public bool ShouldCrouch(in ActorData actor, in BipedData biped, ActorTag tag)
+    {
+        if (biped.IsSeated || biped.IsDead || _world.Navigation.Get(biped.Object).State == Navigation.WalkState.Walking
+            || actor.Action is ActorAction.Flee or ActorAction.Avoid or ActorAction.Charge)
+        {
+            return false;
+        }
+
+        bool seesEnemy = !actor.Attack.Target.IsNone && actor.Action == ActorAction.Fight;
+        bool isDefensive = tag.DefensiveCrouchType switch
+        {
+            DefensiveCrouchType.Danger => biped.LastHurt > 0 && _world.Tick - biped.LastHurt < EngineInfo.ToTicks(SecondsOfDanger),
+            DefensiveCrouchType.LowShields => biped.Shield < _world.Bipeds.FindVitality(biped.Object).Shield * 0.5f,
+            DefensiveCrouchType.AnyTarget => seesEnemy,
+            _ => false,
+        };
+        return isDefensive
+            || ((tag.Flags & ActorFlags.CrouchWhenGuarding) != 0 && actor.Alertness == Alertness.Guard && actor.Action is ActorAction.Wait or ActorAction.Alert)
+            || ((tag.Flags & ActorFlags.CrouchWhenInLineOfFire) != 0 && IsInAFriendsLineOfFire(biped));
+    }
+
+    /// <summary>True if a friend who has just been shooting is aiming past where a biped stands. The player counts as a friend to their own side.</summary>
+    private bool IsInAFriendsLineOfFire(in BipedData biped)
+    {
+        var tag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+        Vector3 place = _world.Objects.Get(biped.Object).Position;
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
+            if (other.Object == biped.Object || other.IsDead || _world.Actors.Allegiances.AreEnemies(biped.Team, other.Team)
+                || _world.Bipeds.GetWeaponInUse(other.Object) is not var (weapon, _, _)
+                || weapon.NextShot == 0 || _world.Tick - weapon.NextShot > EngineInfo.ToTicks(SecondsSinceShot))
+            {
+                continue;
+            }
+
+            var otherTag = (BipedTag)_world.Objects.GetDefinition(other.Object);
+            Vector3 eye = _world.Objects.Get(other.Object).Position + new Vector3(0, BipedSystem.FindEyeOffset(other, otherTag), 0);
+            Vector3 aim = Vector3.Transform(-Vector3.UnitZ, BipedSystem.AimRotation(other));
+            float along = Vector3.Dot(place - eye, aim);
+            if (along <= 0 || along > LineOfFireReach)
+            {
+                continue;
+            }
+
+            // How near the line passes to it, standing, treated as an upright post.
+            Vector3 gap = eye + aim * along - place;
+            if (new Vector2(gap.X, gap.Z).Length() < tag.Size.X / 2 + FriendMargin && MathF.Abs(gap.Y) < tag.Size.Y / 2 + FriendMargin)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // ---- Melee ----
+
+    /// <summary>How much of its melee's reach an actor closes to before it swings, and how far its enemy may move before it finds a new way to them.</summary>
+    private const float MeleeShare = 0.8f;
+    private const float MeleeSlack = 1;
+
+    /// <summary>
+    /// Has an actor run at an enemy that has come within its rank's melee range and
+    /// strike them, as in Halo: Combat Evolved. It gives up if they get beyond the
+    /// abort range or it has chased for too long, and then waits before trying again.
+    /// The blow itself is the biped's, the same as a player's.
+    /// </summary>
+    /// <returns>True while it is running in or swinging, and should do nothing else.</returns>
+    public bool Melee(ref ActorData actor, ref BipedData biped, BipedTag body, ActorVariantTag variant, ActorTag tag, Vector3 eye, in Prop prop)
+    {
+        float starts = actor.IsEnraged && variant.BerserkMeleeRange > 0 ? variant.BerserkMeleeRange : variant.MeleeRange;
+        float aborts = actor.IsEnraged && variant.BerserkMeleeAbortRange > 0 ? variant.BerserkMeleeAbortRange : variant.MeleeAbortRange;
+        float reach = starts > 0 ? _world.Bipeds.FindMeleeReach(biped.Object) : 0;
+        if (reach <= 0)
+        {
+            actor.MeleeEnd = 0;
+            return false;
+        }
+
+        float distance = Vector3.Distance(_world.Objects.Get(biped.Object).Position, prop.Position);
+        if (actor.MeleeEnd == 0)
+        {
+            if (distance > starts || _world.Tick < actor.NextMelee)
+            {
+                return false;
+            }
+
+            actor.MeleeEnd = _world.Tick + Math.Max(EngineInfo.ToTicks(tag.MeleeChargeTime), 1);
+        }
+        else if (distance > Math.Max(aborts, starts) || _world.Tick >= actor.MeleeEnd)
+        {
+            (actor.MeleeEnd, actor.NextMelee) = (0, _world.Tick + EngineInfo.ToTicks(tag.MeleeAttackDelay));
+            return false;
+        }
+
+        // It has no use for a firing position while it does this, so someone else can have it.
+        (actor.Action, actor.Position) = (ActorAction.Charge, 0);
+        ActorSystem.Face(ref biped, body, eye, prop.Position);
+        if (distance <= reach * MeleeShare)
+        {
+            // It swings on the run, since a blow is harder the faster whoever throws it is going.
+            biped.Buttons |= PlayerButtons.Melee;
+            (actor.MeleeEnd, actor.NextMelee) = (0, _world.Tick + EngineInfo.ToTicks(tag.MeleeAttackDelay));
+            return true;
+        }
+
+        ref readonly Navigation.WalkData walk = ref _world.Navigation.Get(biped.Object);
+        if ((walk.State != Navigation.WalkState.Walking || Vector3.Distance(walk.Goal, prop.Position) > MeleeSlack)
+            && _world.Navigation.Walk(biped.Object, prop.Position))
+        {
+            _world.Navigation.SetKeepsFacing(biped.Object, true);
+        }
+
+        return true;
+    }
+
     // ---- Getting away from grenades and vehicles ----
 
     /// <summary>

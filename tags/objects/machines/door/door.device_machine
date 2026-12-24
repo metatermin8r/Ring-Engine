@@ -8,6 +8,8 @@
   "animation_graph": "objects/machines/door/door.animation_graph",
   "machine_type": "door",
   "machine_flags": [],
+  "control_type": "none",
+  "call_value": 1,
   "position_transition_time": 0.8,
   "position_acceleration_time": 0.2,
   "automatic_activation_radius": 3.5,

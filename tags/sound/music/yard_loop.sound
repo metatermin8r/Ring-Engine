@@ -1,0 +1,21 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/music/yard_loop.wav",
+  "sound_class": "music",
+  "minimum_distance": 5,
+  "maximum_distance": 60,
+  "random_pitch_bounds": [1, 1],
+  "gain": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "yard_loop",
+      "gain": 1,
+      "start": 0,
+      "length": 176400
+    }
+  ],
+  "samples": { "bytes": 176400, "hash": "0c1b8fb6c7184f37" }
+}

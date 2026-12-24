@@ -40,6 +40,8 @@ public sealed class ScriptProgram
         ImmutableDictionary<string, int> titleNames,
         ImmutableDictionary<string, int> graphNames,
         ImmutableDictionary<string, int> conversationNames,
+        ImmutableDictionary<string, int> deviceGroupNames,
+        ImmutableDictionary<string, int> loopingNames,
         ulong fingerprint)
     {
         Nodes = nodes;
@@ -58,6 +60,8 @@ public sealed class ScriptProgram
         TitleNames = titleNames;
         GraphNames = graphNames;
         ConversationNames = conversationNames;
+        DeviceGroupNames = deviceGroupNames;
+        LoopingNames = loopingNames;
         Fingerprint = fingerprint;
         Threads = [.. scripts.Where(script => script.Thread >= 0).OrderBy(script => script.Thread)];
     }
@@ -108,6 +112,12 @@ public sealed class ScriptProgram
 
     /// <summary>The level's conversations, and the number of each.</summary>
     public ImmutableDictionary<string, int> ConversationNames { get; }
+
+    /// <summary>Names scripts can use for device groups, and the number each stands for.</summary>
+    public ImmutableDictionary<string, int> DeviceGroupNames { get; }
+
+    /// <summary>The looping sounds the script names, by path without the type, and the number each stands for.</summary>
+    public ImmutableDictionary<string, int> LoopingNames { get; }
 
     /// <summary>Identifies the source, verbs and names.</summary>
     public ulong Fingerprint { get; }

@@ -68,6 +68,9 @@ public struct HudData
     public DatumHandle ActionVehicle;
     public int ActionSeat;
 
+    /// <summary>The switch the button would work now, or none.</summary>
+    public DatumHandle ActionDevice;
+
     public const int GetOut = -1;
     public const int TurnOver = -2;
 }
@@ -142,6 +145,9 @@ public sealed class HudSystem
 
     public int ActionSeat => Data.ActionSeat;
 
+    /// <summary>The switch the button would work now, or none.</summary>
+    public DatumHandle ActionDevice => _world.Objects.Exists(Data.ActionDevice) ? Data.ActionDevice : DatumHandle.None;
+
     /// <summary>The markers, used or not.</summary>
     public ReadOnlySpan<NavpointData> Navpoints => _world.State.Navpoints.Items;
 
@@ -180,7 +186,7 @@ public sealed class HudSystem
         DatumHandle player = _world.Player.Biped;
         if (player.IsNone)
         {
-            (hud.ActionWeapon, hud.ActionVehicle, hud.ActionSeat) = (DatumHandle.None, DatumHandle.None, 0);
+            (hud.ActionWeapon, hud.ActionVehicle, hud.ActionSeat, hud.ActionDevice) = (DatumHandle.None, DatumHandle.None, 0, DatumHandle.None);
             return;
         }
 

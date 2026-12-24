@@ -56,6 +56,132 @@ public sealed class ScriptSoundTests : IDisposable
         _level.Set("references", block);
     }
 
+    /// <summary>Makes a looping sound of the three silent sounds, and lists it as one the level's script may name.</summary>
+    private void ReferLoop(string name)
+    {
+        MakeSound("intro", 0.5f);
+        MakeSound("round", 1);
+        MakeSound("outro", 0.5f);
+        _level.Write(name + ".sound_looping", """
+            { "tag": "sound_looping", "version": 1, "start": "intro.sound", "loop": "round.sound", "end": "outro.sound", "alternate_loop": "long.sound" }
+            """);
+        TagField field = _level.Field("references");
+        TagField looping = field.Element!.Fields.First(part => part.Name == "sound_looping");
+        var block = (ITagBlock)field.Get(_level.Document.Slot.Tag);
+        TagStruct element = TagEdits.Set(field.Element, field.Element.Create(), "sound_looping", looping.MakeReference(_level.FindTag(name + ".sound_looping")));
+        _level.Set("references", TagEdits.Insert(field, block, block.Count, element));
+    }
+
+    private static void Tick(World world, SoundListener listener, int ticks)
+    {
+        for (int i = 0; i < ticks; i++)
+        {
+            world.Update();
+            listener.HearEffects(world);
+            listener.HearLoopingSounds(world);
+        }
+    }
+
+    // ---- Looping sounds ----
+
+    [Fact]
+    public void ALoopingSound_GoesOnUntilAScriptStopsIt_AndTheLevelKeepsOnlyWhatWasAsked()
+    {
+        ReferLoop("music");
+        World world = _level.Start();
+        Assert.False(world.LoopingSounds.IsPlaying(0));
+        Run(world, "(sound_looping_start \"music\" none 0.5)");
+        Assert.True(world.LoopingSounds.IsPlaying(0));
+        LoopingSoundData asked = world.LoopingSounds.Slots[0];
+        Assert.Equal((1, 0.5f, world.Tick, 0), (asked.Sound, asked.Scale, asked.Start, asked.IsAlternate));
+
+        // Long after any sound of its own would have ended, it is still going.
+        for (int i = 0; i < 600; i++)
+        {
+            world.Update();
+        }
+
+        Assert.True(world.LoopingSounds.IsPlaying(0));
+
+        // Louder, and on its alternate. Starting it again changes nothing else.
+        Run(world, "(sound_looping_set_scale \"music\" 0.9)");
+        Run(world, "(sound_looping_set_alternate \"music\" true)");
+        Run(world, "(sound_looping_start \"music\" none 0.9)");
+        LoopingSoundData changed = world.LoopingSounds.Slots[0];
+        Assert.Equal((0.9f, asked.Start, 1), (changed.Scale, changed.Start, changed.IsAlternate));
+        Run(world, "(sound_looping_stop \"music\")");
+        Assert.False(world.LoopingSounds.IsPlaying(0));
+    }
+
+    [Fact]
+    public void WhoeverPlaysTheLevel_HearsItsStartThenItsLoop_AndItsEndWhenItStops()
+    {
+        ReferLoop("music");
+        World world = _level.Start();
+        var listener = new SoundListener();
+        Tick(world, listener, 5);
+        Assert.Equal(0, listener.GetLoopPhase(0));
+        Run(world, "(sound_looping_start \"music\" none 1)");
+        Tick(world, listener, 1);
+
+        // The start plays for its half second, and then the loop takes over and stays.
+        Assert.Equal(1, listener.GetLoopPhase(0));
+        Assert.Contains(listener.Heard, sound => sound.Path == "intro.sound");
+        Tick(world, listener, 20);
+        Assert.Equal(1, listener.GetLoopPhase(0));
+        Tick(world, listener, 15);
+        Assert.Equal(2, listener.GetLoopPhase(0));
+        Tick(world, listener, 300);
+        Assert.Equal(2, listener.GetLoopPhase(0));
+
+        // Stopped, its end is heard and nothing is left going.
+        Run(world, "(sound_looping_stop \"music\")");
+        Tick(world, listener, 1);
+        Assert.Equal(0, listener.GetLoopPhase(0));
+        Assert.Contains(listener.Heard, sound => sound.Path == "outro.sound");
+    }
+
+    [Fact]
+    public void AfterGoingBack_AMusicStillAskedFor_ComesInOnItsLoop_AndOneNotYetAskedForIsGone()
+    {
+        ReferLoop("music");
+        World world = _level.Start();
+        var listener = new SoundListener();
+        var before = new byte[world.SnapshotSize];
+        world.Save(before);
+        Run(world, "(sound_looping_start \"music\" none 1)");
+        Tick(world, listener, 120);
+        var during = new byte[world.SnapshotSize];
+        world.Save(during);
+        ulong checksum = world.Checksum();
+        Tick(world, listener, 120);
+
+        // Back to while it was going, by someone who was not listening then: straight into the loop, with no start.
+        Assert.True(world.TryRestore(during));
+        Assert.Equal(checksum, world.Checksum());
+        var late = new SoundListener();
+        Tick(world, late, 1);
+        Assert.Equal(2, late.GetLoopPhase(0));
+        Assert.DoesNotContain(late.Heard, sound => sound.Path == "intro.sound");
+
+        // Back to before it was asked for, it is not going, and no end is played for it.
+        Assert.True(world.TryRestore(before));
+        Tick(world, listener, 1);
+        Assert.False(world.LoopingSounds.IsPlaying(0));
+        Assert.Equal(0, listener.GetLoopPhase(0));
+    }
+
+    [Fact]
+    public void LoopingSounds_CostNoMemoryToKeepGoing()
+    {
+        ReferLoop("music");
+        World world = _level.Start();
+        var listener = new SoundListener();
+        Run(world, "(sound_looping_start \"music\" none 1)");
+        Tick(world, listener, 60);
+        SteadyState.AssertNoAllocation(() => Tick(world, listener, 120));
+    }
+
     private static void Run(World world, string source) => Assert.Null(world.Evaluate(source).Error);
 
     private static int Count(World world, string source)

@@ -36,6 +36,12 @@ public sealed class SoundListener
     // Which sound each of the level's slots for scripts held when it was last looked at, and since when.
     private readonly (int Sound, int Start)[] _scripted = new (int, int)[GameState.MaxScriptSounds];
 
+    // What each of the level's slots for looping sounds was doing when it was last looked at. None of it is part of the level.
+    private readonly LoopState[] _looping = new LoopState[GameState.MaxLoopingSounds];
+
+    /// <summary>The voices of looping sounds, one for each slot.</summary>
+    private const uint LoopVoice = 0xFFFE0000;
+
     /// <summary>What plays the sounds, or null to play nothing and only keep track.</summary>
     public SoundPlayer? Sounds { get; set; }
 
@@ -155,6 +161,96 @@ public sealed class SoundListener
             {
                 string path = world.Level.Conversations[i].Source.Lines[now.Line].Variants[now.Variant].Sound.Slot!.Path;
                 _heard.Add(new HeardSound(path, position, version, volume));
+            }
+        }
+    }
+
+    /// <summary>Where the playing of one looping sound has got to.</summary>
+    /// <param name="Phase">0 for nothing, 1 while its start plays, 2 once its loop is going round.</param>
+    /// <param name="LoopAt">The tick its loop takes over from its start.</param>
+    private record struct LoopState(int Sound, int Start, int Phase, int LoopAt, int IsAlternate, float Scale);
+
+    /// <summary>What each looping sound is playing now: 0 for nothing, 1 for its start, 2 for its loop. For tests and for Builder.</summary>
+    public int GetLoopPhase(int slot) => _looping[slot].Phase;
+
+    /// <summary>
+    /// Keeps the looping sounds going that scripts have asked for. One that has only
+    /// just been asked for plays its start and then its loop. One found already
+    /// going, as after going back to a checkpoint, goes straight into its loop with
+    /// no start. One that has been stopped plays its end. Call after every tick.
+    /// </summary>
+    public void HearLoopingSounds(World world)
+    {
+        ReadOnlySpan<LoopingSoundData> slots = world.LoopingSounds.Slots;
+        System.Collections.Immutable.ImmutableArray<SoundLoopingTag?> tags = world.Level.ScriptLoops;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            LoopingSoundData now = slots[i];
+            ref LoopState was = ref _looping[i];
+            uint voice = LoopVoice | (uint)i;
+            Vector3 position = world.Objects.Exists(now.Object) ? world.Objects.Get(now.Object).Position : Position;
+            if (now.Sound != was.Sound || now.Start != was.Start)
+            {
+                // What was going has been stopped, or the level has gone back to a time before it.
+                if (was.Phase != 0)
+                {
+                    Sounds?.Stop(voice);
+                    if (now.Sound == 0 && (uint)(was.Sound - 1) < (uint)tags.Length && tags[was.Sound - 1] is SoundLoopingTag ended
+                        && (was.IsAlternate != 0 && ended.AlternateEnd.Tag is not null ? ended.AlternateEnd : ended.End)
+                            is { Tag: { Permutations.Count: > 0 } end } ending)
+                    {
+                        Note(ending.Slot!.Path, position, Play(end, position, world.Tick, voice, 0, 0, ended.Gain * was.Scale).Volume);
+                    }
+                }
+
+                was = default;
+                if ((uint)(now.Sound - 1) >= (uint)tags.Length || tags[now.Sound - 1] is not SoundLoopingTag started)
+                {
+                    continue;
+                }
+
+                was = new LoopState(now.Sound, now.Start, 1, world.Tick, now.IsAlternate, now.Scale);
+                if (now.Start >= world.Tick - 1 && started.Start.Tag is { Permutations.Count: > 0 } start)
+                {
+                    Note(started.Start.Slot!.Path, position, Play(start, position, now.Start, voice, voice, 0, started.Gain * now.Scale).Volume);
+                    was.LoopAt = now.Start + Math.Max(EngineInfo.ToTicks(start.GetSeconds(0)), 1);
+                }
+            }
+
+            if (was.Phase == 0 || tags[was.Sound - 1] is not SoundLoopingTag tag)
+            {
+                continue;
+            }
+
+            if ((was.Phase == 1 && world.Tick >= was.LoopAt) || (was.Phase == 2 && was.IsAlternate != now.IsAlternate))
+            {
+                // Into the loop, or over to the other one.
+                SoundTag? loop = (now.IsAlternate != 0 ? tag.AlternateLoop.Tag : null) ?? tag.Loop.Tag;
+                (was.Phase, was.IsAlternate) = (2, now.IsAlternate);
+                Sounds?.Stop(voice);
+                if (loop is { Permutations.Count: > 0 })
+                {
+                    Vector3 to = position - Position;
+                    float volume = FindVolume(loop, to.Length()) * loop.Permutations[0].Gain * tag.Gain * now.Scale;
+                    float pan = to.Length() < 0.5f ? 0 : Vector3.Dot(Vector3.Normalize(to), Right) * MostPan;
+                    Sounds?.Play(loop, 0, volume, pan, 1, voice, loops: true);
+                    Note((now.IsAlternate != 0 && tag.AlternateLoop.Tag is not null ? tag.AlternateLoop : tag.Loop).Slot!.Path, position, volume);
+                }
+            }
+            else if (was.Phase == 2 && was.Scale != now.Scale)
+            {
+                SoundTag? loop = (now.IsAlternate != 0 ? tag.AlternateLoop.Tag : null) ?? tag.Loop.Tag;
+                Sounds?.SetVolume(voice, (loop?.Gain ?? 1) * tag.Gain * now.Scale);
+            }
+
+            was.Scale = now.Scale;
+        }
+
+        void Note(string path, Vector3 place, float volume)
+        {
+            if (_heard.Count < _heard.Capacity)
+            {
+                _heard.Add(new HeardSound(path, place, 0, volume));
             }
         }
     }

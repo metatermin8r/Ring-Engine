@@ -165,6 +165,9 @@ public struct BipedData
     public DatumHandle Vehicle;
     public int Seat;
 
+    /// <summary>How far down it is crouched, from 0 for standing to 1 for all the way.</summary>
+    public float Crouch;
+
     /// <summary>The tick it will be out of its seat, while its clip for getting out plays. 0 when it is not getting out.</summary>
     public int SeatExit;
 
@@ -298,6 +301,16 @@ public struct DeviceData
 
     /// <summary>1 while it blocks the way. It has a body in the physics world only then.</summary>
     public int IsSolid;
+}
+
+/// <summary>What one of the level's device groups is at.</summary>
+public struct DeviceGroupData
+{
+    /// <summary>From 0 to 1.</summary>
+    public float Value;
+
+    /// <summary>1 if it may change only once more, and then never again. 2 once it has.</summary>
+    public int ChangesOnce;
 }
 
 /// <summary>The player, whether or not they are alive right now.</summary>

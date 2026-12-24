@@ -43,6 +43,12 @@ public enum ActorFlags
     AlwaysChargeInAttackingMode = 1 << 5,
     /// <summary>It goes berserk whenever it has an enemy and its squad is attacking.</summary>
     AlwaysBerserkInAttackingMode = 1 << 6,
+
+    /// <summary>It crouches while a friend is shooting past it.</summary>
+    CrouchWhenInLineOfFire = 1 << 7,
+
+    /// <summary>It crouches while it stands on guard with nobody to fight.</summary>
+    CrouchWhenGuarding = 1 << 8,
 }
 
 [Flags]
@@ -52,6 +58,18 @@ public enum ActorVariantFlags
     CanShootWhileFlying = 1 << 0,
     HasUnlimitedGrenades = 1 << 1,
     CannotUseRangedWeapons = 1 << 2,
+}
+
+/// <summary>When an actor crouches to make itself a smaller target. The names are Halo's.</summary>
+public enum DefensiveCrouchType
+{
+    Never,
+    /// <summary>While it has been hurt in the last few seconds.</summary>
+    Danger,
+    /// <summary>While its shield is under half.</summary>
+    LowShields,
+    /// <summary>Whenever it can see an enemy.</summary>
+    AnyTarget,
 }
 
 public enum GrenadeStimulus
@@ -116,6 +134,15 @@ public sealed class ActorTag : Tag
 
     [TagField("The chance of noticing a vehicle that is about to run it over, and getting out of the way.", Min = 0, Max = 1)]
     public float NoticeVehicleChance { get; private set; } = 0.8f;
+
+    [TagField("When it crouches to make itself a smaller target. It always stands to move.")]
+    public DefensiveCrouchType DefensiveCrouchType { get; private set; }
+
+    [TagField("The least time between one try at a melee and the next.", Unit = "s", Min = 0, Max = 600)]
+    public float MeleeAttackDelay { get; private set; } = 1.5f;
+
+    [TagField("How long it runs at an enemy to get a melee in before giving up.", Unit = "s", Min = 0, Max = 600)]
+    public float MeleeChargeTime { get; private set; } = 3;
 
     [TagField("How long it watches the place where it lost an enemy before going to look.", Unit = "s", Min = 0, Max = 600)]
     public TagBounds UncoverDelayTime { get; private set; } = new(1, 2.5f);
@@ -252,6 +279,18 @@ public sealed class ActorVariantTag : Tag
 
     [TagField("Does not shoot at anyone further away than this.", Unit = "m", Min = 0, Max = 1_000)]
     public float MaximumFiringDistance { get; private set; } = 35;
+
+    [TagField("An enemy that comes this near is run at and struck. 0 for one that never melees.", Unit = "m", Min = 0, Max = 100)]
+    public float MeleeRange { get; private set; }
+
+    [TagField("It gives up running at an enemy that gets further away than this.", Unit = "m", Min = 0, Max = 100)]
+    public float MeleeAbortRange { get; private set; }
+
+    [TagField("The same as the melee range, while it is berserk. 0 for the usual one.", Unit = "m", Min = 0, Max = 100)]
+    public float BerserkMeleeRange { get; private set; }
+
+    [TagField("The same as the melee abort range, while it is berserk. 0 for the usual one.", Unit = "m", Min = 0, Max = 100)]
+    public float BerserkMeleeAbortRange { get; private set; }
 
     [TagField("How far from its enemy it likes to stand. It picks firing positions to suit.", Unit = "m", Min = 0, Max = 1_000)]
     public TagBounds DesiredCombatRange { get; private set; } = new(8, 20);

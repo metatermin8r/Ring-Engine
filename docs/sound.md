@@ -72,6 +72,10 @@ names. Adding one later changes no existing tag.
 | `flee`, `flee_leader_died` | It panics |
 | `berserk` | It goes berserk |
 | `killed_enemy`, `friend_died` | It kills an enemy, or sees a friend die |
+| `hurt_friend_player` | A player on its side hurts it |
+| `friend_killed_by_friendly_player` | A player on its side kills a friend near it |
+| `friend_betrayed` | That kill was one too many, and its side turns on the player |
+| `forgiven` | Its side has forgiven the player, said by the first of them to see the player again |
 
 Four rules decide who gets to speak:
 
@@ -125,6 +129,37 @@ repeatable on its own machine.
 
 `ai_render_speech`, `sound_enable` and `sound_set_master_gain` only tell the front-end
 what to do. They change nothing in a level, and a checkpoint does not bring them back.
+
+## Looping sounds and music
+
+A `sound_looping` tag is a sound that goes on until it is stopped: music, or a noise
+that fills a place. The shape is Halo's:
+
+| Field | Meaning |
+|---|---|
+| `start` | Played once as it starts. With none, the loop starts at once |
+| `loop` | Goes round for as long as it plays |
+| `end` | Played once when it is stopped |
+| `alternate_loop`, `alternate_end` | A second loop and end, for a script to change to |
+| `gain` | How loud it is, before a script's own scale |
+
+| Function | What it does |
+|---|---|
+| `(sound_looping_start "sound/music/yard" none 0.5)` | Starts one from an object, or everywhere for `none`, this loud |
+| `(sound_looping_stop "sound/music/yard")` | Stops it, which plays its end |
+| `(sound_looping_set_scale "sound/music/yard" 1)` | Changes how loud it is |
+| `(sound_looping_set_alternate "sound/music/yard" true)` | Has it play its alternate loop, or go back |
+
+Like a sound, it is named by its tag's path in quotes without the type, and
+`import-script` lists it in the scenario. Up to 8 can be going at once.
+
+**What the level knows** is only what was asked: which, from what, how loud, since
+when, and whether on its alternate. Where in its start or loop it has got to belongs
+to whoever is playing it and never comes back into the level. So after going back to a
+checkpoint, music that was still asked for comes straight in on its loop with no start,
+and music that had not been asked for yet is simply not playing.
+
+The yard's music is three stand-in sounds made by `scripts/make-sounds.ps1`.
 
 The three `sound_impulse` functions are Halo's, and they are part of the level. A sound
 is named by its tag's path in quotes, without `.sound`. `import-script` checks that each
@@ -231,8 +266,9 @@ only code that touches MonoGame's sound.
 
 - Halo's actors answer each other, and some lines are only said to a friend or about a
   kind of enemy. Ours speak alone.
-- Halo's scripts can also start, stop and change looping sounds, which is how its music
-  plays. Ours cannot yet: there is no looping sound tag.
+- Halo's looping sounds also have detail sounds that play now and then over the loop,
+  and loops made of several pieces picked by weight. Ours have one start, one loop and
+  one end, with one alternate of the last two.
 - Halo's units can have several dialogues, picked by a number. Ours have one, and a
   `dialogue_variant_number` on the biped that says which voice it is. A
   [conversation](encounters.md#conversations) line uses it to pick its recording.

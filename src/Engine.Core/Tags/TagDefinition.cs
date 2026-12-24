@@ -317,6 +317,7 @@ public sealed class TagTypes
         typeof(AnimationGraphTag),
         typeof(BitmapTag),
         typeof(SoundTag),
+        typeof(SoundLoopingTag),
         typeof(DialogueTag),
         typeof(PhysicsSettingsTag),
         typeof(GlobalsTag),

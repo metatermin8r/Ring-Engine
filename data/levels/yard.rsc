@@ -6,12 +6,18 @@
 ; the rounds their squad is given and one at its gun.
 ; Once you are driving, raiders turn up on the platform across the yard.
 (script startup yard
+  (sound_looping_start "sound/music/yard" none 0.5)
   (ai_vehicle_enterable_distance buggy 20)
   (ai_vehicle_enterable_actors buggy crew)
   (ai_go_to_vehicle patrol patrol_buggy "driver")
   (ai_go_to_vehicle patrol patrol_buggy "gunner")
   (sleep_until (vehicle_test_seat_list buggy "driver" (players)) 15)
   (ai_place raiders))
+
+; The gate behind where you start is worked by the switch beside it: the two share the device group "gate".
+; Type (quiet) in the console to stop the music, which plays its end.
+(script static void quiet
+  (sound_looping_stop "sound/music/yard"))
 
 ; Type (everyone_out) in the console to empty both buggies.
 (script static void everyone_out

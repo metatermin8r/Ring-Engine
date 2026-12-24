@@ -81,7 +81,20 @@ $recipes = @(
     @{ File = 'effects/vehicle_hit'; Seconds = 0.35; Versions = 2; Layers = @(
         @{ Gain = 1.0; Decay = 0.040; Tone = 110; ToneEnd = 55 },
         @{ Gain = 0.8; Decay = 0.025; LowPass = 1200 },
-        @{ Gain = 0.4; Decay = 0.060; LowPass = 4000; HighPass = 900 }) }
+        @{ Gain = 0.4; Decay = 0.060; LowPass = 4000; HighPass = 900 }) },
+
+    # The yard's music: a swell to start, a low drone that goes round, and a fall to end.
+    @{ File = 'music/yard_start'; Seconds = 1.6; Versions = 1; Layers = @(
+        @{ Gain = 0.5; Decay = 1.2; Tone = 55; ToneEnd = 110 },
+        @{ Gain = 0.3; Decay = 1.0; Tone = 82; ToneEnd = 165 },
+        @{ Gain = 0.15; Decay = 0.5; LowPass = 500 }) },
+    @{ File = 'music/yard_loop'; Seconds = 4.0; Versions = 1; Layers = @(
+        @{ Gain = 0.45; Decay = 60; Tone = 110 },
+        @{ Gain = 0.25; Decay = 60; Tone = 165 },
+        @{ Gain = 0.12; Decay = 60; Tone = 220 }) },
+    @{ File = 'music/yard_end'; Seconds = 1.8; Versions = 1; Layers = @(
+        @{ Gain = 0.5; Decay = 0.7; Tone = 110; ToneEnd = 55 },
+        @{ Gain = 0.25; Decay = 0.6; Tone = 165; ToneEnd = 82 }) }
 )
 
 # Adds up the layers of a recipe. Pitch makes every tone and filter that much higher.

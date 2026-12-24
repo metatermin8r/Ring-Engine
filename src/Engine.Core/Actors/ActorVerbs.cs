@@ -60,6 +60,33 @@ internal static class ActorVerbs
                 context.World.Actors.Squads.Kill(arguments[0].Bits);
                 return ScriptValue.Void;
             }),
+        new("ai_kill_silent", ScriptType.Void, [ScriptType.Ai],
+            "Kills the actors of an encounter or squad without a sound, a clip or anyone taking notice. They are simply gone.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Squads.Kill(arguments[0].Bits, isSilent: true);
+                return ScriptValue.Void;
+            }),
+        new("ai_playfight", ScriptType.Void, [ScriptType.Ai, ScriptType.Boolean],
+            "Has an encounter playfight, or fight in earnest again. While it playfights, nothing its actors do hurts anyone.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Squads.SetPlayfighting(arguments[0].Bits, arguments[1].AsBoolean);
+                return ScriptValue.Void;
+            }),
+        new("ai_look_at_object", ScriptType.Void, [ScriptType.Object, ScriptType.Object],
+            "Has an actor look at an object until told otherwise. Fighting comes first.",
+            (context, arguments) =>
+            {
+                context.World.Actors.SetLookAt(context.GetObject(arguments[0]), context.GetObject(arguments[1]));
+                return ScriptValue.Void;
+            }),
+        new("ai_stop_looking", ScriptType.Void, [ScriptType.Object], "Has an actor stop looking at whatever a script told it to look at.",
+            (context, arguments) =>
+            {
+                context.World.Actors.SetLookAt(context.GetObject(arguments[0]), Simulation.DatumHandle.None);
+                return ScriptValue.Void;
+            }),
         new("ai_living_count", ScriptType.Short, [ScriptType.Ai], "How many actors of an encounter or squad are alive.",
             (context, arguments) => new ScriptValue(context.World.Actors.Squads.CountLiving(arguments[0].Bits), ScriptType.Short)),
         new("ai_living_fraction", ScriptType.Real, [ScriptType.Ai],

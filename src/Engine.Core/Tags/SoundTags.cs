@@ -13,6 +13,43 @@ public enum SoundClass
     ProjectileDetonation,
     UnitFootsteps,
     DeviceDoor,
+    Music,
+}
+
+/// <summary>
+/// A sound that goes on until it is stopped: music, or a noise that fills a place.
+/// The shape is Halo's: a start played once, a loop that goes round, and an end
+/// played once when it stops, with a second loop and end to change to. Halo's
+/// extra detail sounds are not here.
+/// </summary>
+[Tag("sound_looping", 1)]
+public sealed class SoundLoopingTag : Tag
+{
+    [TagField("Played once as it starts, before the loop. With none, the loop starts at once.")]
+    public TagReference<SoundTag> Start { get; private set; }
+
+    [TagField("Goes round for as long as it plays.")]
+    public TagReference<SoundTag> Loop { get; private set; }
+
+    [TagField("Played once when it is stopped.")]
+    public TagReference<SoundTag> End { get; private set; }
+
+    [TagField("Goes round in place of the loop while a script has set it to its alternate.")]
+    public TagReference<SoundTag> AlternateLoop { get; private set; }
+
+    [TagField("Played once when it is stopped while set to its alternate. With none, the usual end.")]
+    public TagReference<SoundTag> AlternateEnd { get; private set; }
+
+    [TagField("How loud it is, from 0 to 1, before a script's own scale.", Min = 0, Max = 1)]
+    public float Gain { get; private set; } = 1;
+
+    public override IEnumerable<(string Field, string Message)> FindWarnings()
+    {
+        if (Loop.Slot is null)
+        {
+            yield return ("loop", "With no loop it has nothing to play between its start and its end.");
+        }
+    }
 }
 
 /// <summary>
@@ -151,6 +188,15 @@ public enum DialogueSlot
     Berserk,
     KilledEnemy,
     FriendDied,
+
+    /// <summary>On being hurt by a player who is on its side. Halo's name.</summary>
+    HurtFriendPlayer,
+    /// <summary>On a friend being killed by a player who is on their side. Halo's name.</summary>
+    FriendKilledByFriendlyPlayer,
+    /// <summary>On a player having killed one friend too many, so that its side turns on them. Halo's name.</summary>
+    FriendBetrayed,
+    /// <summary>On its side forgiving a player it had turned on, once it sees them again.</summary>
+    Forgiven,
 }
 
 /// <summary>What a character says in each situation. A biped names the one it speaks with.</summary>
@@ -229,6 +275,18 @@ public sealed class DialogueTag : Tag
     [TagField("On seeing a friend die.")]
     public TagReference<SoundTag> FriendDied { get; private set; }
 
+    [TagField("On being hurt by a player who is on its side.")]
+    public TagReference<SoundTag> HurtFriendPlayer { get; private set; }
+
+    [TagField("On a friend being killed by a player who is on their side.")]
+    public TagReference<SoundTag> FriendKilledByFriendlyPlayer { get; private set; }
+
+    [TagField("On a player having killed one friend too many, so that its side turns on them.")]
+    public TagReference<SoundTag> FriendBetrayed { get; private set; }
+
+    [TagField("On its side forgiving a player it had turned on, once it sees them again.")]
+    public TagReference<SoundTag> Forgiven { get; private set; }
+
     /// <summary>The sound for a situation, or null if it has no line for it.</summary>
     public SoundTag? Find(DialogueSlot slot) => slot switch
     {
@@ -256,6 +314,10 @@ public sealed class DialogueTag : Tag
         DialogueSlot.Berserk => Berserk.Tag,
         DialogueSlot.KilledEnemy => KilledEnemy.Tag,
         DialogueSlot.FriendDied => FriendDied.Tag,
+        DialogueSlot.HurtFriendPlayer => HurtFriendPlayer.Tag,
+        DialogueSlot.FriendKilledByFriendlyPlayer => FriendKilledByFriendlyPlayer.Tag,
+        DialogueSlot.FriendBetrayed => FriendBetrayed.Tag,
+        DialogueSlot.Forgiven => Forgiven.Tag,
         _ => null,
     };
 }

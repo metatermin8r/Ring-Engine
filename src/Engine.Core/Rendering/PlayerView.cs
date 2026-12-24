@@ -26,6 +26,8 @@ public sealed class PlayerView(WorldClock clock)
         (ImGuiKey.Q, PlayerButtons.SwapWeapon),
         (ImGuiKey.E, PlayerButtons.PickUp),
         (ImGuiKey.F, PlayerButtons.Melee),
+        (ImGuiKey.LeftCtrl, PlayerButtons.Crouch),
+        (ImGuiKey.C, PlayerButtons.Crouch),
     ];
 
     private DatumHandle _biped;
@@ -131,7 +133,7 @@ public sealed class PlayerView(WorldClock clock)
         if (!Biped.IsNone)
         {
             var tag = (BipedTag)clock.World.Objects.GetDefinition(Biped);
-            _eye = clock.GetTransform(Biped).Position + new Vector3(0, BipedSystem.EyeOffset(tag), 0);
+            _eye = clock.GetTransform(Biped).Position + new Vector3(0, BipedSystem.FindEyeOffset(clock.World.Bipeds.Get(Biped), tag), 0);
         }
 
         return _eye;
@@ -444,6 +446,11 @@ public sealed class PlayerView(WorldClock clock)
                     _ => "E: get in",
                 },
             }, middle + Ui.Size(0, 70), 0);
+        }
+
+        else if (!hud.ActionDevice.IsNone)
+        {
+            Write(lines, $"E: use the {FindName(hud.ActionDevice)}", middle + Ui.Size(0, 70), 0);
         }
 
         void DrawBar(Vector2 start, Vector2 barSize, float full, uint color)

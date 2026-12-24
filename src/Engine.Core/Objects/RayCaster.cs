@@ -62,7 +62,17 @@ public static class RayCaster
                 continue;
             }
 
-            if (CastAt(data, look, origin, direction, distance, radius) is var (hitDistance, normal)
+            // Someone crouching is a shorter thing to hit, with their feet where they were.
+            ObjectData shape = data;
+            Vector3 size = look.Size;
+            if (data.Type == ObjectType.Biped && world.State.Bipeds.Get(data.Details) is { Crouch: > 0 } crouched)
+            {
+                float share = BipedSystem.FindHeightShare(crouched, (BipedTag)look);
+                shape.Position.Y -= size.Y * (1 - share) / 2;
+                size.Y *= share;
+            }
+
+            if (CastAt(shape, look.Shape, size, origin, direction, distance, radius) is var (hitDistance, normal)
                 && (nearest is null || hitDistance < nearest.Value.Distance))
             {
                 nearest = new RayHit(
@@ -75,10 +85,14 @@ public static class RayCaster
 
     /// <summary>Casts at a single object. The normal is in the object's own space.</summary>
     internal static (float Distance, Vector3 Normal)? CastAt(
-        in ObjectData data, IAppearance look, Vector3 origin, Vector3 direction, float distance, float radius)
+        in ObjectData data, IAppearance look, Vector3 origin, Vector3 direction, float distance, float radius) =>
+        CastAt(data, look.Shape, look.Size, origin, direction, distance, radius);
+
+    /// <summary>The same, for a shape of some other size than its tag gives.</summary>
+    internal static (float Distance, Vector3 Normal)? CastAt(
+        in ObjectData data, ObjectShape shape, Vector3 size, Vector3 origin, Vector3 direction, float distance, float radius)
     {
         // Skip anything whose surrounding ball is missed, which is nearly everything.
-        Vector3 size = look.Size;
         Vector3 toCenter = data.Position - origin;
         float reach = size.Length() / 2 + radius;
         float along = Vector3.Dot(toCenter, direction);
@@ -91,9 +105,9 @@ public static class RayCaster
         Quaternion undo = Quaternion.Conjugate(data.Rotation);
         Vector3 localOrigin = Vector3.Transform(-toCenter, undo);
         Vector3 localDirection = Vector3.Transform(direction, undo);
-        (float Distance, Vector3 Normal)? hit = look.Shape == ObjectShape.Box
+        (float Distance, Vector3 Normal)? hit = shape == ObjectShape.Box
             ? CastBox(localOrigin, localDirection, size / 2 + new Vector3(radius))
-            : CastRound(localOrigin, localDirection, size, radius, look.Shape);
+            : CastRound(localOrigin, localDirection, size, radius, shape);
         return hit is var (hitDistance, _) && hitDistance <= distance ? hit : null;
     }
 

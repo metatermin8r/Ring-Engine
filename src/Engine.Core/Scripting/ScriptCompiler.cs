@@ -20,10 +20,12 @@ public sealed class ScriptCompiler
     private readonly ImmutableDictionary<string, int> _cameraNames;
     private readonly ImmutableDictionary<string, int> _titleNames;
     private readonly ImmutableDictionary<string, int> _conversationNames;
+    private readonly ImmutableDictionary<string, int> _deviceGroupNames;
 
     // Tags that a script names by path are the one kind of name that can be added to while compiling: see Compile.
     private readonly Dictionary<string, int> _soundNames;
     private readonly Dictionary<string, int> _graphNames;
+    private readonly Dictionary<string, int> _loopingNames;
     private readonly bool _collectsReferences;
     private readonly List<ScriptNode> _nodes = [];
     private readonly List<string> _strings = [];
@@ -39,9 +41,12 @@ public sealed class ScriptCompiler
         ImmutableDictionary<string, int> messageNames, ImmutableDictionary<string, int> navpointNames,
         ImmutableDictionary<string, int> soundNames, bool collectsReferences,
         ImmutableDictionary<string, int> cameraNames, ImmutableDictionary<string, int> titleNames,
-        ImmutableDictionary<string, int> graphNames, ImmutableDictionary<string, int> conversationNames)
+        ImmutableDictionary<string, int> graphNames, ImmutableDictionary<string, int> conversationNames,
+        ImmutableDictionary<string, int> deviceGroupNames, ImmutableDictionary<string, int> loopingNames)
     {
+        _loopingNames = new Dictionary<string, int>(loopingNames);
         _conversationNames = conversationNames;
+        _deviceGroupNames = deviceGroupNames;
         _graphNames = new Dictionary<string, int>(graphNames);
         _cameraNames = cameraNames;
         _titleNames = titleNames;
@@ -79,14 +84,16 @@ public sealed class ScriptCompiler
         IReadOnlyDictionary<string, int>? navpointNames = null, IReadOnlyDictionary<string, int>? soundNames = null,
         bool collectsReferences = false, IReadOnlyDictionary<string, int>? cameraNames = null,
         IReadOnlyDictionary<string, int>? titleNames = null, IReadOnlyDictionary<string, int>? graphNames = null,
-        IReadOnlyDictionary<string, int>? conversationNames = null)
+        IReadOnlyDictionary<string, int>? conversationNames = null, IReadOnlyDictionary<string, int>? deviceGroupNames = null,
+        IReadOnlyDictionary<string, int>? loopingNames = null)
     {
         var errors = new List<ScriptError>();
         ScriptProgram? program = null;
         var compiler = new ScriptCompiler(
             verbs, Keep(objectNames), Keep(aiNames), Keep(volumeNames), Keep(flagNames), Keep(messageNames),
             navpointNames is null ? ImmutableDictionary<string, int>.Empty.Add(Tags.NavpointType.Default, 0) : Keep(navpointNames),
-            Keep(soundNames), collectsReferences, Keep(cameraNames), Keep(titleNames), Keep(graphNames), Keep(conversationNames));
+            Keep(soundNames), collectsReferences, Keep(cameraNames), Keep(titleNames), Keep(graphNames), Keep(conversationNames),
+            Keep(deviceGroupNames), Keep(loopingNames));
         Collect(errors, () => program = compiler.CompileFile(source, errors));
         return new ScriptCompileResult(
             errors.Count == 0 ? program : null, [.. errors.OrderBy(error => error.Line)]);
@@ -114,7 +121,8 @@ public sealed class ScriptCompiler
             var compiler = new ScriptCompiler(
                 program.Verbs, program.ObjectNames, program.AiNames, program.VolumeNames, program.FlagNames,
                 program.MessageNames, program.NavpointNames, program.SoundNames, collectsReferences: false,
-                program.CameraNames, program.TitleNames, program.GraphNames, program.ConversationNames);
+                program.CameraNames, program.TitleNames, program.GraphNames, program.ConversationNames, program.DeviceGroupNames,
+                program.LoopingNames);
             compiler.LoadFrom(program);
             root = compiler.Expression(items[0]);
             return new ScriptCompileResult(compiler.Build(program.Fingerprint), []);
@@ -128,7 +136,7 @@ public sealed class ScriptCompiler
     private ScriptProgram Build(ulong fingerprint) =>
         new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], _verbs, _objectNames, _aiNames, _volumeNames, _flagNames,
             _messageNames, _navpointNames, _soundNames.ToImmutableDictionary(), _cameraNames, _titleNames,
-            _graphNames.ToImmutableDictionary(), _conversationNames, fingerprint);
+            _graphNames.ToImmutableDictionary(), _conversationNames, _deviceGroupNames, _loopingNames.ToImmutableDictionary(), fingerprint);
 
     private void LoadFrom(ScriptProgram program)
     {
@@ -248,6 +256,16 @@ public sealed class ScriptCompiler
         foreach ((string name, int number) in _conversationNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             identity.Append('\0').Append(name).Append('!').Append(number);
+        }
+
+        foreach ((string name, int number) in _deviceGroupNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('~').Append(number);
+        }
+
+        foreach ((string name, int number) in _loopingNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('^').Append(number);
         }
 
         return Build(StateHash.Compute(Encoding.UTF8.GetBytes(identity.ToString())));
@@ -378,10 +396,12 @@ public sealed class ScriptCompiler
         ScriptType.Navpoint => PlaceName(syntax, _navpointNames, type, "kind of navpoint"),
         ScriptType.Sound => TagName(syntax, _soundNames, type, "sound", "sound/effects/explosion"),
         ScriptType.AnimationGraph => TagName(syntax, _graphNames, type, "animation graph", "objects/characters/trooper/trooper"),
+        ScriptType.LoopingSound => TagName(syntax, _loopingNames, type, "looping sound", "sound/music/yard"),
         ScriptType.Team => TeamName(syntax),
         ScriptType.CameraPoint => PlaceName(syntax, _cameraNames, type, "camera point"),
         ScriptType.CutsceneTitle => PlaceName(syntax, _titleNames, type, "cutscene title"),
         ScriptType.Conversation => PlaceName(syntax, _conversationNames, type, "conversation"),
+        ScriptType.DeviceGroup => PlaceName(syntax, _deviceGroupNames, type, "device group"),
 
         // The empty list needs no list, so it is written straight in.
         ScriptType.ObjectList when IsNone(syntax) => Literal(ScriptValue.FromList(default), syntax.Line),
@@ -793,6 +813,8 @@ public sealed class ScriptCompiler
         ScriptType.CameraPoint => "a camera point",
         ScriptType.CutsceneTitle => "a cutscene title",
         ScriptType.Conversation => "a conversation",
+        ScriptType.DeviceGroup => "a device group",
+        ScriptType.LoopingSound => "a looping sound",
         _ => $"a {type.ToString().ToLowerInvariant()}",
     };
 

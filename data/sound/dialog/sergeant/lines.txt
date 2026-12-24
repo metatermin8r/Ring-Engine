@@ -36,3 +36,7 @@ berserk: You'll pay for that!
 killed_enemy: Target down.
 killed_enemy: One less.
 friend_died: We've lost one. Keep it together!
+hurt_friend_player: Check your fire, trooper!
+friend_killed_by_friendly_player: Stand down! That's our own!
+friend_betrayed: Traitor! Take him down!
+forgiven: You're back on the line. Stay sharp.

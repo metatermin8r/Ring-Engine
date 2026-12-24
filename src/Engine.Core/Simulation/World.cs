@@ -32,6 +32,7 @@ public sealed class World : IDisposable
         Player = new PlayerSystem(this);
         Hud = new HudSystem(this);
         ScriptSounds = new ScriptSoundSystem(this);
+        LoopingSounds = new LoopingSoundSystem(this);
         Cinematics = new CinematicSystem(this);
         Scripts = new ScriptSystem(this);
         Saves = new SaveSystem(this);
@@ -64,6 +65,9 @@ public sealed class World : IDisposable
     public HudSystem Hud { get; }
 
     public ScriptSoundSystem ScriptSounds { get; }
+
+    /// <summary>The looping sounds scripts have going, such as music.</summary>
+    public LoopingSoundSystem LoopingSounds { get; }
 
     public CinematicSystem Cinematics { get; }
 
@@ -110,6 +114,7 @@ public sealed class World : IDisposable
         State.Clear(Level.Fingerprint, seed, difficulty);
         Navigation.UseLevel();
         Actors.StartLevel();
+        Devices.StartLevel();
         Objects.CreateLevel();
         Player.Start();
         Physics.FinishLoading();

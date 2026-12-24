@@ -432,15 +432,37 @@ internal sealed partial class Squads(World world, ActorSystem system, Senses sen
         }
     }
 
-    internal void Kill(int ai)
+    /// <param name="isSilent">True to have them gone without a sound, a clip or anyone taking notice, as Halo's silent kill is.</param>
+    internal void Kill(int ai, bool isSilent = false)
     {
         foreach (DatumHandle details in world.State.Bipeds)
         {
             if (IsIn(Actors[details.Index], ai))
             {
-                world.Bipeds.Kill(world.State.Bipeds.Get(details).Object);
+                world.Bipeds.Kill(world.State.Bipeds.Get(details).Object, isSilent);
             }
         }
+    }
+
+    /// <summary>Has an encounter playfight, or fight in earnest again. A squad's number stands for its whole encounter, as in Halo.</summary>
+    internal void SetPlayfighting(int ai, bool isPlayfighting)
+    {
+        if ((uint)(ai >> 16) < (uint)world.Level.Encounters.Length)
+        {
+            world.State.Encounters.Items[ai >> 16].IsPlayfighting = isPlayfighting ? 1 : 0;
+        }
+    }
+
+    /// <summary>True if a biped is an actor of an encounter that is playfighting, so that nothing it does hurts.</summary>
+    internal bool IsPlayfighting(DatumHandle biped)
+    {
+        if (!world.Objects.Exists(biped) || world.Objects.Get(biped).Type != Objects.ObjectType.Biped)
+        {
+            return false;
+        }
+
+        ref readonly ActorData actor = ref Actors[world.Objects.Get(biped).Details.Index];
+        return actor.IsActive && actor.Encounter != 0 && world.State.Encounters.Items[actor.Encounter - 1].IsPlayfighting != 0;
     }
 
     /// <summary>

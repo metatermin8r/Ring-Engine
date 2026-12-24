@@ -15,6 +15,10 @@ public enum AnimationAction
     MoveRight,
     Airborne,
 
+    /// <summary>For a body: what someone killed in the air plays until they land, and what they play on landing. Halo's names.</summary>
+    AirborneDead,
+    LandingDead,
+
     // These are laid over whatever else is playing, once, and take over only the bones they move.
     ThrowGrenade,
     SurpriseFront,
@@ -106,6 +110,9 @@ public sealed class AnimationGraphTag : Tag
 {
     /// <summary>The stance of a character that is on its feet.</summary>
     public const string Standing = "stand";
+
+    /// <summary>The set of clips for crouching, as Halo names it.</summary>
+    public const string Crouching = "crouch";
 
     /// <summary>What a first-person clip's name starts with, as in Halo: "first-person idle".</summary>
     public const string FirstPersonName = "first-person";

@@ -106,6 +106,27 @@ internal sealed class TestLevel : IDisposable
         return Add(blockName, element);
     }
 
+    /// <summary>Adds an element to one of the scenario's blocks, with some of its fields set by the names they have in files. Returns its place.</summary>
+    public int AddElement(string blockName, params (string Field, object Value)[] values)
+    {
+        TagField field = Field(blockName);
+        TagStruct element = field.Element!.Create();
+        foreach ((string part, object value) in values)
+        {
+            element = TagEdits.Set(field.Element, element, part, value);
+        }
+
+        return Add(blockName, element);
+    }
+
+    /// <summary>Changes a field of something already in one of the scenario's blocks.</summary>
+    public void SetElement(string blockName, int index, string part, object value)
+    {
+        TagField field = Field(blockName);
+        var block = (ITagBlock)field.Get(_document.Slot.Tag);
+        Set(blockName, TagEdits.Replace(block, index, TagEdits.Set(field.Element!, block[index], part, value)));
+    }
+
     /// <summary>Adds a squad, and its encounter if this is the first squad in it.</summary>
     /// <param name="path">The actor variant it is made of.</param>
     /// <param name="starts">Where the middle of each actor starts, and which way it faces. One actor is placed for each.</param>

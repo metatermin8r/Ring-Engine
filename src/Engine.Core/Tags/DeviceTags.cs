@@ -9,6 +9,20 @@ public enum MachineType
     Door,
 }
 
+/// <summary>What a player's use of a machine does, as Halo's controls have it. None for one a player cannot use.</summary>
+public enum ControlType
+{
+    None,
+    /// <summary>Each use sends it to the other end: open if it is shut, shut if it is open.</summary>
+    ToggleSwitch,
+    /// <summary>A use opens it.</summary>
+    OnButton,
+    /// <summary>A use shuts it.</summary>
+    OffButton,
+    /// <summary>A use sends it to its call value.</summary>
+    CallButton,
+}
+
 /// <summary>What pathfinding makes of a machine. The names are Halo's.</summary>
 [Flags]
 public enum MachineFlags
@@ -50,6 +64,12 @@ public sealed class DeviceMachineTag : Tag, IAppearance
 
     [TagField("What pathfinding makes of it. A door that may stay shut should be an obstacle, but not when open.")]
     public MachineFlags MachineFlags { get; private set; }
+
+    [TagField("What a player's use of it does. With anything but none, a player standing by it is offered it, which is what makes a machine a switch.")]
+    public ControlType ControlType { get; private set; }
+
+    [TagField("Where a call button sends it, from 0 to 1.", Min = 0, Max = 1)]
+    public float CallValue { get; private set; } = 1;
 
     [TagField("How long it takes to go from shut to open, or back.", Unit = "s", Min = 0, Max = 600)]
     public float PositionTransitionTime { get; private set; } = 1;

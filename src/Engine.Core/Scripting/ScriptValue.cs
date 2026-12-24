@@ -42,6 +42,10 @@ public enum ScriptType
     Team,
     /// <summary>One of the level's conversations, as an index. Written as a bare name.</summary>
     Conversation,
+    /// <summary>One of the level's device groups, as an index. Written as a bare name.</summary>
+    DeviceGroup,
+    /// <summary>One of the looping sounds the level's script names, as an index. Written as its path in quotes.</summary>
+    LoopingSound,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
 }

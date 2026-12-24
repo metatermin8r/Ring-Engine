@@ -48,6 +48,13 @@ public sealed class DeviceSystem
             return false;
         }
 
+        // One that shares its position with a group tells the group, and everything in the group follows.
+        if (FindGroups(handle).Position is >= 0 and int group)
+        {
+            SetGroup(group, position, isImmediate);
+            return true;
+        }
+
         ref DeviceData device = ref Pool.Get(_world.Objects.Get(handle).Details);
         device.DesiredPosition = Math.Clamp(position, 0, 1);
         if (isImmediate)
@@ -57,6 +64,127 @@ public sealed class DeviceSystem
         }
 
         return true;
+    }
+
+    // ---- Device groups ----
+
+    /// <summary>How near a switch a player has to be to use it.</summary>
+    private const float UseDistance = 2.2f;
+
+    private Span<DeviceGroupData> Groups => _world.State.DeviceGroups.Items;
+
+    /// <summary>Sets every device group to what the level says it starts at.</summary>
+    internal void StartLevel()
+    {
+        Groups.Clear();
+        ScenarioTag scenario = _world.Level.Scenario;
+        for (int i = 0; i < scenario.DeviceGroups.Count && i < Groups.Length; i++)
+        {
+            Groups[i] = new DeviceGroupData
+            {
+                Value = Math.Clamp(scenario.DeviceGroups[i].InitialValue, 0, 1),
+                ChangesOnce = (scenario.DeviceGroups[i].Flags & DeviceGroupFlags.CanChangeOnlyOnce) != 0 ? 1 : 0,
+            };
+        }
+    }
+
+    /// <summary>The device groups a machine takes its power and its position from, as its placement says. -1 for none.</summary>
+    private (int Power, int Position) FindGroups(DatumHandle handle)
+    {
+        int placement = _world.Objects.Get(handle).Placement;
+        if (placement < 0 || _world.Level.Placements[placement].Source is not MachinePlacement placed)
+        {
+            return (-1, -1);
+        }
+
+        int count = Math.Min(_world.Level.Scenario.DeviceGroups.Count, Groups.Length);
+        return ((uint)placed.PowerGroup < (uint)count ? placed.PowerGroup : -1, (uint)placed.PositionGroup < (uint)count ? placed.PositionGroup : -1);
+    }
+
+    /// <summary>What a device group is at, from 0 to 1. 0 for one the level does not have.</summary>
+    internal float GetGroup(int group) => (uint)group < (uint)Groups.Length ? Groups[group].Value : 0;
+
+    /// <summary>
+    /// Changes a device group, as in Halo. Every machine that takes its position
+    /// from it heads there, or is there at once. One that takes its power from it
+    /// has that much power.
+    /// </summary>
+    /// <returns>False if the level has no such group, or it may no longer change.</returns>
+    internal bool SetGroup(int group, float value, bool isImmediate)
+    {
+        if ((uint)group >= (uint)Math.Min(_world.Level.Scenario.DeviceGroups.Count, Groups.Length) || Groups[group].ChangesOnce == 2)
+        {
+            return false;
+        }
+
+        value = Math.Clamp(value, 0, 1);
+        ref DeviceGroupData data = ref Groups[group];
+        data.ChangesOnce = data.ChangesOnce == 1 && value != data.Value ? 2 : data.ChangesOnce;
+        data.Value = value;
+        if (isImmediate)
+        {
+            foreach (DatumHandle details in Pool)
+            {
+                ref DeviceData device = ref Pool.Get(details);
+                if (FindGroups(device.Object).Position == group)
+                {
+                    (device.DesiredPosition, device.Position, device.Speed) = (value, value, 0);
+                    Block(ref device, (DeviceMachineTag)_world.Objects.GetDefinition(device.Object));
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Says whether a device group may change only once more, as a script can.</summary>
+    internal void SetGroupChangesOnce(int group, bool changesOnce)
+    {
+        if ((uint)group < (uint)Groups.Length)
+        {
+            Groups[group].ChangesOnce = changesOnce ? 1 : 0;
+        }
+    }
+
+    /// <summary>The nearest switch a player could use from where a biped stands: one with power, within reach. None if there is none.</summary>
+    internal DatumHandle FindControlInReach(DatumHandle biped)
+    {
+        Vector3 place = _world.Objects.Get(biped).Position;
+        DatumHandle nearest = DatumHandle.None;
+        float nearestDistance = UseDistance;
+        foreach (DatumHandle details in Pool)
+        {
+            ref readonly DeviceData device = ref Pool.Get(details);
+            float distance = Vector3.Distance(place, _world.Objects.Get(device.Object).Position);
+            if (device.Power > 0 && distance < nearestDistance
+                && ((DeviceMachineTag)_world.Objects.GetDefinition(device.Object)).ControlType != ControlType.None)
+            {
+                (nearest, nearestDistance) = (device.Object, distance);
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>Works a switch as its tag says: the other way, on, off, or to its call value.</summary>
+    /// <returns>False if that is not a switch, or it has no power.</returns>
+    internal bool Use(DatumHandle handle)
+    {
+        if (!IsDevice(handle) || Get(handle).Power <= 0)
+        {
+            return false;
+        }
+
+        var tag = (DeviceMachineTag)_world.Objects.GetDefinition(handle);
+        float? position = tag.ControlType switch
+        {
+            ControlType.ToggleSwitch => Get(handle).DesiredPosition >= 0.5f ? 0 : 1,
+            ControlType.OnButton => 1,
+            ControlType.OffButton => 0,
+            ControlType.CallButton => tag.CallValue,
+            _ => null,
+        };
+        return position is float wanted && SetPosition(handle, wanted, isImmediate: false);
     }
 
     /// <returns>False if that is not a machine.</returns>
@@ -123,9 +251,14 @@ public sealed class DeviceSystem
         {
             ref DeviceData device = ref Pool.Get(details);
             var tag = (DeviceMachineTag)_world.Objects.GetDefinition(device.Object);
+
+            // What it shares with its groups comes first. One that takes its position from a group does not work itself.
+            (int power, int position) = FindGroups(device.Object);
+            device.Power = power >= 0 ? Groups[power].Value : device.Power;
+            device.DesiredPosition = position >= 0 ? Groups[position].Value : device.DesiredPosition;
             if (device.Power > 0)
             {
-                if (device.IsAutomatic != 0 && tag.MachineType == MachineType.Door)
+                if (device.IsAutomatic != 0 && tag.MachineType == MachineType.Door && position < 0)
                 {
                     OperateDoor(ref device, tag, (int)details.Index);
                 }
@@ -227,7 +360,8 @@ public sealed class DeviceSystem
     /// </summary>
     private void Block(ref DeviceData device, DeviceMachineTag tag)
     {
-        bool blocks = device.Position < SolidBelow;
+        // A switch is there whichever way it is thrown. Anything else is only in the way while it is shut.
+        bool blocks = device.Position < SolidBelow || tag.ControlType != ControlType.None;
         if (blocks == (device.IsSolid != 0) || (blocks && IsSomeoneInside(device, tag)))
         {
             return;

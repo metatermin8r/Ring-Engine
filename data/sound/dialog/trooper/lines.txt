@@ -55,3 +55,10 @@ killed_enemy: Got one!
 killed_enemy: He's down.
 friend_died: Man down!
 friend_died: We lost one!
+hurt_friend_player: Hey! Watch your fire!
+hurt_friend_player: I'm on your side!
+friend_killed_by_friendly_player: What are you doing?
+friend_killed_by_friendly_player: That was one of ours!
+friend_betrayed: He's turned on us!
+forgiven: All right. Don't do that again.
+forgiven: We'll call that an accident.

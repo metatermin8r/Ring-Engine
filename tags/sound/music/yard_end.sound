@@ -1,0 +1,21 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/music/yard_end.wav",
+  "sound_class": "music",
+  "minimum_distance": 5,
+  "maximum_distance": 60,
+  "random_pitch_bounds": [1, 1],
+  "gain": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "yard_end",
+      "gain": 1,
+      "start": 0,
+      "length": 79380
+    }
+  ],
+  "samples": { "bytes": 79380, "hash": "cb140fdca76372e9" }
+}

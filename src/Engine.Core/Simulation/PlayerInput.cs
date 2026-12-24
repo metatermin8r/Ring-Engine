@@ -13,6 +13,9 @@ public enum PlayerButtons : ushort
     PickUp = 1 << 4,
     Jump = 1 << 5,
     Melee = 1 << 6,
+
+    /// <summary>Held, not pressed: crouched for as long as it is down.</summary>
+    Crouch = 1 << 7,
 }
 
 /// <summary>

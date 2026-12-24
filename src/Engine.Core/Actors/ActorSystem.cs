@@ -270,6 +270,15 @@ public sealed class ActorSystem
                 {
                     (biped.Yaw, biped.Pitch) = (yaw, pitch);
                 }
+                else if (!actor.LookAt.IsNone)
+                {
+                    LookWhereTold(ref actor, ref biped, yaw, pitch);
+                }
+
+                if (actor.IsActive && _combat.ShouldCrouch(actor, biped, tag))
+                {
+                    biped.Buttons |= PlayerButtons.Crouch;
+                }
 
                 Speech.Idle(ref actor, biped, tag, details.Index);
             }
@@ -306,7 +315,7 @@ public sealed class ActorSystem
         ObjectData body = _world.Objects.Get(biped.Object);
         var bodyTag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
         Vector3 feet = FindFeet(body, bodyTag);
-        Vector3 eye = body.Position + new Vector3(0, BipedSystem.EyeOffset(bodyTag), 0);
+        Vector3 eye = body.Position + new Vector3(0, BipedSystem.FindEyeOffset(biped, bodyTag), 0);
 
         // Out of a vehicle that is about to be destroyed. On its way to one, it does nothing else until it is in.
         Riding.Abandon(ref actor, biped);
@@ -374,6 +383,18 @@ public sealed class ActorSystem
         if (prop.IsVisible != 0)
         {
             Morale.Provoke(ref actor, biped.Object, tag, body.Position, prop.Position);
+        }
+
+        // An enemy that has come close enough is run at and struck, before anything else is thought of.
+        if (prop.IsVisible != 0 && _world.Tick >= actor.SurpriseEnd && _combat.Melee(ref actor, ref biped, bodyTag, variant, tag, eye, prop))
+        {
+            return;
+        }
+
+        if (prop.IsVisible == 0 && actor.MeleeEnd != 0)
+        {
+            // It has lost sight of whoever it was running at, so that is over.
+            (actor.MeleeEnd, actor.NextMelee) = (0, _world.Tick + EngineInfo.ToTicks(tag.MeleeAttackDelay));
         }
 
         if (actor.IsBerserk == 0 && !ridesAlong && Positions.TakeCover(ref actor, ref biped, bodyTag, variant, tag, feet, eye, prop))
@@ -456,6 +477,41 @@ public sealed class ActorSystem
         }
 
         Search(ref actor, ref biped, ref prop, bodyTag, variant, tag, feet);
+    }
+
+    /// <summary>
+    /// Keeps an actor looking at what a script told it to, as Halo's does until told
+    /// otherwise. Fighting, or getting out of the way of something, comes first. It
+    /// stops by itself if what it was looking at is gone.
+    /// </summary>
+    /// <param name="yaw">Which way it was looking before it did whatever else it does this tick, which may have turned it elsewhere.</param>
+    private void LookWhereTold(ref ActorData actor, ref BipedData biped, float yaw, float pitch)
+    {
+        if (!_world.Objects.Exists(actor.LookAt))
+        {
+            actor.LookAt = DatumHandle.None;
+            return;
+        }
+
+        if (actor.Action is ActorAction.Fight or ActorAction.Charge or ActorAction.Avoid)
+        {
+            return;
+        }
+
+        // From where it was looking, so that this is not undone a little each tick by its turning back to its post.
+        var body = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+        Vector3 eye = _world.Objects.Get(biped.Object).Position + new Vector3(0, BipedSystem.FindEyeOffset(biped, body), 0);
+        (biped.Yaw, biped.Pitch) = (yaw, pitch);
+        Face(ref biped, body, eye, _world.Objects.Get(actor.LookAt).Position);
+    }
+
+    /// <summary>Has one actor look at something until told otherwise, or stop. Does nothing for anything that is not an actor.</summary>
+    internal void SetLookAt(DatumHandle biped, DatumHandle what)
+    {
+        if (_world.Objects.Exists(biped) && _world.Objects.Get(biped).Type == ObjectType.Biped && Actors[_world.Objects.Get(biped).Details.Index].IsActive)
+        {
+            Actors[_world.Objects.Get(biped).Details.Index].LookAt = what;
+        }
     }
 
     /// <summary>How much nearer than it is someone counts as, when a script has said to go for them first.</summary>

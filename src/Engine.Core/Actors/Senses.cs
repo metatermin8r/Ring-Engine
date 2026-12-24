@@ -261,7 +261,7 @@ public sealed class Senses
     private void Look(ref ActorData actor, in BipedData biped, ActorVariantTag variant, ActorTag tag)
     {
         var bodyTag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
-        Vector3 eye = _world.Objects.Get(biped.Object).Position + new Vector3(0, BipedSystem.EyeOffset(bodyTag), 0);
+        Vector3 eye = _world.Objects.Get(biped.Object).Position + new Vector3(0, BipedSystem.FindEyeOffset(biped, bodyTag), 0);
         float range = ActorSystem.FindVisionRange(variant, tag);
         float time = actor.Alertness switch
         {
@@ -287,7 +287,7 @@ public sealed class Senses
                 hasLooked = true;
             }
 
-            if (clarity > 0 && !CanSee(eye, place, (BipedTag)_world.Objects.GetDefinition(other.Object)))
+            if (clarity > 0 && !CanSee(eye, place, other, (BipedTag)_world.Objects.GetDefinition(other.Object)))
             {
                 clarity = 0;
             }
@@ -360,9 +360,17 @@ public sealed class Senses
         ActorSystem.Alarm(ref actor, Alertness.Combat);
     }
 
-    /// <summary>True if the middle or the eyes of someone can be seen. Other people do not get in the way.</summary>
-    private bool CanSee(Vector3 eye, Vector3 middle, BipedTag tag) =>
-        IsClear(eye, middle) || IsClear(eye, middle + new Vector3(0, BipedSystem.EyeOffset(tag), 0));
+    /// <summary>
+    /// True if the middle or the eyes of someone can be seen. Other people do not get in
+    /// the way. Someone crouching is lower, so they can be hidden by what they could
+    /// be seen over standing.
+    /// </summary>
+    private bool CanSee(Vector3 eye, Vector3 place, in BipedData other, BipedTag tag)
+    {
+        float share = BipedSystem.FindHeightShare(other, tag);
+        Vector3 middle = place - new Vector3(0, tag.Size.Y * (1 - share) / 2, 0);
+        return IsClear(eye, middle) || IsClear(eye, place + new Vector3(0, BipedSystem.FindEyeOffset(other, tag), 0));
+    }
 
     private bool IsClear(Vector3 from, Vector3 to)
     {

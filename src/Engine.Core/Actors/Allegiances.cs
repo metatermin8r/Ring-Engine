@@ -1,3 +1,5 @@
+using System.Numerics;
+using Engine.Core.Objects;
 using Engine.Core.Simulation;
 using Engine.Core.Tags;
 
@@ -86,8 +88,9 @@ public sealed class Allegiances
     /// Called when one biped hurts or kills another. Only a player is ever blamed,
     /// and only for harm to a side that theirs is joined to.
     /// </summary>
-    /// <param name="victim">The side of whoever was harmed.</param>
-    internal void NoticeHarm(DatumHandle attacker, Team victim, bool wasKilled, DamageEffectTag? effect)
+    /// <param name="harmed">Whoever was harmed.</param>
+    /// <param name="victim">The side they are on.</param>
+    internal void NoticeHarm(DatumHandle attacker, DatumHandle harmed, Team victim, bool wasKilled, DamageEffectTag? effect)
     {
         if (attacker.IsNone || attacker != _world.Player.Biped || effect?.Has(DamageFlags.CannotCauseBetrayals) == true)
         {
@@ -101,11 +104,24 @@ public sealed class Allegiances
         }
 
         ref AllegianceData allegiance = ref Items[found];
+        bool wasBroken = allegiance.IsBroken != 0;
         if (wasKilled)
         {
             allegiance.Kills++;
             int most = _world.Level.Globals.BetrayalKills;
             allegiance.IsBroken = allegiance.IsBroken != 0 || (most > 0 && allegiance.Kills >= most) ? 1 : 0;
+            allegiance.OwesWord = 0;
+        }
+
+        // What is said about it, as in Halo: by whoever was hurt, or by a friend who was near when one was killed.
+        if (!wasKilled && !wasBroken)
+        {
+            _world.Actors.Speech.Say(harmed, DialogueSlot.HurtFriendPlayer);
+        }
+        else if (wasKilled && FindWitness(harmed, victim) is { IsNone: false } witness)
+        {
+            _world.Actors.Speech.Say(
+                witness, allegiance.IsBroken != 0 && !wasBroken ? DialogueSlot.FriendBetrayed : DialogueSlot.FriendKilledByFriendlyPlayer);
         }
 
         // Each kill is held against them for a while, and so is fighting back once they have been turned on.
@@ -122,9 +138,59 @@ public sealed class Allegiances
         {
             if (allegiance.IsUsed != 0 && allegiance.Kills > 0 && _world.Tick >= allegiance.ForgivenAt)
             {
+                allegiance.OwesWord = allegiance.IsBroken;
                 (allegiance.IsBroken, allegiance.Kills, allegiance.ForgivenAt) = (0, 0, 0);
             }
+
+            // Being forgiven is said by the first of them to lay eyes on the player again, and until then by nobody.
+            if (allegiance.IsUsed != 0 && allegiance.OwesWord != 0 && _world.Tick % TicksBetweenLooks == 0
+                && _world.Bipeds.IsAlive(_world.Player.Biped))
+            {
+                Team players = _world.Bipeds.Get(_world.Player.Biped).Team;
+                DatumHandle speaker = FindWitness(_world.Player.Biped, allegiance.First == players ? allegiance.Second : allegiance.First);
+                if (!speaker.IsNone)
+                {
+                    _world.Actors.Speech.Say(speaker, DialogueSlot.Forgiven);
+                    allegiance.OwesWord = 0;
+                }
+            }
         }
+    }
+
+    /// <summary>How often a side that owes the player a word looks for someone to say it, and how near and in plain view they have to be.</summary>
+    private const int TicksBetweenLooks = 30;
+    private const float WitnessDistance = 30;
+
+    /// <summary>The nearest living actor of a side that is near someone and has a clear view of them, or none. Never that someone.</summary>
+    private DatumHandle FindWitness(DatumHandle someone, Team side)
+    {
+        if (!_world.Objects.Exists(someone))
+        {
+            return DatumHandle.None;
+        }
+
+        Vector3 place = _world.Objects.Get(someone).Position;
+        DatumHandle nearest = DatumHandle.None;
+        float nearestDistance = WitnessDistance;
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref readonly BipedData biped = ref _world.State.Bipeds.Get(details);
+            if (biped.Object == someone || biped.IsDead || biped.Team != side || !_world.Actors.Get(biped.Object).IsActive)
+            {
+                continue;
+            }
+
+            Vector3 eye = _world.Objects.Get(biped.Object).Position;
+            Vector3 to = place - eye;
+            float distance = to.Length();
+            if (distance < nearestDistance
+                && (distance < 0.01f || RayCaster.Cast(_world, eye, to / distance, distance, RayTarget.Sight) is null))
+            {
+                (nearest, nearestDistance) = (biped.Object, distance);
+            }
+        }
+
+        return nearest;
     }
 
     private int FindWait(int kills) =>

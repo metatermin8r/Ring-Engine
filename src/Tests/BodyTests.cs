@@ -21,9 +21,10 @@ public sealed class BodyTests : IDisposable
         {
           "tag": "animation_graph", "version": 1,
           "animations": [{ "name": "idle" }, { "name": "soft front gut" }, { "name": "soft back gut" }, { "name": "hard front gut" },
-            { "name": "soft front head" }, { "name": "soft left leg" }],
+            { "name": "soft front head" }, { "name": "soft left leg" }, { "name": "in the air" }, { "name": "landed" }],
           "units": [{ "label": "stand",
-            "weapons": [{ "label": "unarmed", "animations": [{ "action": "idle", "animation": 0 }] }],
+            "weapons": [{ "label": "unarmed", "animations": [{ "action": "idle", "animation": 0 },
+              { "action": "airborne_dead", "animation": 6 }, { "action": "landing_dead", "animation": 7 }] }],
             "damage": [
               { "kind": "soft_kill", "direction": "front", "region": "gut", "animation": 1 },
               { "kind": "soft_kill", "direction": "back", "region": "gut", "animation": 2 },
@@ -89,6 +90,34 @@ public sealed class BodyTests : IDisposable
     }
 
     private static void Tell(World world, string script) => Assert.Null(world.Evaluate(script).Error);
+
+    [Fact]
+    public void SomeoneKilledInTheAir_FallsLimp_AndLiesDownWhenTheyLand()
+    {
+        PlaceSoldier("high", new Vector3(0, 9, 0));
+        _level.SetPlayer("player.biped", new Vector3(0, 0, 12));
+        World world = _level.Start();
+        DatumHandle soldier = _level.FindHandle(world, "high");
+        Run(world, 10);
+        Assert.Equal(0, world.Bipeds.Get(soldier).IsOnGround);
+        world.Bipeds.Hurt(soldier, new DamageHit { Amount = 1000 });
+
+        // Clip 6 is the one for a body in the air, whatever the blow was.
+        Assert.True(world.Bipeds.Get(soldier).IsDead);
+        Assert.Equal(7, world.Bipeds.Get(soldier).Animation);
+        for (int i = 0; i < 300 && world.Bipeds.Get(soldier).IsOnGround == 0; i++)
+        {
+            world.Update();
+        }
+
+        // And clip 7 the one for coming down.
+        Run(world, 2);
+        Assert.Equal(8, world.Bipeds.Get(soldier).Animation);
+        Assert.Equal(7, world.Bipeds.Get(soldier).LastAnimation);
+
+        // One killed on the ground still falls by where it was hit.
+        PlaceSoldier("low", new Vector3(3, 0, 0));
+    }
 
     private static int Count(World world, string script)
     {

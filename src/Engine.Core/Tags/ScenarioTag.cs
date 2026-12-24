@@ -94,6 +94,10 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Lines that scripts can put on the screen, as help or as the objective. Importing a script replaces them with the messages file beside it, if there is one.", MaxCount = 256)]
     public TagBlock<HudMessage> HudMessages { get; private set; } = TagBlock<HudMessage>.Empty;
 
+    [TagField("Values that machines share, as in Halo. A machine can take its power or its position from one, so that a switch works a door.",
+        MaxCount = GameState.MaxDeviceGroups)]
+    public TagBlock<DeviceGroup> DeviceGroups { get; private set; } = TagBlock<DeviceGroup>.Empty;
+
     [TagField("Talk between characters that a script starts by name, as in Halo: who takes part, and what each says in turn.",
         MaxCount = GameState.MaxConversations)]
     public TagBlock<Conversation> AiConversations { get; private set; } = TagBlock<Conversation>.Empty;
@@ -448,6 +452,17 @@ public sealed class ScenarioReference : TagStruct
     [TagField("An animation graph the script plays clips from.", IsImported = true)]
     public TagReference<AnimationGraphTag> AnimationGraph { get; private set; }
 
+    /// <summary>What a looping sound tag's path ends in.</summary>
+    public const string LoopingType = ".sound_looping";
+
+    [TagField("A looping sound the script starts and stops, such as music.", IsImported = true)]
+    public TagReference<SoundLoopingTag> SoundLooping { get; private set; }
+
+    /// <summary>What the script calls the looping sound, in the same way as a sound. Empty if there is none.</summary>
+    public string LoopingName => SoundLooping.Slot?.Path is string path && path.EndsWith(LoopingType, StringComparison.Ordinal)
+        ? path[..^LoopingType.Length]
+        : "";
+
     /// <summary>What the script calls the sound: its path without the type. Empty if there is none.</summary>
     public string SoundName => Sound.Slot?.Path is string path && path.EndsWith(SoundType, StringComparison.Ordinal)
         ? path[..^SoundType.Length]
@@ -739,6 +754,27 @@ public sealed class MachinePaletteEntry : TagStruct
     public TagReference<DeviceMachineTag> Machine { get; private set; }
 }
 
+[Flags]
+public enum DeviceGroupFlags
+{
+    None = 0,
+    /// <summary>Once it has changed, it stays as it is, whatever asks.</summary>
+    CanChangeOnlyOnce = 1 << 0,
+}
+
+/// <summary>A value from 0 to 1 that machines share. The fields are Halo's.</summary>
+public sealed class DeviceGroup : TagStruct
+{
+    [TagField("What scripts and machines call it.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("What it starts at, from 0 to 1.", Min = 0, Max = 1)]
+    public float InitialValue { get; private set; }
+
+    [TagField("Things to turn on.")]
+    public DeviceGroupFlags Flags { get; private set; }
+}
+
 /// <summary>How a machine starts out in a level. The names are Halo's.</summary>
 [Flags]
 public enum MachinePlacementFlags
@@ -767,6 +803,12 @@ public sealed class MachinePlacement : TagStruct, IObjectPlacement
 
     [TagField("How it starts out.")]
     public MachinePlacementFlags Flags { get; private set; }
+
+    [TagField("The device group it takes its power from, or -1 for none.", IndexOf = nameof(ScenarioTag.DeviceGroups))]
+    public int PowerGroup { get; private set; } = -1;
+
+    [TagField("The device group it takes its position from and gives it to, or -1 for none. A switch and a door that share one move together.", IndexOf = nameof(ScenarioTag.DeviceGroups))]
+    public int PositionGroup { get; private set; } = -1;
 
     [TagField("When it is left out of the level.")]
     public NotPlaced NotPlaced { get; private set; }

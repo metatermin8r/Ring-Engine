@@ -328,6 +328,55 @@ For a door, by the name it has in the level, with Halo's names and meanings:
 | `(device_set_power door 0)` | Sets its power at once |
 | `(device_get_power door)` | Its power, from 0 to 1 |
 | `(device_operates_automatically_set door false)` | Stops it opening by itself, or starts it again |
+| `(device_group_get gate)` | What a device group is at, from 0 to 1 |
+| `(device_group_set gate 1)` | Changes a device group. Every machine that takes its position from it heads there. False if it may no longer change |
+| `(device_group_set_immediate gate 1)` | The same, with every machine there at once |
+| `(device_group_change_only_once_more_set gate true)` | Says whether a group may change only once more and then never again |
+
+## Crouching
+
+A biped crouches for as long as its crouch button is held, which for a player is Left
+Ctrl or C. It takes `crouch_transition_time` to get down or up. Crouched:
+
+- it goes no faster than `crouch_speed`,
+- its eyes are at `crouching_eye_height`, so the player's view drops and shots start lower,
+- it is `crouching_height` tall to shots, blows and anyone looking for it, so what would
+  have hit its head goes over it and low cover hides it,
+- and it plays its character's `crouch` set of clips, as Halo names it.
+
+A biped with a `crouching_height` of 0 cannot crouch. One as tall crouched as standing is
+only slowed, as some of Halo's are. What a biped bumps into does not change: it cannot
+yet get under anything by crouching. Nobody crouches in a seat.
+
+Actors crouch when their `actor` tag says to: see [actors](actors.md).
+
+## Switches and device groups
+
+**A device group** is a value from 0 to 1 that machines share, as in Halo. A level lists
+them under `device_groups`, each with a name, what it starts at, and whether it can
+change only once. A placed machine can name two:
+
+- its `position_group`: it heads for whatever the group is at, and telling it where to
+  be tells the group, so everything else in the group follows. A door that takes its
+  position from a group does not open by itself.
+- its `power_group`: it has as much power as the group is at.
+
+**A switch** is a machine whose tag has a `control_type`, as Halo's controls do. A player
+standing within about two meters of one that has power is offered it, and E works it:
+
+| `control_type` | What a use does |
+|---|---|
+| `toggle_switch` | Sends it to the other end: open if it is shut, shut if it is open |
+| `on_button` | Opens it |
+| `off_button` | Shuts it |
+| `call_button` | Sends it to its `call_value` |
+
+So a switch and a door placed with the same `position_group` are a door worked by a
+switch, and a script can work the same door with `device_group_set`. A switch is solid
+and drawn whichever way it is thrown. Only a player uses one.
+
+In the [yard](levels.md), the gate behind where the player starts is worked by the
+switch beside it.
 
 ## How it works
 
@@ -364,7 +413,7 @@ Characters [fight back](actors.md) and take cover, and [move their limbs](animat
 and aim, flinch when they are hit, and leave a [body](#dying-and-bodies) when they die.
 Bodies are stiff: there are no ragdolls.
 There is a [vehicle](vehicles.md) to drive and fight from, for the player and for actors.
-There is no crouching, and actors do not melee. Of Halo's damage rules, shields that
-fail as they weaken, stun, parts that can be shot off and the screen's response to a hit
-are not built. Of Halo's devices there are only doors:
-no platforms, switches or lights.
+Nobody dives, and crouching does not get anyone under anything. Of Halo's damage rules,
+shields that fail as they weaken, stun, parts that can be shot off and the screen's
+response to a hit are not built. Of Halo's devices there are doors and switches:
+no platforms or lights.

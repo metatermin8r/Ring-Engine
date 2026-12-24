@@ -68,9 +68,11 @@ static Quaternion Point(Vector3 from, Vector3 to)
     return (upper, Quaternion.Concatenate(Point(elbow, hand), Quaternion.Inverse(upper)));
 }
 
-// Holding a rifle: the right hand by the chest, the left out along the barrel.
-Vector3 rightElbow = new(0.29f, 1.27f, -0.13f), rightHand = new(0.12f, 1.36f, -0.34f);
-Vector3 leftElbow = new(-0.2f, 1.3f, -0.24f), leftHand = new(0.03f, 1.38f, -0.5f);
+// Holding a rifle: the right hand in close at the middle of the chest, the left out along the barrel.
+// The rifle is held in that close so that the left arm is long enough to reach its fore-end. The forearm
+// points the way it always did, because the rifle points the way the right hand does.
+Vector3 rightElbow = new(0.17f, 1.31f, -0.01f), rightHand = new(0, 1.4f, -0.22f);
+Vector3 leftElbow = new(-0.26f, 1.27f, -0.2f), leftHand = new(-0.06f, 1.34f, -0.48f);
 Dictionary<string, Quaternion> Hold(Vector3? left = null, Vector3? leftAt = null)
 {
     (Quaternion ru, Quaternion rf) = Arm("r", rightElbow, rightHand);
@@ -229,6 +231,18 @@ var clips = new List<(string Name, int Frames, Func<float, (Dictionary<string, Q
         return (pose, lift);
     }),
     ("stand h-kill front gut", 16, part => Fall(part, 92, knees: 10, arms: 95)),
+
+    // Killed in the air: limp and spread until it lands, then down in a heap. Halo's names for the two.
+    ("stand rifle airborne-dead", 1, _ =>
+    {
+        var pose = Whole(new());
+        (pose["spine"], pose["head"]) = (Turn(12), Turn(14));
+        (pose["r upperarm"], pose["l upperarm"]) = (Turn(0, 0, 62), Turn(0, 0, -50));
+        (pose["r forearm"], pose["l forearm"]) = (Turn(-25), Turn(-40));
+        (pose["r thigh"], pose["r calf"], pose["l thigh"], pose["l calf"]) = (Turn(22), Turn(-38), Turn(-10), Turn(-24));
+        return (pose, 0);
+    }),
+    ("stand rifle landing-dead", 14, part => Fall(part, 90, knees: 45, arms: 70)),
     ("wave", 73, part =>
     {
         // The clips before this one are named for slots. This one is named for none, so only a script plays it.
@@ -240,6 +254,24 @@ var clips = new List<(string Name, int Frames, Func<float, (Dictionary<string, Q
         var pose = Whole(Hold(hand, Mix(leftElbow, new(-0.42f, 1.52f, -0.04f), up)));
         (pose["spine"], pose["head"]) = (Turn(-4 * up), Turn(0, 14 * up));
         return (pose, 0);
+    }),
+
+    // Crouched: down on bent knees, leaning over the rifle. As in Halo the set is called crouch.
+    ("crouch rifle idle", 61, part =>
+    {
+        var pose = Whole(Hold());
+        pose["spine"] = Turn(-12 + 1.2f * Wave(part));
+        (pose["r thigh"], pose["l thigh"]) = (Turn(72), Turn(48));
+        (pose["r calf"], pose["l calf"]) = (Turn(-118), Turn(-104));
+        return (pose, -0.42f);
+    }),
+    ("crouch rifle move-front", 23, part =>
+    {
+        var pose = Whole(Hold());
+        pose["spine"] = Turn(-14);
+        (pose["r thigh"], pose["l thigh"]) = (Turn(60 + 22 * Wave(part)), Turn(60 - 22 * Wave(part)));
+        (pose["r calf"], pose["l calf"]) = (Turn(-100 - 18 * Wave(part)), Turn(-100 + 18 * Wave(part)));
+        return (pose, -0.4f + 0.02f * MathF.Abs(Wave(part)));
     }),
 
     // In a vehicle. As in Halo, the clips for a seat are named for the seat's label, so these go with any

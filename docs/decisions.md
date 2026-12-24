@@ -29,7 +29,8 @@ which is shelved along with saved films until the developer brings them back.
   the cutscene ends. The world is then exactly as if it had been watched. If long
   cutscenes make skipping slow, that comes back to the developer.
 
-**Music around reverts.** Goes in [sound](sound.md).
+**Music around reverts.** **Built**: see [sound](sound.md#looping-sounds-and-music), but
+for ambience, which waits for sound environments.
 
 - What a script asked for is in the block: which looping sound, from which source,
   playing or stopping, the alternate flag, the volume scale and the tick it started.
@@ -126,7 +127,7 @@ exit spots in a fixed order, as in Halo: Combat Evolved.
   then carries on once it is clear.
 - Doors keep their rule: they wait half open and never shut on anyone.
 
-**Switches.** Goes in [sandbox](sandbox.md). A switch is a machine whose tag says the
+**Switches.** **Built**: see [sandbox](sandbox.md#switches-and-device-groups). A switch is a machine whose tag says the
 player can use it and what kind of control it is: toggle, on, off or call, as Halo:
 Combat Evolved's controls are. Using it sets its position. Device groups link it to
 doors and lifts, as in Halo. There is no separate control type.
@@ -305,9 +306,9 @@ line lasts, going by the length in the sound's tag, and sound tags are part of t
 like weapon tags. The simulation still never reads audio.
 
 **Allies.** Following, betrayal and bipeds that cannot die are **built**: see
-[encounters](encounters.md) and [actors](actors.md). Left: the vehicle parts, which wait
-for vehicles; crouching when in a friend's line of fire, which waits for crouching; and
-lines of speech for betrayal and forgiveness. What was decided:
+[encounters](encounters.md) and [actors](actors.md). So are crouching when in a friend's
+line of fire, the lines of speech for betrayal and forgiveness, and riding with the
+player. What was decided:
 
 - Following, as in Halo: Combat Evolved: an encounter follows a target, the nearest
   player, a unit or a squad, within a distance. Past it, squads move to positions whose
@@ -343,8 +344,7 @@ in this order, by how soon a first level needs them.
 2. Saving and game flow. **Built**: see [RingScript](ringscript.md).
 3. Sound. **Partly built**: see [sound](sound.md). A script starts a sound, reads its
    time left from the length in its tag, and stops it, and the scenario lists the sounds
-   its script names. Left: looping sounds, which fill the music request and need a
-   looping sound tag first.
+   its script names. Looping sounds and music are in too.
 4. The HUD. **Built**: see [RingScript](ringscript.md). Left out until there is
    something for them to act on: blinking a part, the motion sensor, navpoints for a
    team, moving the timer, flashing the help text, clearing messages, and the training

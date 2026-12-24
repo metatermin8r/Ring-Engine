@@ -115,6 +115,144 @@ public sealed class AllyTests : IDisposable
 
     private static AllegianceData FindAllegiance(World world) => world.Actors.Allegiances.All[0];
 
+    /// <summary>Runs some ticks and returns every line that was said in them, in order.</summary>
+    private static List<(DialogueSlot Slot, DatumHandle Speaker)> Listen(World world, int ticks)
+    {
+        // What a script or a test set off between ticks is waiting to be heard before the next tick clears it.
+        List<(DialogueSlot, DatumHandle)> heard = [];
+        Collect();
+        for (int i = 0; i < ticks; i++)
+        {
+            world.Update();
+            Collect();
+        }
+
+        return heard;
+
+        void Collect()
+        {
+            foreach (SpeechData line in world.Actors.Spoken)
+            {
+                heard.Add((line.Slot, line.Speaker));
+            }
+        }
+    }
+
+    // ---- What is said about it ----
+
+    [Fact]
+    public void FriendsSayWhenAPlayerHurtsThem_KillsOneOfThem_TurnsThemAndIsForgiven()
+    {
+        AddSquad("friends", "three", "friend", [new Vector3(0, 0, 0), new Vector3(2, 0, 0), new Vector3(4, 0, 0)]);
+        World world = Start(player: new Vector3(2, 0, 8), difficulty: Difficulty.Hard);
+        Listen(world, 30);
+        DatumHandle First(int index) => world.Evaluate($"(list_get (ai_actors friends) {index})").Value.AsHandle;
+        DatumHandle player = world.Player.Biped;
+
+        // Hurt, the one who was hurt says so.
+        DatumHandle hurt = First(0);
+        Hurt(world, hurt, player, 5);
+        Assert.Contains((DialogueSlot.HurtFriendPlayer, hurt), Listen(world, 2));
+
+        // One killed, a friend who saw it says so.
+        Listen(world, 200);
+        Hurt(world, hurt, player, 10_000);
+        List<(DialogueSlot Slot, DatumHandle Speaker)> heard = Listen(world, 2);
+        Assert.Contains(heard, line => line.Slot == DialogueSlot.FriendKilledByFriendlyPlayer && line.Speaker != hurt);
+        Assert.False(IsTrue(world, "(ai_allegiance_broken player ally)"));
+
+        // One more is one too many, and that is said in place of it.
+        Listen(world, 200);
+        Hurt(world, First(0), player, 10_000);
+        Assert.Contains(Listen(world, 2), line => line.Slot == DialogueSlot.FriendBetrayed);
+        Assert.True(IsTrue(world, "(ai_allegiance_broken player ally)"));
+
+        // Forgiven after ten seconds for two of them, the one who is left says so on seeing the player.
+        Assert.DoesNotContain(Listen(world, 560), line => line.Slot == DialogueSlot.Forgiven);
+        Assert.Contains(Listen(world, 120), line => line.Slot == DialogueSlot.Forgiven);
+        Assert.False(IsTrue(world, "(ai_allegiance_broken player ally)"));
+        Assert.DoesNotContain(Listen(world, 300), line => line.Slot == DialogueSlot.Forgiven);
+    }
+
+    [Fact]
+    public void ForgivenessIsNotSaid_UntilOneOfThemCanSeeThePlayer()
+    {
+        AddSquad("friends", "two", "friend", [new Vector3(0, 0, 0), new Vector3(2, 0, 0)]);
+        World world = Start(player: new Vector3(1, 0, 6));
+        Listen(world, 30);
+        Tell(world, "(ai_allegiance_break player ally)");
+        PutPlayer(world, new Vector3(40, 0, 45));
+
+        // Far away when they are forgiven, nobody says anything, however long it has been.
+        Assert.DoesNotContain(Listen(world, 600), line => line.Slot == DialogueSlot.Forgiven);
+        Assert.False(IsTrue(world, "(ai_allegiance_broken player ally)"));
+        PutPlayer(world, new Vector3(1, 0, 6));
+        Assert.Contains(Listen(world, 60), line => line.Slot == DialogueSlot.Forgiven);
+    }
+
+    // ---- What scripts can do to actors ----
+
+    [Fact]
+    public void ASilentKill_LeavesNoBodyAndNoWord()
+    {
+        AddSquad("yard", "loud", "guard", [new Vector3(0, 0, 0), new Vector3(2, 0, 0)]);
+        AddSquad("yard", "quiet", "guard", [new Vector3(10, 0, 0), new Vector3(12, 0, 0)]);
+        World world = Start();
+        Listen(world, 30);
+        int objects = world.Objects.Count;
+        Tell(world, "(ai_kill_silent yard/quiet)");
+        Assert.Empty(Listen(world, 30));
+        Assert.Equal(2, world.Evaluate("(ai_living_count yard)").Value.AsInteger);
+        Assert.Equal(objects - 2, world.Objects.Count);
+
+        // The usual kill has them say their last.
+        Tell(world, "(ai_kill yard/loud)");
+        Assert.Contains(Listen(world, 2), line => line.Slot == DialogueSlot.DeathViolent);
+    }
+
+    [Fact]
+    public void NothingAPlayfightingEncounterDoes_HurtsAnyone()
+    {
+        AddSquad("yard", "gate", "guard", [new Vector3(0, 0, 0)]);
+        World world = Start(player: new Vector3(0, 0, 4));
+        Listen(world, 10);
+        DatumHandle guard = world.Evaluate("(list_get (ai_actors yard) 0)").Value.AsHandle;
+        float before = world.Bipeds.Get(world.Player.Biped).Shield + world.Bipeds.Get(world.Player.Biped).Health;
+        Tell(world, "(ai_playfight yard/gate true)");
+        Hurt(world, world.Player.Biped, guard, 30);
+        Assert.Equal(before, world.Bipeds.Get(world.Player.Biped).Shield + world.Bipeds.Get(world.Player.Biped).Health);
+
+        // In earnest again, it does.
+        Tell(world, "(ai_playfight yard false)");
+        Hurt(world, world.Player.Biped, guard, 30);
+        Assert.True(world.Bipeds.Get(world.Player.Biped).Shield + world.Bipeds.Get(world.Player.Biped).Health < before);
+    }
+
+    [Fact]
+    public void AnActorToldToLookAtSomething_KeepsLookingAtIt_UntilToldToStop()
+    {
+        AddSquad("friends", "one", "friend", [new Vector3(0, 0, 0)]);
+        World world = Start(player: new Vector3(12, 0, 0));
+        Listen(world, 30);
+        DatumHandle friend = world.Evaluate("(list_get (ai_actors friends) 0)").Value.AsHandle;
+        Vector3 Facing() => Vector3.Transform(-Vector3.UnitZ, Quaternion.CreateFromYawPitchRoll(world.Bipeds.Get(friend).Yaw, 0, 0));
+        Assert.True(Facing().X < 0.5f);
+        Tell(world, "(ai_look_at_object (list_get (ai_actors friends) 0) (list_get (players) 0))");
+        Listen(world, 120);
+        Assert.True(Facing().X > 0.98f, $"It faces {Facing()}.");
+
+        // It follows them round.
+        PutPlayer(world, new Vector3(0, 0, 12));
+        Listen(world, 120);
+        Assert.True(Facing().Z > 0.98f, $"It faces {Facing()}.");
+
+        // Told to stop, it no longer does.
+        Tell(world, "(ai_stop_looking (list_get (ai_actors friends) 0))");
+        PutPlayer(world, new Vector3(-12, 0, 0));
+        Listen(world, 120);
+        Assert.True(Facing().X > -0.9f, $"It faces {Facing()}.");
+    }
+
     // ---- Sides ----
 
     [Fact]

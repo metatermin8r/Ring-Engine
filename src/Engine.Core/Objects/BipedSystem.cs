@@ -93,8 +93,32 @@ public sealed class BipedSystem
             ? rider.Vehicle
             : DatumHandle.None;
 
-    /// <summary>How far a biped's eyes are above its middle.</summary>
+    /// <summary>How far a biped's eyes are above its middle when it stands.</summary>
     public static float EyeOffset(BipedTag tag) => Math.Min(tag.EyeHeight, tag.Size.Y) - tag.Size.Y / 2;
+
+    /// <summary>How far a biped's eyes are above its middle now, which is lower the further it is crouched.</summary>
+    public static float FindEyeOffset(in BipedData biped, BipedTag tag) =>
+        EyeOffset(tag) + (Math.Min(tag.CrouchingEyeHeight, tag.EyeHeight) - tag.EyeHeight) * biped.Crouch;
+
+    /// <summary>How much of its standing height a biped is now, for what shots and blows land on: 1 standing, and less crouched.</summary>
+    public static float FindHeightShare(in BipedData biped, BipedTag tag) =>
+        tag.CrouchingHeight <= 0 || tag.Size.Y <= 0 ? 1 : 1 + (Math.Min(tag.CrouchingHeight / tag.Size.Y, 1) - 1) * biped.Crouch;
+
+    /// <summary>True for a biped that is crouched far enough to count as crouching, for its clips and for anyone asking.</summary>
+    public static bool IsCrouching(in BipedData biped) => biped.Crouch > 0.5f;
+
+    /// <summary>
+    /// Takes a biped down while its crouch button is held and back up when it is let
+    /// go, over its tag's transition time, as in Halo. Crouched, it is slower, its
+    /// eyes are lower and it is a smaller thing to hit. What it bumps into does
+    /// not change: it cannot yet get under anything by crouching.
+    /// </summary>
+    private static void UpdateCrouch(ref BipedData biped, BipedTag tag)
+    {
+        bool wants = (biped.Buttons & PlayerButtons.Crouch) != 0 && tag.CrouchingHeight > 0 && !biped.IsSeated;
+        float step = tag.CrouchTransitionTime > 0 ? EngineInfo.SecondsPerTick / tag.CrouchTransitionTime : 1;
+        biped.Crouch = Math.Clamp(biped.Crouch + (wants ? step : -step), 0, 1);
+    }
 
     /// <summary>Which way something looks, in radians.</summary>
     internal static (float Yaw, float Pitch) FindLook(Quaternion rotation)
@@ -394,7 +418,7 @@ public sealed class BipedSystem
         biped.IsSeated && _world.Objects.Exists(biped.Vehicle) && _world.Objects.GetDefinition(biped.Vehicle) is VehicleTag vehicle
         && (uint)(biped.Seat - 1) < (uint)vehicle.Seats.Count
             ? vehicle.Seats[biped.Seat - 1].Label
-            : AnimationGraphTag.Standing;
+            : IsCrouching(biped) ? AnimationGraphTag.Crouching : AnimationGraphTag.Standing;
 
     private string FindLabel(in BipedData biped) =>
         biped.Weapon.IsNone ? Unarmed : ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).Label;
@@ -433,14 +457,16 @@ public sealed class BipedSystem
         }
 
         biped.Velocity += hit.Push / tag.Mass;
-        if (hit.Amount <= 0 || (biped.Orders & BipedOrders.CannotTakeDamage) != 0)
+        if (hit.Amount <= 0 || (biped.Orders & BipedOrders.CannotTakeDamage) != 0 || _world.Actors.Squads.IsPlayfighting(hit.Attacker))
         {
+            // Nothing done by someone who is only playfighting hurts.
             return;
         }
 
         // The part that was hit. An explosion, or anything else that lands nowhere in particular, has a part of its own.
         float feet = _world.Objects.Get(handle).Position.Y - tag.Size.Y / 2;
-        BipedMaterial? part = hit.IsDirect ? tag.FindMaterial(hit.Point.Y - feet) : tag.FindIndirectMaterial();
+        // Crouched, its parts are as they are standing, only closer together.
+        BipedMaterial? part = hit.IsDirect ? tag.FindMaterial((hit.Point.Y - feet) / FindHeightShare(biped, tag)) : tag.FindIndirectMaterial();
         DamageEffectTag? effect = hit.Effect;
         bool isFriendly = hit.Team != Team.None && !_world.Actors.Allegiances.AreEnemies(hit.Team, biped.Team);
         (float mostHealth, float mostShield) = FindVitality(handle);
@@ -500,7 +526,7 @@ public sealed class BipedSystem
         biped.LastHurt = wasFelt ? _world.Tick : biped.LastHurt;
         if (wasFelt)
         {
-            _world.Actors.Allegiances.NoticeHarm(hit.Attacker, biped.Team, biped.Health <= 0, effect);
+            _world.Actors.Allegiances.NoticeHarm(hit.Attacker, handle, biped.Team, biped.Health <= 0, effect);
         }
 
         if (biped.Health > 0)
@@ -529,7 +555,8 @@ public sealed class BipedSystem
     private const float LeastHealthOfTheUndying = 0.01f;
 
     /// <summary>Kills a biped, whatever it is made of. Does nothing to one that is dead already.</summary>
-    internal void Kill(DatumHandle handle) => Die(handle, default, isHard: true);
+    /// <param name="isSilent">True for no sound, no clip and nobody taking notice: it is simply gone.</param>
+    internal void Kill(DatumHandle handle, bool isSilent = false) => Die(handle, default, isHard: true, isSilent);
 
     /// <summary>
     /// Ends a biped. As in Halo it stays in the level as a body, playing the clip
@@ -538,7 +565,7 @@ public sealed class BipedSystem
     /// </summary>
     /// <param name="hit">What did it, which picks the clip: where it landed, and from which side.</param>
     /// <param name="isHard">True for a blow that would throw it, and not just drop it.</param>
-    private void Die(DatumHandle handle, in DamageHit hit, bool isHard)
+    private void Die(DatumHandle handle, in DamageHit hit, bool isHard, bool isSilent = false)
     {
         DatumHandle details = _world.Objects.Get(handle).Details;
         ref BipedData biped = ref Pool.Get(details);
@@ -556,6 +583,15 @@ public sealed class BipedSystem
         var tag = (BipedTag)_world.Objects.GetDefinition(handle);
         DatumHandle attacker = hit.Attacker;
         biped.Health = 0;
+        if (isSilent)
+        {
+            // Nothing is said or shown, and nobody is told. What it carried is left where it stood.
+            Drop(ref biped, biped.Weapon, Vector3.Zero);
+            Drop(ref biped, biped.SpareWeapon, Vector3.Zero);
+            _world.Objects.Destroy(handle);
+            return;
+        }
+
         _world.Actors.Speech.Say(handle, isHard ? DialogueSlot.DeathViolent : DialogueSlot.DeathQuiet);
         if (attacker != handle && _world.Objects.Exists(attacker) && _world.Objects.Get(attacker).Type == ObjectType.Biped
             && _world.Actors.Allegiances.AreEnemies(biped.Team, Get(attacker).Team))
@@ -568,7 +604,10 @@ public sealed class BipedSystem
         Drop(ref biped, biped.SpareWeapon, Vector3.Zero);
         _world.Effects.Create(tag.DeathEffect.Slot, position, Vector3.UnitY);
         _world.Actors.NoticeDeath(handle);
-        int clip = FindDeathClip(biped, tag, hit, isHard);
+
+        // Killed in the air, it falls as a body does, if its character has a clip for that, and lies down when it lands.
+        int clip = biped.IsOnGround == 0 && !biped.IsSeated ? FindBodyClip(tag, AnimationAction.AirborneDead) : -1;
+        clip = clip >= 0 ? clip : FindDeathClip(biped, tag, hit, isHard);
         if (clip < 0)
         {
             // With nothing to lie down by, it would be left standing.
@@ -619,6 +658,10 @@ public sealed class BipedSystem
     }
 
     /// <summary>The clip a biped dies with, or -1 if its character has none.</summary>
+    /// <summary>A clip of a character's for a body, from its first set of clips for standing, since a body holds nothing. -1 if it has none.</summary>
+    private static int FindBodyClip(BipedTag tag, AnimationAction action) =>
+        tag.AnimationGraph.Tag is AnimationGraphTag graph ? graph.FindExactly(AnimationGraphTag.Standing, "", action) : -1;
+
     private int FindDeathClip(in BipedData biped, BipedTag tag, in DamageHit hit, bool isHard) =>
         FindDamageClip(biped, tag, hit, isHard ? DamageKind.HardKill : DamageKind.SoftKill);
 
@@ -677,7 +720,7 @@ public sealed class BipedSystem
     internal void Seat(DatumHandle handle, DatumHandle vehicle, int seat)
     {
         ref BipedData biped = ref Pool.Get(_world.Objects.Get(handle).Details);
-        (biped.Vehicle, biped.Seat) = (vehicle, seat + 1);
+        (biped.Vehicle, biped.Seat, biped.Crouch) = (vehicle, seat + 1, 0);
         (biped.MeleeHit, biped.MeleeEnd, biped.MeleeTarget) = (0, 0, DatumHandle.None);
         if (!biped.Weapon.IsNone)
         {
@@ -758,7 +801,7 @@ public sealed class BipedSystem
         if (isPlayer)
         {
             ref HudData hud = ref _world.State.Hud;
-            (hud.ActionWeapon, hud.ActionVehicle, hud.ActionSeat) = (DatumHandle.None, biped.Vehicle, HudData.GetOut);
+            (hud.ActionWeapon, hud.ActionVehicle, hud.ActionSeat, hud.ActionDevice) = (DatumHandle.None, biped.Vehicle, HudData.GetOut, DatumHandle.None);
         }
 
         if (IsPressed(biped, PlayerButtons.PickUp))
@@ -823,6 +866,14 @@ public sealed class BipedSystem
         if (biped.IsAtRest == 0)
         {
             Move(ref biped, tag);
+            if (biped.IsOnGround != 0 && biped.Animation > 0 && biped.Animation - 1 == FindBodyClip(tag, AnimationAction.AirborneDead)
+                && FindBodyClip(tag, AnimationAction.LandingDead) is >= 0 and int landing)
+            {
+                // One that died in the air has come down.
+                (biped.LastAnimation, biped.LastAnimationStart) = (biped.Animation, biped.AnimationStart);
+                (biped.Animation, biped.AnimationStart) = (landing + 1, _world.Tick);
+            }
+
             if (biped.IsOnGround != 0 && new Vector2(biped.Velocity.X, biped.Velocity.Z).Length() < SlowestMove)
             {
                 // Nothing runs into it from now on, and nothing moves it.
@@ -920,7 +971,8 @@ public sealed class BipedSystem
         bool isRecovering = biped.Landing == Landing.Hard && _world.Tick < biped.LandingEnd;
 
         // Speed up, slow down or turn towards where it wants to go. A melee can pull it towards someone.
-        Vector2 move = (isRecovering ? Vector2.Zero : biped.Move) * tag.RunSpeed;
+        UpdateCrouch(ref biped, tag);
+        Vector2 move = (isRecovering ? Vector2.Zero : biped.Move) * (tag.RunSpeed + (Math.Min(tag.CrouchSpeed, tag.RunSpeed) - tag.RunSpeed) * biped.Crouch);
         Vector3 wanted = isRecovering ? Vector3.Zero : FindLunge(biped, tag) ?? Vector3.Transform(
             new Vector3(move.X, 0, -move.Y), Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0));
         Vector3 walking = biped.Velocity - ground;
@@ -1085,10 +1137,15 @@ public sealed class BipedSystem
             DatumHandle inReach = FindWeaponInReach(biped);
             int seat = _world.Vehicles.FindSeatInReach(biped.Object, out DatumHandle vehicle);
             DatumHandle overturned = inReach.IsNone && seat < 0 ? FindVehicleToRight(biped) : DatumHandle.None;
+
+            // And failing all of those, a switch. Only a player works one, as in Halo.
+            DatumHandle control = isPlayer && inReach.IsNone && seat < 0 && overturned.IsNone
+                ? _world.Devices.FindControlInReach(biped.Object) : DatumHandle.None;
             if (isPlayer)
             {
                 ref HudData hud = ref _world.State.Hud;
                 hud.ActionWeapon = inReach;
+                hud.ActionDevice = control;
                 (hud.ActionVehicle, hud.ActionSeat) = !inReach.IsNone ? (DatumHandle.None, 0)
                     : seat >= 0 ? (vehicle, seat + 1)
                     : (overturned, overturned.IsNone ? 0 : HudData.TurnOver);
@@ -1109,6 +1166,10 @@ public sealed class BipedSystem
                 else if (!overturned.IsNone)
                 {
                     _world.Vehicles.StartRighting(overturned);
+                }
+                else if (!control.IsNone)
+                {
+                    _world.Devices.Use(control);
                 }
             }
         }
@@ -1292,6 +1353,19 @@ public sealed class BipedSystem
 
         PlayOver(ref biped, tag, AnimationAction.Melee);
         return true;
+    }
+
+    /// <summary>
+    /// How far in front of it a biped's melee reaches, or 0 if it cannot melee now:
+    /// it has nothing to strike with, it is in a seat, or its hands are busy with one.
+    /// </summary>
+    internal float FindMeleeReach(DatumHandle handle)
+    {
+        BipedData biped = Get(handle);
+        var tag = (BipedTag)_world.Objects.GetDefinition(handle);
+        return biped.IsDead || biped.IsSeated || _world.Tick < biped.MeleeEnd || FindMeleeDamage(biped, tag) is null
+            ? 0
+            : (FindWeaponTag(biped) ?? BareHands).DamagePyramidDepth;
     }
 
     private WeaponTag? FindWeaponTag(in BipedData biped) =>
@@ -1594,7 +1668,7 @@ public sealed class BipedSystem
     }
 
     private Vector3 FindEye(in BipedData biped, BipedTag tag) =>
-        _world.Objects.Get(biped.Object).Position + new Vector3(0, EyeOffset(tag), 0);
+        _world.Objects.Get(biped.Object).Position + new Vector3(0, FindEyeOffset(biped, tag), 0);
 
     /// <summary>True only on the tick a button goes down.</summary>
     private static bool IsPressed(in BipedData biped, PlayerButtons button) =>

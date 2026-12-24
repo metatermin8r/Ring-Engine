@@ -1,0 +1,21 @@
+{
+  "tag": "device_machine",
+  "version": 1,
+  "model": null,
+  "shape": "box",
+  "size": [0.35, 1.1, 0.35],
+  "color": [0.9, 0.55, 0.15],
+  "animation_graph": null,
+  "machine_type": "door",
+  "machine_flags": [],
+  "control_type": "toggle_switch",
+  "call_value": 1,
+  "position_transition_time": 0.3,
+  "position_acceleration_time": 0.05,
+  "automatic_activation_radius": 0,
+  "door_open_time": 0,
+  "open": "effects/weapon_ready.effect",
+  "close": "effects/weapon_ready.effect",
+  "opened": null,
+  "closed": null
+}

@@ -42,6 +42,18 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("How far its eyes are from the ground.", Unit = "m", Min = 0.1f, Max = 10)]
     public float EyeHeight { get; private set; } = 1.7f;
 
+    [TagField("How tall it is crouched, for what shots and blows land on. 0 for one that cannot crouch. As tall as it stands for one that crouching only slows, as in Halo.", Unit = "m", Min = 0, Max = 10)]
+    public float CrouchingHeight { get; private set; } = 1.3f;
+
+    [TagField("How far its eyes are from the ground when it is crouched.", Unit = "m", Min = 0.1f, Max = 10)]
+    public float CrouchingEyeHeight { get; private set; } = 1.15f;
+
+    [TagField("Top speed crouched.", Unit = "m/s", Min = 0, Max = 30)]
+    public float CrouchSpeed { get; private set; } = 2.2f;
+
+    [TagField("How long it takes to get down, or back up.", Unit = "s", Min = 0, Max = 10)]
+    public float CrouchTransitionTime { get; private set; } = 0.2f;
+
     [TagField("How heavy it is. Heavier bipeds are pushed around less.", Unit = "kg", Min = 1, Max = 10_000)]
     public float Mass { get; private set; } = 90;
 
