@@ -309,15 +309,19 @@ public sealed class DeviceSystem
 
     /// <summary>Works a switch as its tag says: the other way, on, off, or to its call value.</summary>
     /// <returns>False if that is not a switch, or it has no power.</returns>
-    internal bool Use(DatumHandle handle)
+    internal bool Use(DatumHandle handle) =>
+        FindUseResult(handle) is float wanted && SetPosition(handle, wanted, isImmediate: false);
+
+    /// <summary>Where using a switch would send it, and so everything that shares its position. Nothing if it is not a switch, or has no power.</summary>
+    internal float? FindUseResult(DatumHandle handle)
     {
         if (!IsDevice(handle) || Get(handle).Power <= 0)
         {
-            return false;
+            return null;
         }
 
         var tag = (DeviceMachineTag)_world.Objects.GetDefinition(handle);
-        float? position = tag.ControlType switch
+        return tag.ControlType switch
         {
             ControlType.ToggleSwitch => Get(handle).DesiredPosition >= 0.5f ? 0 : 1,
             ControlType.OnButton => 1,
@@ -325,7 +329,79 @@ public sealed class DeviceSystem
             ControlType.CallButton => tag.CallValue,
             _ => null,
         };
-        return position is float wanted && SetPosition(handle, wanted, isImmediate: false);
+    }
+
+    /// <summary>How near a switch someone has to be to use it, from their middle to its own.</summary>
+    internal const float UseReach = UseDistance;
+
+    /// <summary>
+    /// The nearest switch that would send a machine where someone wants it: one that
+    /// shares its position, has power, and whose use gives that position. None if
+    /// there is none within reach.
+    /// </summary>
+    /// <param name="wanted">0 for shut or 1 for open.</param>
+    /// <param name="from">Where they are, by their middle.</param>
+    /// <param name="within">How far off a switch may be.</param>
+    internal DatumHandle FindSwitch(DatumHandle machine, float wanted, Vector3 from, float within)
+    {
+        int group = FindGroups(machine).Position;
+        DatumHandle nearest = DatumHandle.None;
+        foreach (DatumHandle details in Pool)
+        {
+            DatumHandle other = Pool.Get(details).Object;
+            if (group < 0 || other == machine || FindGroups(other).Position != group || FindUseResult(other) is not float result
+                || (result >= 0.5f) != (wanted >= 0.5f))
+            {
+                continue;
+            }
+
+            float distance = Vector3.Distance(from, _world.Objects.Get(other).Position);
+            if (distance < within)
+            {
+                (nearest, within) = (other, distance);
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>Lists every switch that would send a machine where someone wants it, as <see cref="FindSwitch"/> finds the nearest. Returns how many.</summary>
+    internal int ListSwitches(DatumHandle machine, float wanted, Span<DatumHandle> switches)
+    {
+        int group = FindGroups(machine).Position;
+        int count = 0;
+        foreach (DatumHandle details in Pool)
+        {
+            DatumHandle other = Pool.Get(details).Object;
+            if (group >= 0 && count < switches.Length && other != machine && FindGroups(other).Position == group
+                && FindUseResult(other) is float result && (result >= 0.5f) == (wanted >= 0.5f))
+            {
+                switches[count++] = other;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Lists the shut doors that are in the way of pathfinding and that a switch would
+    /// open: each shares its position with a group and is heading for shut. Returns how many.
+    /// </summary>
+    internal int ListSwitchedDoors(Span<DatumHandle> doors)
+    {
+        int count = 0;
+        foreach (DatumHandle details in Pool)
+        {
+            ref readonly DeviceData device = ref Pool.Get(details);
+            var tag = (DeviceMachineTag)_world.Objects.GetDefinition(device.Object);
+            if (count < doors.Length && tag.MachineType == MachineType.Door && device.IsSolid != 0 && device.DesiredPosition < 0.5f
+                && (tag.MachineFlags & MachineFlags.PathfindingObstacle) != 0 && FindGroups(device.Object).Position >= 0)
+            {
+                doors[count++] = device.Object;
+            }
+        }
+
+        return count;
     }
 
     /// <returns>False if that is not a machine.</returns>

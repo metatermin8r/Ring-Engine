@@ -70,6 +70,15 @@ public struct WalkData
     internal int RideStart;
     internal float RideTo;
 
+    /// <summary>
+    /// The switch it is on its way to, to open a door that is in its way, and the door.
+    /// Once it has used the switch, only the door is left, and it waits for that to
+    /// open, from the tick it used the switch.
+    /// </summary>
+    internal DatumHandle Errand;
+    internal DatumHandle ErrandDoor;
+    internal int ErrandStart;
+
     /// <summary>1 if someone else decides which way it faces, such as an actor that is shooting.</summary>
     internal int KeepsFacing;
 

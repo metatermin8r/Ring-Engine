@@ -427,7 +427,9 @@ standing within about two meters of one that has power is offered it, and E work
 
 So a switch and a door placed with the same `position_group` are a door worked by a
 switch, and a script can work the same door with `device_group_set`. A switch is solid
-and drawn whichever way it is thrown. Only a player uses one.
+and drawn whichever way it is thrown. Characters use one for two things only: to
+[send for or send a lift](navigation.md#lifts), and to
+[open a gate](navigation.md#gates-that-a-switch-opens) that is the only way through.
 
 In the [yard](levels.md), the gate behind where the player starts is worked by the
 switch beside it.

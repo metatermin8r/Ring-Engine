@@ -7,6 +7,7 @@
 ; Once you are driving, raiders turn up on the platform across the yard.
 (script startup yard
   (sound_looping_start "sound/music/yard" none 0.5)
+  (ai_follow_target_players crew)
   (ai_vehicle_enterable_distance buggy 20)
   (ai_vehicle_enterable_actors buggy crew)
   (ai_go_to_vehicle patrol patrol_buggy "driver")
@@ -17,8 +18,9 @@
 ; The gate behind where you start is worked by the switch beside it: the two share the device group "gate".
 ; Further along is a lift up to a lookout, worked the same way by the switch at its corner, through the
 ; group "lift". Stand on the lift to use the switch. It goes back down by itself four seconds after it
-; gets to the top, which is its tag's doing, and there is a second switch up there. Type (up) or (down)
-; in the console to send one of your friends, who takes the lift by itself.
+; gets to the top, which is its tag's doing, and there is a second switch up there. Your friends keep up
+; with you, so they come up by the lift when you are on the lookout, and press its switches themselves.
+; Type (up) or (down) in the console to send one of them.
 (script static void up
   (biped_walk_to (list_get (ai_actors crew) 0) -19 4.3 21))
 

@@ -175,10 +175,10 @@
           "respawn_max_actors": 0,
           "respawn_total": 0,
           "respawn_delay": [0, 0],
-          "attacking": [],
+          "attacking": ["a", "b"],
           "attacking_search": [],
           "attacking_guard": [],
-          "defending": [],
+          "defending": ["a", "b"],
           "defending_search": [],
           "defending_guard": [],
           "starting_locations": [
@@ -197,7 +197,36 @@
         }
       ],
       "platoons": [],
-      "firing_positions": []
+      "firing_positions": [
+        {
+          "position": [-4, 0, 18],
+          "group_index": "a"
+        },
+        {
+          "position": [-1, 0, 17.5],
+          "group_index": "a"
+        },
+        {
+          "position": [-6, 0, 21.5],
+          "group_index": "a"
+        },
+        {
+          "position": [-8.5, 0, 19.5],
+          "group_index": "a"
+        },
+        {
+          "position": [-18.5, 4.3, 20.8],
+          "group_index": "b"
+        },
+        {
+          "position": [-20, 4.3, 22.6],
+          "group_index": "b"
+        },
+        {
+          "position": [-18, 4.3, 23.6],
+          "group_index": "b"
+        }
+      ]
     },
     {
       "name": "patrol",
@@ -434,5 +463,5 @@
     }
   ],
   "script_source": "levels/yard.rsc",
-  "script": "; Runs the yard, a level to drive and fight in.\n; After changing this file, run: Tool import-script data/levels/yard.rsc levels/yard\n\n; Your two friends may ride with you: they get in once you are driving, one at the gun and\n; one beside you, and out when you get out. Two more take the second buggy, one to drive\n; the rounds their squad is given and one at its gun.\n; Once you are driving, raiders turn up on the platform across the yard.\n(script startup yard\n  (sound_looping_start \"sound/music/yard\" none 0.5)\n  (ai_vehicle_enterable_distance buggy 20)\n  (ai_vehicle_enterable_actors buggy crew)\n  (ai_go_to_vehicle patrol patrol_buggy \"driver\")\n  (ai_go_to_vehicle patrol patrol_buggy \"gunner\")\n  (sleep_until (vehicle_test_seat_list buggy \"driver\" (players)) 15)\n  (ai_place raiders))\n\n; The gate behind where you start is worked by the switch beside it: the two share the device group \"gate\".\n; Further along is a lift up to a lookout, worked the same way by the switch at its corner, through the\n; group \"lift\". Stand on the lift to use the switch. It goes back down by itself four seconds after it\n; gets to the top, which is its tag's doing, and there is a second switch up there. Type (up) or (down)\n; in the console to send one of your friends, who takes the lift by itself.\n(script static void up\n  (biped_walk_to (list_get (ai_actors crew) 0) -19 4.3 21))\n\n(script static void down\n  (biped_walk_to (list_get (ai_actors crew) 0) -6 0 20))\n\n; Type (quiet) in the console to stop the music, which plays its end.\n(script static void quiet\n  (sound_looping_stop \"sound/music/yard\"))\n\n; Type (everyone_out) in the console to empty both buggies.\n(script static void everyone_out\n  (ai_exit_vehicle crew)\n  (ai_exit_vehicle patrol)\n  (vehicle_unload buggy \"\"))\n"
+  "script": "; Runs the yard, a level to drive and fight in.\n; After changing this file, run: Tool import-script data/levels/yard.rsc levels/yard\n\n; Your two friends may ride with you: they get in once you are driving, one at the gun and\n; one beside you, and out when you get out. Two more take the second buggy, one to drive\n; the rounds their squad is given and one at its gun.\n; Once you are driving, raiders turn up on the platform across the yard.\n(script startup yard\n  (sound_looping_start \"sound/music/yard\" none 0.5)\n  (ai_follow_target_players crew)\n  (ai_vehicle_enterable_distance buggy 20)\n  (ai_vehicle_enterable_actors buggy crew)\n  (ai_go_to_vehicle patrol patrol_buggy \"driver\")\n  (ai_go_to_vehicle patrol patrol_buggy \"gunner\")\n  (sleep_until (vehicle_test_seat_list buggy \"driver\" (players)) 15)\n  (ai_place raiders))\n\n; The gate behind where you start is worked by the switch beside it: the two share the device group \"gate\".\n; Further along is a lift up to a lookout, worked the same way by the switch at its corner, through the\n; group \"lift\". Stand on the lift to use the switch. It goes back down by itself four seconds after it\n; gets to the top, which is its tag's doing, and there is a second switch up there. Your friends keep up\n; with you, so they come up by the lift when you are on the lookout, and press its switches themselves.\n; Type (up) or (down) in the console to send one of them.\n(script static void up\n  (biped_walk_to (list_get (ai_actors crew) 0) -19 4.3 21))\n\n(script static void down\n  (biped_walk_to (list_get (ai_actors crew) 0) -6 0 20))\n\n; Type (quiet) in the console to stop the music, which plays its end.\n(script static void quiet\n  (sound_looping_stop \"sound/music/yard\"))\n\n; Type (everyone_out) in the console to empty both buggies.\n(script static void everyone_out\n  (ai_exit_vehicle crew)\n  (ai_exit_vehicle patrol)\n  (vehicle_unload buggy \"\"))\n"
 }

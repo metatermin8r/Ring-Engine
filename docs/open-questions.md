@@ -599,14 +599,27 @@ constitution if it needs it, then delete the entry here.
   - *Firing positions take a lift's frame by where they are placed,* as in Halo 2, with
     no field. Move positions do too. Starting locations are kept on a lift only by the
     actor's post. Ring has lettered groups, not areas, so nothing was done for areas.
-  - *Not done.* Friends keeping near the player do not follow up a lift. Nobody fights
-    from a lift's deck by choice. A vehicle's driver does not take one. The vehicle
-    early-mover flag still waits for dropships.
-  - *Found on the way, not fixed.* Someone walking exactly along the edge between two
-    pieces of the navmesh can be given a corner past where they are going, and walk
-    there and back. It is in the corner finding, it is older than lifts, and levels
-    that are not perfectly square to their floor do not show it.
-  - *The state block* is 1,137 KB and its version is 34.
+  - *Not done.* Nobody fights from a lift's deck by choice. A vehicle's driver does not
+    take one. The vehicle early-mover flag still waits for dropships.
+  - *The state block* was 1,137 KB at version 34.
+
+- **Review of switches for characters, and two fixes.** Made without the developer.
+  - *Characters use switches,* which Halo's never do, so the rules are ours. For a
+    lift: a switch that would do it, within 5 m, is used in place of sending the lift
+    directly, and with none the lift is still sent directly. For a gate: only one
+    marked `pathfinding_obstacle`, only when there is no other way at all, and by
+    anyone on foot, friend or enemy. Is "anyone" right, or should a tag say who may?
+  - *A switch with no power stops a gate being opened, but not a lift being sent for.*
+    A lift is locked by taking its own power. Should a switch without power lock its
+    lift too?
+  - *Friends follow up a lift.* No code was needed: following goes by firing positions,
+    and the yard's friends had none. They now have four on the ground and three on the
+    lookout, and the yard's script tells them to follow.
+  - *The navmesh seam fix.* A goal up to 2 mm outside the view from the last corner is
+    walked straight to. Before, a goal on the line between two pieces could add a
+    corner past it. No other test changed. Whether paths in the three levels changed was
+    not compared.
+  - *The state block* is 1,138 KB and its version is 35.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

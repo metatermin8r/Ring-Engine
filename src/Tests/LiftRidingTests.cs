@@ -35,10 +35,27 @@ public sealed class LiftRidingTests : IDisposable
         _level.Write("soldier.actor_variant", """
             { "tag": "actor_variant", "version": 1, "actor_definition": "mind.actor", "unit": "soldier.biped", "flags": ["cannot_use_ranged_weapons"] }
             """);
+        _level.Write("button.device_machine", """
+            { "tag": "device_machine", "version": 1, "size": [0.35, 1.1, 0.35], "control_type": "toggle_switch", "position_transition_time": 0.2 }
+            """);
+        _level.Write("gate.device_machine", """
+            {
+              "tag": "device_machine", "version": 1, "size": [2.4, 2.6, 0.2], "position_transition_time": 0.5,
+              "machine_flags": ["pathfinding_obstacle", "but_not_when_open"]
+            }
+            """);
+        _level.Write("long.scenery", """{ "tag": "scenery", "version": 1, "size": [1, 4, 48] }""");
         _level.AddFloor();
     }
 
     public void Dispose() => _level.Dispose();
+
+    /// <summary>Places a switch that shares the first device group, which the test must have added.</summary>
+    private void PlaceSwitch(string name, Vector3 feet)
+    {
+        int index = _level.Place("machines", "button.device_machine", feet + new Vector3(0, 0.55f, 0), name);
+        _level.SetElement("machines", index, "position_group", 0);
+    }
 
     private void Write(string name, string flags, string extra) => _level.Write(name + ".device_machine", $$"""
         {
@@ -54,6 +71,11 @@ public sealed class LiftRidingTests : IDisposable
     {
         int index = _level.Place("machines", kind + ".device_machine", new Vector3(0, 0.2f, 0), "lift");
         _level.SetElement("machines", index, "flags", startsOpen ? MachinePlacementFlags.InitiallyOpen : MachinePlacementFlags.None);
+        if (((ScenarioTag)_level.FindTag("level.scenario").Tag).DeviceGroups.Count > 0)
+        {
+            _level.SetElement("machines", index, "position_group", 0);
+        }
+
         if (hasBlock)
         {
             _level.Place("scenery", "block.scenery", new Vector3(4.5f, Top / 2, 0), "block");
@@ -169,6 +191,21 @@ public sealed class LiftRidingTests : IDisposable
     }
 
     [Fact]
+    public void SomeoneWalkingAlongWhereTwoPiecesOfTheMeshMeet_GoesStraightToTheLift_NotPastItAndBack()
+    {
+        // The level is square to its floor, so pieces of the mesh meet along the line through its middle, and the
+        // walker, the lift and the place beside it are all on that line. The place is a hair to one side of it.
+        (World world, _, _) = Start("lift", startsOpen: true, walkers: new Vector3(-6, 0, 0));
+        DatumHandle walker = Walker(world, 0);
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(5.5f, Top, 1)));
+        Run(world, 2);
+        WalkData walk = world.Navigation.Get(walker);
+        Assert.Equal(3, walk.CornerCount);
+        Assert.NotEqual(0, walk.Corners[0].Lift);
+        Assert.True(world.At(walk.Corners[0].Position).X < -1.5f, $"The first corner is at {world.At(walk.Corners[0].Position)}.");
+    }
+
+    [Fact]
     public void SomeoneUpTop_TakesTheLiftDown()
     {
         (World world, DatumHandle lift, _) = Start("lift", walkers: new Vector3(5.5f, Top, 1));
@@ -226,6 +263,153 @@ public sealed class LiftRidingTests : IDisposable
 
         Assert.True(world.TryRestore(snapshot));
         SteadyState.AssertNoAllocation(() => Run(world, 20));
+    }
+
+    // ---- Switches ----
+
+    [Fact]
+    public void SomeoneWhoFindsTheLiftAway_GoesAndPressesItsSwitch_IfOneIsAFewStepsOff()
+    {
+        _level.AddElement("device_groups", ("name", "ride"), ("initial_value", 1f));
+        PlaceSwitch("call", new Vector3(-3, 0, 4));
+        (World world, DatumHandle lift, _) = Start("lift", startsOpen: true, walkers: new Vector3(-6, 0, 0.9f));
+        DatumHandle walker = Walker(world, 0);
+        DatumHandle call = _level.FindHandle(world, "call");
+        Assert.Equal(1, world.Devices.Get(lift).Position);
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(5.5f, Top, 1)));
+
+        // The lift stays where it is until the walker is at the switch. Standing by the lift does not bring it.
+        float nearestWhenSent = float.MaxValue;
+        for (int i = 0; i < 1800 && world.Navigation.Get(walker).State == WalkState.Walking; i++)
+        {
+            bool wasSent = world.Devices.Get(lift).DesiredPosition == 0;
+            world.Update();
+            if (!wasSent && world.Devices.Get(lift).DesiredPosition == 0)
+            {
+                nearestWhenSent = Vector3.Distance(world.Objects.Get(walker).Position, world.Objects.Get(call).Position);
+            }
+        }
+
+        Assert.InRange(nearestWhenSent, 0, DeviceSystem.UseReach + 0.1f);
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(walker).State);
+        Assert.Equal(Top, Feet(world, walker).Y, 1);
+    }
+
+    [Fact]
+    public void SomeoneOnALiftWithASwitchBesideIt_StandsWhereTheyCanReachIt_ToSendTheLift()
+    {
+        _level.AddElement("device_groups", ("name", "ride"), ("initial_value", 0f));
+        PlaceSwitch("send", new Vector3(-0.6f, 0, 1.9f));
+        (World world, DatumHandle lift, _) = Start("lift", walkers: new Vector3(-6, 0, 0.9f));
+        DatumHandle walker = Walker(world, 0);
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(5.5f, Top, 1)));
+        Vector3 whenSent = default;
+        for (int i = 0; i < 1500 && world.Navigation.Get(walker).State == WalkState.Walking; i++)
+        {
+            bool wasSent = world.Devices.Get(lift).DesiredPosition == 1;
+            world.Update();
+            if (!wasSent && world.Devices.Get(lift).DesiredPosition == 1)
+            {
+                whenSent = Feet(world, walker);
+            }
+        }
+
+        // It set off with the walker at the edge nearest the switch, not in the middle.
+        Assert.True(Vector3.Distance(whenSent with { Y = 0 }, new Vector3(-0.6f, 0, 1.05f)) < 0.7f, $"It was at {whenSent}.");
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(walker).State);
+        Assert.Equal(Top, Feet(world, walker).Y, 1);
+    }
+
+    /// <summary>A wall right across the level with one doorway, a gate in it that only a switch opens, and a walker on the near side.</summary>
+    /// <param name="switchAt">Where the switch stands.</param>
+    private (World World, DatumHandle Walker, DatumHandle Gate) StartAtGate(Vector3 switchAt)
+    {
+        _level.AddElement("device_groups", ("name", "gate"), ("initial_value", 0f));
+        _level.Place("scenery", "long.scenery", new Vector3(0, 2, -25.4f));
+        _level.Place("scenery", "long.scenery", new Vector3(0, 2, 25.4f));
+        int index = _level.Place("machines", "gate.device_machine", new Vector3(0, 1.3f, 0), "gate", new Vector3(90, 0, 0));
+        _level.SetElement("machines", index, "position_group", 0);
+        PlaceSwitch("opener", switchAt);
+        _level.AddSquad("friends", "walker0", "soldier.actor_variant", [(new Vector3(-6, HalfHeight, 0.9f), 0f)]);
+        Assert.Empty(_level.GeneratePathfinding());
+        _level.SetPlayer("player.biped", new Vector3(-20, 0, -20));
+        World world = _level.Start();
+        Run(world, 30);
+        return (world, Walker(world, 0), _level.FindHandle(world, "gate"));
+    }
+
+    [Fact]
+    public void SomeoneWhoseOnlyWayIsThroughAShutGate_GoesToItsSwitch_OpensIt_AndGoesThrough()
+    {
+        (World world, DatumHandle walker, DatumHandle gate) = StartAtGate(new Vector3(-3, 0, 5));
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(6, 0, 0)));
+        bool wentToSwitch = false;
+        for (int i = 0; i < 1500 && world.Navigation.Get(walker).State == WalkState.Walking; i++)
+        {
+            world.Update();
+            wentToSwitch |= Vector3.Distance(Feet(world, walker), new Vector3(-3, 0, 5)) < 2;
+        }
+
+        Assert.True(wentToSwitch);
+        Assert.Equal(1, world.Devices.Get(gate).Position);
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(walker).State);
+        Assert.True(Vector3.Distance(Feet(world, walker), new Vector3(6, 0, 0)) < 0.5f, $"It is at {Feet(world, walker)}.");
+    }
+
+    [Fact]
+    public void SomeoneWhoCannotGetToTheSwitch_StopsAtTheGate_AndItStaysShut()
+    {
+        (World world, DatumHandle walker, DatumHandle gate) = StartAtGate(new Vector3(3, 0, 5));
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(6, 0, 0)));
+        RunUntilDone(world, walker, 1500);
+        Assert.Equal(WalkState.GaveUp, world.Navigation.Get(walker).State);
+        Assert.Equal(0, world.Devices.Get(gate).Position);
+        Assert.True(Feet(world, walker).X < 0);
+    }
+
+    [Fact]
+    public void ASwitchWithNoPower_OpensNothing_SoNobodyGoesToIt()
+    {
+        (World world, DatumHandle walker, DatumHandle gate) = StartAtGate(new Vector3(-3, 0, 5));
+        Assert.Null(world.Evaluate("(device_set_power opener 0)").Error);
+        Assert.True(world.Navigation.WalkTo(walker, new Vector3(6, 0, 0)));
+        bool wentToSwitch = false;
+        for (int i = 0; i < 1500 && world.Navigation.Get(walker).State == WalkState.Walking; i++)
+        {
+            world.Update();
+            wentToSwitch |= Vector3.Distance(Feet(world, walker), new Vector3(-3, 0, 5)) < 2;
+        }
+
+        Assert.False(wentToSwitch);
+        Assert.Equal(0, world.Devices.Get(gate).Position);
+    }
+
+    // ---- Following ----
+
+    [Fact]
+    public void AFriendFollowingThePlayer_TakesTheLift_ToAPositionUpWhereThePlayerIs()
+    {
+        _level.AddSquad("friends", "walker0", "soldier.actor_variant", [(new Vector3(-6, HalfHeight, 0.9f), 0f)],
+            ("attacking", PositionGroups.A | PositionGroups.B));
+        _level.AddFiringPosition("friends", new Vector3(-6, 0, 2), PositionGroup.A);
+        _level.AddFiringPosition("friends", new Vector3(-5, 0, -2), PositionGroup.A);
+        int up = _level.AddFiringPosition("friends", new Vector3(5, Top, 1.5f), PositionGroup.B);
+        (World world, _, _) = Start("lift");
+        DatumHandle walker = Walker(world, 0);
+        Assert.Null(world.Evaluate("(ai_follow_target_players friends)").Error);
+        Run(world, 120);
+        Assert.True(Feet(world, walker).Y < 0.5f);
+
+        // The player is up on the block now, and the friend comes up after them.
+        Assert.Null(world.Evaluate($"(object_set_position (list_get (players) 0) 6 {Top + HalfHeight} -1)").Error);
+        for (int i = 0; i < 1500 && Feet(world, walker).Y < Top - 0.2f; i++)
+        {
+            world.Update();
+        }
+
+        Run(world, 240);
+        Vector3 place = world.At(world.Level.Scenario.Encounters[0].FiringPositions[up]);
+        Assert.True(Vector3.Distance(Feet(world, walker), place) < 0.8f, $"It is at {Feet(world, walker)}.");
     }
 
     // ---- Firing positions on a lift ----

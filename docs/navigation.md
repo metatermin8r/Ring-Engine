@@ -45,9 +45,12 @@ if a lift has nowhere to stand at one end, and leaves that lift out.
 Taking one goes by the steps Halo 2's design gives a lift link:
 
 1. Walk to the place beside the lift.
-2. If the lift is at the other end, at rest, with nobody on it, send for it. That stands
-   in for pressing a button: no switch is needed, and no power means no lift.
-3. Wait until it is here and still, then walk to its middle and send it.
+2. If the lift is at the other end, at rest, with nobody on it, send for it. If a
+   [switch](sandbox.md#switches-and-device-groups) that would bring it is within five
+   meters, go and use that, then come back. With no such switch about, standing here
+   sends for it. No power means no lift.
+3. Wait until it is here and still, then walk onto it and send it: from its middle, or
+   if a switch beside it would send it, from the edge nearest that switch, by using it.
 4. Stand on it until it stops at the far end. Anyone else aboard when it sets off rides
    too. If it turns back or comes back by itself, send it again.
 5. Walk off to the place beside that end, and carry on from there.
@@ -61,6 +64,24 @@ beside the end it is at.
 The lift's top is not part of the navmesh. Nobody fights from a lift by choosing to walk
 onto one: they stand on it only to ride. A [firing position](encounters.md) placed on a
 lift is on the lift wherever it goes, as in Halo 2, and so is a squad's move position.
+
+## Gates that a switch opens
+
+A [door](sandbox.md) that takes its position from a device group does not open for
+whoever comes. If its tag makes it a pathfinding obstacle and it is shut, nobody plans a
+way through it. When that leaves someone with no way at all to where they are going,
+they look for a switch that would open it: one in the same group, with power, that they
+can walk to. They go to the nearest, use it, wait for the door to open, and carry on.
+
+This is our own. In Halo only a player works a control, and the nearest thing is the
+"press a button" step of Halo 2's lift link. So it is kept narrow:
+
+- Only when there is no other way. With a long way round, they take the long way.
+- Only a door marked `pathfinding_obstacle`. Any other shut door looks like open ground
+  to the search, as it always has, and they walk up to it and stop.
+- Anyone on foot does it, friend or enemy. To keep a gate shut against them, take the
+  power from its switch: a switch with no power opens nothing.
+- They wait up to ten seconds for the door, then think again.
 
 ## Worth knowing
 
@@ -96,7 +117,8 @@ each time, and so do paths.
 
 **Walking uses the same controls as a player,** so a trooper can do nothing that you
 could not. `WalkData` holds where each is going and its next 8 corners. It is in the
-state block, so a checkpoint can catch someone halfway through a jump or a ride on a lift.
+state block, so a checkpoint can catch someone halfway through a jump, a ride on a lift
+or a walk to a switch.
 
 **Paths are found again once a second** for anyone walking. If many are needed at once,
 some wait a tick, which keeps every tick short.
@@ -111,9 +133,8 @@ the doorway can still plan a way out.
 
 - Walkable areas on things that move, such as a big lift's deck or a dropship's. A lift
   is only ridden from one end to the other.
-- Working a switch. An actor sends for a lift without one.
-- Friends following the player up a lift. They take one when they are sent somewhere,
-  but one that is keeping near the player stays below.
+- Weighing a switch against a long way round. A switch is used only when there is no
+  other way.
 - Choosing to vault, smash or trample things in the way. A trooper that gets stuck on a
   crate just tries to jump onto it.
 - Two troopers that meet head-on at the same jump can block each other until both give up.

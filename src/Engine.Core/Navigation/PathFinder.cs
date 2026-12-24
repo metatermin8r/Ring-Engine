@@ -449,7 +449,10 @@ internal sealed class PathFinder : DtNavMeshQuery
 
             if (Side(corner, right, nextRight) <= 0)
             {
-                if (Side(corner, left, nextRight) <= 0)
+                // The goal has no width, so it may lie exactly along either side, and where two pieces meet
+                // it is often a hair beyond one. That must not send anyone round the end of the edge and back.
+                double over = Side(corner, left, nextRight);
+                if (isGoal ? over < -GoalSlack * Flat(left - corner) : over <= 0)
                 {
                     corners[count++] = new PathCorner(left, false);
                     (corner, i, hasView) = (left, leftAt, false);
@@ -461,9 +464,8 @@ internal sealed class PathFinder : DtNavMeshQuery
 
             if (Side(corner, left, nextLeft) >= 0)
             {
-                // The goal has no width, so it may lie exactly along the right side.
                 double past = Side(corner, right, nextLeft);
-                if (past > 0 || (past == 0 && !isGoal))
+                if (isGoal ? past > GoalSlack * Flat(right - corner) : past >= 0)
                 {
                     corners[count++] = new PathCorner(right, false);
                     (corner, i, hasView) = (right, rightAt, false);
@@ -482,6 +484,12 @@ internal sealed class PathFinder : DtNavMeshQuery
         corners[count++] = new PathCorner(to, false);
         return true;
     }
+
+    /// <summary>How far outside the view from the last corner a goal may be and still be walked straight to.</summary>
+    private const double GoalSlack = 0.002;
+
+    /// <summary>How long something is, seen from above.</summary>
+    private static double Flat(Vector3 value) => Math.Sqrt((double)value.X * value.X + (double)value.Z * value.Z);
 
     private static bool IsSamePlace(Vector3 a, Vector3 b)
     {
