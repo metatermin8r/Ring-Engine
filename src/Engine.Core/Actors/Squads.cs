@@ -235,7 +235,7 @@ internal sealed partial class Squads(World world, ActorSystem system, Senses sen
         // It stays wherever the fight left it, unless its state sends it somewhere, or it was sent somewhere meanwhile.
         if (actor.IsNewPost == 0)
         {
-            (actor.Post, actor.PostYaw) = (feet, biped.Yaw);
+            (actor.Post, actor.PostYaw) = (world.Keep(feet), biped.Yaw);
         }
     }
 
@@ -311,8 +311,8 @@ internal sealed partial class Squads(World world, ActorSystem system, Senses sen
 
         MovePosition position = squad.MovePositions[next];
         actor.MovePosition = next + 1;
-        (actor.Post, actor.PostYaw, actor.IsNewPost) = (position.Position, position.Facing * RadiansPerDegree, 0);
-        if (Vector3.Distance(feet, actor.Post) <= Reach)
+        (actor.Post, actor.PostYaw, actor.IsNewPost) = (world.Keep(position.Position), position.Facing * RadiansPerDegree, 0);
+        if (Vector3.Distance(feet, world.At(actor.Post)) <= Reach)
         {
             // It is there already, so it only has to wait again.
             Arrive(ref actor, tag);
@@ -321,7 +321,7 @@ internal sealed partial class Squads(World world, ActorSystem system, Senses sen
 
         // If it cannot get there, it gives up and tries the next one when its time is up.
         actor.Action = ActorAction.Return;
-        world.Navigation.Walk(biped.Object, actor.Post);
+        world.Navigation.Walk(biped.Object, world.At(actor.Post));
         return true;
     }
 
@@ -637,7 +637,7 @@ internal sealed partial class Squads(World world, ActorSystem system, Senses sen
             {
                 StartingLocation start = target.StartingLocations[moved % target.StartingLocations.Count];
                 var body = (BipedTag)world.Objects.GetDefinition(biped.Object);
-                actor.Post = start.Position - new Vector3(0, body.Size.Y / 2, 0);
+                actor.Post = world.Keep(start.Position - new Vector3(0, body.Size.Y / 2, 0));
                 (actor.PostYaw, actor.IsNewPost) = (start.Facing * RadiansPerDegree, 0);
                 if (flees && actor.IsBerserk == 0)
                 {

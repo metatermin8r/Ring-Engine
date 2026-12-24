@@ -174,14 +174,14 @@ internal sealed class Riding(World world, Squads squads)
             : new Vector3(offset.X < 0 ? -aside : aside, -tag.Size.Y / 2, offset.Z);
         Vector3 beside = body.Position + Vector3.Transform(from, body.Rotation);
         WalkData walk = world.Navigation.Get(biped.Object);
-        if (walk.State == WalkState.GaveUp && Vector3.Distance(walk.Goal, beside) < Moved)
+        if (walk.State == WalkState.GaveUp && Vector3.Distance(world.At(walk.Goal), beside) < Moved)
         {
             // There is no way there.
             actor.VehicleGoal = DatumHandle.None;
             return false;
         }
 
-        if ((walk.State != WalkState.Walking || Vector3.Distance(walk.Goal, beside) > Moved) && !world.Navigation.Walk(biped.Object, beside))
+        if ((walk.State != WalkState.Walking || Vector3.Distance(world.At(walk.Goal), beside) > Moved) && !world.Navigation.Walk(biped.Object, beside))
         {
             actor.VehicleGoal = DatumHandle.None;
             return false;

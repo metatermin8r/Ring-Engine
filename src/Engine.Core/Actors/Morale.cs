@@ -66,7 +66,7 @@ internal sealed class Morale
         _system.Speech.Say(biped, says);
         _world.Bipeds.PlayOver(biped, AnimationAction.Panic);
         actor.FleeEnd = _world.Tick + _system.Pick(tag.RetreatTime);
-        (actor.FleeFrom, actor.IsFleeingToPost) = (from, 0);
+        (actor.FleeFrom, actor.IsFleeingToPost) = (_world.Keep(from), 0);
         _hasNewPanic = true;
     }
 
@@ -262,7 +262,7 @@ internal sealed class Morale
             if (_senses.CanSeePlace(eye, place))
             {
                 count++;
-                from = other.FleeFrom;
+                from = _world.At(other.FleeFrom);
             }
         }
 
@@ -273,13 +273,13 @@ internal sealed class Morale
         + new Vector3(0, BipedSystem.EyeOffset((BipedTag)_world.Objects.GetDefinition(biped.Object)), 0);
 
     /// <summary>Where an actor thinks an enemy is, if it knows of one.</summary>
-    private static Vector3? FindThreat(in ActorData actor)
+    private Vector3? FindThreat(in ActorData actor)
     {
         foreach (ref readonly Prop prop in (ReadOnlySpan<Prop>)actor.Props)
         {
             if (!prop.Unit.IsNone && prop.Knowledge != Knowledge.Glimpsed)
             {
-                return prop.Position;
+                return _world.At(prop.Position);
             }
         }
 
@@ -315,7 +315,7 @@ internal sealed class Morale
             if (actor.IsFleeingToPost != 0)
             {
                 // Its platoon is falling back, and it has somewhere to be.
-                if (Vector3.Distance(feet, actor.Post) > Reach && (isWalking || _world.Navigation.Walk(biped.Object, actor.Post)))
+                if (Vector3.Distance(feet, _world.At(actor.Post)) > Reach && (isWalking || _world.Navigation.Walk(biped.Object, _world.At(actor.Post))))
                 {
                     return true;
                 }
@@ -324,9 +324,9 @@ internal sealed class Morale
                 return false;
             }
 
-            actor.FleeFrom = enemy ?? actor.FleeFrom;
+            actor.FleeFrom = enemy is Vector3 seen ? _world.Keep(seen) : actor.FleeFrom;
             if (!isWalking && tick >= actor.PositionEnd
-                && !_positions.TryFlee(ref actor, biped, body, variant, tag, feet, actor.FleeFrom) && !TryRun(biped, feet, actor.FleeFrom))
+                && !_positions.TryFlee(ref actor, biped, body, variant, tag, feet, _world.At(actor.FleeFrom)) && !TryRun(biped, feet, _world.At(actor.FleeFrom)))
             {
                 actor.PositionEnd = tick + EngineInfo.ToTicks(SecondsToRetry);
             }
@@ -352,7 +352,7 @@ internal sealed class Morale
         (actor.CowerEnd, actor.Action, actor.PositionEnd) = (0, ActorAction.Wait, tick);
         if (actor.IsNewPost == 0)
         {
-            (actor.Post, actor.PostYaw) = (feet, biped.Yaw);
+            (actor.Post, actor.PostYaw) = (_world.Keep(feet), biped.Yaw);
         }
 
         return false;
@@ -399,7 +399,7 @@ internal sealed class Morale
         }
 
         // Finding a new way there on every tick would be a waste. They have to move a little first.
-        if (isWalking && Vector3.Distance(walk.Goal, enemy) <= ChargeSlack + 1)
+        if (isWalking && Vector3.Distance(_world.At(walk.Goal), enemy) <= ChargeSlack + 1)
         {
             return true;
         }

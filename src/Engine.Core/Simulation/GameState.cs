@@ -71,7 +71,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 32;
+    private const int CurrentVersion = 33;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);

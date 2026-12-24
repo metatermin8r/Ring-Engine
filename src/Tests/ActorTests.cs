@@ -291,7 +291,7 @@ public sealed class ActorTests : IDisposable
         Assert.Equal(Alertness.Guard, guard.Alertness);
 
         // It knows which way the shot came from, but not how far.
-        Vector3 believed = guard.Props[0].Position - Where(world);
+        Vector3 believed = world.At(guard.Props[0].Position) - Where(world);
         Assert.InRange(believed.Length(), 10, 16);
         Assert.True(Vector3.Dot(Vector3.Normalize(believed), -Vector3.UnitZ) > 0.99f);
     }
@@ -317,9 +317,9 @@ public sealed class ActorTests : IDisposable
         RunUntil(world, () => Guard(world).Action == ActorAction.Search, 300, Hold(yaw: 180));
 
         // It goes to where the bang was, and not to where the player is.
-        Vector3 believed = Guard(world).Props[0].Position;
+        Vector3 believed = world.At(Guard(world).Props[0].Position);
         Assert.True(Vector3.Distance(believed, world.Objects.Get(world.Player.Biped).Position) > 7);
-        Vector3 goal = world.Navigation.Get(_level.FindHandle(world, "guard")).Goal;
+        Vector3 goal = world.At(world.Navigation.Get(_level.FindHandle(world, "guard")).Goal);
         Assert.True(Vector3.Distance(goal, believed) < 1);
     }
 
@@ -358,8 +358,8 @@ public sealed class ActorTests : IDisposable
         // Vanishing is as good as having slipped away unseen.
         Teleport(world, new Vector3(45, 0, 45));
         RunUntil(world, () => Guard(world).Action == ActorAction.Alert, 12);
-        Assert.Equal(seen.X, Guard(world).Props[0].Position.X, 0.1f);
-        Assert.Equal(seen.Z, Guard(world).Props[0].Position.Z, 0.1f);
+        Assert.Equal(seen.X, world.At(Guard(world).Props[0].Position).X, 0.1f);
+        Assert.Equal(seen.Z, world.At(Guard(world).Props[0].Position).Z, 0.1f);
         Assert.InRange(RunUntil(world, () => Guard(world).Action == ActorAction.Search, 120), 50, 65);
         RunUntil(world, () => Vector3.Distance(Where(world), seen) < 1, 300);
 
@@ -382,7 +382,7 @@ public sealed class ActorTests : IDisposable
         Teleport(world, new Vector3(0, 0, 35));
         RunUntil(world, () => Guard(world).Action == ActorAction.Search, 200);
         Run(world, 3, Hold(yaw: 180, buttons: PlayerButtons.Fire, pitch: 45));
-        Assert.Equal(35, Guard(world).Props[0].Position.Z, 1f);
+        Assert.Equal(35, world.At(Guard(world).Props[0].Position).Z, 1f);
         float before = Where(world).Z;
         Run(world, 60);
         Assert.True(Where(world).Z > before + 2, "It should have turned round.");

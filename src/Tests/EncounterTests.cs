@@ -340,7 +340,7 @@ public sealed class EncounterTests : IDisposable
         Tell(world, "(ai_magically_see_encounter yard far)");
         Assert.Equal(4, Ask(world, "(ai_status yard)"));
         Prop prop = FindActors(world)[0].Actor.Props[0];
-        Assert.Equal((FindActors(world)[1].Biped, 40f), (prop.Unit, prop.Position.Z));
+        Assert.Equal((FindActors(world)[1].Biped, 40f), (prop.Unit, world.At(prop.Position).Z));
         Assert.Equal(1, Ask(world, "(ai_status far)"));
     }
 

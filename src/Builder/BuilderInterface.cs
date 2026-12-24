@@ -1349,12 +1349,12 @@ public sealed class BuilderInterface
             Vector3 from = _editor.Clock.GetTransform(handle).Position - new Vector3(0, half, 0) + lift;
             for (int i = walk.NextCorner; i < walk.CornerCount; i++)
             {
-                Vector3 to = walk.Corners[i].Position + lift;
+                Vector3 to = world.At(walk.Corners[i].Position) + lift;
                 DrawLine(lines, camera, from, to, Color, 2);
                 from = to;
             }
 
-            DrawDot(lines, camera, walk.Goal + lift, Color);
+            DrawDot(lines, camera, world.At(walk.Goal) + lift, Color);
         }
     }
 
@@ -1434,11 +1434,11 @@ public sealed class BuilderInterface
                 }
 
                 // A solid line means it can see them. Otherwise, this is only where it thinks they are.
-                DrawLine(lines, camera, position + new Vector3(0, half * 0.8f, 0), prop.Position, color, prop.IsVisible != 0 ? 3 : 1);
-                DrawDot(lines, camera, prop.Position, color);
+                DrawLine(lines, camera, position + new Vector3(0, half * 0.8f, 0), world.At(prop.Position), color, prop.IsVisible != 0 ? 3 : 1);
+                DrawDot(lines, camera, world.At(prop.Position), color);
                 if (prop.IsVisible == 0)
                 {
-                    DrawText(lines, camera, prop.Position, color, "?");
+                    DrawText(lines, camera, world.At(prop.Position), color, "?");
                 }
             }
 

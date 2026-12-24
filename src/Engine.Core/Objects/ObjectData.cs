@@ -301,6 +301,9 @@ public struct DeviceData
 
     /// <summary>1 while it blocks the way. It has a body in the physics world only then.</summary>
     public int IsSolid;
+
+    /// <summary>Where a platform is when it is shut. It travels from here.</summary>
+    public Vector3 Home;
 }
 
 /// <summary>What one of the level's device groups is at.</summary>

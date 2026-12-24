@@ -81,7 +81,12 @@ the doorway can still plan a way out.
 
 ## Not here yet
 
-- Lifts and other moving surfaces, which need walkable areas of their own.
+- Walking onto [lifts](sandbox.md#lifts-and-platforms) and other moving surfaces, which need
+  walkable areas of their own and a link that says "wait for the lift". Until then an
+  actor rides a lift only if it is standing on it, and a lift's tag should set
+  `pathfinding_obstacle` so that nobody plans a way under it. The places a walker keeps
+  are already [framed](simulation.md#the-state-block), so a path made on a lift will go
+  with it.
 - Choosing to vault, smash or trample things in the way. A trooper that gets stuck on a
   crate just tries to jump onto it.
 - Two troopers that meet head-on at the same jump can block each other until both give up.

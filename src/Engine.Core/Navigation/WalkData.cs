@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Engine.Core.Simulation;
 
 namespace Engine.Core.Navigation;
 
@@ -26,7 +27,7 @@ public struct WalkData
     public WalkState State;
 
     /// <summary>A place on the navmesh.</summary>
-    public Vector3 Goal;
+    public FramedPosition Goal;
 
     /// <summary>The next few corners of its path, and which of them it is heading for.</summary>
     public WalkCorners Corners;
@@ -53,14 +54,14 @@ public struct WalkData
     internal int Setbacks;
 
     /// <summary>Where it was when last checked, when to check again, and 1 if it had not moved.</summary>
-    internal Vector3 LastPlace;
+    internal FramedPosition LastPlace;
     internal int NextCheck;
     internal int IsStuck;
 }
 
 public struct WalkCorner
 {
-    public Vector3 Position;
+    public FramedPosition Position;
 
     /// <summary>1 if the next corner is reached by jumping from this one.</summary>
     public int IsJump;

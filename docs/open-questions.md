@@ -550,6 +550,36 @@ constitution if it needs it, then delete the entry here.
     object keeps the loudness and side it started with as the listener moves. The
     yard's music is on by default at half loudness.
   In the state block for all of it: about 2 KB more. Nobody has played any of it.
+- **Review of lifts.** Made without the developer.
+  - *Tag fields.* On `device_machine`: a third `machine_type`, `platform`; `travel`,
+    where its open end is; `collision_response`, with Halo 2's two names; `crush_damage`;
+    and a third `machine_flags` value, `early_mover`. Halo moves a platform by its
+    model's animation. Ours has no model yet, so `travel` is a straight line: is that
+    enough, or should a platform follow a clip once it has a model?
+  - *What counts as caught.* A biped more than 0.2 m inside the platform's box that the
+    next tick would push deeper. Only living bipeds on foot: crates are pushed and
+    vehicles are passed through. A platform that turns back sends its device group
+    back too. Are these right?
+  - *Crush damage in the yard.* 1.5 a tick, so a full-health trooper lasts about a
+    second and a half under the lift.
+  - *Framed positions.* Every place kept in the state block changed to a point with an
+    object handle, in one change: the actor's post, interest, flee-from, aim place,
+    last firing position and each enemy's believed place; the walker's goal, last place
+    and path corners; and the camera's blend start. A place is kept on an object only
+    if it is within 0.25 m below and 2.2 m above the top of an early-mover platform.
+    Left as world places: an object's own position, a machine's home, a noise and a
+    spoken line, which last one tick. The state block grew by 6 KB to 1,134 KB, and its
+    version is 33.
+  - *Not done, against the recorded decisions.* Firing positions and areas cannot yet be
+    tied to an object. Vehicles have no early-mover flag and frame nothing. Both wait
+    for the first thing that needs them: actors using lifts, and dropships.
+  - *Actors and lifts.* An actor rides a lift it is standing on and keeps its post
+    there, but no actor walks onto one or works a switch. The yard's lift is a
+    pathfinding obstacle through its whole height so that nobody walks under it.
+  - *The yard's lift comes back by script* after four seconds at the top, since nobody
+    up there can reach the switch. Should a platform's tag have a time to wait and
+    return by itself, as a door has `door_open_time`?
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

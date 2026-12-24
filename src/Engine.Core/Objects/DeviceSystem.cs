@@ -66,6 +66,116 @@ public sealed class DeviceSystem
         return true;
     }
 
+    // ---- Platforms ----
+
+    /// <summary>How far into a platform someone has to be to count as caught by it. Someone it is only pushing along is not this far in.</summary>
+    private const float CrushDepth = 0.2f;
+
+    /// <summary>True for a machine that is in the way at every position: a switch, or a platform.</summary>
+    internal static bool IsAlwaysSolid(DeviceMachineTag tag) =>
+        tag.ControlType != ControlType.None || tag.MachineType == MachineType.Platform;
+
+    /// <summary>Where a machine is for the position it has: at its home, or for a platform, that far along its travel.</summary>
+    internal Vector3 FindPlace(in DeviceData device, DeviceMachineTag tag, Quaternion rotation) =>
+        tag.MachineType == MachineType.Platform ? device.Home + Vector3.Transform(tag.Travel * device.Position, rotation) : device.Home;
+
+    /// <summary>
+    /// Moves a platform to where its position puts it. An early mover does so as a
+    /// vehicle does, which carries whoever and whatever stands on it, as in Halo 2.
+    /// Any other is simply put there, and leaves them behind. If someone is caught
+    /// in its way it does what its tag says, as Halo 2's machines do: it holds
+    /// still and hurts them until they are out of the way or dead, or it turns back.
+    /// </summary>
+    /// <param name="before">The position it had before this tick moved it.</param>
+    private void Travel(ref DeviceData device, DeviceMachineTag tag, float before)
+    {
+        ref ObjectData body = ref _world.State.Objects.Get(device.Object);
+        Vector3 place = FindPlace(device, tag, body.Rotation);
+        if (place == body.Position)
+        {
+            // An early mover's body is told every tick where to be, or it would coast on at the speed it last had.
+            if ((tag.MachineFlags & MachineFlags.EarlyMover) != 0 && device.IsSolid != 0)
+            {
+                _world.Physics.MoveVehicle(device.Object);
+            }
+
+            return;
+        }
+
+        if (Crush(tag, body, place))
+        {
+            // It does not move this tick.
+            (device.Position, device.Speed) = (before, 0);
+            if (tag.CollisionResponse == CollisionResponse.ReverseDirections)
+            {
+                // Back to whichever end it was coming from, and anything that shares its position goes with it.
+                float back = device.DesiredPosition > before ? 0 : 1;
+                if (FindGroups(device.Object).Position is >= 0 and int group)
+                {
+                    SetGroup(group, back, isImmediate: false);
+                }
+
+                device.DesiredPosition = back;
+            }
+
+            return;
+        }
+
+        Vector3 from = body.Position;
+        body.Position = place;
+        if ((tag.MachineFlags & MachineFlags.EarlyMover) != 0)
+        {
+            _world.Physics.MoveVehicle(device.Object);
+        }
+        else
+        {
+            _world.Physics.Teleport(device.Object, from);
+        }
+    }
+
+    /// <summary>
+    /// True if a living biped is caught in a platform's way: well inside its shape,
+    /// which only happens to someone it has pressed against something, and deeper
+    /// still where it is about to be. So it can always back off someone it has
+    /// caught. One that pauses deals its crush damage to each of them.
+    /// </summary>
+    /// <param name="next">Where the platform would be after this tick.</param>
+    private bool Crush(DeviceMachineTag tag, in ObjectData body, Vector3 next)
+    {
+        bool isCaught = false;
+        Vector3 half = tag.Size / 2;
+        Quaternion undo = Quaternion.Conjugate(body.Rotation);
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            BipedData biped = _world.State.Bipeds.Get(details);
+            if (biped.IsDead || biped.IsSeated)
+            {
+                continue;
+            }
+
+            var bipedTag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+            Vector3 place = _world.Objects.Get(biped.Object).Position;
+            float depth = FindDepth(Vector3.Transform(place - next, undo), bipedTag);
+            if (depth <= CrushDepth || depth <= FindDepth(Vector3.Transform(place - body.Position, undo), bipedTag))
+            {
+                continue;
+            }
+
+            isCaught = true;
+            if (tag.CollisionResponse == CollisionResponse.PauseUntilCrushed && tag.CrushDamage.Tag is DamageEffectTag damage)
+            {
+                _world.Bipeds.Hurt(biped.Object, new DamageHit { Effect = damage, Amount = Damage.Pick(_world, damage, 1), Point = place });
+            }
+        }
+
+        return isCaught;
+
+        // How far inside the platform's box someone is, by the side they are nearest to getting out of. Negative for outside it.
+        float FindDepth(Vector3 local, BipedTag caught) => Math.Min(
+            half.Y + caught.Size.Y / 2 - MathF.Abs(local.Y),
+            Math.Min(half.X + caught.Radius - MathF.Abs(local.X), half.Z + caught.Radius - MathF.Abs(local.Z)));
+    }
+
     // ---- Device groups ----
 
     /// <summary>How near a switch a player has to be to use it.</summary>
@@ -235,11 +345,17 @@ public sealed class DeviceSystem
             ObjectData placed = _world.Objects.Get(device.Object);
             Vector3 along = Vector3.Transform(Vector3.UnitX, placed.Rotation);
             var across = new Vector2(along.X, along.Z);
+
+            // A platform is in the way at every height it goes through, so that nobody plans a way under a lift that is up.
+            float end = device.Home.Y + Vector3.Transform(tag.Travel, placed.Rotation).Y;
+            bool isPlatform = tag.MachineType == MachineType.Platform;
+            float low = isPlatform ? Math.Min(device.Home.Y, end) : placed.Position.Y;
+            float high = isPlatform ? Math.Max(device.Home.Y, end) : placed.Position.Y;
             blocks[count++] = new Navigation.PathBlock(
                 new Vector2(placed.Position.X, placed.Position.Z),
                 across.LengthSquared() < 1e-6f ? Vector2.UnitX : Vector2.Normalize(across),
                 tag.Size.X / 2 + margin, tag.Size.Z / 2 + 0.05f,
-                placed.Position.Y - tag.Size.Y / 2 - 0.5f, placed.Position.Y + tag.Size.Y / 2);
+                low - tag.Size.Y / 2 - 0.5f, high + tag.Size.Y / 2);
         }
 
         return count;
@@ -263,7 +379,13 @@ public sealed class DeviceSystem
                     OperateDoor(ref device, tag, (int)details.Index);
                 }
 
+                float before = device.Position;
                 Move(ref device, tag);
+                if (tag.MachineType == MachineType.Platform)
+                {
+                    Travel(ref device, tag, before);
+                }
+
                 MakeEffects(ref device, tag);
             }
 
@@ -360,8 +482,8 @@ public sealed class DeviceSystem
     /// </summary>
     private void Block(ref DeviceData device, DeviceMachineTag tag)
     {
-        // A switch is there whichever way it is thrown. Anything else is only in the way while it is shut.
-        bool blocks = device.Position < SolidBelow || tag.ControlType != ControlType.None;
+        // A switch is there whichever way it is thrown, and a platform wherever it has got to. Anything else is only in the way while it is shut.
+        bool blocks = device.Position < SolidBelow || IsAlwaysSolid(tag);
         if (blocks == (device.IsSolid != 0) || (blocks && IsSomeoneInside(device, tag)))
         {
             return;

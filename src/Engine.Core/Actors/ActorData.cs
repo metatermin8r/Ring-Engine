@@ -87,7 +87,7 @@ public struct ActorData
     internal int PositionEnd;
 
     /// <summary>Where it stood before, which it keeps away from when it picks again.</summary>
-    internal Vector3 OldPosition;
+    internal FramedPosition OldPosition;
 
     /// <summary>How much of its health and shield it has left, from 0 to 1, and how much it has lost lately.</summary>
     internal float Vitality;
@@ -107,7 +107,7 @@ public struct ActorData
     internal int CowerEnd;
 
     /// <summary>What it is running from.</summary>
-    internal Vector3 FleeFrom;
+    internal FramedPosition FleeFrom;
 
     /// <summary>1 if it is running to where its new squad starts, and not just away.</summary>
     internal int IsFleeingToPost;
@@ -138,7 +138,7 @@ public struct ActorData
     internal int IsBraindead;
 
     /// <summary>Where it belongs when there is nothing else to do, on the ground, and which way it faces there.</summary>
-    public Vector3 Post;
+    public FramedPosition Post;
     internal float PostYaw;
 
     /// <summary>1 if it was sent to its post, and so has yet to face any way there.</summary>
@@ -162,7 +162,7 @@ public struct ActorData
     internal int SpotEnd;
 
     /// <summary>Somewhere worth looking at that has nothing to do with a particular enemy, and until when.</summary>
-    internal Vector3 Interest;
+    internal FramedPosition Interest;
     internal int InterestEnd;
 
     /// <summary>1 while it decides what its biped does. 0 while a player does.</summary>
@@ -215,7 +215,7 @@ internal struct AttackData
     public int NextTap;
 
     /// <summary>Where the target was when the burst started.</summary>
-    public Vector3 Place;
+    public FramedPosition Place;
 
     /// <summary>How far beside the target the burst started, and how far it moves from there: to the right and up, in meters.</summary>
     public Vector2 Origin;
@@ -248,7 +248,7 @@ public struct Prop
     public DatumHandle Unit;
 
     /// <summary>Where the actor thinks their middle is, and how fast it was moving when last seen.</summary>
-    public Vector3 Position;
+    public FramedPosition Position;
     internal Vector3 Velocity;
 
     /// <summary>How close the actor is to noticing them, from 0 to 1.</summary>

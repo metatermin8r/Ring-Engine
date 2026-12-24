@@ -352,7 +352,7 @@ internal sealed partial class Squads
 
             Mark(best + 1);
             actor.FollowPosition = best + 1;
-            (actor.Post, actor.IsNewPost, actor.Action) = (positions[best].Position, 1, ActorAction.Return);
+            (actor.Post, actor.IsNewPost, actor.Action) = (world.Keep(positions[best].Position), 1, ActorAction.Return);
         }
 
         void Mark(int position)

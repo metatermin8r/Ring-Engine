@@ -76,17 +76,17 @@ internal sealed class Combat
 
         if (weaponTag?.Projectile.Tag is not ProjectileTag shot || (variant.Flags & ActorVariantFlags.CannotUseRangedWeapons) != 0)
         {
-            ActorSystem.Face(ref biped, body, eye, prop.Position);
+            ActorSystem.Face(ref biped, body, eye, _world.At(prop.Position));
             return;
         }
 
         WeaponData weapon = _world.State.Weapons.Get(_world.Objects.Get(inUse).Details);
 
         bool isInBurst = _world.Tick < attack.BurstEnd;
-        Vector3 aim = isInBurst ? FindAim(attack, variant, shot, eye, prop, hardness) : prop.Position;
+        Vector3 aim = isInBurst ? FindAim(attack, variant, shot, eye, prop, hardness) : _world.At(prop.Position);
         ActorSystem.Face(ref biped, body, eye, aim);
         bool canShoot = weapon.ReloadDone == 0
-            && Vector3.Distance(eye, prop.Position) <= variant.MaximumFiringDistance
+            && Vector3.Distance(eye, _world.At(prop.Position)) <= variant.MaximumFiringDistance
             && (biped.IsOnGround != 0 || (variant.Flags & ActorVariantFlags.CanShootWhileFlying) != 0)
             && ((tag.Flags & ActorFlags.AvoidFriendsLineOfFire) == 0 || !IsFriendInTheWay(biped, eye, aim));
         if (isInBurst)
@@ -104,9 +104,9 @@ internal sealed class Combat
             // Nearly empty, and nothing better to do until the next burst.
             biped.Buttons |= PlayerButtons.Reload;
         }
-        else if (canShoot && _world.Tick >= attack.NextBurst && IsFacing(biped, eye, prop.Position))
+        else if (canShoot && _world.Tick >= attack.NextBurst && IsFacing(biped, eye, _world.At(prop.Position)))
         {
-            StartBurst(ref attack, variant, pattern, prop.Position, hardness);
+            StartBurst(ref attack, variant, pattern, _world.At(prop.Position), hardness);
             attack.BlindBursts -= isBlind ? 1 : 0;
         }
     }
@@ -140,7 +140,7 @@ internal sealed class Combat
         attack.Return = new Vector2(MathF.Cos(back) * -side, MathF.Sin(back))
             * (length.Min + (length.Max - length.Min) * random.NextUnit());
 
-        attack.Place = target;
+        attack.Place = _world.Keep(target);
         attack.BurstStart = _world.Tick;
         attack.BurstEnd = _world.Tick + Scale(_actors.Pick(variant.BurstDuration), pattern.Duration);
         attack.NextBurst = attack.BurstEnd + Scale(_actors.Pick(variant.BurstSeparation), pattern.Separation * hardness.BurstSeparation);
@@ -176,7 +176,7 @@ internal sealed class Combat
         in AttackData attack, ActorVariantTag variant, ProjectileTag shot, Vector3 eye, in Prop prop, in Hardness hardness)
     {
         // Follows the target only as well as it is able to, then aims ahead of it and above it.
-        Vector3 aim = attack.Place + (prop.Position - attack.Place) * Math.Clamp(variant.TargetTracking + hardness.TargetTracking, 0, 1);
+        Vector3 aim = _world.At(attack.Place) + (_world.At(prop.Position) - _world.At(attack.Place)) * Math.Clamp(variant.TargetTracking + hardness.TargetTracking, 0, 1);
         Vector3 lead = prop.Velocity * Math.Clamp(variant.TargetLeading + hardness.TargetLeading, 0, 1);
         float distance = Vector3.Distance(eye, aim);
         float time = distance / shot.Speed;
@@ -299,17 +299,17 @@ internal sealed class Combat
         }
 
         attack.NextGrenadeCheck = _world.Tick + Math.Max(EngineInfo.ToTicks(variant.GrenadeCheckTime), 1);
-        float distance = Vector3.Distance(eye, prop.Position);
+        float distance = Vector3.Distance(eye, _world.At(prop.Position));
         if (_world.State.Random.NextUnit() >= variant.GrenadeChance * hardness.GrenadeChance
             || distance < variant.GrenadeRanges.Min || distance > variant.GrenadeRanges.Max
-            || CountEnemies(actor, eye, prop.Position, grenade, variant) < variant.MinimumEnemyCount
-            || IsFriendNear(biped, prop.Position, variant.CollateralDamageRadius))
+            || CountEnemies(actor, eye, _world.At(prop.Position), grenade, variant) < variant.MinimumEnemyCount
+            || IsFriendNear(biped, _world.At(prop.Position), variant.CollateralDamageRadius))
         {
             return false;
         }
 
         // At their feet, as far as it knows.
-        Vector3 to = prop.Position - new Vector3(0, body.Size.Y / 2, 0) - eye;
+        Vector3 to = _world.At(prop.Position) - new Vector3(0, body.Size.Y / 2, 0) - eye;
         float gravity = _world.Level.Physics.Gravity * grenade.Gravity;
         if (FindThrow(to, variant.GrenadeVelocity, gravity, variant.TrajectoryType) is not var (velocity, time)
             || time > grenade.Lifetime)
@@ -327,7 +327,7 @@ internal sealed class Combat
         attack.BurstEnd = _world.Tick;
         attack.NextBurst = _world.Tick + _actors.Pick(variant.BurstSeparation);
         biped.Buttons |= PlayerButtons.Grenade;
-        ActorSystem.Face(ref biped, body, eye, prop.Position);
+        ActorSystem.Face(ref biped, body, eye, _world.At(prop.Position));
         return true;
     }
 
@@ -362,15 +362,15 @@ internal sealed class Combat
     }
 
     /// <summary>How many enemies it can see that an explosion would reach.</summary>
-    private static int CountEnemies(in ActorData actor, Vector3 eye, Vector3 place, ProjectileTag grenade, ActorVariantTag variant)
+    private int CountEnemies(in ActorData actor, Vector3 eye, Vector3 place, ProjectileTag grenade, ActorVariantTag variant)
     {
         float radius = grenade.DetonationDamage.Tag?.Radius ?? 0;
         int count = 0;
         for (int i = 0; i < Props.Count; i++)
         {
             ref readonly Prop prop = ref actor.Props[i];
-            count += !prop.Unit.IsNone && prop.IsVisible != 0 && Vector3.Distance(prop.Position, eye) <= variant.EnemyRadius
-                && Vector3.Distance(prop.Position, place) <= radius ? 1 : 0;
+            count += !prop.Unit.IsNone && prop.IsVisible != 0 && Vector3.Distance(_world.At(prop.Position), eye) <= variant.EnemyRadius
+                && Vector3.Distance(_world.At(prop.Position), place) <= radius ? 1 : 0;
         }
 
         return count;
@@ -485,7 +485,7 @@ internal sealed class Combat
             return false;
         }
 
-        float distance = Vector3.Distance(_world.Objects.Get(biped.Object).Position, prop.Position);
+        float distance = Vector3.Distance(_world.Objects.Get(biped.Object).Position, _world.At(prop.Position));
         if (actor.MeleeEnd == 0)
         {
             if (distance > starts || _world.Tick < actor.NextMelee)
@@ -503,7 +503,7 @@ internal sealed class Combat
 
         // It has no use for a firing position while it does this, so someone else can have it.
         (actor.Action, actor.Position) = (ActorAction.Charge, 0);
-        ActorSystem.Face(ref biped, body, eye, prop.Position);
+        ActorSystem.Face(ref biped, body, eye, _world.At(prop.Position));
         if (distance <= reach * MeleeShare)
         {
             // It swings on the run, since a blow is harder the faster whoever throws it is going.
@@ -513,8 +513,8 @@ internal sealed class Combat
         }
 
         ref readonly Navigation.WalkData walk = ref _world.Navigation.Get(biped.Object);
-        if ((walk.State != Navigation.WalkState.Walking || Vector3.Distance(walk.Goal, prop.Position) > MeleeSlack)
-            && _world.Navigation.Walk(biped.Object, prop.Position))
+        if ((walk.State != Navigation.WalkState.Walking || Vector3.Distance(_world.At(walk.Goal), _world.At(prop.Position)) > MeleeSlack)
+            && _world.Navigation.Walk(biped.Object, _world.At(prop.Position)))
         {
             _world.Navigation.SetKeepsFacing(biped.Object, true);
         }

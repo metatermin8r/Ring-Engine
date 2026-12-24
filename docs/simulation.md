@@ -46,16 +46,30 @@ unusable.
 
 ## The state block
 
-It is 1,128 KB, always, however busy the level is:
+It is 1,134 KB, always, however busy the level is:
 
 | Part | Holds | Size |
 |---|---|---|
 | Objects | 2,048 of any kind, scenery included | 96 KB |
 | Details | 64 bipeds, living or dead, with the clip each is playing, 256 weapons, 256 projectiles, 256 effects, 32 machines, 16 vehicles | 30 KB |
-| Navigation | Where each of the 64 bipeds is going | 12 KB |
-| Actors | What each of the 64 bipeds thinks and remembers, what there is to hear, what was just said, how each squad, platoon and encounter is doing, which sides are joined, and how each conversation is going | 131 KB |
+| Navigation | Where each of the 64 bipeds is going | 15 KB |
+| Actors | What each of the 64 bipeds thinks and remembers, what there is to hear, what was just said, how each squad, platoon and encounter is doing, which sides are joined, and how each conversation is going | 134 KB |
 | Scripts | See [RingScript](ringscript.md) | 210 KB |
 | Physics | Up to 512 crates and dropped weapons moving at once | 640 KB |
+
+**Places that are remembered ride with what they are on.** Every place the block keeps
+from one tick to the next is a *framed position*, as in Halo 2: a point in some object's
+own space, with that object's handle, or a point in the world when the handle is none.
+That covers an actor's post, what it is curious about, what it flees from, where it
+last aimed, where it thinks each enemy is and the firing position it last left; where a
+walker is going, each corner of its path and where it last was; and where the camera
+set off from. A place is kept on an object when it is on or just above a
+[platform that carries riders](sandbox.md#lifts-and-platforms), and in the world
+otherwise. So an actor whose post is on a lift still has its post there when the lift
+arrives. `World.Keep` makes one and `World.At` reads one: nothing else should store a
+bare position across ticks. An object's own position, a machine's home and things that
+last one tick, such as a noise or a spoken line, are not places of this kind. Vehicles
+do not frame anything yet.
 
 It also holds the part of the display that scripts control: what is hidden, the help
 and objective text, the timer, up to 16 markers, what the player has done with the

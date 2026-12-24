@@ -7,6 +7,12 @@ public enum MachineType
 {
     /// <summary>It can open by itself when someone comes near, and close again.</summary>
     Door,
+
+    /// <summary>
+    /// It travels from where it is placed to somewhere else and back, and is solid all the way: a lift,
+    /// or a moving floor. Its position is how far along it is.
+    /// </summary>
+    Platform,
 }
 
 /// <summary>What a player's use of a machine does, as Halo's controls have it. None for one a player cannot use.</summary>
@@ -23,7 +29,17 @@ public enum ControlType
     CallButton,
 }
 
-/// <summary>What pathfinding makes of a machine. The names are Halo's.</summary>
+/// <summary>What a platform does when something is caught in its way. The names are Halo 2's.</summary>
+public enum CollisionResponse
+{
+    /// <summary>It holds still, hurting whoever is caught each tick, and carries on once the way is clear.</summary>
+    PauseUntilCrushed,
+
+    /// <summary>It stops and heads back for the end it came from.</summary>
+    ReverseDirections,
+}
+
+/// <summary>What pathfinding makes of a machine, and whether it carries riders. The names are Halo's.</summary>
 [Flags]
 public enum MachineFlags
 {
@@ -34,6 +50,12 @@ public enum MachineFlags
 
     /// <summary>With the one above: it is only in the way while it is shut.</summary>
     ButNotWhenOpen = 1 << 1,
+
+    /// <summary>
+    /// A platform with this carries whoever and whatever stands on it, as Halo 2's early movers do.
+    /// Without it the platform moves out from under them.
+    /// </summary>
+    EarlyMover = 1 << 2,
 }
 
 /// <summary>
@@ -62,7 +84,16 @@ public sealed class DeviceMachineTag : Tag, IAppearance
     [TagField("What kind of machine it is.")]
     public MachineType MachineType { get; private set; }
 
-    [TagField("What pathfinding makes of it. A door that may stay shut should be an obstacle, but not when open.")]
+    [TagField("For a platform: how far it has gone when it is fully open, in its own directions: to the right, up and back.", Unit = "m", Min = -1_000, Max = 1_000)]
+    public Vector3 Travel { get; private set; }
+
+    [TagField("For a platform: what it does when someone is caught in its way.")]
+    public CollisionResponse CollisionResponse { get; private set; }
+
+    [TagField("Done every tick to whoever a platform that pauses has caught. With none, it only waits for them to get out.")]
+    public TagReference<DamageEffectTag> CrushDamage { get; private set; }
+
+    [TagField("What pathfinding makes of it, and whether it carries riders. A door that may stay shut should be an obstacle, but not when open.")]
     public MachineFlags MachineFlags { get; private set; }
 
     [TagField("What a player's use of it does. With anything but none, a player standing by it is offered it, which is what makes a machine a switch.")]

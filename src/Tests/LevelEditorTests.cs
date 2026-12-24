@@ -557,7 +557,7 @@ public sealed class LevelEditorTests : IDisposable
         editor.Selection = first;
         editor.MoveSelected(new Vector3(8, 0.76f, 3), Angles.ToQuaternion(new Vector3(45, 0, 0)), continues: false);
         editor.Update(0);
-        Assert.Equal(8, world.Actors.Get(survivor).Post.X);
+        Assert.Equal(8, world.At(world.Actors.Get(survivor).Post).X);
         Assert.Equal(45, ((StartingLocation)editor.GetElement(first)!).Facing, 0.01f);
 
         // Giving it another rank makes it someone new.

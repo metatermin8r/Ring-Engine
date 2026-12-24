@@ -110,22 +110,21 @@ exit spots in a fixed order, as in Halo: Combat Evolved.
 - Builder shows which vehicles are open to AI, who has claimed which seat, and each
   actor's vehicle record.
 
-**Positions on moving things.** Goes in [navigation](navigation.md).
+**Positions on moving things.** **Built**, but for one part: see
+[simulation](simulation.md#the-state-block). Every position the state block keeps is in
+an object's space, held by a handle, or in the world when the handle is empty, as in
+Halo 2. All of them changed in one change, with the first lift.
 
-- Every position the state block keeps is in an object's space, held by a handle, or in
-  the world when the handle is empty, as in Halo 2. Firing positions and areas can be
-  tied to an object too.
-- It is built with the first lift, and every stored position changes in that one
-  change, raising the state block's version.
+- Still to do: firing positions and areas can be tied to an object too. Today a firing
+  position is a place in the world, and is kept on a lift only if the lift is under it
+  when an actor takes it.
 
-**Machines.** Goes in [sandbox](sandbox.md).
-
-- A machine's tag chooses what happens when something blocks it: pause until crushed,
-  or turn back, as in Halo 2 and 3.
-- Crushing is ours, since Halo's rule is not known: while blocked, the machine holds
-  still and deals a damage effect named on its tag to whatever blocks it, every tick,
-  then carries on once it is clear.
-- Doors keep their rule: they wait half open and never shut on anyone.
+**Machines.** **Built**: see [sandbox](sandbox.md#lifts-and-platforms). A platform's tag
+chooses what happens when someone is caught in its way: pause until crushed, or turn
+back, as in Halo 2 and 3. Crushing is ours, since Halo's rule is not known: while
+blocked, the machine holds still and deals a damage effect named on its tag to whoever
+blocks it, every tick, then carries on once it is clear. Doors keep their rule: they
+wait half open and never shut on anyone.
 
 **Switches.** **Built**: see [sandbox](sandbox.md#switches-and-device-groups). A switch is a machine whose tag says the
 player can use it and what kind of control it is: toggle, on, off or call, as Halo:
@@ -134,6 +133,8 @@ doors and lifts, as in Halo. There is no separate control type.
 
 **Riding on things that move, as in Halo 2.** Goes in [sandbox](sandbox.md).
 
+- **Built for machines**: see [sandbox](sandbox.md#lifts-and-platforms). The vehicle's
+  flag waits for the first vehicle with a deck to stand on, a dropship.
 - Vehicle and machine tags get an "early mover" flag. Only machines with it carry what
   stands on them, as Halo: Combat Evolved's elevators do.
 - Early movers update first in the tick, before bipeds. Doors already do; vehicles will

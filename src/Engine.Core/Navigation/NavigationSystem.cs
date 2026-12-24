@@ -86,7 +86,7 @@ public sealed class NavigationSystem
         }
 
         ref WalkData walk = ref Find(biped);
-        if (walk.State == WalkState.Walking && walk.Goal == goal)
+        if (walk.State == WalkState.Walking && _world.At(walk.Goal) == goal)
         {
             // Already on the way. Scripts often ask again and again.
             return true;
@@ -95,12 +95,12 @@ public sealed class NavigationSystem
         // Nobody can change their mind in the middle of a jump, so that part is kept.
         int now = _world.Tick;
         walk.State = WalkState.Walking;
-        walk.Goal = goal;
+        walk.Goal = _world.Keep(goal);
         walk.NextSearch = now;
         walk.Remaining = float.MaxValue;
         walk.Setbacks = 0;
         walk.LastProgress = now;
-        walk.LastPlace = _world.Objects.Get(biped).Position;
+        walk.LastPlace = _world.Keep(_world.Objects.Get(biped).Position);
         walk.NextCheck = now + EngineInfo.ToTicks(SecondsBetweenChecks);
         walk.IsStuck = 0;
         walk.KeepsFacing = 0;
@@ -247,7 +247,7 @@ public sealed class NavigationSystem
         }
 
         // Corners it has passed, and the end of the way, which it only has to come near.
-        Vector3 to = Flat(walk.Corners[walk.NextCorner].Position - feet);
+        Vector3 to = Flat(_world.At(walk.Corners[walk.NextCorner].Position) - feet);
         bool isLast = walk.NextCorner == walk.CornerCount - 1 && walk.End != PathEnd.More;
         while (to.Length() < (isLast ? tag.AiDestinationRadius : CloseEnoughDriving))
         {
@@ -271,7 +271,7 @@ public sealed class NavigationSystem
             }
 
             walk.NextCorner++;
-            to = Flat(walk.Corners[walk.NextCorner].Position - feet);
+            to = Flat(_world.At(walk.Corners[walk.NextCorner].Position) - feet);
             isLast = walk.NextCorner == walk.CornerCount - 1 && walk.End != PathEnd.More;
         }
 
@@ -420,7 +420,7 @@ public sealed class NavigationSystem
             return;
         }
 
-        Vector3 to = walk.Corners[walk.NextCorner].Position - feet;
+        Vector3 to = _world.At(walk.Corners[walk.NextCorner].Position) - feet;
         while (Flat(to).Length() < CloseEnough && MathF.Abs(to.Y) < tag.Size.Y / 2)
         {
             if (walk.Corners[walk.NextCorner].IsJump != 0)
@@ -443,7 +443,7 @@ public sealed class NavigationSystem
             }
 
             walk.NextCorner++;
-            to = walk.Corners[walk.NextCorner].Position - feet;
+            to = _world.At(walk.Corners[walk.NextCorner].Position) - feet;
         }
 
         float distance = Flat(to).Length();
@@ -475,7 +475,7 @@ public sealed class NavigationSystem
     private bool Search(PathFinder finder, ref WalkData walk, Vector3 feet)
     {
         walk.NextSearch = _world.Tick + EngineInfo.ToTicks(SecondsBetweenSearches);
-        if (!finder.TryFindNearest(walk.Goal, new Vector3(0.5f, 1, 0.5f), out long goalPiece, out Vector3 goal))
+        if (!finder.TryFindNearest(_world.At(walk.Goal), new Vector3(0.5f, 1, 0.5f), out long goalPiece, out Vector3 goal))
         {
             // The level was edited, and the goal is not there any more.
             return false;
@@ -491,7 +491,7 @@ public sealed class NavigationSystem
         FoundPath path = finder.Find(piece, start, goalPiece, goal, _found);
         for (int i = 0; i < path.CornerCount; i++)
         {
-            walk.Corners[i] = new WalkCorner { Position = _found[i].Position, IsJump = _found[i].IsJump ? 1 : 0 };
+            walk.Corners[i] = new WalkCorner { Position = _world.Keep(_found[i].Position), IsJump = _found[i].IsJump ? 1 : 0 };
         }
 
         for (int i = path.CornerCount; i < WalkCorners.Count; i++)
@@ -514,8 +514,8 @@ public sealed class NavigationSystem
     {
         if (_world.Tick >= walk.NextCheck)
         {
-            walk.IsStuck = Flat(feet - walk.LastPlace).Length() < 0.3f ? 1 : 0;
-            walk.LastPlace = feet;
+            walk.IsStuck = Flat(feet - _world.At(walk.LastPlace)).Length() < 0.3f ? 1 : 0;
+            walk.LastPlace = _world.Keep(feet);
             walk.NextCheck = _world.Tick + EngineInfo.ToTicks(SecondsBetweenChecks);
         }
     }
@@ -531,7 +531,7 @@ public sealed class NavigationSystem
         const int LongestRunUp = 20;
         const int LongestScramble = 120;
         float gravity = _world.Level.Physics.Gravity;
-        Vector3 to = walk.Corners[walk.NextCorner + 1].Position - feet;
+        Vector3 to = _world.At(walk.Corners[walk.NextCorner + 1].Position) - feet;
         float distance = Flat(to).Length();
         Vector3 direction = distance < 0.001f ? Vector3.Zero : Flat(to) / distance;
         bool isOnGround = biped.IsOnGround != 0;

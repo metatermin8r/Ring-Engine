@@ -122,6 +122,46 @@ none, it stays where it is.
 
 A level can hold 32 machines.
 
+## Lifts and platforms
+
+**A platform** is a machine whose `machine_type` is `platform`: a lift, or a floor that
+moves. Where it is placed is its shut end. Its `travel` is how far away its open end is,
+in its own directions: right, up and back. Its position is how far along it is, and it
+takes its time from the same two fields as a door. It is solid all the way, and never
+opens by itself: a [switch](#switches-and-device-groups) or a script moves it.
+
+| Field | Meaning |
+|---|---|
+| `travel` | Where its open end is, in meters from where it is placed |
+| `machine_flags` | `early_mover` makes it carry what stands on it |
+| `collision_response` | What it does when someone is caught in its way: `pause_until_crushed` or `reverse_directions` |
+| `crush_damage` | A [damage effect](#damage) dealt every tick to whoever a pausing platform has caught |
+
+- **It carries riders only if it is an early mover,** which is Halo 2's name. Machines
+  move before bipeds in the tick, and whoever and whatever stands on an early mover
+  moves with it: players, actors, crates, dropped weapons. One that starts or stops
+  hard enough can still shake them, as players report of Halo 2. Without the flag the
+  platform moves out from under them, which is right for a crusher or a moving wall.
+- **Someone is caught when it is pressing into them,** not when it is pushing them
+  along: they are well inside its shape and it is about to go further in. That happens
+  to someone under a lift that is coming down, or between a moving wall and a fixed one.
+- **One that pauses holds still** and deals its `crush_damage` to them every tick, then
+  carries on once they are out of the way or dead. The two responses and their names
+  are Halo 2's and Halo 3's. What crushing does is our own rule, since Halo's is not
+  known: the tag's effect makes it a squeeze or a kill. With no effect it only waits.
+- **One that turns back** stops and heads for the end it came from, and takes its
+  device group with it, so its switch shows where it is going. It hurts nobody.
+- **Doors keep their own rule.** They wait half open and never shut on anyone.
+- **Only bipeds are caught.** A crate in the way is pushed, and a vehicle is passed
+  through.
+- **Pathfinding takes no notice of it unless its tag says so,** as with a door. With
+  `pathfinding_obstacle` nobody plans a way through any height it travels through, so
+  nobody walks under a lift that is up. A lift should set it, until actors know how to
+  [use one](navigation.md).
+
+In the [yard](levels.md) there is a lift along from the gate, with its switch at its
+corner.
+
 ## Damage
 
 A hit on a biped goes through three steps, in Halo: Combat Evolved's order.
@@ -415,5 +455,5 @@ Bodies are stiff: there are no ragdolls.
 There is a [vehicle](vehicles.md) to drive and fight from, for the player and for actors.
 Nobody dives, and crouching does not get anyone under anything. Of Halo's damage rules,
 shields that fail as they weaken, stun, parts that can be shot off and the screen's
-response to a hit are not built. Of Halo's devices there are doors and switches:
-no platforms or lights.
+response to a hit are not built. Of Halo's devices there are doors, switches and
+platforms: no lights. Actors [do not yet walk onto a lift](navigation.md) by themselves.

@@ -107,6 +107,12 @@ public sealed class ObjectSystem
             biped.Velocity = Vector3.Zero;
             _world.Actors.MovePost(handle);
         }
+        else if (data.Type == ObjectType.DeviceMachine)
+        {
+            // Put somewhere else, that is where it now is at the position it has, so its home moves by as much.
+            ref DeviceData device = ref _world.State.Devices.Get(data.Details);
+            device.Home += position - from;
+        }
         else if (data.Type == ObjectType.Vehicle)
         {
             ref VehicleData vehicle = ref _world.State.Vehicles.Get(data.Details);
@@ -387,8 +393,15 @@ public sealed class ObjectSystem
                     DesiredPosition = position,
                     Power = (flags & MachinePlacementFlags.InitiallyOff) != 0 ? 0 : 1,
                     IsAutomatic = (flags & MachinePlacementFlags.DoesNotOperateAutomatically) != 0 ? 0 : 1,
-                    IsSolid = position < DeviceSystem.SolidBelow ? 1 : 0,
+                    IsSolid = position < DeviceSystem.SolidBelow || DeviceSystem.IsAlwaysSolid((DeviceMachineTag)tag) ? 1 : 0,
+                    Home = data.Position,
                 });
+                if (!data.Details.IsNone)
+                {
+                    // One that starts open starts at the far end of its travel.
+                    data.Position = _world.Devices.FindPlace(state.Devices.Get(data.Details), (DeviceMachineTag)tag, data.Rotation);
+                }
+
                 return !data.Details.IsNone;
             default:
                 return true;

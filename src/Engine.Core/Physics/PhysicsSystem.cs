@@ -268,7 +268,10 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         }
     }
 
-    /// <summary>Call when a vehicle has moved itself, so that its body goes with it and shoves what is in the way.</summary>
+    /// <summary>
+    /// Call when a vehicle or a platform has moved itself, so that its body goes with it, shoves what is in the
+    /// way, and carries what stands on it.
+    /// </summary>
     public void MoveVehicle(DatumHandle handle)
     {
         if (_entries[handle.Index] is { Kind: BodyKind.Vehicle } entry && entry.Handle == handle)
@@ -559,7 +562,9 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         BipedTag => _world.State.Bipeds.Get(data.Details) is { IsAtRest: 0, Seat: 0 } ? BodyKind.Biped : BodyKind.None,
         VehicleTag => BodyKind.Vehicle,
         WeaponTag => _world.State.Weapons.Get(data.Details).Owner.IsNone ? BodyKind.Moving : BodyKind.None,
-        DeviceMachineTag => _world.State.Devices.Get(data.Details).IsSolid != 0 ? BodyKind.Fixed : BodyKind.None,
+        // A platform is moved by its own rules, as a vehicle is, so that what stands on it can be carried.
+        DeviceMachineTag machine => _world.State.Devices.Get(data.Details).IsSolid == 0 ? BodyKind.None
+            : machine.MachineType == MachineType.Platform ? BodyKind.Vehicle : BodyKind.Fixed,
         _ => BodyKind.None,
     };
 

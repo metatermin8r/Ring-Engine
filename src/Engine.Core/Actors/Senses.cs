@@ -247,7 +247,7 @@ public sealed class Senses
 
             if (isThere)
             {
-                prop.Position += prop.Velocity * EngineInfo.SecondsPerTick;
+                prop.Position = _world.Keep(_world.At(prop.Position) + prop.Velocity * EngineInfo.SecondsPerTick);
                 prop.LastSensed = _world.Tick;
             }
             else
@@ -328,7 +328,7 @@ public sealed class Senses
             return;
         }
 
-        prop.Position = place;
+        prop.Position = _world.Keep(place);
         prop.Velocity = _world.Bipeds.Get(unit).Velocity;
         if (prop.IsVisible != 0)
         {
@@ -458,7 +458,7 @@ public sealed class Senses
         if (!knowsBetter)
         {
             prop.Knowledge = prop.Knowledge == Knowledge.Known ? Knowledge.Known : Knowledge.Suspected;
-            prop.Position = place;
+            prop.Position = _world.Keep(place);
             prop.LastSensed = _world.Tick;
         }
 

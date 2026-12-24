@@ -115,7 +115,7 @@ public sealed class ActorSystem
         int target = FindTarget(actor, _world.State.Bipeds.Get(body.Details), body.Position);
         Vector3 feet = FindFeet(body, (BipedTag)_world.Objects.GetDefinition(biped));
         return Positions.Score(
-            actor, _world.State.Bipeds.Get(body.Details), feet, target < 0 ? null : actor.Props[target].Position, scores);
+            actor, _world.State.Bipeds.Get(body.Details), feet, target < 0 ? null : _world.At(actor.Props[target].Position), scores);
     }
 
     private Span<ActorData> Actors => _world.State.Actors.Items;
@@ -173,7 +173,7 @@ public sealed class ActorSystem
         ref ActorData actor = ref Actors[body.Details.Index];
         if (actor.IsActive)
         {
-            actor.Post = FindFeet(body, (BipedTag)_world.Objects.GetDefinition(biped));
+            actor.Post = _world.Keep(FindFeet(body, (BipedTag)_world.Objects.GetDefinition(biped)));
             actor.PostYaw = actor.LookYaw = _world.State.Bipeds.Get(body.Details).Yaw;
             actor.IsNewPost = 0;
         }
@@ -191,7 +191,7 @@ public sealed class ActorSystem
             return true;
         }
 
-        (actor.Post, actor.IsNewPost) = (place, 1);
+        (actor.Post, actor.IsNewPost) = (_world.Keep(place), 1);
         if (FindTarget(actor, _world.Bipeds.Get(biped), place) >= 0)
         {
             return false;
@@ -306,7 +306,7 @@ public sealed class ActorSystem
     internal void Interest(ref ActorData actor, Vector3 place)
     {
         Alarm(ref actor, Alertness.Guard);
-        actor.Interest = place;
+        actor.Interest = _world.Keep(place);
         actor.InterestEnd = _world.Tick + EngineInfo.ToTicks(SecondsOfInterest);
     }
 
@@ -325,7 +325,7 @@ public sealed class ActorSystem
         }
 
         int target = FindTarget(actor, biped, body.Position);
-        Vector3? threat = target < 0 ? null : actor.Props[target].Position;
+        Vector3? threat = target < 0 ? null : _world.At(actor.Props[target].Position);
         Morale.React(ref actor, biped.Object, tag, Positions.Feel(ref actor, biped), threat ?? body.Position);
 
         // One that is berserk does not care about grenades.
@@ -382,7 +382,7 @@ public sealed class ActorSystem
         ref Prop prop = ref actor.Props[target];
         if (prop.IsVisible != 0)
         {
-            Morale.Provoke(ref actor, biped.Object, tag, body.Position, prop.Position);
+            Morale.Provoke(ref actor, biped.Object, tag, body.Position, _world.At(prop.Position));
         }
 
         // An enemy that has come close enough is run at and struck, before anything else is thought of.
@@ -406,7 +406,7 @@ public sealed class ActorSystem
         {
             if (_world.Tick >= actor.SurpriseEnd)
             {
-                bool isRunning = Morale.Charge(ref actor, biped, feet, prop.Position);
+                bool isRunning = Morale.Charge(ref actor, biped, feet, _world.At(prop.Position));
                 _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, prop, isRunning, isBlind: false);
             }
 
@@ -425,7 +425,7 @@ public sealed class ActorSystem
 
             if (_world.Tick >= actor.SurpriseEnd)
             {
-                bool isMoving = Positions.Reposition(ref actor, biped, bodyTag, variant, tag, feet, prop.Position);
+                bool isMoving = Positions.Reposition(ref actor, biped, bodyTag, variant, tag, feet, _world.At(prop.Position));
                 _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, prop, isMoving, isBlind: false);
             }
 
@@ -453,7 +453,7 @@ public sealed class ActorSystem
             }
             else
             {
-                Face(ref biped, bodyTag, eye, prop.Position);
+                Face(ref biped, bodyTag, eye, _world.At(prop.Position));
             }
 
             if (_world.Tick >= actor.WatchEnd && !Squads.MaySearch(actor))
@@ -546,8 +546,8 @@ public sealed class ActorSystem
             if (prop.IsVisible != 0)
             {
                 // One that a script has said to go for first counts as far nearer than it is.
-                float distance = Vector3.DistanceSquared(from, prop.Position) * (Squads.Prefers(actor, prop.Unit) ? PreferredNearness : 1);
-                Vector3 to = prop.Position - from;
+                float distance = Vector3.DistanceSquared(from, _world.At(prop.Position)) * (Squads.Prefers(actor, prop.Unit) ? PreferredNearness : 1);
+                Vector3 to = _world.At(prop.Position) - from;
                 if (hasLead && Vector3.Dot(to, lead) >= LeadCosine * to.Length())
                 {
                     distance *= LeadNearness;
@@ -585,9 +585,9 @@ public sealed class ActorSystem
         actor.SpotEnd = 0;
 
         // If it cannot get there, it looks around from where it is.
-        if (!Positions.TrySearch(ref actor, biped, bodyTag, variant, tag, feet, prop.Position))
+        if (!Positions.TrySearch(ref actor, biped, bodyTag, variant, tag, feet, _world.At(prop.Position)))
         {
-            _world.Navigation.Walk(biped.Object, prop.Position);
+            _world.Navigation.Walk(biped.Object, _world.At(prop.Position));
         }
     }
 
@@ -640,7 +640,7 @@ public sealed class ActorSystem
         if (Positions.Has(actor, PositionUse.Search))
         {
             // Its squad says where to look from. If none of those is free, it waits a little longer.
-            bool isOff = Positions.TrySearch(ref actor, biped, bodyTag, variant, tag, feet, prop.Position);
+            bool isOff = Positions.TrySearch(ref actor, biped, bodyTag, variant, tag, feet, _world.At(prop.Position));
             actor.SpotEnd = isOff ? 0 : _world.Tick + EngineInfo.ToTicks(0.25f);
             return;
         }
@@ -648,7 +648,7 @@ public sealed class ActorSystem
         // Try somewhere else nearby. Not every try finds a place to stand, and then it waits a little longer.
         float around = _world.State.Random.NextUnit() * MathF.Tau;
         float away = SearchReach * MathF.Sqrt(_world.State.Random.NextUnit());
-        Vector3 spot = prop.Position + new Vector3(MathF.Cos(around), 0, MathF.Sin(around)) * away;
+        Vector3 spot = _world.At(prop.Position) + new Vector3(MathF.Cos(around), 0, MathF.Sin(around)) * away;
         actor.SpotEnd = _world.Navigation.Walk(biped.Object, spot) ? 0 : _world.Tick + EngineInfo.ToTicks(0.25f);
     }
 
@@ -666,7 +666,7 @@ public sealed class ActorSystem
                 _world.Navigation.Halt(biped.Object);
             }
 
-            Face(ref biped, bodyTag, eye, actor.Interest);
+            Face(ref biped, bodyTag, eye, _world.At(actor.Interest));
             return;
         }
 
@@ -684,7 +684,7 @@ public sealed class ActorSystem
             }
 
             // It is there, or as near as it can get. Do not keep trying.
-            actor.Post = feet;
+            actor.Post = _world.Keep(feet);
             actor.Action = ActorAction.Wait;
             if (actor.IsNewPost != 0)
             {
@@ -694,10 +694,10 @@ public sealed class ActorSystem
             (actor.LookYaw, actor.NextLook) = (actor.PostYaw, _world.Tick + PickLook(actor, tag));
             Squads.Arrive(ref actor, tag);
         }
-        else if (Vector3.Distance(feet, actor.Post) > PostReach)
+        else if (Vector3.Distance(feet, _world.At(actor.Post)) > PostReach)
         {
             actor.Action = ActorAction.Return;
-            _world.Navigation.Walk(biped.Object, actor.Post);
+            _world.Navigation.Walk(biped.Object, _world.At(actor.Post));
             return;
         }
         else if (actor.Action != ActorAction.Wait)

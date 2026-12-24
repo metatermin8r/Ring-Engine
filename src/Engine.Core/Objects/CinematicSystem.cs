@@ -79,7 +79,7 @@ public struct CinematicData
 
     /// <summary>Where the camera was when it was last sent somewhere, and whether it was anywhere.</summary>
     public int HasFrom;
-    public Vector3 FromPosition;
+    public FramedPosition FromPosition;
     public Quaternion FromRotation;
     public float FromFieldOfView;
 
@@ -196,7 +196,7 @@ public sealed class CinematicSystem
         // Camera moves ease in and out, as Halo's do.
         float done = Math.Clamp((tick - data.MoveStart) / (data.MoveEnd - data.MoveStart), 0, 1);
         return CameraView.Blend(
-            new CameraView(data.FromPosition, data.FromRotation, data.FromFieldOfView), target, done * done * (3 - 2 * done));
+            new CameraView(_world.At(data.FromPosition), data.FromRotation, data.FromFieldOfView), target, done * done * (3 - 2 * done));
     }
 
     /// <summary>Where the camera is heading.</summary>
@@ -288,7 +288,7 @@ public sealed class CinematicSystem
             : FindCamera(_world.Tick, place) ?? (player.IsNone ? null : FindEyes(player, _world.Objects.Get(player).Position));
         data.HasFrom = now is null ? 0 : 1;
         CameraView from = now ?? default;
-        (data.FromPosition, data.FromRotation, data.FromFieldOfView) = (from.Position, from.Rotation, from.FieldOfView);
+        (data.FromPosition, data.FromRotation, data.FromFieldOfView) = (_world.Keep(from.Position), from.Rotation, from.FieldOfView);
         (data.MoveStart, data.MoveEnd) = (_world.Tick, _world.Tick + Math.Max(ticks, 0));
     }
 

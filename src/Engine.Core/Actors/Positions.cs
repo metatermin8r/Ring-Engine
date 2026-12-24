@@ -272,7 +272,7 @@ internal sealed class Positions
 
             if (prop.IsVisible == 0 && isWaiting)
             {
-                ActorSystem.Face(ref biped, body, eye, prop.Position);
+                ActorSystem.Face(ref biped, body, eye, _world.At(prop.Position));
                 return true;
             }
 
@@ -300,7 +300,7 @@ internal sealed class Positions
             return false;
         }
 
-        int best = FindBest(actor, biped, body, variant, tag, feet, PositionUse.Fight, prop.Position, wantsCover: true, 0);
+        int best = FindBest(actor, biped, body, variant, tag, feet, PositionUse.Fight, _world.At(prop.Position), wantsCover: true, 0);
         if (best < 0)
         {
             return false;
@@ -354,15 +354,15 @@ internal sealed class Positions
         Claim(ref actor, positions, best);
 
         // It faces whichever way it arrives.
-        (actor.Post, actor.IsNewPost) = (positions[best].Position, 1);
-        if (Vector3.Distance(feet, actor.Post) <= Reach)
+        (actor.Post, actor.IsNewPost) = (_world.Keep(positions[best].Position), 1);
+        if (Vector3.Distance(feet, _world.At(actor.Post)) <= Reach)
         {
             actor.MoveEnd = _world.Tick + PickStay(actor, tag);
             return false;
         }
 
         actor.Action = ActorAction.Return;
-        _world.Navigation.Walk(biped.Object, actor.Post);
+        _world.Navigation.Walk(biped.Object, _world.At(actor.Post));
         return true;
     }
 
@@ -382,7 +382,7 @@ internal sealed class Positions
     {
         if (actor.Position != 0 && actor.Position <= positions.Count)
         {
-            actor.OldPosition = positions[actor.Position - 1].Position;
+            actor.OldPosition = _world.Keep(positions[actor.Position - 1].Position);
         }
 
         (actor.Position, actor.PositionEnd) = (position + 1, 0);
