@@ -655,6 +655,22 @@ constitution if it needs it, then delete the entry here.
     tries it from that end waits and gives up. Closing a lift one way only would need
     one-way lift links.
 
+- **Review of rigid-part models, the first piece of dropships.** Made without the
+  developer.
+  - *A file with clips and no skeleton has its parts as its bones.* No option turns
+    this on or off: it goes by what is in the file. A file with no clips still comes
+    in with no bones. Is that the right test, or should Tool have an option to say so?
+  - *Turning a model that faces along X is a script,* `scripts/turn-gltf.cs`, not an
+    import setting. The model and animation graph tags have `turn_around`, which is a
+    half turn only. Should they take an angle instead?
+  - *The stand-in dropship* is 8 parts and 20 boxes, with one clip, `landing`. That name
+    is not a slot yet, so importing it warns. The slots a vehicle's clips fill come
+    with the piece that works its legs, engines and ramp.
+  - *The Kestrel* is brought into the working folder and ignored by git, as the
+    Sentinel, the Raider and the assault rifle are. Its emission map, its box
+    collision file and its cabin lights file are not used yet.
+  - *The order of the pieces still to build* is in `docs/decisions.md` under Dropships.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

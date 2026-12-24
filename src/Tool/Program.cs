@@ -53,5 +53,6 @@ Console.WriteLine($"""
     Files inside the data folder keep their place: data/objects/crate.glb becomes objects/crate.model.
     Importing again keeps settings you changed by hand. Add --fresh to replace them.
     Add --turn to a model and its clips if they face +Z, as most programs make them. Forward here is -Z.
+    A file with clips and no skeleton is taken as rigid parts on pivots, and its parts are its bones.
     """);
 return args.Length == 0 ? 0 : 1;

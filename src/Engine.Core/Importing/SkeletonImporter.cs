@@ -170,13 +170,17 @@ public sealed partial class Importer
         return (new Vector3(values[0], values[1], values[2]), new Vector3(values[3], values[4], values[5]));
     }
 
-    /// <summary>Returns null if the file has no bones.</summary>
+    /// <summary>
+    /// Returns null if the file has no bones. A file with a skeleton gives that. A file
+    /// with clips and no skeleton is made of rigid parts on pivots, as a machine or a
+    /// vehicle often is, and then its parts are its bones: see <see cref="ReadParts"/>.
+    /// </summary>
     /// <param name="turns">True to turn the whole skeleton to face the other way.</param>
     private Skeleton? ReadSkeleton(ModelRoot root, bool turns)
     {
         if (root.LogicalSkins.Count == 0)
         {
-            return null;
+            return root.LogicalAnimations.Count == 0 ? null : ReadParts(root, turns);
         }
 
         if (root.LogicalSkins.Count > 1)
@@ -211,6 +215,67 @@ public sealed partial class Importer
             skeleton.Parents.Add(above is null ? -1 : skeleton.Joints.IndexOf(above));
             skeleton.Between.Add(above is null && turns ? between * Turn : between);
             skeleton.InverseBinds.Add(inverseBind);
+        }
+
+        return skeleton;
+
+        static int CountAbove(Node node)
+        {
+            int count = 0;
+            for (Node? above = node.VisualParent; above is not null; above = above.VisualParent)
+            {
+                count++;
+            }
+
+            return count;
+        }
+    }
+
+    /// <summary>
+    /// Makes a skeleton of a file's objects, for a model built of rigid parts with no
+    /// armature. Every object that has a mesh, or that a clip moves, is a bone, and so
+    /// is anything such a one hangs from. Each part is moved wholly by its own bone,
+    /// which sits at the part's pivot. Markers are not bones.
+    /// </summary>
+    private Skeleton? ReadParts(ModelRoot root, bool turns)
+    {
+        var moved = root.LogicalAnimations.SelectMany(clip => clip.Channels).Select(channel => channel.TargetNode).ToHashSet();
+        var bones = new HashSet<Node>();
+        foreach (Node node in Node.Flatten(root.DefaultScene))
+        {
+            if (node.Name?.StartsWith('#') == true || (node.Mesh is null && !moved.Contains(node)))
+            {
+                continue;
+            }
+
+            for (Node? above = node; above is not null && bones.Add(above); above = above.VisualParent)
+            {
+            }
+        }
+
+        if (bones.Count == 0)
+        {
+            return null;
+        }
+
+        if (bones.Count > ModelTag.MaxNodes)
+        {
+            throw new ImportException($"The file has {bones.Count} moving parts. The most allowed is {ModelTag.MaxNodes}.");
+        }
+
+        // Parents first, and otherwise in the file's own order, so that importing again changes nothing.
+        var skeleton = new Skeleton([], [], [], [], []);
+        foreach (Node part in bones.OrderBy(CountAbove).ThenBy(node => node.LogicalIndex))
+        {
+            if (!Matrix4x4.Invert(part.WorldMatrix, out Matrix4x4 inverse))
+            {
+                throw new ImportException($"The part '{part.Name}' has no size in some direction, so nothing can be hung on it.");
+            }
+
+            skeleton.Joints.Add(part);
+            skeleton.Parents.Add(part.VisualParent is null ? -1 : skeleton.Joints.IndexOf(part.VisualParent));
+            skeleton.Between.Add(part.VisualParent is null && turns ? Turn : Matrix4x4.Identity);
+            skeleton.InverseBinds.Add(inverse);
         }
 
         return skeleton;

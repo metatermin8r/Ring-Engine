@@ -1,0 +1,89 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "objects/vehicles/dropship/dropship.glb",
+  "materials": [
+    {
+      "name": "hull",
+      "color": [0.316, 0.359, 0.295],
+      "bitmap": null
+    },
+    {
+      "name": "deck",
+      "color": [0.452, 0.473, 0.504],
+      "bitmap": null
+    },
+    {
+      "name": "stripe",
+      "color": [0.952, 0.606, 0.13],
+      "bitmap": null
+    },
+    {
+      "name": "dark",
+      "color": [0.096, 0.108, 0.13],
+      "bitmap": null
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 108
+    },
+    {
+      "material": 1,
+      "first_triangle": 108,
+      "triangle_count": 24
+    },
+    {
+      "material": 2,
+      "first_triangle": 132,
+      "triangle_count": 36
+    },
+    {
+      "material": 3,
+      "first_triangle": 168,
+      "triangle_count": 72
+    }
+  ],
+  "size": [10.8, 4.85, 12.045],
+  "vertex_count": 480,
+  "triangle_count": 240,
+  "nodes": [
+    {
+      "name": "hull",
+      "parent": -1
+    },
+    {
+      "name": "ramp",
+      "parent": 0
+    },
+    {
+      "name": "engine left",
+      "parent": 0
+    },
+    {
+      "name": "engine right",
+      "parent": 0
+    },
+    {
+      "name": "gear front left",
+      "parent": 0
+    },
+    {
+      "name": "gear front right",
+      "parent": 0
+    },
+    {
+      "name": "gear rear left",
+      "parent": 0
+    },
+    {
+      "name": "gear rear right",
+      "parent": 0
+    }
+  ],
+  "turn_around": false,
+  "markers": [],
+  "geometry": { "bytes": 22912, "hash": "018f2eed6dcf07cf" }
+}

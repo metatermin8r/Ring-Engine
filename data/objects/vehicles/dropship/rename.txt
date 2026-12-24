@@ -1,0 +1,3 @@
+# The dropship has one clip, named after its file: from flying to landed, with the ramp open.
+# Nothing looks it up by this name yet.
+landing = dropship

@@ -251,6 +251,38 @@ dotnet run --project src/Tool -- import-model data/objects/machines/door/door.gl
 dotnet run --project src/Tool -- import-animations data/objects/machines/door/door.glb
 ```
 
+## Models made of rigid parts
+
+A machine or a vehicle usually comes out of a modelling program as rigid parts on
+pivots, each hanging from a body, with no skeleton: a hull, with its ramp, its legs and
+its engines. Tool takes such a file as it is. **If a file has clips and no skeleton, its
+parts are its bones.** Every object that has a mesh, or that a clip moves, is a bone at
+that object's pivot, and so is anything such an object hangs from. Each part is moved
+wholly by its own bone. Markers are not bones. From there on it is a model with a
+skeleton like any other: the same tags, the same clips, the same views in Lifeworker.
+
+A file with no clips and no skeleton is still a model with no bones, as before. So a
+part that should move has to come in the same file as a clip that moves it, as a door's
+leaves do.
+
+The repository's stand-in dropship is made this way by `scripts/make-dropship.cs`: a
+hull, a ramp, two engines and four legs, with one clip, `landing`, that goes from flying
+to landed with the ramp open. Nothing plays that clip yet.
+
+```
+dotnet run scripts/make-dropship.cs
+dotnet run --project src/Tool -- import-model data/objects/vehicles/dropship/dropship.glb
+dotnet run --project src/Tool -- import-animations data/objects/vehicles/dropship/dropship.glb
+```
+
+**A model that faces along X** needs turning before it comes in, since Tool's `--turn`
+only turns one right round. `scripts/turn-gltf.cs` turns everything in a GLB about its
+up axis and writes a copy, leaving its parts, pivots, clips and textures as they were:
+
+```
+dotnet run scripts/turn-gltf.cs -- nose-along-minus-x.glb facing-forward.glb -90
+```
+
 ## Footsteps
 
 A step is heard when a clip brings a foot down. As in Halo, each clip says on which frame
@@ -525,7 +557,7 @@ different skeletons and runs each through the same level.
 | `BipedSystem.PlayCustom` | Starts a clip that a script named |
 | `Poser` | Works out where the bones and markers are from the clips and their times. Front-ends only. |
 | `LevelRenderer` | Draws models with bones using MonoGame's skinned effect, and held weapons at the hand |
-| `Importer` | Reads skeletons and clips from glTF, in the same bone order for both |
+| `Importer` | Reads skeletons and clips from glTF, in the same bone order for both. `ReadParts` makes a skeleton of a file's rigid parts |
 
 ## How this compares with Halo
 

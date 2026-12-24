@@ -45,3 +45,8 @@ TestResults/
 # OS files
 .DS_Store
 Thumbs.db
+
+# The Kestrel dropship, also the developer's own and kept out for the same reason.
+/data/objects/vehicles/kestrel/
+/tags/objects/vehicles/kestrel/
+/tags/levels/kestrel_test.*
