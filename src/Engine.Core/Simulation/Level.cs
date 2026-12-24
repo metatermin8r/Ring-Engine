@@ -477,7 +477,12 @@ public sealed class Level
         && AreSame(Program.GraphNames, next.Program.GraphNames)
         && AreSame(Program.ConversationNames, next.Program.ConversationNames)
         && AreSame(Program.DeviceGroupNames, next.Program.DeviceGroupNames)
-        && AreSame(Program.LoopingNames, next.Program.LoopingNames);
+        && AreSame(Program.LoopingNames, next.Program.LoopingNames)
+        && Extends(Program.RecordingNames, next.Program.RecordingNames);
+
+    /// <summary>True if every name still stands for what it did, whatever has been added. A new recording changes nothing for a script that is running.</summary>
+    private static bool Extends(ImmutableDictionary<string, int> names, ImmutableDictionary<string, int> others) =>
+        names.All(name => others.TryGetValue(name.Key, out int number) && number == name.Value);
 
     private static bool AreSame(ImmutableDictionary<string, int> names, ImmutableDictionary<string, int> others) =>
         names.Count == others.Count
@@ -512,7 +517,8 @@ public sealed class Level
             collectsReferences ? null : Number(scenario.References.Select(reference => reference.GraphName)),
             Number(scenario.AiConversations.Select(conversation => conversation.Name)),
             Number(scenario.DeviceGroups.Select(group => group.Name)),
-            collectsReferences ? null : Number(scenario.References.Select(reference => reference.LoopingName)));
+            collectsReferences ? null : Number(scenario.References.Select(reference => reference.LoopingName)),
+            Number(scenario.Recordings.Select(recording => recording.Name)));
     }
 
     /// <summary>Each name with its place in its block. Of two with one name, the first is the one scripts get.</summary>

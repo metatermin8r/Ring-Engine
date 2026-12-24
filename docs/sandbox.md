@@ -389,6 +389,54 @@ For a door, by the name it has in the level, with Halo's names and meanings:
 | `(device_group_set_immediate gate 1)` | The same, with every machine there at once |
 | `(device_group_change_only_once_more_set gate true)` | Says whether a group may change only once more and then never again |
 
+## Recordings
+
+A recording is what someone did at the controls of a biped or a vehicle, tick by tick.
+Played back, it works the unit's controls again and the simulation does the rest. This
+is Halo: Combat Evolved's recorded animation: it holds controls, never places. Halo flew
+its dropships this way in the first game, and acted its cutscenes.
+
+**Making one.** In [Builder](builder.md#recording), press Tab to take control, then F9.
+Do what you want recorded and press F9 again. Give it a name. What is recorded is the
+biped you are playing, or the vehicle you are driving.
+
+**Playing one.** From a script, by Halo's functions and under its names:
+
+| Function | What it does |
+|---|---|
+| `(recording_play pilot wave)` | Plays a recording on a biped or a vehicle, from wherever it is. False if it could not |
+| `(recording_play_and_delete pilot wave)` | The same, and removes the unit when the recording ends |
+| `(recording_play_and_hover transport fly_in)` | For a vehicle that flies: leaves it hanging where the recording ends |
+| `(recording_kill transport)` | Stops a recording, or lets go of a vehicle it is holding |
+| `(recording_time transport)` | How many ticks it has left. 0 if none is playing |
+| `(recording_place transport fly_in)` | Puts a unit where the recording began, facing as it did. Ours: Halo's scripts move the unit to a flag first |
+
+- **It plays on anything.** A recording made on one biped plays on another, and one made
+  driving plays on the vehicle with nobody in it.
+- **It starts wherever the unit is.** So put the unit where the recording began first, or
+  it does the same things from somewhere else. A recording keeps where it began for that.
+- **It has the last word.** A player's controls and an actor's mind are ignored while it
+  plays. An actor thinks for itself again when it ends.
+- **Sixteen can play at once,** one on each unit. Each can be nine minutes long.
+- **A checkpoint keeps one in progress.** What is playing is in the state block.
+
+**When it drifts.** A recording holds controls and not places, so changing the unit's
+tag, or what is in its way, changes where it ends up. Halo kept old copies of its
+vehicles' tags for this reason. Here a recording keeps where it ends when played from
+its start in a level that has just begun, and Tool says when that has changed:
+
+```
+dotnet run --project src/Tool -- check-recordings levels/yard.scenario
+```
+
+Then record it again, or undo what changed. One made on a unit with no name cannot be
+checked, since there is nothing to play it on.
+
+The yard has one: type `(wake replay)` to see the dropship flown in by a recording.
+
+Recordings are kept in the level, and their controls in a `.data` file beside it. Keep
+the two together.
+
 ## Crouching
 
 A biped crouches for as long as its crouch button is held, which for a player is Left
@@ -473,6 +521,9 @@ switch beside it.
 | `DeviceSystem` | Doors: moving, blocking, and opening by themselves |
 | `PhysicsSystem` | Loose objects, and what bipeds walk into. The only code that uses Jolt. |
 | `RayCaster` | What a line through the world hits first |
+| `RecordingSystem` | Plays recordings back: reads the next tick of each and hands it to its unit |
+| `RecordingStream` | How a recording is written down |
+| `RecordingCheck` | Plays a recording again from its start, for Builder and for Tool |
 | `PlayerView` | Mouse and keyboard, first-person view, everything drawn over it, and which clips the player's arms play. Shared by Game and Builder. |
 
 **A biped does whatever its controls say,** whoever set them. [Navigation](navigation.md)

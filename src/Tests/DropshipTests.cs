@@ -14,7 +14,7 @@ public sealed class DropshipTests : IDisposable
     /// <summary>How high the ship's middle sits when it rests on its legs: their middles are 1.5 below it, and they rest 0.55 above the ground.</summary>
     private const float RestHeight = 2.05f;
 
-    private const string Ship = """
+    internal const string Ship = """
         {
           "tag": "vehicle", "version": 1, "vehicle_type": "human_plane", "size": [6, 3, 10], "mass": 8000, "center_of_mass": [0, 0, 0],
           "maximum_forward_speed": 30, "maximum_reverse_speed": 10, "speed_acceleration": 10, "speed_deceleration": 8, "turn_rate": 60,
@@ -550,5 +550,234 @@ public sealed class DropshipTests : IDisposable
         Assert.Equal(after, world.Checksum());
         Assert.True(world.TryRestore(snapshot));
         SteadyState.AssertNoAllocation(() => Run(world, 60));
+    }
+
+    // ---- Its gun ----
+
+    /// <summary>Writes a ship with a gun under its nose, worked from a seat inside that does not go round with it, and people who can see.</summary>
+    private void WriteGunship()
+    {
+        _level.Write("slug.damage_effect", """{ "tag": "damage_effect", "version": 1, "damage": 5 }""");
+        _level.Write("slug.projectile", """{ "tag": "projectile", "version": 1, "speed": 120, "impact_damage": "slug.damage_effect" }""");
+        _level.Write("eyes.actor", """
+            {
+              "tag": "actor", "version": 1, "max_vision_distance": 80, "central_vision_angle": 360, "max_vision_angle": 360,
+              "peripheral_vision_angle": 360, "hearing_distance": 60, "combat_perception_time": 0.1, "guard_perception_time": 0.1,
+              "non_combat_perception_time": 0.1, "idle_facing_range": 0
+            }
+            """);
+        _level.Write("gunner.actor_variant", """
+            {
+              "tag": "actor_variant", "version": 1, "actor_definition": "eyes.actor", "unit": "friend.biped",
+              "maximum_firing_distance": 80, "burst_duration": [2, 2], "burst_separation": [0.2, 0.2], "first_burst_delay_time": [0.1, 0.1]
+            }
+            """);
+        _level.Write("lookout.actor_variant", """
+            { "tag": "actor_variant", "version": 1, "actor_definition": "eyes.actor", "unit": "friend.biped", "flags": ["cannot_use_ranged_weapons"] }
+            """);
+        _level.Write("gun.weapon", """
+            {
+              "tag": "weapon", "version": 1, "projectile": "slug.projectile", "size": [0.2, 0.2, 1.4], "error_angle": [0, 0],
+              "magazine": 0, "spare_ammo": 0, "shots_per_second": 10, "actor_firing_parameters": "gunner.actor_variant"
+            }
+            """);
+        _level.Write("target.biped", """{ "tag": "biped", "version": 1, "default_team": "enemy", "health": 100000, "shield": 0 }""");
+        _level.Write("gunship.vehicle", Ship.Replace("\"seats\": [", """
+            "weapons": [{ "weapon": "gun.weapon", "position": [0, -1, -5.5] }],
+              "seats": [
+                {
+                  "label": "gunner", "type": "gunner", "position": [1.5, 0.3, -3.5], "flags": ["fixed_in_place"],
+                  "yaw_rate": 180, "pitch_rate": 120, "pitch_range": [-70, 10], "yaw_minimum": -110, "yaw_maximum": 110
+                },
+            """, StringComparison.Ordinal));
+        _level.Write("turret.vehicle", Ship.Replace("\"seats\": [", """
+            "weapons": [{ "weapon": "gun.weapon", "position": [0, -1, -5.5] }],
+              "seats": [{ "label": "gunner", "type": "gunner", "position": [1.5, 0.3, -3.5], "yaw_rate": 180 },
+            """, StringComparison.Ordinal));
+    }
+
+    private static WeaponData Mounted(World world, DatumHandle ship) =>
+        world.State.Weapons.Get(world.Objects.Get(world.Vehicles.Get(ship).Weapon).Details);
+
+    [Fact]
+    public void AGunnerWhoSitsInside_StaysPut_WhileTheGunTurnsUnderTheNose()
+    {
+        WriteGunship();
+        _level.Place("vehicles", "gunship.vehicle", new Vector3(0, RestHeight + 0.2f, 0), "ship");
+        _level.Place("vehicles", "turret.vehicle", new Vector3(30, RestHeight + 0.2f, 0), "other");
+        _level.SetPlayer("player.biped", new Vector3(5, 0, -3));
+        World world = _level.Start();
+        DatumHandle ship = _level.FindHandle(world, "ship");
+        DatumHandle other = _level.FindHandle(world, "other");
+        Run(world, 120);
+        int seat = ((VehicleTag)world.Objects.GetDefinition(ship)).FindSeat(VehicleSeatType.Gunner);
+        Assert.True(world.Vehicles.Enter(world.Player.Biped, ship, seat));
+        Vector3 before = world.Vehicles.FindSeat(ship, seat).Position;
+
+        // The gun follows the gunner's eyes round to the left. The seat is where it was.
+        Run(world, 90, yaw: 1);
+        Assert.InRange(world.Vehicles.Get(ship).WeaponYaw, 0.95f, 1.05f);
+        Assert.True(Vector3.Distance(before, world.Vehicles.FindSeat(ship, seat).Position) < 0.05f);
+
+        // It stops at the end of its travel, 110 degrees round, and fires from under the nose.
+        Run(world, 90, yaw: 3, buttons: PlayerButtons.Fire);
+        Assert.InRange(world.Vehicles.Get(ship).WeaponYaw, 1.9f, 1.93f);
+        Assert.True(Mounted(world, ship).NextShot > 0);
+        Vector3 gun = world.Objects.Get(world.Vehicles.Get(ship).Weapon).Position - Place(world, ship);
+        Assert.True(Vector3.Distance(gun, new Vector3(0, -1, -5.5f)) < 0.1f, $"The gun is at {gun} from the ship's middle.");
+
+        // A gunner's seat without the flag goes round with its gun, as a turret's does.
+        world.Vehicles.Exit(world.Player.Biped);
+        Run(world, 5);
+        Assert.True(world.Vehicles.Enter(world.Player.Biped, other, seat));
+        before = world.Vehicles.FindSeat(other, seat).Position;
+        Run(world, 90, yaw: 1);
+        Assert.True(Vector3.Distance(before, world.Vehicles.FindSeat(other, seat).Position) > 1);
+    }
+
+    [Fact]
+    public void AnActorAtTheGun_ShootsDownFromAShipInTheAir()
+    {
+        WriteGunship();
+        _level.Place("vehicles", "gunship.vehicle", new Vector3(0, RestHeight + 0.2f, 0), "ship");
+        _level.Place("bipeds", "target.biped", new Vector3(0, HalfHeight, -22), "target");
+        _level.AddSquad("crew", "one", "gunner.actor_variant", [(new Vector3(-8, HalfHeight, 4), 0f)]);
+        _level.SetPlayer("player.biped", new Vector3(-5, 0, -3));
+        World world = _level.Start();
+        DatumHandle ship = _level.FindHandle(world, "ship");
+        Run(world, 120);
+        Assert.True(world.Vehicles.Enter(world.Player.Biped, ship, 1));
+        Tell(world, "(vehicle_load_magic ship \"gunner\" (ai_actors crew))");
+        Assert.False(world.Vehicles.FindRider(ship, VehicleSeatType.Gunner).IsNone);
+
+        // Up to a height where the target is well below the nose, and held there.
+        Run(world, 200, buttons: PlayerButtons.Jump);
+        Assert.True(Place(world, ship).Y > 8, $"The ship is at {Place(world, ship)}.");
+        float health = world.Bipeds.Get(_level.FindHandle(world, "target")).Health;
+        Run(world, 300);
+        Assert.True(world.Bipeds.Get(_level.FindHandle(world, "target")).Health < health, "The gunner never hit its target.");
+        Assert.True(world.Vehicles.Get(ship).WeaponPitch < -0.2f, $"The gun points {world.Vehicles.Get(ship).WeaponPitch} radians up.");
+    }
+
+    // ---- Keeping clear, and giving up ----
+
+    [Fact]
+    public void APilot_GoesRoundAnotherShipInItsWay()
+    {
+        // Another ship stands on the straight line from where this one starts to where it is told to go.
+        _level.Place("vehicles", "ship.vehicle", new Vector3(15, RestHeight + 0.2f, -15), "parked");
+        (World world, DatumHandle ship) = StartADrop();
+        DatumHandle parked = _level.FindHandle(world, "parked");
+        Vector3 stood = Place(world, parked);
+        Tell(world, "(cs_fly_to pilots zone 0)");
+        float nearest = float.MaxValue;
+        int ticks = 0;
+        for (; ticks < 2400 && Ask(world, "(cs_running pilots)"); ticks++)
+        {
+            world.Update();
+            nearest = Math.Min(nearest, Vector3.Distance(Place(world, ship), Place(world, parked)));
+        }
+
+        Assert.InRange(ticks, 60, 2399);
+        Assert.True(Vector3.Distance(Place(world, ship), new Vector3(30, RestHeight + 0.15f, -30)) <= 1, $"The ship is at {Place(world, ship)}.");
+
+        // The ships are 6 m wide and 3 high. It never came near enough to touch, and the other was not shoved.
+        Assert.True(nearest > 7, $"It came within {nearest} m of the other ship.");
+        Assert.True(Vector3.Distance(stood, Place(world, parked)) < 0.2f);
+    }
+
+    [Fact]
+    public void AHit_EndsAPilotsOrders_OnlyIfAScriptHasSaidSo()
+    {
+        (World world, DatumHandle ship) = StartADrop();
+        Tell(world, "(cs_fly_to pilots zone 0)");
+        Run(world, 120);
+
+        // To begin with a hit changes nothing.
+        world.Vehicles.Hurt(ship, new DamageHit { Amount = 5 });
+        Run(world, 5);
+        Assert.True(Ask(world, "(cs_running pilots)"));
+
+        // Nor does that old hit count once a script says hits matter. The next one does: every order goes.
+        Tell(world, "(cs_abort_on_damage pilots true)");
+        Tell(world, "(cs_fly_to pilots away 0)");
+        Run(world, 5);
+        Assert.True(Ask(world, "(cs_running pilots)"));
+        world.Vehicles.Hurt(ship, new DamageHit { Amount = 5 });
+        Run(world, 2);
+        Assert.False(Ask(world, "(cs_running pilots)"));
+        Assert.True(Ask(world, "(cs_aborted pilots)"));
+
+        // Its pilot keeps the ship, and holds it where it is.
+        Run(world, 120);
+        Vector3 held = Place(world, ship);
+        Run(world, 240);
+        Assert.False(world.Vehicles.FindDriver(ship).IsNone);
+        Assert.True(world.Vehicles.Get(ship).Velocity.Length() < 0.5f && Vector3.Distance(held, Place(world, ship)) < 0.5f, $"The ship went from {held} to {Place(world, ship)}.");
+        Assert.True(Vector3.Distance(held, new Vector3(30, RestHeight, -30)) > 3, $"The ship is at {held}.");
+
+        // It takes new orders, and the hit that ended the old ones does not end these.
+        Tell(world, "(cs_fly_to pilots zone 0)");
+        Run(world, 60);
+        Assert.True(Ask(world, "(cs_running pilots)"));
+        Assert.False(Ask(world, "(cs_aborted pilots)"));
+        Tell(world, "(cs_abort_on_damage pilots false)");
+        world.Vehicles.Hurt(ship, new DamageHit { Amount = 5 });
+        Run(world, 5);
+        Assert.True(Ask(world, "(cs_running pilots)"));
+    }
+
+    [Fact]
+    public void FindingSomeoneToFight_EndsAPilotsOrders_OnlyIfAScriptHasSaidSo()
+    {
+        WriteGunship();
+        _level.Place("vehicles", "ship.vehicle", new Vector3(0, RestHeight + 0.2f, 0), "ship");
+        _level.Place("bipeds", "target.biped", new Vector3(12, HalfHeight, -12), "target");
+        _level.AddSquad("pilots", "one", "lookout.actor_variant", [(new Vector3(-8, HalfHeight, -3), 0f)]);
+        _level.AddElement("cutscene_flags", ("name", "away"), ("position", new Vector3(30, 40, 30)));
+        _level.SetPlayer("player.biped", new Vector3(-30, 0, 30));
+        World world = _level.Start();
+        Run(world, 120);
+        Tell(world, "(vehicle_load_magic ship \"pilot\" (ai_actors pilots))");
+        Tell(world, "(cs_fly_to pilots away 0)");
+        Run(world, 120);
+        Assert.True(Ask(world, "(cs_running pilots)"));
+
+        Tell(world, "(cs_abort_on_alert pilots true)");
+        Run(world, 2);
+        Assert.False(Ask(world, "(cs_running pilots)"));
+        Assert.True(Ask(world, "(cs_aborted pilots)"));
+    }
+
+    [Fact]
+    public void AGunnerFiringFromAShipUnderOrders_GoesTheSameWayFromASnapshot_AndCostsNoMemory()
+    {
+        WriteGunship();
+        _level.Place("vehicles", "gunship.vehicle", new Vector3(0, RestHeight + 0.2f, 0), "ship");
+        _level.Place("vehicles", "ship.vehicle", new Vector3(12, RestHeight + 0.2f, -14), "parked");
+        _level.Place("bipeds", "target.biped", new Vector3(0, HalfHeight, -22), "target");
+        _level.AddSquad("crew", "one", "gunner.actor_variant", [(new Vector3(-8, HalfHeight, 4), 0f)]);
+        _level.AddSquad("pilots", "one", "soldier.actor_variant", [(new Vector3(-8, HalfHeight, -3), 0f)]);
+        _level.AddElement("cutscene_flags", ("name", "up"), ("position", new Vector3(0, 12, -4)));
+        _level.AddElement("cutscene_flags", ("name", "zone"), ("position", new Vector3(30, 12, -30)));
+        _level.SetPlayer("player.biped", new Vector3(-30, 0, 30));
+        World world = _level.Start();
+        Run(world, 120);
+        Tell(world, "(vehicle_load_magic ship \"pilot\" (ai_actors pilots))");
+        Tell(world, "(vehicle_load_magic ship \"gunner\" (ai_actors crew))");
+        Tell(world, "(cs_abort_on_damage pilots true)");
+        Tell(world, "(cs_fly_by pilots up 3)");
+        Tell(world, "(cs_fly_to pilots zone 0)");
+        Run(world, 200);
+        var snapshot = new byte[world.SnapshotSize];
+        world.Save(snapshot);
+        Run(world, 400);
+        ulong after = world.Checksum();
+        Assert.True(Mounted(world, _level.FindHandle(world, "ship")).NextShot > 0);
+        Assert.True(world.TryRestore(snapshot));
+        Run(world, 400);
+        Assert.Equal(after, world.Checksum());
+        Assert.True(world.TryRestore(snapshot));
+        SteadyState.AssertNoAllocation(() => Run(world, 120));
     }
 }

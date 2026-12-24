@@ -202,6 +202,17 @@ internal sealed class TestLevel : IDisposable
         return index;
     }
 
+    /// <summary>Adds a recording to the level, as if it had been made in Builder. Where it ends is left as given, unchecked.</summary>
+    /// <param name="unitName">The placed unit it was recorded on, or empty for the player.</param>
+    public void AddRecording(
+        string name, string unitName, ReadOnlySpan<PlayerInput> ticks, Vector3 start = default, Vector3 end = default, float yaw = 0)
+    {
+        Assert.Null(Engine.Core.Editor.RecordingEdits.FindNameProblem((ScenarioTag)_document.Slot.Tag, name));
+        Quaternion facing = Quaternion.CreateFromYawPitchRoll(yaw, 0, 0);
+        _document.Edit(Engine.Core.Editor.RecordingEdits.Add(
+            _document.Slot.Definition.Struct, (ScenarioTag)_document.Slot.Tag, name, unitName, false, ticks, (start, facing), (end, facing)));
+    }
+
     /// <summary>Adds a list of points for flyers to fly along.</summary>
     public void AddFlightHint(params Vector3[] points)
     {
@@ -214,6 +225,25 @@ internal sealed class TestLevel : IDisposable
         }
 
         AddElement("flight_hints", ("points", block));
+    }
+
+    /// <summary>Names a flight hint as the way in to a group of an encounter's firing positions.</summary>
+    /// <param name="point">Which of the hint's points to leave it at, or -1 for any.</param>
+    public void AddFlightEntry(string encounter, PositionGroup group, int hint, int point = -1)
+    {
+        TagField encounters = Field("encounters");
+        TagField entries = encounters.Element!.Fields.First(field => field.Name == "flight_entries");
+        TagStruct added = entries.Element!.Create();
+        foreach ((string part, object value) in new (string, object)[] { ("group_index", group), ("flight_hint", hint), ("point", point) })
+        {
+            added = TagEdits.Set(entries.Element, added, part, value);
+        }
+
+        ChangeEncounter(encounter, element =>
+        {
+            var block = (ITagBlock)entries.Get(element);
+            return TagEdits.Set(encounters.Element, element, "flight_entries", TagEdits.Insert(entries, block, block.Count, added));
+        });
     }
 
     /// <summary>Changes one field of a squad, by the name it has in files.</summary>

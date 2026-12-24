@@ -253,8 +253,10 @@ public sealed class ActorSystem
         {
             ref ActorData actor = ref Actors[details.Index];
             ref BipedData biped = ref _world.State.Bipeds.Get(details);
+            // One that a recording is working does what the recording says, and does not think meanwhile.
             actor.IsThinking =
-                actor.IsActive && actor.IsBraindead == 0 && !(isPlayed && biped.Object == _world.Player.Biped) ? 1 : 0;
+                actor.IsActive && actor.IsBraindead == 0 && !(isPlayed && biped.Object == _world.Player.Biped)
+                && !_world.Recordings.IsPlaying(biped.Object) ? 1 : 0;
             if (actor.IsThinking != 0)
             {
                 (ActorVariantTag variant, ActorTag tag) = GetTags(actor);
@@ -687,6 +689,8 @@ public sealed class ActorSystem
             return;
         }
 
+        // A flyer that wanders belongs wherever near its post it has drifted to.
+        Vector3 home = _world.At(actor.Post) + actor.Wander;
         if (actor.Action == ActorAction.Return)
         {
             if (walk == WalkState.Walking)
@@ -695,7 +699,16 @@ public sealed class ActorSystem
             }
 
             // It is there, or as near as it can get. Do not keep trying.
-            actor.Post = _world.Keep(feet);
+            if (actor.Wander == Vector3.Zero)
+            {
+                actor.Post = _world.Keep(feet);
+            }
+            else if (Vector3.Distance(feet, home) > PostReach)
+            {
+                // It could not get to where it was drifting to, so it forgets that.
+                actor.Wander = Vector3.Zero;
+            }
+
             actor.Action = ActorAction.Wait;
             if (actor.IsNewPost != 0)
             {
@@ -705,10 +718,10 @@ public sealed class ActorSystem
             (actor.LookYaw, actor.NextLook) = (actor.PostYaw, _world.Tick + PickLook(actor, tag));
             Squads.Arrive(ref actor, tag);
         }
-        else if (Vector3.Distance(feet, _world.At(actor.Post)) > PostReach)
+        else if (Vector3.Distance(feet, home) > PostReach)
         {
             actor.Action = ActorAction.Return;
-            _world.Navigation.Walk(biped.Object, _world.At(actor.Post));
+            _world.Navigation.Walk(biped.Object, home);
             return;
         }
         else if (actor.Action != ActorAction.Wait)
@@ -721,6 +734,8 @@ public sealed class ActorSystem
         {
             return;
         }
+
+        Wander(ref actor, biped, bodyTag, tag);
 
         if (actor.State == SquadState.Alert)
         {
@@ -735,6 +750,29 @@ public sealed class ActorSystem
         }
 
         BipedSystem.Turn(ref biped, bodyTag, actor.LookYaw, 0);
+    }
+
+    /// <summary>
+    /// Has a flyer with nothing to do drift about its post, as Halo 2's idle flyers
+    /// wander. Every so often it picks somewhere within its wander distance, a third as
+    /// far up or down as along, that it has a clear way to. Its post stays where it was.
+    /// </summary>
+    private void Wander(ref ActorData actor, in BipedData biped, BipedTag bodyTag, ActorTag tag)
+    {
+        if (!bodyTag.Flies || biped.IsSeated || tag.FlightWanderDistance <= 0 || _world.Tick < actor.NextWander)
+        {
+            return;
+        }
+
+        actor.NextWander = _world.Tick + Pick(tag.FlightWanderTime);
+        float turn = _world.State.Random.NextUnit() * MathF.Tau;
+        float far = MathF.Sqrt(_world.State.Random.NextUnit()) * tag.FlightWanderDistance;
+        float up = (_world.State.Random.NextUnit() * 2 - 1) * tag.FlightWanderDistance / 3;
+        var offset = new Vector3(MathF.Cos(turn) * far, up, MathF.Sin(turn) * far);
+        if (_world.Navigation.CanFlyTo(biped.Object, _world.At(actor.Post) + offset, (-1, -1)))
+        {
+            actor.Wander = offset;
+        }
     }
 
     private int PickSearchTime(in ActorData actor, ActorTag tag) =>

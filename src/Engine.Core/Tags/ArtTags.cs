@@ -215,6 +215,15 @@ public sealed class ModelMaterial : TagStruct
 
     [TagField("The image on the surface.")]
     public TagReference<BitmapTag> Bitmap { get; private set; }
+
+    [TagField("An image of what glows on the surface, such as lamps and screens. It is added after the light is worked out, so it shows in the dark.")]
+    public TagReference<BitmapTag> Emission { get; private set; }
+
+    [TagField("Tints the emission image, or with no image makes the whole surface glow this color. Black for no glow.")]
+    public TagColor EmissionColor { get; private set; } = new(0, 0, 0);
+
+    /// <summary>True if the surface glows at all.</summary>
+    public bool Glows => EmissionColor.Red > 0 || EmissionColor.Green > 0 || EmissionColor.Blue > 0;
 }
 
 public sealed class ModelPart : TagStruct

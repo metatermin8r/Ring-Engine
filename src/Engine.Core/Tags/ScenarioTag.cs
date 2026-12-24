@@ -82,6 +82,24 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Ways for flyers through places they cannot fly straight across, each a list of points to fly along.", MaxCount = MaxFlightHints)]
     public TagBlock<FlightHint> FlightHints { get; private set; } = TagBlock<FlightHint>.Empty;
 
+    [TagField("Movements made in Builder with someone at the controls, for a script to play back on a biped or a vehicle.", MaxCount = MaxRecordings)]
+    public TagBlock<Recording> Recordings { get; private set; } = TagBlock<Recording>.Empty;
+
+    [TagField("What was at the controls on each tick of every recording, one recording after another.", IsImported = true)]
+    public TagData RecordingData { get; private set; } = TagData.Empty;
+
+    /// <summary>The most recordings a level has. Halo's has 1,024.</summary>
+    public const int MaxRecordings = 128;
+
+    /// <summary>What one recording holds, or nothing if it says it is somewhere the data does not reach.</summary>
+    public ReadOnlySpan<byte> FindRecordingData(int index)
+    {
+        Recording recording = Recordings[index];
+        return recording.DataOffset >= 0 && recording.DataLength >= 0 && (long)recording.DataOffset + recording.DataLength <= RecordingData.Bytes.Length
+            ? RecordingData.Bytes.Slice(recording.DataOffset, recording.DataLength)
+            : default;
+    }
+
     /// <summary>The most flight hints a level has, and the most points in one.</summary>
     public const int MaxFlightHints = 16;
     public const int MaxFlightHintPoints = 16;
@@ -297,6 +315,18 @@ public sealed partial class ScenarioTag : Tag
 
     public override IEnumerable<(string Field, string Message)> FindWarnings()
     {
+        for (int i = 0; i < Recordings.Count; i++)
+        {
+            if (RecordingStream.Count(FindRecordingData(i)) != Recordings[i].Length)
+            {
+                yield return ($"recordings[{i}]", $"The recording '{Recordings[i].Name}' is damaged, and will not play. Record it again.");
+            }
+            else if (Recordings[i].ControlVersion != RecordingStream.ControlVersion)
+            {
+                yield return ($"recordings[{i}].control_version", $"The recording '{Recordings[i].Name}' was made when the controls were different, and will not play. Record it again.");
+            }
+        }
+
         if (Navmesh.Tag is NavmeshTag navmesh && navmesh.BakedFrom != NavmeshSource.FindHash(this))
         {
             yield return ("navmesh", "The level has changed since pathfinding was generated. Generate it again.");
@@ -1100,6 +1130,23 @@ public sealed class Encounter : TagStruct
 
     [TagField("Places to stand in a fight. Each squad says which groups of them it may use.", MaxCount = GameState.MaxFiringPositions)]
     public TagBlock<FiringPosition> FiringPositions { get; private set; } = TagBlock<FiringPosition>.Empty;
+
+    [TagField("For flyers: the flight hint that is the way in to a group of firing positions. A group with none is reached by whichever hint is shortest.", MaxCount = 26)]
+    public TagBlock<FlightEntry> FlightEntries { get; private set; } = TagBlock<FlightEntry>.Empty;
+
+    /// <summary>The flight hint named as the way in to a group, and the point to leave it at, each -1 if none is named.</summary>
+    public (int Hint, int Point) FindFlightEntry(PositionGroup group)
+    {
+        foreach (FlightEntry entry in FlightEntries)
+        {
+            if (entry.GroupIndex == group && entry.FlightHint >= 0)
+            {
+                return (entry.FlightHint, entry.Point);
+            }
+        }
+
+        return (-1, -1);
+    }
 }
 
 /// <summary>
@@ -1318,6 +1365,67 @@ public sealed class WeaponPlacement : TagStruct, IObjectPlacement
 
     [TagField("When it is left out of the level.")]
     public NotPlaced NotPlaced { get; private set; }
+}
+
+/// <summary>
+/// What someone did at the controls of a biped or a vehicle, tick by tick, as Halo's
+/// recorded animations are. Played back on a unit, it works the unit's controls and
+/// the simulation does the rest, so it holds no places along the way. It does keep
+/// where it started and where it ended, which Halo's does not: the start so that a
+/// script can put a unit there first, and the end so that Tool can say when a change
+/// to a tag has made it end somewhere else.
+/// </summary>
+public sealed class Recording : TagStruct
+{
+    [TagField("What scripts call it.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("The placed biped or vehicle it was recorded on. Empty for the player. It can be played on anything.", IsImported = true)]
+    public string UnitName { get; private set; } = "";
+
+    [TagField("True if that unit had no name, so that Tool cannot play the recording again to check where it ends.", IsImported = true)]
+    public bool Unchecked { get; private set; }
+
+    [TagField("Which layout of the controls it holds.", IsImported = true)]
+    public int ControlVersion { get; private set; } = RecordingStream.ControlVersion;
+
+    [TagField("How long it is.", Unit = "ticks", Min = 0, Max = RecordingStream.MaxTicks, IsImported = true)]
+    public int Length { get; private set; }
+
+    [TagField("Where the middle of the unit was when it began.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 StartPosition { get; private set; }
+
+    [TagField("And which way it faced: yaw, pitch and roll.", Unit = "°", Min = -360, Max = 360)]
+    public Vector3 StartRotation { get; private set; }
+
+    [TagField("Where it ends when it is played from its start in a level that has just begun.", Unit = "m", Min = -100_000, Max = 100_000, IsImported = true)]
+    public Vector3 EndPosition { get; private set; }
+
+    [TagField("And which way it faces then.", Unit = "°", Min = -360, Max = 360, IsImported = true)]
+    public Vector3 EndRotation { get; private set; }
+
+    [TagField("Where its controls begin in the level's recording data.", Min = 0, Max = int.MaxValue, IsImported = true)]
+    public int DataOffset { get; private set; }
+
+    [TagField("And how many bytes of it they are.", Min = 0, Max = int.MaxValue, IsImported = true)]
+    public int DataLength { get; private set; }
+}
+
+/// <summary>
+/// Names a flight hint as the way in to a group of firing positions, as Halo 2's areas
+/// name a hint and a point on it. A flyer whose straight line to a position of the
+/// group is blocked goes by this hint and no other.
+/// </summary>
+public sealed class FlightEntry : TagStruct
+{
+    [TagField("Which group of firing positions this is the way in to.")]
+    public PositionGroup GroupIndex { get; private set; }
+
+    [TagField("The flight hint to come in by.", IndexOf = nameof(ScenarioTag.FlightHints))]
+    public int FlightHint { get; private set; } = -1;
+
+    [TagField("Which of its points to leave it at, counted from 0. -1 for whichever is best.", Min = -1, Max = ScenarioTag.MaxFlightHintPoints - 1)]
+    public int Point { get; private set; } = -1;
 }
 
 /// <summary>

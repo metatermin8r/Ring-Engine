@@ -128,6 +128,11 @@ public enum VehicleSeatFlags
     None = 0,
     /// <summary>Whoever sits here can fire and reload the weapon in their hands, as in Halo. A gunner works the vehicle's weapon and not their own.</summary>
     AllowsWeapons = 1 << 0,
+    /// <summary>
+    /// For a gunner's seat: it stays where it is while the vehicle's weapon turns, as a seat inside a hull does when its gun is
+    /// outside. Without this a gunner's seat goes round with the weapon. This one is ours: Halo hangs each seat on a bone of the model.
+    /// </summary>
+    FixedInPlace = 1 << 1,
 }
 
 /// <summary>A weapon that is part of a vehicle, worked by whoever is in its gunner's seat.</summary>

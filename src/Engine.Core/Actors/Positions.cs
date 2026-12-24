@@ -519,7 +519,8 @@ internal sealed class Positions
             // A flyer goes straight to where it is going, so it wants only the ones it has a clear way to.
             if (float.IsNaN(scores[i]) || isTaken[i] || IsNear(_friends.AsSpan(0, friendCount), place, tag.FriendAvoidDist)
                 || IsInDanger(dangerCount, place)
-                || (body.Flies && !biped.IsSeated && Vector3.Distance(feet, place) > Reach && !_world.Navigation.CanFlyTo(biped.Object, place)))
+                || (body.Flies && !biped.IsSeated && Vector3.Distance(feet, place) > Reach && !_world.Navigation.CanFlyTo(
+                    biped.Object, place, _world.Level.Encounters[encounter].Source.FindFlightEntry(positions[i].GroupIndex))))
             {
                 scores[i] = float.NaN;
                 continue;

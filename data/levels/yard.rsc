@@ -28,12 +28,19 @@
 ; back, A and D sideways, Space up, Left Ctrl down, and it turns to where you look. R opens and shuts its
 ; ramp. Its bay carries whoever stands in it.
 ;
+; Under its nose is a gun, worked from a seat inside: get in on the right of its nose to man it.
+;
 ; Type (wake drop) in the console, once, to have a pilot fly it in with four troopers: it comes over the
-; yard, lands in the open, lets them out down the ramp, shuts up and goes home.
+; yard, lands in the open, lets them out down the ramp, shuts up and goes home. A gunner rides with it and
+; shoots at whatever enemies it can see on the way: type (drones) first to give it some. The pilot goes
+; round another vehicle in its way. Being shot at does not put it off, because the script does not say so:
+; (cs_abort_on_damage pilots true) would.
 (script dormant drop
   (ai_place pilots)
+  (ai_place gunners)
   (ai_place reinforcements)
   (vehicle_load_magic transport "pilot" (ai_actors pilots))
+  (vehicle_load_magic transport "gunner" (ai_actors gunners))
   (vehicle_load_magic transport "passenger" (ai_actors reinforcements))
   (cs_fly_by pilots drop_up 6)
   (cs_fly_to pilots drop_zone 0)
@@ -46,7 +53,18 @@
   (cs_fly_by pilots drop_up 6)
   (cs_fly_to pilots drop_home 0)
   (sleep_until (not (cs_running pilots)) 15)
+  (vehicle_unload transport "gunner")
   (vehicle_unload transport "pilot"))
+
+; Type (wake replay) in the console, once, to see the dropship flown by a recording instead of a pilot:
+; thirteen seconds of someone at its controls, made in Builder with F9. Nobody is in it. It is put
+; where the recording began, does what was done then, and is left hanging where it ends with its ramp
+; down. Type (recording_kill transport) to let it go.
+(script dormant replay
+  (recording_place transport fly_in)
+  (recording_play_and_hover transport fly_in)
+  (sleep_until (= (recording_time transport) 0) 15)
+  (unit_open transport))
 
 ; Type (drones) in the console to bring three flying drones in from behind the wall at the far end. They
 ; start low, where the wall is between them and everywhere they want to be, so they come over it by the

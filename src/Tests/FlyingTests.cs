@@ -391,6 +391,23 @@ public sealed class FlyingTests : IDisposable
         return _level.Start(isThreeD ? null : Level.Load(_level.FindTag("level.scenario")));
     }
 
+    /// <summary>A drone with nobody to fight, whose squad guards from firing positions in the air.</summary>
+    private World StartOnGuard(Vector3 drone, params Vector3[] positions)
+    {
+        _level.AddSquad(
+            "sky", "one", "idle.actor_variant", [(drone + new Vector3(0, HalfHeight, 0), 0f)],
+            ("initial_state", SquadState.Guarding), ("attacking_guard", PositionGroups.A), ("defending_guard", PositionGroups.A));
+        foreach (Vector3 position in positions)
+        {
+            _level.AddFiringPosition("sky", position);
+        }
+
+        _level.SetEncounter("sky", "flags", EncounterFlags.ThreeDFiringPositions);
+        _level.SetPlayer("walker.biped", new Vector3(-30, 0, -30));
+        _level.GeneratePathfinding();
+        return _level.Start();
+    }
+
     private static ActorData Actor(World world, DatumHandle drone) => world.State.Actors.Items[world.Objects.Get(drone).Details.Index];
 
     [Fact]
@@ -448,6 +465,112 @@ public sealed class FlyingTests : IDisposable
 
         Assert.Equal(1, Actor(world, drone).Position);
         Assert.True(Vector3.Distance(Feet(world, drone), new Vector3(0, 4, -4)) < 0.5f, $"It is at {Feet(world, drone)}.");
+    }
+
+    [Theory]
+    [InlineData(-1, -1, false)]
+    [InlineData(1, -1, true)]
+    [InlineData(1, 2, true)]
+    public void AGroupThatNamesAHint_IsReachedByThatHint_AndNoOther(int hint, int point, bool goesTheLongWay)
+    {
+        // Two hints lead round the wall, one round each end. The drone is at the near end of the first.
+        _level.Place("scenery", "slab.scenery", new Vector3(0, 14, 0), "wall", new Vector3(90, 0, 0));
+        _level.AddFlightHint(new Vector3(7, 4, 3), new Vector3(8, 4, 0), new Vector3(7, 4, -3));
+        _level.AddFlightHint(new Vector3(-7, 4, 3), new Vector3(-8, 4, 0), new Vector3(-7, 4, -3));
+        if (hint >= 0)
+        {
+            _level.AddFlightEntry("sky", PositionGroup.A, hint, point);
+        }
+
+        World world = StartOnGuard(new Vector3(8, 4, 8), new Vector3(0, 4, -4));
+        DatumHandle drone = Drone(world);
+        float furthestLeft = 0;
+        for (int i = 0; i < 1500 && !(Actor(world, drone).Position == 1 && world.Navigation.Get(drone).State == WalkState.Arrived); i++)
+        {
+            world.Update();
+            furthestLeft = Math.Min(furthestLeft, Feet(world, drone).X);
+
+        }
+
+        Assert.Equal(1, Actor(world, drone).Position);
+        Assert.True(Vector3.Distance(Feet(world, drone), new Vector3(0, 4, -4)) < 0.5f, $"It is at {Feet(world, drone)}.");
+        Assert.True(goesTheLongWay ? furthestLeft < -6.5f : furthestLeft > -1, $"It went as far left as {furthestLeft}.");
+    }
+
+    [Fact]
+    public void AGroupWhoseHintDoesNotServe_CannotBeReached()
+    {
+        // The hint that is named stops short of the wall, and the one that would serve is not the one named.
+        _level.Place("scenery", "slab.scenery", new Vector3(0, 14, 0), "wall", new Vector3(90, 0, 0));
+        _level.AddFlightHint(new Vector3(7, 4, 3), new Vector3(8, 4, 0), new Vector3(7, 4, -3));
+        _level.AddFlightHint(new Vector3(-7, 4, 6), new Vector3(-8, 4, 3));
+        _level.AddFlightEntry("sky", PositionGroup.A, 1);
+        World world = StartOnGuard(new Vector3(8, 4, 8), new Vector3(0, 4, -4));
+        DatumHandle drone = Drone(world);
+        Run(world, 600);
+        Assert.Equal(0, Actor(world, drone).Position);
+        Assert.True(Feet(world, drone).Z > 6, $"It is at {Feet(world, drone)}.");
+    }
+
+    // ---- Wandering ----
+
+    [Fact]
+    public void AnIdleFlyerThatWanders_DriftsAboutItsPost_AndNoFurtherThanItsTagSays()
+    {
+        _level.Write("blind.actor", """
+            {
+              "tag": "actor", "version": 1, "max_vision_distance": 0, "hearing_distance": 0, "idle_facing_range": 0,
+              "flight_wander_distance": 4, "flight_wander_time": [1, 2]
+            }
+            """);
+        _level.ReloadTags();
+        (World world, DatumHandle drone) = StartWithDrone(new Vector3(0, 6, 0));
+        Vector3 post = world.At(Actor(world, drone).Post);
+        float furthest = 0;
+        float lowest = float.MaxValue, highest = float.MinValue;
+        int places = 0;
+        Vector3 last = Feet(world, drone);
+        for (int i = 0; i < 1800; i++)
+        {
+            world.Update();
+            Vector3 feet = Feet(world, drone);
+            furthest = Math.Max(furthest, new Vector2(feet.X - post.X, feet.Z - post.Z).Length());
+            (lowest, highest) = (Math.Min(lowest, feet.Y), Math.Max(highest, feet.Y));
+            if (world.Navigation.Get(drone).State == WalkState.Arrived && Vector3.Distance(feet, last) > 1)
+            {
+                (places, last) = (places + 1, feet);
+            }
+        }
+
+        // Thirty seconds, a second or two at each place: it has been to several, all within 4 m, a third as far up or down.
+        Assert.True(places >= 5, $"It went to {places} places.");
+        Assert.InRange(furthest, 1.5f, 4.4f);
+        Assert.InRange(lowest, 6 - 1.8f, 6);
+        Assert.InRange(highest, 6, 6 + 1.8f);
+
+        // Its post is where it always was.
+        Assert.True(Vector3.Distance(post, world.At(Actor(world, drone).Post)) < 0.01f);
+    }
+
+    [Fact]
+    public void AWanderingFlyer_GoesNowhereItHasNoClearWayTo()
+    {
+        // Boxed in by four walls, a meter and a half from the nearest, with 8 m to wander in.
+        _level.Write("blind.actor", """
+            {
+              "tag": "actor", "version": 1, "max_vision_distance": 0, "hearing_distance": 0, "idle_facing_range": 0,
+              "flight_wander_distance": 8, "flight_wander_time": [0.5, 0.5]
+            }
+            """);
+        _level.ReloadTags();
+        _level.AddWalls();
+        (World world, DatumHandle drone) = StartWithDrone(new Vector3(2, 6, 2));
+        for (int i = 0; i < 1200; i++)
+        {
+            world.Update();
+            Vector3 feet = Feet(world, drone);
+            Assert.True(MathF.Abs(feet.X) < 3.7f && MathF.Abs(feet.Z) < 3.7f, $"It got to {feet}.");
+        }
     }
 
     [Fact]

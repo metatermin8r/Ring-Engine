@@ -195,7 +195,8 @@
           "position": [0, 0, -12],
           "group_index": "b"
         }
-      ]
+      ],
+      "flight_entries": []
     },
     {
       "name": "friends",
@@ -349,7 +350,8 @@
           "position": [0, 0, -12],
           "group_index": "d"
         }
-      ]
+      ],
+      "flight_entries": []
     },
     {
       "name": "backup",
@@ -439,7 +441,8 @@
           "position": [0, 0, -12],
           "group_index": "b"
         }
-      ]
+      ],
+      "flight_entries": []
     }
   ],
   "weapon_palette": [],
@@ -451,6 +454,8 @@
   "navmesh": "levels/room/room.navmesh",
   "jump_hints": [],
   "flight_hints": [],
+  "recordings": [],
+  "recording_data": { "bytes": 0, "hash": "9e3779b97f4a7c15" },
   "trigger_volumes": [
     {
       "name": "middle",

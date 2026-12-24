@@ -42,8 +42,10 @@ public sealed class ScriptProgram
         ImmutableDictionary<string, int> conversationNames,
         ImmutableDictionary<string, int> deviceGroupNames,
         ImmutableDictionary<string, int> loopingNames,
+        ImmutableDictionary<string, int> recordingNames,
         ulong fingerprint)
     {
+        RecordingNames = recordingNames;
         Nodes = nodes;
         Strings = strings;
         Globals = globals;
@@ -118,6 +120,9 @@ public sealed class ScriptProgram
 
     /// <summary>The looping sounds the script names, by path without the type, and the number each stands for.</summary>
     public ImmutableDictionary<string, int> LoopingNames { get; }
+
+    /// <summary>The level's recordings, and the number of each.</summary>
+    public ImmutableDictionary<string, int> RecordingNames { get; }
 
     /// <summary>Identifies the source, verbs and names.</summary>
     public ulong Fingerprint { get; }

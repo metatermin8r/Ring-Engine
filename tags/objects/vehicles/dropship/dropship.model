@@ -6,22 +6,51 @@
     {
       "name": "hull",
       "color": [0.316, 0.359, 0.295],
-      "bitmap": null
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0]
     },
     {
       "name": "deck",
       "color": [0.452, 0.473, 0.504],
-      "bitmap": null
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0]
     },
     {
       "name": "stripe",
       "color": [0.952, 0.606, 0.13],
-      "bitmap": null
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0]
     },
     {
       "name": "dark",
       "color": [0.096, 0.108, 0.13],
-      "bitmap": null
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0]
+    },
+    {
+      "name": "lamp",
+      "color": [1, 0.874, 0.726],
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [1, 0.874, 0.726]
+    },
+    {
+      "name": "port light",
+      "color": [1, 0.13, 0.073],
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [1, 0.13, 0.073]
+    },
+    {
+      "name": "starboard light",
+      "color": [0.13, 1, 0.241],
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0.13, 1, 0.241]
     }
   ],
   "parts": [
@@ -44,11 +73,26 @@
       "material": 3,
       "first_triangle": 168,
       "triangle_count": 72
+    },
+    {
+      "material": 4,
+      "first_triangle": 240,
+      "triangle_count": 36
+    },
+    {
+      "material": 5,
+      "first_triangle": 276,
+      "triangle_count": 12
+    },
+    {
+      "material": 6,
+      "first_triangle": 288,
+      "triangle_count": 12
     }
   ],
   "size": [10.8, 4.45, 12.045],
-  "vertex_count": 480,
-  "triangle_count": 240,
+  "vertex_count": 600,
+  "triangle_count": 300,
   "nodes": [
     {
       "name": "hull",
@@ -85,5 +129,5 @@
   ],
   "turn_around": false,
   "markers": [],
-  "geometry": { "bytes": 22912, "hash": "3a9f895aeb21d727" }
+  "geometry": { "bytes": 28432, "hash": "814168f2e183bb4d" }
 }

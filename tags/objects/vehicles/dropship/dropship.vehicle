@@ -130,6 +130,19 @@
       "exit_position": [0, 0, 0]
     },
     {
+      "label": "gunner",
+      "type": "gunner",
+      "position": [1, 1, -4],
+      "entry_distance": 6,
+      "flags": ["fixed_in_place"],
+      "yaw_rate": 150,
+      "pitch_rate": 120,
+      "pitch_range": [-70, 10],
+      "yaw_minimum": -110,
+      "yaw_maximum": 110,
+      "exit_position": [0, 0, 0]
+    },
+    {
       "label": "passenger",
       "type": "passenger",
       "position": [-1.25, 0.75, -1.2],
@@ -208,7 +221,12 @@
       "exit_position": [0.7, -1.1, 10.4]
     }
   ],
-  "weapons": [],
+  "weapons": [
+    {
+      "weapon": "objects/vehicles/dropship/gun.weapon",
+      "position": [0, -0.25, -6.2]
+    }
+  ],
   "maximum_left_slide": 7,
   "maximum_right_slide": 7,
   "slide_acceleration": 5,

@@ -183,7 +183,8 @@ public sealed class YardTests
         Assert.Null(world.Evaluate("(wake drop)").Error);
 
         // It lands in the open and lets four troopers out behind it, onto the ground.
-        for (int i = 0; i < 1500 && Count(world, "(list_count (vehicle_riders transport))") != 1; i++)
+        // Its pilot and its gunner stay aboard.
+        for (int i = 0; i < 1500 && Count(world, "(list_count (vehicle_riders transport))") != 2; i++)
         {
             world.Update();
         }
@@ -206,6 +207,99 @@ public sealed class YardTests
         Assert.True(Vector3.Distance(world.Objects.Get(ship).Position, home) < 1.5f, $"The ship is at {world.Objects.Get(ship).Position}.");
         Assert.Equal(0, world.Vehicles.Get(ship).Hatch);
         Assert.Equal(4, Count(world, "(ai_living_count reinforcements)"));
+    }
+
+    [Fact]
+    public void TheYardsRecording_FliesTheDropshipInWithNobodyInIt_AndLeavesItHanging()
+    {
+        using World world = Start();
+        for (int i = 0; i < 60; i++)
+        {
+            world.Update();
+        }
+
+        Recording recording = Assert.Single(world.Level.Scenario.Recordings);
+        Assert.Equal(("fly_in", "transport"), (recording.Name, recording.UnitName));
+        Assert.Null(world.Evaluate("(wake replay)").Error);
+        world.Update();
+        DatumHandle ship = world.Evaluate("(list_get (ai_actors crew) 0)").Value.AsHandle;
+        foreach (DatumHandle handle in world.Objects)
+        {
+            ship = world.Objects.GetDefinition(handle) is VehicleTag { VehicleType: VehicleType.HumanPlane } ? handle : ship;
+        }
+
+        Assert.True(world.Recordings.IsPlaying(ship));
+        float highest = 0;
+        for (int i = 0; i < 1200 && Count(world, "(recording_time transport)") > 0; i++)
+        {
+            world.Update();
+            highest = Math.Max(highest, world.Objects.Get(ship).Position.Y);
+        }
+
+        // It went up and across the yard, and came down where the recording ends, with nobody aboard.
+        Assert.True(highest > 6, $"It only got {highest} m up.");
+        Assert.True(Vector3.Distance(world.Objects.Get(ship).Position, recording.EndPosition) < 0.5f,
+            $"The ship is at {world.Objects.Get(ship).Position}, and the recording ends at {recording.EndPosition}.");
+        Assert.Equal(0, Count(world, "(list_count (vehicle_riders transport))"));
+
+        // It hangs there, and its ramp comes down, until the recording is killed.
+        for (int i = 0; i < 300; i++)
+        {
+            world.Update();
+        }
+
+        Assert.True(world.Recordings.IsPlaying(ship));
+        Assert.Equal(1, world.Vehicles.Get(ship).Hatch);
+        Assert.True(Vector3.Distance(world.Objects.Get(ship).Position, recording.EndPosition) < 0.6f);
+        Assert.Null(world.Evaluate("(recording_kill transport)").Error);
+        Assert.False(world.Recordings.IsPlaying(ship));
+    }
+
+    /// <summary>
+    /// What Tool's check-recordings says about the yard. A recording holds controls and
+    /// not places, so if this fails, something the dropship meets on its way has changed,
+    /// or its own tag has. Record the fly-in again in Builder, or undo the change. Like the
+    /// replay baseline, it is only held to in Release: Debug builds may round differently.
+    /// </summary>
+    [Fact]
+    public void TheYardsRecordings_StillEndWhereTheyDid()
+    {
+        using World world = Start();
+        foreach (Engine.Core.Editor.RecordingResult result in Engine.Core.Editor.RecordingCheck.CheckAll(world.Level))
+        {
+            Assert.Null(result.Problem);
+#if DEBUG
+            Assert.True(result.Distance < 1, $"'{result.Name}' ends {result.Distance} m from where it did.");
+#else
+            Assert.True(result.IsGood, $"'{result.Name}' ends {result.Distance} m and {result.Angle} degrees from where it did.");
+#endif
+        }
+    }
+
+    [Fact]
+    public void TheDropsGunner_ShootsAtTheDronesOnTheWayIn()
+    {
+        using World world = Start();
+        for (int i = 0; i < 60; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Null(world.Evaluate("(drones)").Error);
+        Assert.Null(world.Evaluate("(wake drop)").Error);
+        world.Update();
+        DatumHandle ship = world.Bipeds.Get(world.Evaluate("(list_get (ai_actors gunners) 0)").Value.AsHandle).Vehicle;
+        Assert.Equal(ship, world.Bipeds.Get(world.Evaluate("(list_get (ai_actors pilots) 0)").Value.AsHandle).Vehicle);
+        DatumHandle gun = world.Vehicles.Get(ship).Weapon;
+        Assert.False(gun.IsNone);
+        bool hasFired = false;
+        for (int i = 0; i < 1500 && !hasFired; i++)
+        {
+            world.Update();
+            hasFired = world.State.Weapons.Get(world.Objects.Get(gun).Details).NextShot > 0;
+        }
+
+        Assert.True(hasFired, "The gunner never fired.");
     }
 
     [Fact]

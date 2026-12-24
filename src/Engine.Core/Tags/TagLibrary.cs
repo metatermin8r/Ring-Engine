@@ -191,7 +191,8 @@ public sealed partial class TagLibrary
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
 
         // The data goes first. If the tag is then not written, the hashes will not match.
-        if (slot.Definition.Data?.Get(slot.Tag) is TagData data
+        // A tag with no data needs no file for it: most levels have no recordings.
+        if (slot.Definition.Data?.Get(slot.Tag) is TagData { Bytes.Length: > 0 } data
             && (data != slot.DataOnDisk || !File.Exists(file + DataSuffix)))
         {
             WriteSafely(file + DataSuffix, stream =>

@@ -130,7 +130,7 @@ public sealed class NavigationSystem
         }
 
         // A flyer goes only where it can fly straight to, or get to along a flight hint: the swept test of the design.
-        if (flies ? !CanFlyTo(biped, goal) : !TryFindPlace(place, out goal))
+        if (flies ? !CanFlyTo(biped, goal, FindEntry(biped, goal)) : !TryFindPlace(place, out goal))
         {
             return false;
         }
@@ -728,12 +728,32 @@ public sealed class NavigationSystem
     /// of the level's flight hints. This is the test that keeps flyers from choosing
     /// firing positions they would only fly into a wall on the way to.
     /// </summary>
-    internal bool CanFlyTo(DatumHandle biped, Vector3 goal)
+    /// <param name="entry">The flight hint named as the way in to there, and the point to leave it at, each -1 for any.</param>
+    internal bool CanFlyTo(DatumHandle biped, Vector3 goal, (int Hint, int Point) entry)
     {
         var tag = (BipedTag)_world.Objects.GetDefinition(biped);
         Vector3 feet = _world.Objects.Get(biped).Position - new Vector3(0, tag.Size.Y / 2, 0);
         Span<Vector3> route = stackalloc Vector3[WalkCorners.Count];
-        return IsClearFlight(biped, tag, feet, goal) || FindHintRoute(biped, tag, feet, goal, route, out _) > 0;
+        return IsClearFlight(biped, tag, feet, goal) || FindHintRoute(biped, tag, feet, goal, entry, route, out _) > 0;
+    }
+
+    /// <summary>
+    /// The flight hint a flyer has to come in by to get somewhere, if that is the firing
+    /// position its actor is headed for and the position's group names one.
+    /// </summary>
+    private (int Hint, int Point) FindEntry(DatumHandle biped, Vector3 goal)
+    {
+        ref readonly Actors.ActorData actor = ref _world.State.Actors.Items[_world.Objects.Get(biped).Details.Index];
+        if (!actor.IsActive || actor.Encounter == 0 || actor.Position == 0)
+        {
+            return (-1, -1);
+        }
+
+        Encounter encounter = _world.Level.Encounters[actor.Encounter - 1].Source;
+        return actor.Position <= encounter.FiringPositions.Count
+            && Vector3.Distance(_world.At(encounter.FiringPositions[actor.Position - 1]), goal) < 0.01f
+            ? encounter.FindFlightEntry(encounter.FiringPositions[actor.Position - 1].GroupIndex)
+            : (-1, -1);
     }
 
     /// <summary>
@@ -743,8 +763,10 @@ public sealed class NavigationSystem
     /// itself, and the shortest way wins. Returns how many places the way has, the goal
     /// last, or 0 if no hint serves.
     /// </summary>
+    /// <param name="entry">The one hint to use and the point to leave it at, each -1 for any.</param>
     /// <param name="isWhole">False if the way has more places than fit, and has to be found again further along.</param>
-    private int FindHintRoute(DatumHandle biped, BipedTag tag, Vector3 from, Vector3 goal, Span<Vector3> route, out bool isWhole)
+    private int FindHintRoute(
+        DatumHandle biped, BipedTag tag, Vector3 from, Vector3 goal, (int Hint, int Point) entry, Span<Vector3> route, out bool isWhole)
     {
         TagBlock<FlightHint> hints = _world.Level.Scenario.FlightHints;
         Span<float> on = stackalloc float[ScenarioTag.MaxFlightHintPoints];
@@ -753,6 +775,11 @@ public sealed class NavigationSystem
         (int best, int bestOn, int bestOff, float bestLength) = (-1, 0, 0, float.MaxValue);
         for (int h = 0; h < hints.Count; h++)
         {
+            if (entry.Hint >= 0 && entry.Hint < hints.Count && h != entry.Hint)
+            {
+                continue;
+            }
+
             // How far it is to each point it can get onto, from each point it can get off at, and along the list to each.
             TagBlock<FlightPoint> points = hints[h].Points;
             int count = Math.Min(points.Count, ScenarioTag.MaxFlightHintPoints);
@@ -760,7 +787,8 @@ public sealed class NavigationSystem
             {
                 Vector3 point = points[i].Position;
                 on[i] = IsClearFlight(biped, tag, from, point) ? Vector3.Distance(from, point) : float.NaN;
-                off[i] = IsClearFlight(biped, tag, point, goal) ? Vector3.Distance(point, goal) : float.NaN;
+                bool mayLeave = entry.Hint != h || entry.Point < 0 || entry.Point >= count || entry.Point == i;
+                off[i] = mayLeave && IsClearFlight(biped, tag, point, goal) ? Vector3.Distance(point, goal) : float.NaN;
                 along[i] = i == 0 ? 0 : along[i - 1] + Vector3.Distance(points[i - 1].Position, point);
             }
 
@@ -827,7 +855,7 @@ public sealed class NavigationSystem
             bool isWhole = true;
             if (!IsClearFlight(biped.Object, tag, feet, goal))
             {
-                count = FindHintRoute(biped.Object, tag, feet, goal, route, out isWhole);
+                count = FindHintRoute(biped.Object, tag, feet, goal, FindEntry(biped.Object, goal), route, out isWhole);
             }
 
             if (count == 0)

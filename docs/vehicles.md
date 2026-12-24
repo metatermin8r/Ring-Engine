@@ -57,7 +57,7 @@ the middle of whoever sits there, an `entry_distance`, and:
 
 | Field | Meaning |
 |---|---|
-| `flags` | `allows_weapons`: whoever sits here can fire and reload the weapon in their hands |
+| `flags` | `allows_weapons`: whoever sits here can fire and reload the weapon in their hands. `fixed_in_place`: a gunner's seat that stays where it is while the weapon turns, for a gun worked from inside |
 | `yaw_rate`, `pitch_rate` | For a gunner's seat: how fast the vehicle's weapon turns to where its gunner looks. 0 for at once |
 | `pitch_range` | How far down and up it can point |
 | `yaw_minimum`, `yaw_maximum` | How far it can turn to the right and to the left. Both 0 for all the way round |
@@ -184,8 +184,10 @@ The yard has a whole drop. Type `(wake drop)` in the console once the level is r
 ```
 (script dormant drop
   (ai_place pilots)
+  (ai_place gunners)
   (ai_place reinforcements)
   (vehicle_load_magic transport "pilot" (ai_actors pilots))
+  (vehicle_load_magic transport "gunner" (ai_actors gunners))
   (vehicle_load_magic transport "passenger" (ai_actors reinforcements))
   (cs_fly_by pilots drop_up 6)
   (cs_fly_to pilots drop_zone 0)
@@ -198,12 +200,42 @@ The yard has a whole drop. Type `(wake drop)` in the console once the level is r
   (cs_fly_by pilots drop_up 6)
   (cs_fly_to pilots drop_home 0)
   (sleep_until (not (cs_running pilots)) 15)
+  (vehicle_unload transport "gunner")
   (vehicle_unload transport "pilot"))
 ```
 
 That is Halo 2's way: a pilot squad flies through places a script names, lands, unloads
 and leaves. The places are cutscene flags. A flag for landing goes where the ship's
 middle should be when its legs are on the ground.
+
+**Keeping clear.** A pilot looks a second and a half ahead, and at least 12 m. If another
+vehicle is on its line it tries six ways round: up, right and left, then each more
+steeply. It never dives under. Boxed in, it stops and waits. Only vehicles count:
+keeping a ship clear of walls is for whoever places its flags, as in Halo.
+
+**Giving up.** `(cs_abort_on_damage pilots true)` ends a pilot's orders when it is hurt
+or its ship is hit, and `(cs_abort_on_alert pilots true)` when it finds someone to
+fight. Both are Halo's, and both are off to begin with. The pilot keeps its seat and
+holds the ship where it is, and `cs_aborted` is true.
+
+**By a recording.** A ship can also be flown by a [recording](sandbox.md#recordings) of
+someone at its controls, with nobody in it, as Halo: Combat Evolved's dropships were.
+`(recording_play_and_hover transport fly_in)` plays one and leaves the ship hanging where
+it ends. A recording flies as a player does, with the ship's weight and its engines, and
+not in the simpler way a pilot under orders flies.
+
+### Its gun
+
+The dropship has a gun under its nose and a gunner's seat inside, beside the pilot's.
+The seat has `fixed_in_place`, so the gunner stays put while the gun turns: 110 degrees
+either way, and from 10 degrees up to 70 down. Get in on the right of the nose to man
+it. An actor in the seat fights by itself, as at any [vehicle's weapon](#its-weapon),
+and a ship under orders shoots on the way.
+
+### Lamps
+
+A model's material can glow: see [tags](tags.md). The stand-in has three lamps in the
+roof of its bay and a light on each wing. Nothing here casts light on anything else.
 
 ## Seats
 
@@ -517,7 +549,11 @@ with them in the same tick.
   AI pilot following a script. Ours is the second. Its collision follows its model
   bone by bone. Ours is boxes typed into the tag, with one hinge for a hatch. Its
   doors open through seat clips, and `unit_open` and `unit_close`. Ours have those two.
-- **Recordings** are not built. Nor is the dropship's gun, though the Kestrel has one.
+- **Recordings** are built as Halo: Combat Evolved has them: see [sandbox](sandbox.md#recordings).
+- **Halo hangs each seat on a bone of the model,** so a turret's seat goes round and a
+  cockpit's does not. Ours go round with the weapon unless flagged `fixed_in_place`.
+- **Halo lights a cabin** with light tags attached to the object, which light what is
+  near them. We have no lights of that kind: only surfaces that glow.
 - **Halo throws riders out** and offers the flip at the same angles we do.
 - **Halo's actors in vehicles** go to firing positions much as they do on foot, and
   ours do the same through the same code. Halo's driving settings are a block of

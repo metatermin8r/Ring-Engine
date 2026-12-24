@@ -67,10 +67,19 @@ string target = args.Length > 0 ? args[0] : Path.Combine("data", "objects", "veh
     ("gear front right", new(0, -0.1f, 0), new(0.4f, 0.9f, 0.4f), 3),
     ("gear rear left", new(0, -0.1f, 0), new(0.4f, 0.9f, 0.4f), 3),
     ("gear rear right", new(0, -0.1f, 0), new(0.4f, 0.9f, 0.4f), 3),
+    // Three lamps along the roof of the bay, and a light on the end of each wing. These glow.
+    ("hull", new(0, 2.17f, -1), new(0.5f, 0.06f, 0.5f), 4),
+    ("hull", new(0, 2.17f, 1), new(0.5f, 0.06f, 0.5f), 4),
+    ("hull", new(0, 2.17f, 3), new(0.5f, 0.06f, 0.5f), 4),
+    ("hull", new(-4.5f, 2.38f, -1.3f), new(0.2f, 0.08f, 0.2f), 5),
+    ("hull", new(4.5f, 2.38f, -1.3f), new(0.2f, 0.08f, 0.2f), 6),
 ];
-(string Name, Vector3 Color)[] paints =
+// The last three glow: glTF's emissive color, which the importer turns into the material's emission color.
+(string Name, Vector3 Color, bool Glows)[] paints =
 [
-    ("hull", new(0.32f, 0.36f, 0.3f)), ("deck", new(0.45f, 0.47f, 0.5f)), ("stripe", new(0.95f, 0.6f, 0.15f)), ("dark", new(0.12f, 0.13f, 0.15f)),
+    ("hull", new(0.32f, 0.36f, 0.3f), false), ("deck", new(0.45f, 0.47f, 0.5f), false), ("stripe", new(0.95f, 0.6f, 0.15f), false),
+    ("dark", new(0.12f, 0.13f, 0.15f), false),
+    ("lamp", new(1, 0.87f, 0.72f), true), ("port light", new(1, 0.15f, 0.1f), true), ("starboard light", new(0.15f, 1, 0.25f), true),
 ];
 
 int Part(string name) => Array.FindIndex(parts, part => part.Name == name);
@@ -185,7 +194,8 @@ while (data.Count % 4 != 0)
 }
 
 string materials = string.Join(',', paints.Select(paint =>
-    $"{{\"name\":\"{paint.Name}\",\"pbrMetallicRoughness\":{{\"baseColorFactor\":[{N(MathF.Pow(paint.Color.X, 2.2f))},{N(MathF.Pow(paint.Color.Y, 2.2f))},{N(MathF.Pow(paint.Color.Z, 2.2f))},1],\"metallicFactor\":0,\"roughnessFactor\":1}}}}"));
+    $"{{\"name\":\"{paint.Name}\",\"pbrMetallicRoughness\":{{\"baseColorFactor\":[{N(MathF.Pow(paint.Color.X, 2.2f))},{N(MathF.Pow(paint.Color.Y, 2.2f))},{N(MathF.Pow(paint.Color.Z, 2.2f))},1],\"metallicFactor\":0,\"roughnessFactor\":1}}"
+    + (paint.Glows ? $",\"emissiveFactor\":[{N(MathF.Pow(paint.Color.X, 2.2f))},{N(MathF.Pow(paint.Color.Y, 2.2f))},{N(MathF.Pow(paint.Color.Z, 2.2f))}]" : "") + "}"));
 string json = $"{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"Ring Engine make-dropship\"}},\"scene\":0,\"scenes\":[{{\"nodes\":[0]}}],"
     + $"\"nodes\":[{string.Join(',', nodes)}],\"meshes\":[{string.Join(',', meshes)}],"
     + $"\"materials\":[{materials}],\"animations\":[{{\"name\":\"landing\",\"samplers\":[{string.Join(',', samplers)}],\"channels\":[{string.Join(',', channels)}]}}],"

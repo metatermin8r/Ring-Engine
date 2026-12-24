@@ -162,6 +162,12 @@ public sealed class ActorTag : Tag
     [TagField("How far it turns either way while standing around.", Unit = "°", Min = 0, Max = 180)]
     public float IdleFacingRange { get; private set; } = 40;
 
+    [TagField("For a flyer with nothing to do: how far from its post it drifts about. 0 to hang still.", Unit = "m", Min = 0, Max = 100)]
+    public float FlightWanderDistance { get; private set; }
+
+    [TagField("And how long it stays at each place before drifting to another.", Unit = "s", Min = 0, Max = 600)]
+    public TagBounds FlightWanderTime { get; private set; } = new(3, 7);
+
     [TagField("How often it says something while it suspects nothing.", Unit = "s", Min = 0, Max = 600)]
     public TagBounds NoncombatIdleSpeechTime { get; private set; } = new(20, 45);
 

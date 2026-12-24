@@ -27,6 +27,13 @@ internal static class PlaceVerbs
                 context.AddToList(list, biped);
                 return list;
             }),
+        new("cheat_bump_possession", ScriptType.Void, [ScriptType.Boolean],
+            "Turns taking over whoever the player walks into on or off. For trying a level out.",
+            (context, arguments) =>
+            {
+                context.World.Player.SetBumpPossession(arguments[0].AsBoolean);
+                return ScriptValue.Void;
+            }),
         new("list_count", ScriptType.Short, [ScriptType.ObjectList], "How many objects are in a list.",
             (context, arguments) =>
             {

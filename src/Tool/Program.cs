@@ -25,6 +25,8 @@ switch (args)
         return ImportCommand.GeneratePathfinding(args[1..]);
     case ["check-determinism", ..]:
         return DeterminismCommand.Check(args[1..]);
+    case ["check-recordings", ..]:
+        return DeterminismCommand.CheckRecordings(args[1..]);
     case ["run-level", ..]:
         return DeterminismCommand.RunOnce(args[1..]);
 }
@@ -49,6 +51,7 @@ Console.WriteLine($"""
       Tool generate-pathfinding <level>   work out where characters can walk in a level
       Tool check-determinism <level> [runs] [ticks]
                                           check that a level always plays out the same way
+      Tool check-recordings <level>       play each of a level's recordings again, and say which no longer end where they did
 
     Files inside the data folder keep their place: data/objects/crate.glb becomes objects/crate.model.
     Importing again keeps settings you changed by hand. Add --fresh to replace them.

@@ -331,6 +331,12 @@ public struct PlayerData
 
     /// <summary>When they will come back, or 0 if that has not been decided.</summary>
     public int Return;
+
+    /// <summary>1 while walking into another biped takes it over.</summary>
+    public int BumpPossession;
+
+    /// <summary>The first tick on which walking into someone may take them over again.</summary>
+    public int BumpAgain;
 }
 
 /// <summary>The rest of a vehicle. All times are ticks.</summary>
@@ -363,6 +369,9 @@ public struct VehicleData
 
     /// <summary>How much damage it has taken. One with health is destroyed when this reaches it.</summary>
     public float Damage;
+
+    /// <summary>When something last hurt it, whether or not it can be destroyed. 0 for never.</summary>
+    public int LastHurt;
 
     /// <summary>The tick it was destroyed, or 0 if it has not been. A destroyed vehicle is a wreck: it lies where it is and nobody can use it.</summary>
     public int DestroyedAt;

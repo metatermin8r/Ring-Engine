@@ -130,6 +130,40 @@ internal static class DeterminismCommand
         return result.Length > 0 ? result : $"nothing (exit code {process.ExitCode})";
     }
 
+    /// <summary>
+    /// Plays each of a level's recordings again from its start, and says which no longer
+    /// end where they did when they were made. A recording holds controls and not places,
+    /// so changing a unit's tag, or what is in its way, changes where it ends up.
+    /// </summary>
+    /// <returns>0 if every recording still ends where it did.</returns>
+    public static int CheckRecordings(string[] arguments)
+    {
+        if (arguments.Length != 1)
+        {
+            Console.Error.WriteLine("Expected a level.");
+            return 1;
+        }
+
+        if (Load(arguments[0]) is not Level level)
+        {
+            return 1;
+        }
+
+        IReadOnlyList<Engine.Core.Editor.RecordingResult> results = Engine.Core.Editor.RecordingCheck.CheckAll(level);
+        foreach (Engine.Core.Editor.RecordingResult result in results)
+        {
+            Console.WriteLine(result.Problem is not null ? $"{result.Name}: could not be checked. {result.Problem}"
+                : result.IsGood ? $"{result.Name}: ends where it did."
+                : $"{result.Name}: ends {result.Distance:0.00} m from where it did, facing {result.Angle:0.0} degrees off. Record it again, or undo what changed.");
+        }
+
+        int bad = results.Count(result => !result.IsGood);
+        Console.WriteLine(results.Count == 0 ? $"{arguments[0]} has no recordings."
+            : bad == 0 ? $"All {results.Count} recordings end where they did."
+            : $"{bad} of {results.Count} recordings need looking at.");
+        return bad == 0 ? 0 : 1;
+    }
+
     private static Level? Load(string path)
     {
         if (TagLibrary.FindDefaultFolder() is not string folder

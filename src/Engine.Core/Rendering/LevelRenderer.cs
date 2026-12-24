@@ -322,7 +322,7 @@ public sealed class LevelRenderer : IDisposable
             (ModelVertex[] vertices, int[] indices) = ShapeGeometry.Create(look.Shape, look.Size);
             return new Mesh(_device, vertices, indices);
         });
-        DrawTriangles(mesh, 0, mesh.TriangleCount, color, null);
+        DrawTriangles(mesh, 0, mesh.TriangleCount, color, null, glow: null);
     }
 
     /// <summary>
@@ -551,15 +551,35 @@ public sealed class LevelRenderer : IDisposable
                 }
             }
 
-            DrawTriangles(mesh, part.FirstTriangle, part.TriangleCount, color, bitmap);
+            DrawTriangles(mesh, part.FirstTriangle, part.TriangleCount, color, bitmap, glow: null);
+            if (part.Material >= 0 && part.Material < model.Materials.Count && model.Materials[part.Material] is { Glows: true } glowing)
+            {
+                // What glows is drawn again over the top, added to what is there, with no light on it. As Halo's model
+                // shaders light themselves by a map, so that lamps and screens show whatever the light is doing.
+                BitmapTag? image = glowing.Emission.Tag;
+                if (image is null || (glowing.Emission.Slot!.State == TagState.Loaded && image.FindDataProblem() is null))
+                {
+                    var glow = new Color(glowing.EmissionColor.Red, glowing.EmissionColor.Green, glowing.EmissionColor.Blue);
+                    DrawTriangles(mesh, part.FirstTriangle, part.TriangleCount, Color.Black, image, glow);
+                }
+            }
         }
     }
 
-    private void DrawTriangles(Mesh mesh, int first, int count, Color color, BitmapTag? bitmap)
+    /// <param name="glow">Not null to add this color to what is already drawn, tinted by the image if there is one, and unlit.</param>
+    private void DrawTriangles(Mesh mesh, int first, int count, Color color, BitmapTag? bitmap, Color? glow)
     {
         if (count == 0)
         {
             return;
+        }
+
+        if (glow is Color added)
+        {
+            // Black where the light would be, so that only the glow is left, and the same surface again so nothing new is covered.
+            _device.BlendState = BlendState.Additive;
+            _device.DepthStencilState = DepthStencilState.DepthRead;
+            (_effect.EmissiveColor, _skinned.EmissiveColor) = (added.ToVector3(), added.ToVector3());
         }
 
         bool hasImage = bitmap is { Width: > 0, Height: > 0 };
@@ -583,6 +603,12 @@ public sealed class LevelRenderer : IDisposable
         }
 
         _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, first * 3, count);
+        if (glow is not null)
+        {
+            _device.BlendState = BlendState.Opaque;
+            _device.DepthStencilState = DepthStencilState.Default;
+            (_effect.EmissiveColor, _skinned.EmissiveColor) = (Vector3.Zero, Vector3.Zero);
+        }
     }
 
     private Mesh MakeModel(ModelTag model) => model.FindDataProblem() is not null ? new Mesh(_device, [], [])

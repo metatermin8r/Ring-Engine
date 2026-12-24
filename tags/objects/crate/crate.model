@@ -6,12 +6,16 @@
     {
       "name": "planks",
       "color": [1, 1, 1],
-      "bitmap": "objects/crate/crate_planks.bitmap"
+      "bitmap": "objects/crate/crate_planks.bitmap",
+      "emission": null,
+      "emission_color": [0, 0, 0]
     },
     {
       "name": "frame",
       "color": [1, 1, 1],
-      "bitmap": "objects/crate/crate_frame.bitmap"
+      "bitmap": "objects/crate/crate_frame.bitmap",
+      "emission": null,
+      "emission_color": [0, 0, 0]
     }
   ],
   "parts": [

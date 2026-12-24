@@ -98,6 +98,26 @@ public sealed class RigidPartsTests : IDisposable
         Assert.Equal(graph, File.ReadAllBytes(Path.Combine(_folder, "tags", "ship.animation_graph.data")));
     }
 
+    [Fact]
+    public void AMaterialThatGlowsInTheFile_GlowsInTheModel_AndTheRestDoNot()
+    {
+        (ModelTag model, _) = Import();
+        ModelMaterial lamp = Assert.Single(model.Materials, material => material.Name == "lamp");
+        Assert.True(lamp.Glows);
+        Assert.True(lamp.EmissionColor is { Red: > 0.9f, Green: > 0.8f, Blue: > 0.6f }, $"The lamps glow {lamp.EmissionColor}.");
+        Assert.Null(lamp.Emission.Slot);
+        Assert.Equal(["lamp", "port light", "starboard light"], model.Materials.Where(material => material.Glows).Select(material => material.Name));
+
+        // A glow that was turned off by hand stays off when the file is imported again, like anything else changed here.
+        string path = Path.Combine(_folder, "tags", "ship.model");
+        string text = File.ReadAllText(path);
+        int at = text.IndexOf("\"emission_color\": [1,", StringComparison.Ordinal);
+        Assert.True(at > 0);
+        File.WriteAllText(path, string.Concat(text.AsSpan(0, at), "\"emission_color\": [0,", text.AsSpan(at + "\"emission_color\": [1,".Length)));
+        (model, _) = Import();
+        Assert.Equal(0, Assert.Single(model.Materials, material => material.Name == "lamp").EmissionColor.Red);
+    }
+
     // ---- The stand-in's vehicle tag, which says which frames are its legs and which its hatch ----
 
     private static (ModelTag Model, VehicleTag Vehicle) LoadShip()

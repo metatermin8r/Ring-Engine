@@ -250,6 +250,11 @@ position exactly where it was put. That is what [flyers](navigation.md#flyers) w
 - It stays for its actor's `combat_position_time` and then picks again. Halo 3's flyers
   pick again every 6 or 7 seconds.
 - Walkers in such an encounter cannot reach positions in the air, and will not try.
+- `flight_entries` on the encounter names a flight hint as the way in to a group of
+  firing positions, as Halo 2's areas do. A flyer whose straight line to that group is
+  blocked comes in by that hint and no other, leaving it at the `point` named, or at
+  whichever is best if that is -1. A group with no entry is reached by whichever hint
+  is shortest. Edit these in Lifeworker.
 - An actor needs `can_shoot_while_flying` on its variant to shoot at all from the air.
   The flag is Halo's.
 
@@ -344,12 +349,16 @@ them.
 | `(cs_fly_by pilots way 6)` | Fly past one without slowing, and go on to the next order |
 | `(cs_vehicle_speed pilots 0.5)` | How fast they fly under orders, as a share of what the vehicle can do. Halo 3's |
 | `(cs_running pilots)` | True while any of them still has an order |
-| `(cs_aborted pilots)` | True if the last order of any of them could not be carried out |
+| `(cs_aborted pilots)` | True if the last order of any of them was given up |
+| `(cs_abort_on_damage pilots true)` | Being hurt, or having what they fly hit, ends their orders. Halo's. Off to begin with |
+| `(cs_abort_on_alert pilots true)` | Finding someone to fight ends their orders. Halo's. Off to begin with |
 | `(cs_stop pilots)` | Takes their orders away |
 
 An order ends one of three ways, as decided: finished, aborted or replaced. It is
 aborted, with everything queued behind it, when its actor is no longer flying anything:
-it got out, died or was erased, or its ship is a wreck. `cs_stop` ends orders as
+it got out, died or was erased, or its ship is a wreck. It is also aborted when it is
+hit or alerted, if a script has turned that on. Only a hit from then on counts. An actor
+that keeps its seat holds its ship still afterwards. `cs_stop` ends orders as
 replaced. Orders are in the state block, so a checkpoint keeps a flight in progress.
 
 Halo's fly functions take a point from a named set of points. Ours take a cutscene

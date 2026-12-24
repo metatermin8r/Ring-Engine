@@ -479,6 +479,55 @@ public sealed class LevelEditorTests : IDisposable
     }
 
     [Fact]
+    public void FlightHints_AreDrawnPointByPoint_AndAHintWithNoPointsLeftIsGone()
+    {
+        LevelEditor editor = NewLevel();
+
+        // With nothing of the kind selected, a click starts a hint. Each click after that goes on from the point selected.
+        Assert.Null(editor.PlaceFlightPoint(new Vector3(0, 2, 0)));
+        Assert.Equal(new PlacedObject("points", 0, Hint: 0), editor.Selection);
+        Assert.Null(editor.PlaceFlightPoint(new Vector3(4, 2, 0)));
+        Assert.Null(editor.PlaceFlightPoint(new Vector3(8, 2, 0)));
+        Assert.Equal(new PlacedObject("points", 2, Hint: 0), editor.Selection);
+        Assert.Equal(
+            ["flight hint 1 point 1", "flight hint 1 point 2", "flight hint 1 point 3"], editor.ListObjects().Select(item => item.Name));
+        Assert.True(LevelEditor.IsMarker(editor.Selection!.Value));
+
+        // One goes in after whichever is selected, so a line can be given a bend in the middle.
+        editor.Selection = new PlacedObject("points", 0, Hint: 0);
+        Assert.Null(editor.PlaceFlightPoint(new Vector3(2, 5, 0)));
+        FlightHint hint = Assert.Single(((ScenarioTag)editor.Document.Slot.Tag).FlightHints);
+        Assert.Equal(
+            [new Vector3(0, 2, 0), new Vector3(2, 5, 0), new Vector3(4, 2, 0), new Vector3(8, 2, 0)], hint.Points.Select(point => point.Position));
+
+        // It moves like anything else, and keeps no facing.
+        editor.MoveSelected(new Vector3(2, 6, 1), Quaternion.CreateFromYawPitchRoll(1, 0, 0), continues: false);
+        Assert.Equal(new Vector3(2, 6, 1), editor.GetSelected()!.Value.Position);
+        Assert.Equal(new Vector3(2, 6, 1), ((ScenarioTag)editor.Document.Slot.Tag).FlightHints[0].Points[1].Position);
+
+        // With something else selected, a click starts another hint.
+        editor.Selection = null;
+        Assert.Null(editor.PlaceFlightPoint(new Vector3(0, 2, 9)));
+        Assert.Equal(new PlacedObject("points", 0, Hint: 1), editor.Selection);
+        Assert.Equal(2, ((ScenarioTag)editor.Document.Slot.Tag).FlightHints.Count);
+
+        // Deleting its only point takes the hint with it. Undo brings both back.
+        editor.DeleteSelected();
+        Assert.Single(((ScenarioTag)editor.Document.Slot.Tag).FlightHints);
+        editor.Document.Undo();
+        Assert.Equal(2, ((ScenarioTag)editor.Document.Slot.Tag).FlightHints.Count);
+
+        // A hint is full at sixteen points, and says so.
+        editor.Selection = new PlacedObject("points", 0, Hint: 1);
+        for (int i = 1; i < ScenarioTag.MaxFlightHintPoints; i++)
+        {
+            Assert.Null(editor.PlaceFlightPoint(new Vector3(i, 2, 9)));
+        }
+
+        Assert.Contains("16 points", editor.PlaceFlightPoint(new Vector3(20, 2, 9)));
+    }
+
+    [Fact]
     public void Jumps_HaveTwoEndsToMove()
     {
         LevelEditor editor = NewLevel();

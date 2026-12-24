@@ -6,17 +6,23 @@
     {
       "name": "shell",
       "color": [0.504, 0.524, 0.565],
-      "bitmap": null
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0]
     },
     {
       "name": "pods",
       "color": [0.142, 0.153, 0.186],
-      "bitmap": null
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0]
     },
     {
       "name": "eye",
       "color": [1, 0.348, 0.186],
-      "bitmap": null
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0]
     }
   ],
   "parts": [

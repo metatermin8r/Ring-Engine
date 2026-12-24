@@ -163,8 +163,10 @@ differs is how it gets about: it flies straight to firing positions in the air, 
 navmesh. See [encounters](encounters.md#in-the-air) and
 [navigation](navigation.md#flyers). It never crouches, and it shoots from the air only
 if its variant has `can_shoot_while_flying`. It still tries to take cover, run from
-grenades and flee, going wherever it has a clear way to. Idle, it hangs at its post:
-Halo 2's wandering is not built.
+grenades and flee, going wherever it has a clear way to. Idle, it hangs at its post. With
+a `flight_wander_distance` on its actor tag it drifts about instead, as Halo 2's idle
+flyers wander: every `flight_wander_time` it picks somewhere within that distance of its
+post, a third as far up or down, that it has a clear way to. Its post does not move.
 
 ## Sides
 

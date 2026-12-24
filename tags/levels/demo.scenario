@@ -615,7 +615,8 @@
           "position": [3, 0, -17.5],
           "group_index": "d"
         }
-      ]
+      ],
+      "flight_entries": []
     },
     {
       "name": "friends",
@@ -734,7 +735,8 @@
           "position": [8, 0, -5],
           "group_index": "b"
         }
-      ]
+      ],
+      "flight_entries": []
     }
   ],
   "weapon_palette": [
@@ -789,6 +791,8 @@
     }
   ],
   "flight_hints": [],
+  "recordings": [],
+  "recording_data": { "bytes": 0, "hash": "9e3779b97f4a7c15" },
   "trigger_volumes": [],
   "cutscene_flags": [],
   "camera_points": [],

@@ -357,3 +357,7 @@ damaged ones are rejected.
 Console expressions run immediately, between ticks. They can call anything a
 script can, but they cannot sleep, and cannot store text that is not already in
 the script file.
+
+`(cheat_bump_possession true)` is one for trying a level out: from then on, walking
+into another biped makes you them. It is Halo's cheat of that name. See
+[Builder](builder.md#playing).

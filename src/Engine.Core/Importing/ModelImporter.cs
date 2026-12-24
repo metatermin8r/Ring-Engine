@@ -242,8 +242,30 @@ public sealed partial class Importer
                 }
             }
 
+            // What glows: glTF's emissive image and color. An image with no color given glows as it is.
+            MaterialChannel? glow = material?.FindChannel("Emissive");
+            string? glowPath = null;
+            if (glow?.Texture?.PrimaryImage is Image glowImage)
+            {
+                if (!bitmaps.TryGetValue(glowImage.LogicalIndex, out glowPath))
+                {
+                    glowPath = NameBitmap(glowImage, folder, bitmaps.Values);
+                    bitmaps.Add(glowImage.LogicalIndex, glowPath);
+                    WriteBitmap(glowImage.Content.Content.ToArray(), glowPath, sourceName);
+                }
+            }
+
+            Vector4 glowColor = glow?.Color ?? Vector4.Zero;
+            var emissionColor = new TagColor(ToScreen(glowColor.X), ToScreen(glowColor.Y), ToScreen(glowColor.Z));
+            if (glowPath is not null && glowColor.X + glowColor.Y + glowColor.Z <= 0)
+            {
+                emissionColor = new TagColor(1, 1, 1);
+            }
+
             if (existing.Materials.FirstOrDefault(old => old.Name == name) is ModelMaterial kept)
             {
+                // Its settings are kept as they are, a glow turned off by hand included. The file's emission image is
+                // still made into a bitmap above, ready to be chosen in Lifeworker.
                 result.Add(kept);
                 continue;
             }
@@ -257,7 +279,9 @@ public sealed partial class Importer
             result.Add(Set(element, element.Create(),
                 ("name", name),
                 ("color", new TagColor(ToScreen(color.X), ToScreen(color.Y), ToScreen(color.Z))),
-                ("bitmap", bitmap.MakeReference(bitmapPath is null ? null : _workspace.Library.Load(bitmapPath)))));
+                ("bitmap", bitmap.MakeReference(bitmapPath is null ? null : _workspace.Library.Load(bitmapPath))),
+                ("emission", bitmap.MakeReference(glowPath is null ? null : _workspace.Library.Load(glowPath))),
+                ("emission_color", emissionColor)));
         }
 
         return field.EmptyBlock!.With(result);

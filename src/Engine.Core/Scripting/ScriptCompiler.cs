@@ -21,6 +21,7 @@ public sealed class ScriptCompiler
     private readonly ImmutableDictionary<string, int> _titleNames;
     private readonly ImmutableDictionary<string, int> _conversationNames;
     private readonly ImmutableDictionary<string, int> _deviceGroupNames;
+    private readonly ImmutableDictionary<string, int> _recordingNames;
 
     // Tags that a script names by path are the one kind of name that can be added to while compiling: see Compile.
     private readonly Dictionary<string, int> _soundNames;
@@ -42,8 +43,10 @@ public sealed class ScriptCompiler
         ImmutableDictionary<string, int> soundNames, bool collectsReferences,
         ImmutableDictionary<string, int> cameraNames, ImmutableDictionary<string, int> titleNames,
         ImmutableDictionary<string, int> graphNames, ImmutableDictionary<string, int> conversationNames,
-        ImmutableDictionary<string, int> deviceGroupNames, ImmutableDictionary<string, int> loopingNames)
+        ImmutableDictionary<string, int> deviceGroupNames, ImmutableDictionary<string, int> loopingNames,
+        ImmutableDictionary<string, int> recordingNames)
     {
+        _recordingNames = recordingNames;
         _loopingNames = new Dictionary<string, int>(loopingNames);
         _conversationNames = conversationNames;
         _deviceGroupNames = deviceGroupNames;
@@ -77,6 +80,7 @@ public sealed class ScriptCompiler
     /// <param name="titleNames">The same, for cutscene titles.</param>
     /// <param name="graphNames">The same, for the animation graphs a script may name, by the paths of their tags without the type.</param>
     /// <param name="conversationNames">Names scripts can use for conversations, and the number each stands for.</param>
+    /// <param name="recordingNames">The same, for the level's recordings.</param>
     public static ScriptCompileResult Compile(
         string source, ScriptVerbs verbs, IReadOnlyDictionary<string, int>? objectNames = null,
         IReadOnlyDictionary<string, int>? aiNames = null, IReadOnlyDictionary<string, int>? volumeNames = null,
@@ -85,7 +89,7 @@ public sealed class ScriptCompiler
         bool collectsReferences = false, IReadOnlyDictionary<string, int>? cameraNames = null,
         IReadOnlyDictionary<string, int>? titleNames = null, IReadOnlyDictionary<string, int>? graphNames = null,
         IReadOnlyDictionary<string, int>? conversationNames = null, IReadOnlyDictionary<string, int>? deviceGroupNames = null,
-        IReadOnlyDictionary<string, int>? loopingNames = null)
+        IReadOnlyDictionary<string, int>? loopingNames = null, IReadOnlyDictionary<string, int>? recordingNames = null)
     {
         var errors = new List<ScriptError>();
         ScriptProgram? program = null;
@@ -93,7 +97,7 @@ public sealed class ScriptCompiler
             verbs, Keep(objectNames), Keep(aiNames), Keep(volumeNames), Keep(flagNames), Keep(messageNames),
             navpointNames is null ? ImmutableDictionary<string, int>.Empty.Add(Tags.NavpointType.Default, 0) : Keep(navpointNames),
             Keep(soundNames), collectsReferences, Keep(cameraNames), Keep(titleNames), Keep(graphNames), Keep(conversationNames),
-            Keep(deviceGroupNames), Keep(loopingNames));
+            Keep(deviceGroupNames), Keep(loopingNames), Keep(recordingNames));
         Collect(errors, () => program = compiler.CompileFile(source, errors));
         return new ScriptCompileResult(
             errors.Count == 0 ? program : null, [.. errors.OrderBy(error => error.Line)]);
@@ -122,7 +126,7 @@ public sealed class ScriptCompiler
                 program.Verbs, program.ObjectNames, program.AiNames, program.VolumeNames, program.FlagNames,
                 program.MessageNames, program.NavpointNames, program.SoundNames, collectsReferences: false,
                 program.CameraNames, program.TitleNames, program.GraphNames, program.ConversationNames, program.DeviceGroupNames,
-                program.LoopingNames);
+                program.LoopingNames, program.RecordingNames);
             compiler.LoadFrom(program);
             root = compiler.Expression(items[0]);
             return new ScriptCompileResult(compiler.Build(program.Fingerprint), []);
@@ -136,7 +140,8 @@ public sealed class ScriptCompiler
     private ScriptProgram Build(ulong fingerprint) =>
         new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], _verbs, _objectNames, _aiNames, _volumeNames, _flagNames,
             _messageNames, _navpointNames, _soundNames.ToImmutableDictionary(), _cameraNames, _titleNames,
-            _graphNames.ToImmutableDictionary(), _conversationNames, _deviceGroupNames, _loopingNames.ToImmutableDictionary(), fingerprint);
+            _graphNames.ToImmutableDictionary(), _conversationNames, _deviceGroupNames, _loopingNames.ToImmutableDictionary(), _recordingNames,
+            fingerprint);
 
     private void LoadFrom(ScriptProgram program)
     {
@@ -261,6 +266,11 @@ public sealed class ScriptCompiler
         foreach ((string name, int number) in _deviceGroupNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             identity.Append('\0').Append(name).Append('~').Append(number);
+        }
+
+        foreach ((string name, int number) in _recordingNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('%').Append(number);
         }
 
         foreach ((string name, int number) in _loopingNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
@@ -402,6 +412,7 @@ public sealed class ScriptCompiler
         ScriptType.CutsceneTitle => PlaceName(syntax, _titleNames, type, "cutscene title"),
         ScriptType.Conversation => PlaceName(syntax, _conversationNames, type, "conversation"),
         ScriptType.DeviceGroup => PlaceName(syntax, _deviceGroupNames, type, "device group"),
+        ScriptType.Recording => PlaceName(syntax, _recordingNames, type, "recording"),
 
         // The empty list needs no list, so it is written straight in.
         ScriptType.ObjectList when IsNone(syntax) => Literal(ScriptValue.FromList(default), syntax.Line),
@@ -814,6 +825,7 @@ public sealed class ScriptCompiler
         ScriptType.CutsceneTitle => "a cutscene title",
         ScriptType.Conversation => "a conversation",
         ScriptType.DeviceGroup => "a device group",
+        ScriptType.Recording => "a recording",
         ScriptType.LoopingSound => "a looping sound",
         _ => $"a {type.ToString().ToLowerInvariant()}",
     };

@@ -99,10 +99,26 @@ will put it, but it is not there after a reset.
 
 ## Playing
 
-Press **Tab** to play inside the level you are editing. You become the selected biped,
-or the level's player if none is selected. If the player has no biped yet, one is made
-where the camera is. Tab or Esc goes back to editing, with the level still running.
-The controls are in [the sandbox guide](sandbox.md).
+Press **Tab** to play inside the level you are editing. Tab or Esc goes back to
+editing, with the level still running. The controls are in
+[the sandbox guide](sandbox.md).
+
+Who you become is whoever is selected, as Halo's editor takes over the unit that was
+clicked. Click them in the level, or in the Hierarchy view, then press Tab. The words
+beside the Play button say who it will be before you press it.
+
+| Selected | Tab makes you |
+|---|---|
+| A biped, a squad's starting location included | That biped |
+| A vehicle with a driver | Its driver |
+| A vehicle with nobody driving | The player, put straight into its driver's seat |
+| Anything else, or nothing | The level's player. With none yet, one is made where the camera is |
+
+To change who you are without leaving the level, turn on
+**Scenario > Take over whoever I walk into**, or type `(cheat_bump_possession true)` in
+the console. It is Halo's cheat of that name. Walking into another biped then makes you
+them, and your old body stops where you left it. An actor you take over stops thinking
+until you leave it. It stays on through a reset, until you turn it off.
 
 A cutscene is only shown while playing. While editing, the view stays yours, and the
 cutscene's script still runs. While one plays, Enter skips it.
@@ -110,6 +126,30 @@ cutscene's script still runs. While one plays, Enter skips it.
 *Player start*, which is placed from the *Player starts* folder, marks where the player
 can begin. Who the player is comes from the scenario's `player` field, which is set in
 Lifeworker.
+
+## Recording
+
+Press F9 while playing to start recording what you do, as Halo's editor records
+whoever has been taken over. The Game window says how long it has been going. Press F9
+again, or Tab or Esc, to stop. The level waits where it ended, and a box asks for a
+name. Letters, digits and underscores only, because scripts write it as a bare word.
+
+- What is recorded is the biped you are playing, or the vehicle you are driving. To
+  record someone else, select them before pressing Tab. To record a vehicle, select it
+  and press Tab: you start in its driver's seat.
+- Walking into someone does not take them over during a take, since a take is of one
+  unit. It comes back on when the take ends.
+- Recording starts wherever you are. To record a ship from where it stands, get in and
+  press F9 before taking off.
+- When it is named, the recording is played once more from its start in a level that
+  has just begun, and the Output window says whether it ended where you did. If not,
+  something was different when you recorded: you were already moving, or something in
+  the way had moved. A script will get what the fresh level gave.
+- **Scenario > Recordings** lists them. Each can be played on whatever is selected,
+  from its start or from where that is, and deleted.
+- Save the level to keep a recording. Ctrl+Z takes one back out.
+
+See [sandbox](sandbox.md#recordings) for playing them from scripts.
 
 ## Pathfinding
 
@@ -159,8 +199,8 @@ off. `(ai_render false)` hides them all without changing which are on, as does
 **View > Overlays**. These functions only tell Builder what to draw, so a level plays out
 the same with or without them.
 
-[Flight hints](navigation.md#flyers) are drawn in yellow, whenever jumps are. They cannot
-be placed here yet.
+[Flight hints](navigation.md#flyers) are drawn in yellow, whenever jumps are. Place their
+points from **AI > Flight hints**.
 
 *Ratings* colors the firing positions of the selected actor's encounter by how much it
 likes each one right now, with the score beside it. Green is best and red is worst. Gray

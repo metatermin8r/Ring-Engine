@@ -6,17 +6,23 @@
     {
       "name": "floor_concrete",
       "color": [1, 1, 1],
-      "bitmap": "levels/room/floor_concrete.bitmap"
+      "bitmap": "levels/room/floor_concrete.bitmap",
+      "emission": null,
+      "emission_color": [0, 0, 0]
     },
     {
       "name": "wall_plaster",
       "color": [1, 1, 1],
-      "bitmap": "levels/room/wall_plaster.bitmap"
+      "bitmap": "levels/room/wall_plaster.bitmap",
+      "emission": null,
+      "emission_color": [0, 0, 0]
     },
     {
       "name": "metal_plate",
       "color": [1, 1, 1],
-      "bitmap": "levels/room/metal_plate.bitmap"
+      "bitmap": "levels/room/metal_plate.bitmap",
+      "emission": null,
+      "emission_color": [0, 0, 0]
     }
   ],
   "parts": [

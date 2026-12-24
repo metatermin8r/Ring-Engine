@@ -93,7 +93,7 @@ public sealed class VehicleSystem
         var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle);
         Vector3 place = tag.Seats[seat].Position;
         VehicleData data = Get(vehicle);
-        if (!data.Weapon.IsNone && seat == tag.FindSeat(VehicleSeatType.Gunner))
+        if (!data.Weapon.IsNone && seat == tag.FindSeat(VehicleSeatType.Gunner) && (tag.Seats[seat].Flags & VehicleSeatFlags.FixedInPlace) == 0)
         {
             Vector3 pivot = tag.Weapons[0].Position;
             place = pivot + Vector3.Transform(place - pivot, Quaternion.CreateFromYawPitchRoll(data.WeaponYaw, 0, 0));
@@ -349,13 +349,11 @@ public sealed class VehicleSystem
         float gravity = _world.Level.Physics.Gravity * tag.GravityScale;
 
         // What the driver asks for: how hard to go, whether to brake, and which way to head.
-        DatumHandle driver = FindDriver(vehicle.Object);
         float throttle = 0;
         bool brakes = false;
         float wantedSteering = 0;
-        if (!driver.IsNone)
+        if (TryFindControls(vehicle, out BipedData controls))
         {
-            BipedData controls = _world.Bipeds.Get(driver);
             throttle = Math.Clamp(controls.Move.Y, -1, 1);
             brakes = (controls.Buttons & PlayerButtons.Jump) != 0;
 
@@ -426,13 +424,11 @@ public sealed class VehicleSystem
         var right = new Vector3(MathF.Cos(heading), 0, -MathF.Sin(heading));
 
         // What the pilot asks for.
-        DatumHandle pilot = vehicle.DestroyedAt == 0 ? FindDriver(vehicle.Object) : DatumHandle.None;
-        bool isFlown = !pilot.IsNone;
+        bool isFlown = vehicle.DestroyedAt == 0 & TryFindControls(vehicle, out BipedData controls);
         float slideSpeed = Math.Max(tag.MaximumLeftSlide, tag.MaximumRightSlide);
         (float go, float slide, float rise, float wantedHeading) = (0, 0, 0, heading);
         if (isFlown)
         {
-            BipedData controls = _world.Bipeds.Get(pilot);
             go = Math.Clamp(controls.Move.Y, -1, 1);
             slide = Math.Clamp(controls.Move.X, -1, 1);
 
@@ -821,6 +817,7 @@ public sealed class VehicleSystem
             return;
         }
 
+        vehicle.LastHurt = _world.Tick;
         if (hit.IsDirect && tag.RiderDamageFraction > 0)
         {
             // What is passed on lands nowhere in particular on them, so no part of them counts as hit.
@@ -1143,12 +1140,35 @@ public sealed class VehicleSystem
     }
 
     /// <summary>
+    /// What is at a vehicle's controls this tick: a recording being played on it, which
+    /// needs nobody in the seat, or failing that whatever its driver is doing. False if
+    /// neither, and then nothing is working it.
+    /// </summary>
+    private bool TryFindControls(in VehicleData vehicle, out BipedData controls)
+    {
+        if (_world.Recordings.TryFindControls(vehicle.Object, out controls))
+        {
+            return true;
+        }
+
+        DatumHandle driver = FindDriver(vehicle.Object);
+        if (driver.IsNone)
+        {
+            return false;
+        }
+
+        controls = _world.Bipeds.Get(driver);
+        return true;
+    }
+
+    /// <summary>
     /// Has passengers that think for themselves get out of a vehicle whose driver has
     /// left, as in Halo 2. So friends riding with the player get out when the player does.
     /// </summary>
     private void LeaveWithTheDriver(ref VehicleData vehicle)
     {
-        if (!FindDriver(vehicle.Object).IsNone)
+        // A vehicle that a recording is working is being driven, whoever is or is not in the seat.
+        if (!FindDriver(vehicle.Object).IsNone || _world.Recordings.IsPlaying(vehicle.Object))
         {
             (vehicle.HadDriver, vehicle.DriverGone) = (1, 0);
             return;

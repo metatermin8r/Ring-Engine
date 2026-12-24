@@ -49,6 +49,9 @@ public sealed class GameState
     /// <summary>How many looping sounds scripts can have going at once.</summary>
     public const int MaxLoopingSounds = 8;
 
+    /// <summary>The most recordings that can be playing at once. Halo's table holds 64.</summary>
+    public const int MaxPlaybacks = 16;
+
     /// <summary>The most cutscene titles that can be on the screen at once.</summary>
     public const int MaxTitles = 4;
 
@@ -71,7 +74,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 37;
+    private const int CurrentVersion = 40;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -88,7 +91,7 @@ public sealed class GameState
         // Physics comes last, because restoring it needs every object to be back already.
         _sections =
         [
-            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, ScriptSounds, LoopingSounds, _cinematic, Titles,
+            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, ScriptSounds, LoopingSounds, Playbacks, _cinematic, Titles,
             .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Conversations, DeviceGroups, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Devices.Sections, .. Vehicles.Sections,
             .. Scripts.Sections,
@@ -140,6 +143,9 @@ public sealed class GameState
 
     /// <summary>The looping sounds scripts have asked for and not yet stopped.</summary>
     internal StateArray<LoopingSoundData> LoopingSounds { get; } = new(MaxLoopingSounds);
+
+    /// <summary>The recordings being played back, each on one unit.</summary>
+    internal StateArray<PlaybackData> Playbacks { get; } = new(MaxPlaybacks);
 
     internal DatumPool<ObjectData> Objects { get; } = new(MaxObjects);
 

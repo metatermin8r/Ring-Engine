@@ -65,6 +65,10 @@ file outside `/data`, add a tag name at the end.
 
 - **Formats:** glTF or GLB for models, PNG or TGA for images. One unit is a meter
   and Y is up, which is what Blender's glTF exporter produces by default.
+- **Glow.** A material's `emission` is an image of what glows on it, such as lamps and
+  screens, and `emission_color` tints it. With no image, the color makes the whole
+  material glow. It is added after the light is worked out, so it shows in the dark.
+  Both come from glTF's emissive image and color. Nothing casts light on anything else.
 - **Importing again** replaces the geometry and pixels, but keeps settings you
   changed by hand, such as a material's color. Add `--fresh` to replace those too.
   In Lifeworker, **Import again** does the same from the source a tag remembers.

@@ -6,17 +6,23 @@
     {
       "name": "frame",
       "color": [0.186, 0.197, 0.23],
-      "bitmap": null
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0]
     },
     {
       "name": "deck",
       "color": [0.421, 0.473, 0.545],
-      "bitmap": null
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0]
     },
     {
       "name": "stripe",
       "color": [0.952, 0.606, 0.13],
-      "bitmap": null
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0]
     }
   ],
   "parts": [

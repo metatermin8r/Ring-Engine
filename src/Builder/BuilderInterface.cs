@@ -29,10 +29,12 @@ public sealed class BuilderInterface
 
     private const string NewLevelPopup = "New level";
     private const string UnsavedPopup = "Unsaved changes";
+    private const string RecordingPopup = "Name the recording";
 
     /// <summary>These stand in for a tag in the list of things to place.</summary>
     private const string PlayerStart = "player start";
     private const string Jump = "jump";
+    private const string FlightPoint = "flight hint point";
     private const string MovePosition = "move position";
     private const string FiringPosition = "firing position";
     private const string TriggerVolume = "trigger volume";
@@ -76,7 +78,7 @@ public sealed class BuilderInterface
             new Folder("Weapons", FindBlock("weapon")),
             new Folder("Machines", FindBlock("device_machine")),
             new Folder("Vehicles", FindBlock("vehicle"))),
-        new Folder("AI", Encounters, new Folder("Jumps", LevelEditor.JumpBlock)),
+        new Folder("AI", Encounters, new Folder("Jumps", LevelEditor.JumpBlock), new Folder("Flight hints", LevelEditor.FlightPointBlock)),
         new Folder(
             "Script",
             new Folder("Trigger volumes", LevelEditor.VolumeBlock),
@@ -121,6 +123,8 @@ public sealed class BuilderInterface
     private string? _popup;
     private string _newName = "";
     private string? _newError;
+    private string _recordingName = "";
+    private string? _recordingError;
 
     /// <summary>What to do once unsaved changes are dealt with.</summary>
     private Action? _afterUnsaved;
@@ -323,6 +327,7 @@ public sealed class BuilderInterface
             // Keys belong to the game while playing, apart from these.
             OnKey((int)ImGuiKey.Escape, SwitchPlaying);
             OnKey((int)ImGuiKey.F7, _editor.Reset);
+            OnKey((int)ImGuiKey.F9, ToggleRecording);
             return;
         }
 
@@ -488,6 +493,12 @@ public sealed class BuilderInterface
                 SwitchPlaying();
             }
 
+            // The same switch as (cheat_bump_possession true) in the console. A recording turns it off while it runs.
+            if (ImGui.MenuItem("Take over whoever I walk into", "", _editor.World.Player.IsBumpPossessionOn, !_editor.IsRecording))
+            {
+                _editor.World.Player.SetBumpPossession(!_editor.World.Player.IsBumpPossessionOn);
+            }
+
             if (ImGui.BeginMenu("Difficulty"))
             {
                 // Choosing one starts the level again, since a level is one difficulty from start to end.
@@ -509,10 +520,50 @@ public sealed class BuilderInterface
                 GeneratePathfinding();
             }
 
+            DrawRecordingsMenu();
+
             ImGui.EndMenu();
         }
 
         ImGui.EndMainMenuBar();
+    }
+
+    /// <summary>Lists the level's recordings, each with a way to try it on whatever is selected and a way to be rid of it.</summary>
+    private void DrawRecordingsMenu()
+    {
+        TagBlock<Recording> recordings = ((ScenarioTag)_editor!.Document.Slot.Tag).Recordings;
+        if (!ImGui.BeginMenu("Recordings", recordings.Count > 0))
+        {
+            return;
+        }
+
+        for (int i = 0; i < recordings.Count; i++)
+        {
+            string unit = recordings[i].UnitName.Length > 0 ? recordings[i].UnitName : recordings[i].Unchecked ? "something with no name" : "the player";
+            if (ImGui.BeginMenu($"{recordings[i].Name}  ({recordings[i].Length * Engine.Core.EngineInfo.SecondsPerTick:0.0} s, made on {unit})"))
+            {
+                if (ImGui.MenuItem("Play on what is selected, from its start"))
+                {
+                    Report(_editor.PlayRecording(i, fromStart: true));
+                    _editor.IsRunning = true;
+                }
+
+                if (ImGui.MenuItem("Play on what is selected, from where it is"))
+                {
+                    Report(_editor.PlayRecording(i, fromStart: false));
+                    _editor.IsRunning = true;
+                }
+
+                if (ImGui.MenuItem("Delete"))
+                {
+                    _editor.DeleteRecording(i);
+                }
+
+                ImGui.EndMenu();
+            }
+        }
+
+        ImGui.EndMenu();
     }
 
     private void DrawToolbar()
@@ -546,6 +597,12 @@ public sealed class BuilderInterface
         {
             SwitchPlaying();
         }
+
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextDisabled(_editor.IsRecording
+            ? $"Recording: {_editor.RecordedTicks * Engine.Core.EngineInfo.SecondsPerTick:0.0} s"
+            : Player is null ? $"{_editor.DescribeWhoIsPlayed()}. F9 while playing records" : "F9 records");
 
         ImGui.SameLine(0, Ui.Size(24));
         ImGui.BeginDisabled(!_editor.IsDirty);
@@ -900,7 +957,8 @@ public sealed class BuilderInterface
 
         if (_placing is not null)
         {
-            ImGui.TextDisabled(_placing != Jump ? "Click in the level. Esc stops."
+            ImGui.TextDisabled(_placing == FlightPoint ? "Click one place after another. Each point goes in 2 m up."
+                : _placing != Jump ? "Click in the level. Esc stops."
                 : _jumpStart is null ? "Click where they jump from." : "Click where they land.");
         }
     }
@@ -934,6 +992,11 @@ public sealed class BuilderInterface
         if (_folder.Blocks.Contains(LevelEditor.JumpBlock))
         {
             choices.Add(Jump);
+        }
+
+        if (_folder.Blocks.Contains(LevelEditor.FlightPointBlock))
+        {
+            choices.Add(FlightPoint);
         }
 
         if (_folder.Blocks.Contains(LevelEditor.VolumeBlock))
@@ -971,7 +1034,11 @@ public sealed class BuilderInterface
         {
             Player.DrawDisplay(ImGui.GetWindowDrawList(), View.Position, View.Size);
             ImGui.SetCursorPos(new Vector2(Ui.Size(12), View.Size.Y - Ui.Size(30)));
-            ImGui.TextUnformatted("Tab or Esc: back to editing");
+            ImGui.TextUnformatted(_editor!.IsRecording
+                ? $"Recording: {_editor.RecordedTicks * Engine.Core.EngineInfo.SecondsPerTick:0.0} s. F9, Tab or Esc: stop and name it"
+                : _editor.World.Player.IsBumpPossessionOn
+                    ? "Tab or Esc: back to editing. F9: record. Walk into someone to become them"
+                    : "Tab or Esc: back to editing. F9: record");
             return;
         }
 
@@ -1295,6 +1362,9 @@ public sealed class BuilderInterface
         }
     }
 
+    /// <summary>How far above where the mouse clicked a new point of a flight hint goes.</summary>
+    private const float FlightPointHeight = 2;
+
     /// <summary>Draws each flight hint as the line a flyer follows along it, with a dot at each of its points.</summary>
     private void DrawFlightHints(ImDrawListPtr lines, Matrix4x4 camera)
     {
@@ -1586,7 +1656,7 @@ public sealed class BuilderInterface
         Vector3 origin = Camera.Position.ToNumerics();
         Vector3 direction = Vector3.Normalize(new Vector3(far.X, far.Y, far.Z) / far.W - origin);
         RayHit? hit = RayCaster.Cast(_editor!.World, origin, direction);
-        if (sendsSelected || _placing is Jump or MovePosition or FiringPosition or TriggerVolume or CutsceneFlag)
+        if (sendsSelected || _placing is Jump or FlightPoint or MovePosition or FiringPosition or TriggerVolume or CutsceneFlag)
         {
             if (hit is not RayHit ground)
             {
@@ -1604,6 +1674,11 @@ public sealed class BuilderInterface
             else if (_placing == TriggerVolume)
             {
                 Report(_editor.PlaceVolume(Snap(ground.Point, ground.Normal)));
+            }
+            else if (_placing == FlightPoint)
+            {
+                // A click lands on something, and a flyer wants room under it. The move handle takes it the rest of the way.
+                Report(_editor.PlaceFlightPoint(Snap(ground.Point, ground.Normal) + new Vector3(0, FlightPointHeight, 0)));
             }
             else if (_placing == CutsceneFlag)
             {
@@ -1889,6 +1964,60 @@ public sealed class BuilderInterface
             DrawUnsaved();
             ImGui.EndPopup();
         }
+
+        if (ImGui.BeginPopupModal(RecordingPopup, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            DrawRecordingName();
+            ImGui.EndPopup();
+        }
+    }
+
+    /// <summary>Starts recording what the player does, or with one under way, stops it and asks what to call it.</summary>
+    private void ToggleRecording()
+    {
+        if (_editor!.IsRecording)
+        {
+            SwitchPlaying();
+            return;
+        }
+
+        string? problem = _editor.StartRecording();
+        Report(problem);
+        if (problem is null)
+        {
+            _log.Add("Recording. Press F9, Tab or Esc to stop.");
+        }
+    }
+
+    /// <summary>Asks what to call a recording that has just ended, as Halo's editor does. The level waits meanwhile.</summary>
+    private void DrawRecordingName()
+    {
+        if (ImGui.IsWindowAppearing())
+        {
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        ImGui.TextUnformatted($"{_editor!.RecordedTicks} ticks, {_editor.RecordedTicks * Engine.Core.EngineInfo.SecondsPerTick:0.0} s.");
+        bool enter = ImGui.InputTextWithHint("Name", "fly_in", ref _recordingName, 64, ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.TextDisabled(_recordingError ?? "Scripts play it by this name: (recording_play_and_hover transport fly_in)");
+        if (ImGui.Button("Keep") || enter)
+        {
+            _recordingError = _editor.StopRecording(_recordingName, out string summary);
+            if (_recordingError is null || !_editor.IsRecording)
+            {
+                _log.Add(_recordingError ?? summary, isError: _recordingError is not null);
+                (_recordingName, _recordingError) = ("", null);
+                ImGui.CloseCurrentPopup();
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Throw away"))
+        {
+            _editor.DiscardRecording();
+            (_recordingName, _recordingError) = ("", null);
+            ImGui.CloseCurrentPopup();
+        }
     }
 
     private void DrawNewLevel()
@@ -2014,15 +2143,24 @@ public sealed class BuilderInterface
             Camera.Position = Player.FindEye() - forward * 3 + new Vector3(0, 0.6f, 0);
             Camera.LookAt(Player.FindEye() + forward * 2);
             Player.Leave();
+            if (_editor!.IsRecording)
+            {
+                // The take is over. The level waits where it ended while it is given a name.
+                _editor.IsRunning = false;
+                _popup = RecordingPopup;
+            }
+
             return;
         }
 
         StartPlacing(null);
-        string? problem = _editor!.Possess(
+        string who = _editor!.DescribeWhoIsPlayed();
+        string? problem = _editor.Possess(
             Camera.Position.ToNumerics(), Quaternion.CreateFromYawPitchRoll(Camera.Yaw, Camera.Pitch, 0));
         if (problem is null && _player!.Enter())
         {
             _editor.IsRunning = true;
+            _log.Add($"Playing {who}.");
         }
 
         Report(problem);

@@ -144,6 +144,10 @@ public struct ActorData
     /// <summary>1 if it was sent to its post, and so has yet to face any way there.</summary>
     internal int IsNewPost;
 
+    /// <summary>For a flyer that wanders: how far from its post it has drifted to, and when it drifts somewhere else.</summary>
+    internal Vector3 Wander;
+    internal int NextWander;
+
     /// <summary>Which way it has turned to look around.</summary>
     internal float LookYaw;
     internal int NextLook;
@@ -192,6 +196,13 @@ public struct ActorData
     internal int OrderCount;
     internal OrderEnd LastOrderEnd;
     internal float OrderSpeed;
+
+    /// <summary>
+    /// What makes it give up its orders, as Halo's cs_abort_on_damage and cs_abort_on_alert set. Then when
+    /// it last had no orders: only a hit since then counts against them.
+    /// </summary>
+    internal OrderAborts OrderAborts;
+    internal int OrderUnhurt;
 
     /// <summary>The vehicle it is on its way to get into, or none, and which seat: one more than its place among the vehicle's seats.</summary>
     internal DatumHandle VehicleGoal;

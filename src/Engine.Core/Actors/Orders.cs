@@ -57,8 +57,26 @@ internal struct ActorOrders
 /// any, it does nothing else: it does not fight, flee or look about. The first use
 /// is a dropship's pilot, which flies through the places it is given.
 /// </summary>
+/// <summary>What makes an actor give up its orders.</summary>
+[Flags]
+internal enum OrderAborts
+{
+    None = 0,
+    /// <summary>Being hurt, or having what it flies hit.</summary>
+    Damage = 1 << 0,
+    /// <summary>Finding out that there is someone to fight.</summary>
+    Alert = 1 << 1,
+}
+
 internal sealed class Orders(World world, Squads squads)
 {
+    /// <summary>How many seconds of flying ahead a pilot looks for another vehicle in its way, and the least distance it looks.</summary>
+    private const float LookAhead = 1.5f;
+    private const float LeastLook = 12;
+
+    /// <summary>The ways a pilot tries to go round another vehicle: how far up and how far to the right to lean off its line. Never down.</summary>
+    private static readonly (float Up, float Right)[] WaysRound = [(0.7f, 0), (0, 0.7f), (0, -0.7f), (2.5f, 0), (0, 2.5f), (0, -2.5f)];
+
     /// <summary>How much of the stopping distance its brakes give a pilot allows itself, so that it does not overshoot.</summary>
     private const float BrakingShare = 0.6f;
 
@@ -133,6 +151,22 @@ internal sealed class Orders(World world, Squads squads)
         return false;
     }
 
+    /// <summary>Sets whether something makes the actors of an encounter or squad give up their orders, as Halo's cs_abort_on functions do.</summary>
+    public void SetAborts(int ai, OrderAborts what, bool isOn)
+    {
+        foreach (DatumHandle details in world.State.Bipeds)
+        {
+            if (squads.IsIn(Actors[details.Index], ai))
+            {
+                ref ActorData actor = ref Actors[details.Index];
+                actor.OrderAborts = isOn ? actor.OrderAborts | what : actor.OrderAborts & ~what;
+
+                // Only a hit from now on counts.
+                actor.OrderUnhurt = isOn && what == OrderAborts.Damage ? world.Tick : actor.OrderUnhurt;
+            }
+        }
+    }
+
     /// <summary>How fast the actors of an encounter or squad fly under orders, as a share of their vehicle's speeds, as in Halo 3.</summary>
     public void SetSpeed(int ai, float scale)
     {
@@ -167,14 +201,26 @@ internal sealed class Orders(World world, Squads squads)
         // A pilot flies where scripts tell it and nowhere else. With nothing to do it holds its ship where it is,
         // and does not think for itself, or it would fly back to wherever it was posted.
         world.Navigation.Halt(biped.Object);
+        VehicleData ship = world.Vehicles.Get(vehicle);
         if (actor.OrderCount == 0)
         {
+            // Only what happens to it under orders counts against them.
+            actor.OrderUnhurt = world.Tick;
+            return true;
+        }
+
+        // Being hurt or alerted ends its orders, if a script has said so. It is left holding its ship where it is.
+        bool isHurt = biped.LastHurt > actor.OrderUnhurt || ship.LastHurt > actor.OrderUnhurt;
+        if (((actor.OrderAborts & OrderAborts.Damage) != 0 && isHurt)
+            || ((actor.OrderAborts & OrderAborts.Alert) != 0 && actor.Alertness == Alertness.Combat))
+        {
+            End(ref actor, OrderEnd.Aborted, all: true);
+            actor.OrderUnhurt = world.Tick;
             return true;
         }
 
         ActorOrder order = actor.Orders[0];
         ObjectData body = world.Objects.Get(vehicle);
-        VehicleData ship = world.Vehicles.Get(vehicle);
         Vector3 to = world.At(order.Place) - body.Position;
         Vector3 flat = to with { Y = 0 };
         float distance = flat.Length();
@@ -192,6 +238,8 @@ internal sealed class Orders(World world, Squads squads)
         }
 
         Vector3 wanted = distance > 0.01f ? flat / distance * along : Vector3.Zero;
+        float climb = MathF.Sign(to.Y) * rise;
+        (wanted, climb) = FindWayRound(vehicle, tag, body.Position, wanted, climb, to.Length());
 
         // Far off, it turns to where it is going. Inside its sideslip distance it slides there, as Halo's
         // dropships do, and turns to face the way it was told to.
@@ -206,7 +254,7 @@ internal sealed class Orders(World world, Squads squads)
         biped.Move = new Vector2(
             slide > 0 ? Math.Clamp(Vector3.Dot(wanted, right) / slide, -1, 1) : 0,
             most > 0 ? Math.Clamp(forward / most, -1, 1) : 0);
-        biped.MoveUp = slide > 0 ? Math.Clamp(MathF.Sign(to.Y) * rise / slide, -1, 1) : 0;
+        biped.MoveUp = slide > 0 ? Math.Clamp(climb / slide, -1, 1) : 0;
         world.Vehicles.SetHovering(vehicle, true);
 
         float tolerance = order.Tolerance > 0 ? order.Tolerance : tag.AiDestinationRadius;
@@ -215,6 +263,71 @@ internal sealed class Orders(World world, Squads squads)
         if (to.Length() <= tolerance && isSettled)
         {
             End(ref actor, OrderEnd.Finished, all: false);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Which way a pilot should go so as not to fly into another vehicle: the way it
+    /// wants, if nothing is there as far as it looks, and otherwise the first clear one
+    /// of six ways round, over the top first. Only vehicles count. Keeping a ship clear
+    /// of the level is for whoever places the points it flies by, as in Halo.
+    /// </summary>
+    /// <param name="wanted">How fast it wants to go along the ground, and which way.</param>
+    /// <param name="climb">And upwards.</param>
+    /// <param name="left">How far it has left to go.</param>
+    private (Vector3 Wanted, float Climb) FindWayRound(DatumHandle vehicle, VehicleTag tag, Vector3 from, Vector3 wanted, float climb, float left)
+    {
+        Vector3 velocity = wanted with { Y = climb };
+        float speed = velocity.Length();
+        if (speed < 0.5f)
+        {
+            return (wanted, climb);
+        }
+
+        Vector3 direction = velocity / speed;
+        float look = Math.Min(Math.Max(speed * LookAhead, LeastLook), left);
+        if (IsClear(vehicle, tag, from, direction, look))
+        {
+            return (wanted, climb);
+        }
+
+        Vector3 right = Vector3.Cross(direction, Vector3.UnitY);
+        right = right.LengthSquared() < 0.01f ? Vector3.UnitX : Vector3.Normalize(right);
+        foreach ((float upward, float rightward) in WaysRound)
+        {
+            Vector3 way = Vector3.Normalize(direction + Vector3.UnitY * upward + right * rightward);
+            if (IsClear(vehicle, tag, from, way, look))
+            {
+                return (way with { Y = 0 } * speed, way.Y * speed);
+            }
+        }
+
+        // Boxed in. It stops and waits for whatever it is to move.
+        return (Vector3.Zero, 0);
+    }
+
+    /// <summary>True if a vehicle could go some way in a straight line without coming too near another. Each counts as a ball as wide as it is long.</summary>
+    private bool IsClear(DatumHandle vehicle, VehicleTag tag, Vector3 from, Vector3 direction, float distance)
+    {
+        float radius = Math.Max(tag.Size.X, tag.Size.Z) / 2;
+        foreach (DatumHandle details in world.State.Vehicles)
+        {
+            ref readonly VehicleData other = ref world.State.Vehicles.Get(details);
+            if (other.Object == vehicle || !world.Objects.Exists(other.Object))
+            {
+                continue;
+            }
+
+            // How near the middle of the other one comes to the line.
+            var size = ((VehicleTag)world.Objects.GetDefinition(other.Object)).Size;
+            Vector3 to = world.Objects.Get(other.Object).Position - from;
+            float along = Math.Clamp(Vector3.Dot(to, direction), 0, distance);
+            if ((to - direction * along).Length() < radius + Math.Max(size.X, size.Z) / 2)
+            {
+                return false;
+            }
         }
 
         return true;
@@ -251,10 +364,24 @@ internal static class OrderVerbs
                 context.World.Actors.Orders.SetSpeed(arguments[0].Bits, arguments[1].AsReal);
                 return ScriptValue.Void;
             }),
+        new("cs_abort_on_damage", ScriptType.Void, [ScriptType.Ai, ScriptType.Boolean],
+            "Sets whether being hurt, or having what they fly hit, makes them give up their orders. The name is Halo's. Off to begin with.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Orders.SetAborts(arguments[0].Bits, OrderAborts.Damage, arguments[1].AsBoolean);
+                return ScriptValue.Void;
+            }),
+        new("cs_abort_on_alert", ScriptType.Void, [ScriptType.Ai, ScriptType.Boolean],
+            "Sets whether finding someone to fight makes them give up their orders. The name is Halo's. Off to begin with.",
+            (context, arguments) =>
+            {
+                context.World.Actors.Orders.SetAborts(arguments[0].Bits, OrderAborts.Alert, arguments[1].AsBoolean);
+                return ScriptValue.Void;
+            }),
         new("cs_running", ScriptType.Boolean, [ScriptType.Ai], "True while any of them still has an order to carry out.",
             (context, arguments) => ScriptValue.FromBoolean(context.World.Actors.Orders.IsRunning(arguments[0].Bits))),
         new("cs_aborted", ScriptType.Boolean, [ScriptType.Ai],
-            "True if the last order of any of them ended because it could not be carried out: its pilot was no longer flying anything.",
+            "True if the last order of any of them was given up: its pilot was no longer flying anything, or was hurt or alerted when a script had said that ends its orders.",
             (context, arguments) => ScriptValue.FromBoolean(context.World.Actors.Orders.WasAborted(arguments[0].Bits))),
         new("cs_stop", ScriptType.Void, [ScriptType.Ai], "Takes away everything they were told to do. They think for themselves again.",
             (context, arguments) =>

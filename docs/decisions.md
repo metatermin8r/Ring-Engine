@@ -57,7 +57,8 @@ leaves a wreck, riders use their seats' clips, people walk round vehicles, gunne
 what a player driver looks at, actors leave a failing vehicle, and Builder shows seats
 and claims. The rest is still to build.
 
-**One control record for every unit.** Goes in [sandbox](sandbox.md).
+**One control record for every unit.** **Built**: see
+[sandbox](sandbox.md#recordings). What was decided:
 
 - The player, an AI pilot and a recording all fill the same per-tick record, built on
   `PlayerInput`. Its up axis is already there.
@@ -65,10 +66,10 @@ and claims. The rest is still to build.
   biped or vehicle. Tool replays every recording and reports any that no longer ends
   where it was recorded, which happens when a vehicle's tag changes.
 
-**Dropships, as in Halo 2.** **Built**, but for recordings: see
+**Dropships, as in Halo 2.** **Built**: see
 [vehicles](vehicles.md#flying). A vehicle of Halo's `human_plane` type flies, has a hull
 to stand in, legs and a hatch, seats in its bay, and a pilot that follows a script's
-orders. Still to do: recordings, and its gun. An AI pilot flies through points a script names, then the
+orders. An AI pilot flies through points a script names, then the
 ship drops off a squad. It flies with real physics, and with a simpler mode, speed and
 turning set directly within limits, only while following points. That mode is state in
 the block. Encounters stay as in Halo: Combat Evolved.
@@ -288,8 +289,7 @@ standard-sized characters, as in Halo 2. Big characters plan on it and push thro
 contact, using their own radius and Halo 2's rules for small obstacles: ignore, vault,
 smash or trample. Today's bake for the biggest biped changes when they arrive.
 
-**Flying characters.** **Built**, but for an area naming a hint as its way in, which a
-flyer now works out for itself, and placing hint points in Builder. See
+**Flying characters.** **Built**. See
 [sandbox](sandbox.md#flying), [navigation](navigation.md#flyers) and
 [encounters](encounters.md#in-the-air). What was decided:
 

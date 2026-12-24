@@ -46,6 +46,8 @@ public enum ScriptType
     DeviceGroup,
     /// <summary>One of the looping sounds the level's script names, as an index. Written as its path in quotes.</summary>
     LoopingSound,
+    /// <summary>One of the level's recordings, as an index. Written as a bare name.</summary>
+    Recording,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
 }

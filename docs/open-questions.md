@@ -733,10 +733,97 @@ constitution if it needs it, then delete the entry here.
     ground.
   - *The drone* is a stand-in made by recipe, with the pistol, 45 health and no shield.
     It has no clips, so it leaves no body.
-  - *Not built:* placing hint points in Builder, where they are only drawn; Halo 2's
-    idle wandering; flying clips; a flyer's own sounds.
+  - *Not built:* flying clips; a flyer's own sounds.
   - *The state block* is still 1,154 KB and its version is 37. Each biped grew by 8
     bytes for how far it is tipped.
+
+- **Review of the flyer and dropship leftovers.** Made without the developer.
+  - *A way in for a group* is a `flight_entries` block on the encounter: a group
+    letter, a flight hint and a point, as Halo 2's areas pair a hint with a point. It
+    is edited in Lifeworker, not Builder.
+  - *Wandering* is two fields on the actor tag, `flight_wander_distance` and
+    `flight_wander_time`. Halo 2 names the behaviour and gives no settings, so the
+    fields and the rule are ours: a place within the distance, a third as far up or
+    down. The drone wanders 2.5 m.
+  - *Flight hint points in Builder* go in 2 m above the click. A click with a point
+    selected goes on from it; with anything else selected it starts a new hint.
+  - *A gunner's seat that stays put* is a seat flag, `fixed_in_place`. Halo needs
+    none, since its seats hang on bones. Without the flag a gunner's seat still goes
+    round with the gun.
+  - *The dropship's gun* is the buggy's gun, longer and a little slower, with the
+    buggy gunner's firing settings. The gunner in the yard's drop is a squad of its
+    own, loaded by the script. Halo's built-in gunner on a seat is not built.
+  - *A pilot keeps clear of vehicles only,* each taken as a ball as wide as it is
+    long. Walls and ground are left to whoever places the flags.
+  - *Giving up orders* is Halo's two functions, with the actor named first as all our
+    order functions have it. A hit on the ship counts as well as one on the pilot, since
+    a pilot in a ship that passes nothing on is never hurt. Only hits from when the
+    script turns it on count. Halo's third, `cs_abort_on_combat_status`, is not built.
+  - *Vehicles remember when they were last hit,* whether or not they can be destroyed.
+  - *Cabin lights are surfaces that glow, not lights.* A model's material has an
+    `emission` image and an `emission_color`, from glTF's emissive image and color, drawn
+    as a second pass with no shader of our own. The Kestrel's lights image is used this
+    way. Its `CabinLights.json` asks for real lamps that light what is near them. That
+    needs a shader of our own, and so a shader compiler, which is a dependency for the
+    developer to sanction. Halo does this with light tags attached to objects.
+  - *Importing a model again does not add a glow* to a material that was imported
+    before, since settings changed by hand are kept. Choose the new bitmap in
+    Lifeworker, or import with `--fresh`.
+  - *The state block* is 1,156 KB and its version is 38. The actors' part grew by 2 KB.
+
+- **Review of recordings.** Made without the developer. The design was decided on
+  2026-12-19 and 2026-12-20; these are the choices made in building it.
+  - *What is recorded is the per-tick control record,* `PlayerInput`, as decided. The
+    stream stores only what changes, as Halo's does, in a format of our own: one byte
+    of flags and the changed values, or one byte for up to 128 ticks of no change.
+    Thirteen seconds of flying is 57 bytes.
+  - *A recording keeps more than Halo's:* the name of the unit it was made on, where it
+    began and where it ends. Halo's has none of these.
+  - *Where it ends is from a fresh level,* not from the take itself: when it is named,
+    Builder plays it again from its start in a level that has just begun and keeps that.
+    Tool compares against the same replay. So a recording made mid-fight still checks
+    clean, and Builder says at once if a script will get something other than the take.
+  - *The check is a Tool command,* `check-recordings`, with 2 cm and half a degree of
+    slack. The yard's own recording is also held to it by a test, in Release only, as
+    the replay baseline is. Tuning the dropship's tag will fail that test until the
+    fly-in is recorded again. Should the test go, and the check stay with Tool?
+  - *`recording_place`* is ours. Halo's scripts teleport the unit to a flag first.
+  - *A vehicle is played on directly,* with nobody in its seat, and a driver's controls
+    are ignored meanwhile. A recording made while driving is of the vehicle.
+  - *`recording_play_and_hover` holds the ship* by going on working its controls with
+    nothing asked of them, until the recording is killed or another is played.
+  - *Sixteen play at once.* Halo's table has 64. A level holds 128, and Halo's 1,024.
+    A recording can be 32,767 ticks, as Halo's length field allows: nine minutes here.
+  - *The level now has a data file,* `.scenario.data`, for the controls. A level with
+    no recordings has none.
+  - *Adding a recording does not restart a level's scripts.* Deleting one does.
+  - *F9* starts and stops recording in Builder. Halo's editor also offers set-up
+    script lines before recording; ours has the console for that.
+  - *Not built:* recordings in AI command lists, since there are no command lists;
+    Reach's animation capture; recording more than one unit in a take.
+  - *The state block* is 1,157 KB and its version is 39.
+- **Review of choosing who to play.** Made without the developer, on 2026-12-24.
+  - *Halo's editor* has the designer click a unit in the game view and press a key to
+    take it over. Builder already did that for a biped with Tab. What is new: a
+    selected vehicle is taken too, and the words beside Play say who Tab will make you.
+  - *A vehicle is taken through its driver's seat,* because here the player is always a
+    biped. With a driver, you become the driver. With none, the player's own biped is
+    moved into the seat from wherever it was. Would you rather a fresh biped were made
+    for the seat, leaving the player where they stood?
+  - *`cheat_bump_possession`* is Halo's, under its name, as a function and not a
+    global, since RingScript has no globals of the engine's. It is off when a level
+    starts.
+  - *Whether it is on lives in the state block,* so a checkpoint keeps it and a replay
+    repeats it. Builder carries it across a reset, as it does an overlay. Game does not.
+  - *What counts as walking into someone* is ours, Halo's being unknown: within 15 cm
+    of touching, and within about 60 degrees of the way the player is pushing. Only
+    living bipeds on foot are taken, never a vehicle or someone seated.
+  - *Half a second* must pass before the next one, so a crowd is not run through in a
+    blink.
+  - *A recording turns it off* for as long as the take lasts.
+  - *Not built:* Halo's third-person and fly cameras for whoever is taken over, and
+    taking over the unit under the crosshair while playing.
+  - *The state block* is still 1,157 KB. Its version is 40.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

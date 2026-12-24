@@ -131,8 +131,18 @@ Combat Evolved and Halo 3 point to: no search and no flight graph.
   wins. Hints are flown in either direction. Nothing joins one hint to another.
 - **It gives up like anyone.** Eight seconds with nothing gained, and it stops.
 
-Flight hints are the scenario's `flight_hints`: up to 16, of up to 16 points each. Edit
-them in Lifeworker for now. Builder draws them in yellow.
+Flight hints are the scenario's `flight_hints`: up to 16, of up to 16 points each. In
+Builder, choose **AI > Flight hints**, pick *flight hint point* under *Place*, and click
+one place after another. Each point goes in 2 m above where you click: lift it with the
+move handle. With a point selected, the next click adds one after it in the same hint.
+With anything else selected, it starts a new hint. Deleting a hint's last point removes
+the hint. They are drawn in yellow.
+
+An encounter can name one hint as the way in to a group of its firing positions: see
+[encounters](encounters.md#in-the-air).
+
+A flyer with nothing to do hangs at its post, or drifts about it if its actor tag has a
+`flight_wander_distance`: see [actors](actors.md).
 
 The navmesh is not made to fit flyers. A level's walkable area is sized by the bipeds in
 it that walk.
@@ -185,7 +195,6 @@ the doorway can still plan a way out.
 
 ## Not here yet
 
-- Placing flight hint points by clicking in Builder.
 - A flyer squeezing past scenery by steering. Scenery in the straight line means a hint
   or nothing.
 - Walkable areas on things that move, such as a big lift's deck or a dropship's. A lift

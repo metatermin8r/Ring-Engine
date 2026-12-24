@@ -33,6 +33,7 @@ public sealed class World : IDisposable
         Hud = new HudSystem(this);
         ScriptSounds = new ScriptSoundSystem(this);
         LoopingSounds = new LoopingSoundSystem(this);
+        Recordings = new RecordingSystem(this);
         Cinematics = new CinematicSystem(this);
         Scripts = new ScriptSystem(this);
         Saves = new SaveSystem(this);
@@ -68,6 +69,8 @@ public sealed class World : IDisposable
 
     /// <summary>The looping sounds scripts have going, such as music.</summary>
     public LoopingSoundSystem LoopingSounds { get; }
+
+    public RecordingSystem Recordings { get; }
 
     public CinematicSystem Cinematics { get; }
 
@@ -171,6 +174,9 @@ public sealed class World : IDisposable
         Hud.Update();
         Actors.Update(isPlayed: input is not null);
         Navigation.Update();
+
+        // After everyone has decided what to do and before anything moves, so that a recording has the last word.
+        Recordings.Update();
         Devices.Update();
 
         // Vehicles move before bipeds do, as Halo 2's early movers do, so that riders go with them.

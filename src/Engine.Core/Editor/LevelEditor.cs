@@ -15,7 +15,8 @@ namespace Engine.Core.Editor;
 /// <param name="Part">For a jump, 0 is where it starts and 1 is where it ends. Otherwise always 0.</param>
 /// <param name="Encounter">For something that belongs to a squad, which encounter that is in. Otherwise -1.</param>
 /// <param name="Squad">Which squad of that encounter.</param>
-public readonly record struct PlacedObject(string Block, int Index, int Part = 0, int Encounter = -1, int Squad = -1);
+/// <param name="Hint">For a point of a flight hint, which hint. Otherwise -1.</param>
+public readonly record struct PlacedObject(string Block, int Index, int Part = 0, int Encounter = -1, int Squad = -1, int Hint = -1);
 
 /// <summary>
 /// A level that is open for editing and running at the same time. Everything here
@@ -29,6 +30,10 @@ public sealed class LevelEditor
 
     /// <summary>So are jumps, except that each has two ends to place.</summary>
     public const string JumpBlock = "jump_hints";
+
+    /// <summary>Flight hints are lists of points, and each point is placed and moved by itself.</summary>
+    public const string FlightHintBlock = "flight_hints";
+    public const string FlightPointBlock = "points";
 
     /// <summary>Where each actor of a squad appears. These are inside a squad, which is inside an encounter.</summary>
     public const string StartingLocationBlock = "starting_locations";
@@ -288,46 +293,297 @@ public sealed class LevelEditor
     public void Update(float seconds, Func<PlayerInput>? readInput = null)
     {
         ApplyEdits();
-        if (IsRunning)
+        if (!IsRunning)
+        {
+            return;
+        }
+
+        if (_recorded is null || _recordingEnded)
         {
             Clock.Advance(seconds, readInput);
         }
+        else if (readInput is null)
+        {
+            // Nobody is at the controls any more, so the take is over. It waits to be named or thrown away.
+            EndTake();
+            Clock.Advance(seconds, readInput);
+        }
+        else
+        {
+            Clock.Advance(seconds, () =>
+            {
+                PlayerInput input = readInput();
+                if (_recorded.Count < RecordingStream.MaxTicks)
+                {
+                    _recorded.Add(input);
+                }
+                else
+                {
+                    EndTake();
+                }
+
+                return input;
+            });
+        }
+    }
+
+    // ---- Recording ----
+
+    private List<PlayerInput>? _recorded;
+    private bool _recordingEnded;
+    private DatumHandle _recordedUnit;
+    private string _recordedName = "";
+    private bool _recordedUnchecked;
+    private (Vector3 Position, Quaternion Rotation) _recordedStart;
+    private (Vector3 Position, Quaternion Rotation) _recordedEnd;
+    private bool _recordingStoppedBumping;
+
+    /// <summary>Stops taking anything more into the recording, and notes where its unit is.</summary>
+    private void EndTake()
+    {
+        if (!_recordingEnded)
+        {
+            _recordingEnded = true;
+            _recordedEnd = World.Objects.Exists(_recordedUnit) ? RecordingCheck.FindTransform(World, _recordedUnit) : _recordedStart;
+            RestoreBumping();
+        }
+    }
+
+    /// <summary>Turns taking over whoever the player walks into back on, if a recording turned it off.</summary>
+    private void RestoreBumping()
+    {
+        if (_recordingStoppedBumping)
+        {
+            World.Player.SetBumpPossession(true);
+            _recordingStoppedBumping = false;
+        }
+    }
+
+    /// <summary>True from when a recording is started until it is named or thrown away.</summary>
+    public bool IsRecording => _recorded is not null;
+
+    /// <summary>How many ticks have been recorded so far.</summary>
+    public int RecordedTicks => _recorded?.Count ?? 0;
+
+    /// <summary>True once a recording has stopped taking anything more: nobody is at the controls, or it is as long as one can be.</summary>
+    public bool HasRecordingEnded => _recordingEnded;
+
+    /// <summary>
+    /// Starts recording what the player does, as Halo's editor records whoever has been
+    /// taken over. What is recorded is the biped being played, or the vehicle it is
+    /// driving. Where that is now is kept as where the recording starts.
+    /// </summary>
+    /// <returns>Why it could not start, or null.</returns>
+    public string? StartRecording()
+    {
+        DatumHandle biped = World.Player.Biped;
+        if (biped.IsNone || !World.Bipeds.IsAlive(biped))
+        {
+            return "Press Tab and take control of someone first.";
+        }
+
+        // Driving, it is the vehicle that is recorded: a script can then play it on the vehicle with nobody in it.
+        BipedData body = World.Bipeds.Get(biped);
+        DatumHandle unit = body.IsSeated && World.Vehicles.FindDriver(body.Vehicle) == biped ? body.Vehicle : biped;
+        string name = "";
+        bool isUnchecked = false;
+        if (FindPlaced(unit) is PlacedObject placed && GetElement(placed) is TagStruct element)
+        {
+            name = element is IPlacement { Name.Length: > 0 } named && placed.Encounter < 0 ? named.Name : "";
+            isUnchecked = name.Length == 0;
+        }
+        else if (unit != biped || World.Level.Scenario.Player.Slot is null)
+        {
+            // Something a script made, or a stand-in made for trying a level that has no player.
+            isUnchecked = true;
+        }
+
+        (_recorded, _recordingEnded, _recordedUnit, _recordedName, _recordedUnchecked) = ([], false, unit, name, isUnchecked);
+        _recordedStart = RecordingCheck.FindTransform(World, unit);
+
+        // A take is of one unit, so brushing against someone must not swap bodies halfway through it.
+        _recordingStoppedBumping = World.Player.IsBumpPossessionOn;
+        World.Player.SetBumpPossession(false);
+        return null;
+    }
+
+    /// <summary>Throws away what has been recorded.</summary>
+    public void DiscardRecording()
+    {
+        (_recorded, _recordingEnded) = (null, false);
+        RestoreBumping();
     }
 
     /// <summary>
-    /// Puts the player in control of the selected biped, or failing that, their own.
-    /// With neither, makes one for them, so that any level can be tried out anywhere.
+    /// Ends the recording and adds it to the level under a name. It is then played again
+    /// from its start in a level that has just begun, and where that ends is kept: that
+    /// is what a script will get, and what Tool checks it against later.
+    /// </summary>
+    /// <param name="summary">What to tell whoever made it.</param>
+    /// <returns>Why it could not be kept, or null. With a problem, the recording is still waiting for a name.</returns>
+    public string? StopRecording(string name, out string summary)
+    {
+        summary = "";
+        if (_recorded is null)
+        {
+            return "Nothing is being recorded.";
+        }
+
+        var scenario = (ScenarioTag)Document.Slot.Tag;
+        EndTake();
+        if (RecordingEdits.FindNameProblem(scenario, name) is string problem)
+        {
+            return problem;
+        }
+
+        if (_recorded.Count == 0)
+        {
+            DiscardRecording();
+            return "Nothing was recorded.";
+        }
+
+        (Vector3 Position, Quaternion Rotation) end = _recordedEnd;
+        int index = scenario.Recordings.Count;
+        int ticks = _recorded.Count;
+        Document.Edit(RecordingEdits.Add(
+            Definition, scenario, name, _recordedName, _recordedUnchecked, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_recorded), _recordedStart, end));
+        DiscardRecording();
+        summary = $"Recorded '{name}': {ticks} ticks, {ticks * EngineInfo.SecondsPerTick:0.0} s.";
+        if (RecordingCheck.Replay(Level.Load(Document.Slot), index, out string? whyNot) is var (position, rotation))
+        {
+            Document.Edit(RecordingEdits.SetEnd(Definition, (ScenarioTag)Document.Slot.Tag, index, (position, rotation)), continues: true);
+            float off = Vector3.Distance(position, end.Position);
+            summary += off <= 0.25f
+                ? " Played from its start in a fresh level, it ends where you did."
+                : $" Played from its start in a fresh level, it ends {off:0.0} m from where you did: something was different when you recorded it.";
+        }
+        else
+        {
+            summary += $" It could not be played again to check it. {whyNot}";
+        }
+
+        return null;
+    }
+
+    /// <summary>Removes one of the level's recordings.</summary>
+    public void DeleteRecording(int index)
+    {
+        var scenario = (ScenarioTag)Document.Slot.Tag;
+        if ((uint)index < (uint)scenario.Recordings.Count)
+        {
+            Document.Edit(RecordingEdits.Remove(Definition, scenario, index));
+        }
+    }
+
+    /// <summary>Plays one of the level's recordings on the selected biped or vehicle, from where it is or from where the recording began.</summary>
+    /// <returns>Why it could not be played, or null.</returns>
+    public string? PlayRecording(int index, bool fromStart)
+    {
+        ApplyEdits();
+        DatumHandle unit = Selection is PlacedObject placed ? FindLive(placed) : DatumHandle.None;
+        if (unit.IsNone || World.Objects.Get(unit).Type is not (ObjectType.Biped or ObjectType.Vehicle))
+        {
+            return "Select a biped or a vehicle that exists to play it on.";
+        }
+
+        if (fromStart)
+        {
+            World.Recordings.Place(unit, index);
+        }
+
+        return World.Recordings.Play(unit, index, PlaybackEnd.Hover) ? null : "It could not be played: it is damaged, or too many are playing.";
+    }
+
+    /// <summary>
+    /// Puts the player in control of whoever is selected, as Halo's editor takes over
+    /// the unit that was clicked. A selected biped is taken over itself. A selected
+    /// vehicle is taken by its driver, or with nobody driving, the player is put
+    /// straight into its driver's seat. With neither selected the player keeps their
+    /// own biped, and with none, one is made, so that any level can be tried out anywhere.
     /// </summary>
     /// <param name="where">Where to make one, if it comes to that.</param>
     /// <returns>Why nobody could be possessed, or null.</returns>
     public string? Possess(Vector3 where, Quaternion facing)
     {
         ApplyEdits();
-        if (Selection is PlacedObject placed && FindLive(placed) is { IsNone: false } selected
-            && World.Objects.Get(selected).Type == ObjectType.Biped)
+        DatumHandle selected = Selection is PlacedObject placed ? FindLive(placed) : DatumHandle.None;
+        ObjectType? type = selected.IsNone ? null : World.Objects.Get(selected).Type;
+        if (type == ObjectType.Biped)
         {
+            if (!World.Bipeds.IsAlive(selected))
+            {
+                return "The selected biped is dead. Select someone else, or nobody.";
+            }
+
             World.Player.Possess(selected);
             return null;
         }
 
-        if (!World.Player.Biped.IsNone)
+        if (type == ObjectType.Vehicle && World.Vehicles.FindDriver(selected) is { IsNone: false } driver)
         {
+            World.Player.Possess(driver);
             return null;
         }
 
-        if (World.Level.Scenario.Player.Slot is not TagSlot player)
+        int seat = type == ObjectType.Vehicle ? World.Vehicles.FindFreeSeat(selected, "", VehicleSeatType.Driver) : -1;
+        if (type == ObjectType.Vehicle && seat < 0)
         {
-            return "Select a biped to possess, or choose the level's player in Lifeworker.";
+            return "The selected vehicle has no driver's seat to take. Select someone else, or nobody.";
         }
 
-        DatumHandle made = World.Objects.Create(World.Level.FindDefinition(player), where, facing);
-        if (made.IsNone)
+        DatumHandle biped = World.Player.Biped;
+        if (biped.IsNone)
         {
-            return "There is no room for another biped.";
+            if (World.Level.Scenario.Player.Slot is not TagSlot player)
+            {
+                return "Select a biped to possess, or choose the level's player in Lifeworker.";
+            }
+
+            biped = World.Objects.Create(World.Level.FindDefinition(player), where, facing);
+            if (biped.IsNone)
+            {
+                return "There is no room for another biped.";
+            }
+
+            World.Player.Possess(biped);
         }
 
-        World.Player.Possess(made);
+        if (seat >= 0)
+        {
+            // Out of whatever they were riding in first, without waiting for them to climb out.
+            World.Vehicles.Exit(biped);
+            if (!World.Vehicles.Enter(biped, selected, seat))
+            {
+                return "The driver's seat could not be taken.";
+            }
+        }
+
         return null;
+    }
+
+    /// <summary>Who <see cref="Possess"/> would put the player in control of right now, in a few words.</summary>
+    public string DescribeWhoIsPlayed()
+    {
+        DatumHandle selected = Selection is PlacedObject placed ? FindLive(placed) : DatumHandle.None;
+        ObjectType? type = selected.IsNone ? null : World.Objects.Get(selected).Type;
+        string name = Selection is PlacedObject chosen && GetElement(chosen) is IPlacement { Name.Length: > 0 } named
+            ? $"'{named.Name}'" : "what is selected";
+        if (type == ObjectType.Biped && World.Bipeds.IsAlive(selected))
+        {
+            return selected == World.Player.Biped ? $"as {name}, who you were" : $"as {name}";
+        }
+
+        if (type == ObjectType.Vehicle && !World.Vehicles.FindDriver(selected).IsNone)
+        {
+            return $"as the driver of {name}";
+        }
+
+        if (type == ObjectType.Vehicle && World.Vehicles.FindFreeSeat(selected, "", VehicleSeatType.Driver) >= 0)
+        {
+            return $"in the driver's seat of {name}";
+        }
+
+        return World.Player.Biped.IsNone ? "as a new biped, where the camera is" : "as the player";
     }
 
     /// <summary>Saves the level, and its navmesh if that has changed.</summary>
@@ -388,7 +644,11 @@ public sealed class LevelEditor
     public void Reset()
     {
         (_applied, _appliedNavmesh) = FindTags();
+
+        // Like an overlay, taking over whoever is walked into stays as it was set until it is turned off.
+        bool isBumping = World.Player.IsBumpPossessionOn;
         World.Reset(LoadLevel(), 0);
+        World.Player.SetBumpPossession(isBumping);
         Clock.Jump();
     }
 
@@ -417,6 +677,16 @@ public sealed class LevelEditor
         {
             yield return (new PlacedObject(JumpBlock, i, 0), $"jump {i + 1} start", "");
             yield return (new PlacedObject(JumpBlock, i, 1), $"jump {i + 1} end", "");
+        }
+
+        TagBlock<FlightHint> hints = ((ScenarioTag)Document.Slot.Tag).FlightHints;
+        for (int i = 0; i < hints.Count; i++)
+        {
+            string hint = hints[i].Name.Length > 0 ? hints[i].Name : $"flight hint {i + 1}";
+            for (int k = 0; k < hints[i].Points.Count; k++)
+            {
+                yield return (new PlacedObject(FlightPointBlock, k, Hint: i), $"{hint} point {k + 1}", "");
+            }
         }
 
         var scenario = (ScenarioTag)Document.Slot.Tag;
@@ -470,13 +740,19 @@ public sealed class LevelEditor
 
     /// <summary>True for things that only mark a place, and never exist in the running level.</summary>
     public static bool IsMarker(PlacedObject placed) =>
-        placed.Block is StartBlock or JumpBlock or MovePositionBlock or FiringPositionBlock or VolumeBlock or FlagBlock or CameraBlock;
+        placed.Block is StartBlock or JumpBlock or FlightPointBlock or MovePositionBlock or FiringPositionBlock or VolumeBlock or FlagBlock
+            or CameraBlock;
 
     /// <summary>Where a placement, encounter or squad is in the scenario: each block to go into, and which of its elements.</summary>
     /// <param name="placed">For an encounter or squad, anything with its numbers and an empty block name.</param>
     public static IReadOnlyList<(string Block, int Index)> FindPath(PlacedObject placed)
     {
         List<(string, int)> path = [];
+        if (placed.Hint >= 0)
+        {
+            path.Add((FlightHintBlock, placed.Hint));
+        }
+
         if (placed.Encounter >= 0)
         {
             path.Add((EncounterBlock, placed.Encounter));
@@ -527,6 +803,11 @@ public sealed class LevelEditor
         if (element is FiringPosition firing)
         {
             return (firing.Position, Quaternion.Identity, MarkerSize);
+        }
+
+        if (element is FlightPoint point)
+        {
+            return (point.Position, Quaternion.Identity, MarkerSize);
         }
 
         if (element is TriggerVolume volume)
@@ -581,7 +862,7 @@ public sealed class LevelEditor
         {
             element = TagEdits.Set(structure, element, placed.Part == 0 ? "start" : "end", Round(position, 3));
         }
-        else if (element is FiringPosition)
+        else if (element is FiringPosition or FlightPoint)
         {
             // It faces no way in particular.
             element = TagEdits.Set(structure, element, "position", Round(position, 3));
@@ -702,6 +983,45 @@ public sealed class LevelEditor
         string? problem = Add(Document.Slot.Tag, field, GetBlock(JumpBlock).Count, element);
         Selection = problem is null ? Selection!.Value with { Part = 1 } : Selection;
         return problem;
+    }
+
+    /// <summary>
+    /// Adds a point for flyers to fly through, and selects it. With a point of a flight
+    /// hint selected, the new one goes after it in the same hint, so clicking one place
+    /// after another draws the line. With anything else selected, it starts a new hint.
+    /// </summary>
+    /// <returns>Why it could not be added, or null.</returns>
+    public string? PlaceFlightPoint(Vector3 position)
+    {
+        var scenario = (ScenarioTag)Document.Slot.Tag;
+        if (Selection is PlacedObject { Block: FlightPointBlock } after && GetElement(after) is not null)
+        {
+            (TagField field, ITagBlock block) = FindBlock(scenario, after);
+            if (block.Count == field.MaxCount)
+            {
+                return $"A flight hint can have {field.MaxCount} points at most. Select something else to start another.";
+            }
+
+            TagStruct point = TagEdits.Set(field.Element!, field.Element!.Create(), "position", Round(position, 3));
+            Document.Edit(WithBlock(scenario, after, TagEdits.Insert(field, block, after.Index + 1, point)));
+            Selection = after with { Index = after.Index + 1 };
+            return null;
+        }
+
+        TagField hints = GetField(FlightHintBlock);
+        if (scenario.FlightHints.Count == hints.MaxCount)
+        {
+            return $"A level can have {hints.MaxCount} flight hints at most.";
+        }
+
+        TagField points = hints.Element!.Fields.First(part => part.Name == FlightPointBlock);
+        TagStruct first = TagEdits.Set(points.Element!, points.Element!.Create(), "position", Round(position, 3));
+        var empty = (ITagBlock)points.Get(hints.Element.Create());
+        TagStruct hint = TagEdits.Set(hints.Element, hints.Element.Create(), FlightPointBlock, TagEdits.Insert(points, empty, 0, first));
+        int index = scenario.FlightHints.Count;
+        Document.Edit((Tag)Definition.With(scenario, hints, TagEdits.Insert(hints, GetBlock(FlightHintBlock), index, hint)));
+        Selection = new PlacedObject(FlightPointBlock, 0, Hint: index);
+        return null;
     }
 
     // ---- Encounters and squads ----
@@ -890,6 +1210,11 @@ public sealed class LevelEditor
             return PlaceFiringPosition(placed.Encounter, firing.Position + aside, firing.GroupIndex);
         }
 
+        if (element is FlightPoint flight)
+        {
+            return PlaceFlightPoint(flight.Position + aside);
+        }
+
         TagField field = GetField(placed.Block);
 
         // Names must be different, so the copy starts without one. Volumes and flags cannot do without, so they get a new one.
@@ -925,6 +1250,12 @@ public sealed class LevelEditor
                     squads, squad.Index, TagEdits.Set(field.Element!, squads[squad.Index], "count", count)));
             }
 
+            if (placed.Block == FlightPointBlock && block.Count == 1)
+            {
+                // A hint with no points left is nothing, so it goes too.
+                tag = (Tag)Definition.With(tag, GetField(FlightHintBlock), TagEdits.Remove(GetBlock(FlightHintBlock), placed.Hint));
+            }
+
             Document.Edit(tag);
             Selection = null;
         }
@@ -934,7 +1265,7 @@ public sealed class LevelEditor
     public TagStruct? GetElement(PlacedObject placed)
     {
         var scenario = (ScenarioTag)Document.Slot.Tag;
-        if (placed.Encounter >= scenario.Encounters.Count
+        if (placed.Encounter >= scenario.Encounters.Count || placed.Hint >= scenario.FlightHints.Count
             || (placed.Encounter >= 0 && placed.Squad >= scenario.Encounters[placed.Encounter].Squads.Count))
         {
             return null;
