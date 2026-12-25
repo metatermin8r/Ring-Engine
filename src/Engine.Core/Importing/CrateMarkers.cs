@@ -121,6 +121,19 @@ public sealed partial class Importer
         bool isBunker = size.Y >= LowestBunker && size.Y < LowestCorner;
         if (size.Y < LowestBunker)
         {
+            // Too low to hide behind as it lies. Stood up on its long edge it may not be: then its top and its
+            // underside are marked, which only count once it has been knocked up onto that edge and they face sideways.
+            bool isLongX = size.X >= size.Z;
+            (float length, float tall) = isLongX ? (size.X, size.Z) : (size.Z, size.X);
+            int count = Math.Clamp((int)MathF.Round(length / MarkerSpacing), 1, Math.Max(room / 2, 1));
+            for (int i = 0; i < count && tall >= LowestBunker && room >= 2; i++)
+            {
+                float along = MathF.Round(((i + 0.5f) / count - 0.5f) * length, 3);
+                Vector3 place = isLongX ? new Vector3(along, 0, 0) : new Vector3(0, 0, along);
+                markers.Add((ModelTag.BunkerMarker, place + new Vector3(0, size.Y / 2, 0), new Vector3(0, -90, 0)));
+                markers.Add((ModelTag.BunkerMarker, place - new Vector3(0, size.Y / 2, 0), new Vector3(0, 90, 0)));
+            }
+
             return markers;
         }
 

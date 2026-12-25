@@ -164,19 +164,26 @@ public sealed class ObjectSystem
     /// <summary>Goes through every object in slot order, which is always the same.</summary>
     public Enumerator GetEnumerator() => new(Pool.GetEnumerator());
 
-    /// <summary>Removes whatever has fallen out of the level. Bipeds die, so the player comes back.</summary>
+    /// <summary>Working space: the crates found destroyed this tick. Not game state.</summary>
+    private readonly DatumHandle[] _broken = new DatumHandle[32];
+
+    /// <summary>Removes whatever has fallen out of the level, and crates that have been destroyed. Bipeds die, so the player comes back.</summary>
     internal void RemoveFallen()
     {
+        int broken = 0;
         foreach (DatumHandle handle in this)
         {
             ObjectData data = Pool.Get(handle);
             if (data.Type == ObjectType.Crate && GetDefinition(handle) is CrateTag { Health: > 0 } crate
                 && _world.State.CrateDamage.Items[handle.Index] >= crate.Health)
             {
-                // A crate that has taken all it can goes, with whatever its tag makes where it was.
-                _world.Effects.Create(crate.DestroyedEffect.Slot, data.Position, Vector3.UnitY);
-                _world.State.CrateDamage.Items[handle.Index] = 0;
-                Destroy(handle);
+                // A crate that has taken all it can goes once everything has been looked at, since its pieces are new
+                // objects. More than there is room to note in one tick go in the next.
+                if (broken < _broken.Length)
+                {
+                    _broken[broken++] = handle;
+                }
+
                 continue;
             }
 
@@ -194,6 +201,47 @@ public sealed class ObjectSystem
             else if (data.Type != ObjectType.Weapon || _world.State.Weapons.Get(data.Details).Owner.IsNone)
             {
                 Destroy(handle);
+            }
+        }
+
+        for (int i = 0; i < broken; i++)
+        {
+            Break(_broken[i]);
+        }
+    }
+
+    /// <summary>How fast the pieces of a destroyed crate are thrown outwards, and upwards.</summary>
+    private const float DebrisSpeed = 3;
+    private const float DebrisLift = 2;
+
+    /// <summary>
+    /// Takes away a crate that has been destroyed. Its tag's effect is made where it
+    /// was, and its pieces, if it leaves any, are thrown outwards from a ring inside
+    /// where it stood. They are crates like any other, so they are placed and thrown
+    /// by rule, with no luck in it, and there may be no room for all of them.
+    /// </summary>
+    private void Break(DatumHandle handle)
+    {
+        ObjectData data = Pool.Get(handle);
+        var crate = (CrateTag)GetDefinition(handle);
+        _world.Effects.Create(crate.DestroyedEffect.Slot, data.Position, Vector3.UnitY);
+        _world.State.CrateDamage.Items[handle.Index] = 0;
+        Destroy(handle);
+        if (crate.Debris.Slot is not TagSlot piece || !_world.Level.HasDefinition(piece))
+        {
+            return;
+        }
+
+        int count = Math.Clamp(crate.DebrisCount, 0, CrateTag.MaxDebris);
+        float ring = Math.Min(crate.Size.X, crate.Size.Z) / 4;
+        for (int i = 0; i < count; i++)
+        {
+            (float sin, float cos) = MathF.SinCos((i + 0.5f) * MathF.Tau / count);
+            Vector3 outward = Vector3.Transform(new Vector3(cos, 0, sin), data.Rotation);
+            DatumHandle made = Create(_world.Level.FindDefinition(piece), data.Position + outward * ring, data.Rotation);
+            if (!made.IsNone)
+            {
+                _world.Physics.SetVelocity(made, outward * DebrisSpeed + new Vector3(0, DebrisLift, 0), Vector3.Zero);
             }
         }
     }

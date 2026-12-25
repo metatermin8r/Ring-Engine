@@ -486,7 +486,20 @@ public sealed class ActorSystem
 
         if (actor.Action == ActorAction.Alert)
         {
-            if (actor.Attack.BlindBursts > 0 || _world.Tick < actor.Attack.BurstEnd)
+            if ((tag.Flags & ActorFlags.DestroyCover) != 0 && prop.Knowledge == Knowledge.Known
+                && (variant.Flags & ActorVariantFlags.CannotUseRangedWeapons) == 0
+                && _world.Tick - prop.LastSensed < EngineInfo.ToTicks(SecondsOnCover)
+                && _combat.TryFindCoverToDestroy(eye, _world.At(prop.Position), biped.Object, out Vector3 cover))
+            {
+                // They went behind a crate that can be destroyed, so it shoots the crate, burst after burst, and does
+                // not go looking while it has that to do. This is Halo 3's "destroy cover". For how long is ours.
+                Prop behind = prop;
+                behind.Position = _world.Keep(cover);
+                actor.Attack.BlindBursts = Math.Max(actor.Attack.BlindBursts, 1);
+                _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, behind, isMoving: false, isBlind: true);
+                actor.WatchEnd = Math.Max(actor.WatchEnd, _world.Tick + 1);
+            }
+            else if (actor.Attack.BlindBursts > 0 || _world.Tick < actor.Attack.BurstEnd)
             {
                 _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, prop, isMoving: false, isBlind: true);
             }
@@ -605,6 +618,9 @@ public sealed class ActorSystem
 
         return best;
     }
+
+    /// <summary>How long after it last saw or heard its enemy an actor goes on shooting at the crate they went behind.</summary>
+    private const float SecondsOnCover = 12;
 
     // ---- Looking for someone ----
 

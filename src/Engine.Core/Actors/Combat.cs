@@ -111,6 +111,32 @@ internal sealed class Combat
         }
     }
 
+    /// <summary>How near where it thinks its enemy is a crate has to be hit, for the crate to be what they are behind.</summary>
+    private const float CoverNear = 3;
+
+    /// <summary>
+    /// Finds the crate an enemy has gone behind, if it is one that can be destroyed:
+    /// the first thing in the way of a shot at where they are thought to be, or a
+    /// little beyond, struck near there. Where they are thought to be is where they
+    /// were last seen, which is often just short of what they went behind.
+    /// </summary>
+    /// <param name="crate">Its middle, which is where to shoot.</param>
+    internal bool TryFindCoverToDestroy(Vector3 eye, Vector3 enemy, DatumHandle self, out Vector3 crate)
+    {
+        crate = default;
+        Vector3 to = enemy - eye;
+        float distance = to.Length();
+        if (distance < 0.5f || RayCaster.Cast(_world, eye, to / distance, distance + CoverNear, RayTarget.Solid, 0, self) is not RayHit hit
+            || hit.Handle.IsNone || _world.Objects.GetDefinition(hit.Handle) is not CrateTag { Health: > 0 }
+            || Vector3.Distance(hit.Point, enemy) > CoverNear)
+        {
+            return false;
+        }
+
+        crate = _world.Objects.Get(hit.Handle).Position;
+        return true;
+    }
+
     /// <summary>Holds the trigger down, or taps it if that is how this weapon or this actor fires.</summary>
     private void PullTrigger(ref AttackData attack, ref BipedData biped, WeaponTag weapon, float rate)
     {

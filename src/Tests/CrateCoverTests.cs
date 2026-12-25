@@ -312,6 +312,66 @@ public sealed class CrateCoverTests : IDisposable
         Assert.True(world.Bipeds.Get(guard).Crouch < 0.1f);
     }
 
+    // ---- Making somewhere to hide ----
+
+    /// <summary>
+    /// A guard in the open with nothing to hide behind but a slab lying flat nearby,
+    /// 2 m by 1.3 m and 0.4 m thick, between it and the player. Then it is hurt.
+    /// </summary>
+    /// <returns>The world three seconds later, the guard and the slab.</returns>
+    private (World World, DatumHandle Guard, DatumHandle Slab) HurtBesideASlab(string flags, float mass = 60)
+    {
+        _level.Write("guard.actor", $$"""
+            {
+              "tag": "actor", "version": 1, "non_combat_perception_time": 0.1, "surprise_distance": 0, "idle_facing_range": 0,
+              "dive_from_grenade_chance": 0, "combat_position_time": [100, 100], "guard_position_time": [1, 1],
+              "hide_behind_cover_time": [4, 4], "dive_into_cover_chance": 1, "emerge_from_cover_chance": 1, "flags": [{{flags}}]
+            }
+            """);
+        _level.Write("slab.model", """{ "tag": "model", "version": 1 }""");
+        _level.Write("slab.crate", $$"""{ "tag": "crate", "version": 1, "model": "slab.model", "size": [2, 0.4, 1.3], "mass": {{mass}} }""");
+        _level.Place("crates", "slab.crate", new Vector3(-5, 0.2f, -6), "slab");
+        Assert.Equal(["slab.model"], _level.GenerateCrateMarkers().Tags);
+        _level.AddFiringPosition("yard", new Vector3(-5, 0, -2));
+        World world = Start(new Vector3(-5, 0, -2));
+        DatumHandle guard = Guards(world)[0];
+        Hurt(world, guard);
+        Run(world, 180);
+        _report.WriteLine($"It is {Mind(world, guard).Action} at {Feet(world, guard)}, crouched {world.Bipeds.Get(guard).Crouch:F2}. The slab is at {_level.Find(world, "slab").Position}.");
+        return (world, guard, _level.FindHandle(world, "slab"));
+    }
+
+    [Fact]
+    public void WithNowhereToHide_AnActorThatMakesCover_StandsAFlatCrateOnItsEdge_AndHidesBehindIt()
+    {
+        (World world, DatumHandle guard, DatumHandle slab) = HurtBesideASlab("\"knock_to_make_cover\"");
+        ObjectData stood = world.Objects.Get(slab);
+
+        // It is on its long edge where it lay: its middle 0.65 m up, and what was its top now faces sideways.
+        Assert.Equal(0.65f, stood.Position.Y, 0.05f);
+        Assert.True(MathF.Abs(Vector3.Transform(Vector3.UnitY, stood.Rotation).Y) < 0.1f, "It should be on its edge.");
+        Assert.True(new Vector2(stood.Position.X + 5, stood.Position.Z + 6).Length() < 0.2f, $"It is at {stood.Position}.");
+
+        // The guard is behind it, down, and out of sight.
+        Assert.InRange(Feet(world, guard).Z, -5.4f, -4.5f);
+        Assert.Equal((ActorAction.Cover, 0), (Mind(world, guard).Action, Mind(world, guard).Props[0].IsVisible));
+        Assert.True(world.Bipeds.Get(guard).Crouch > 0.9f);
+
+        // And there it stays standing.
+        Run(world, 120);
+        Assert.Equal(0.65f, world.Objects.Get(slab).Position.Y, 0.05f);
+    }
+
+    [Theory]
+    [InlineData("", 60)]
+    [InlineData("\"knock_to_make_cover\"", 900)]
+    public void WithoutTheFlag_OrBesideACrateTooHeavyForIt_TheCrateStaysFlat(string flags, float mass)
+    {
+        (World world, DatumHandle guard, DatumHandle slab) = HurtBesideASlab(flags, mass);
+        Assert.Equal(0.2f, world.Objects.Get(slab).Position.Y, 0.05f);
+        Assert.NotEqual(ActorAction.Cover, Mind(world, guard).Action);
+    }
+
     [Fact]
     public void HidingBehindACrate_GoesTheSameWayFromASnapshot_AndCostsNoMemory()
     {

@@ -99,6 +99,15 @@ public sealed class CrateTag : Tag, IAppearance
     [TagField("Made where it was when it is destroyed.")]
     public TagReference<EffectTag> DestroyedEffect { get; private set; }
 
+    [TagField("A crate it leaves pieces of when it is destroyed, thrown outwards from where it was. With none, it leaves nothing.")]
+    public TagReference<CrateTag> Debris { get; private set; }
+
+    [TagField("How many of those pieces it leaves.", Min = 0, Max = MaxDebris)]
+    public int DebrisCount { get; private set; }
+
+    /// <summary>The most pieces one crate can leave.</summary>
+    public const int MaxDebris = 8;
+
     [TagField("Whether it hurts whoever it runs into when it is thrown or shoved fast enough.")]
     public bool CausesCollisionDamage { get; private set; } = true;
 

@@ -1236,8 +1236,34 @@ constitution if it needs it, then delete the entry here.
     A melee from standing still does its `damage_lower_bound`, so an actor whose melee
     has none of that never breaks through, and gives up.
   - *The order of last resorts is ours:* mount or hoist, jump on, knock over, destroy.
-  - *Not built:* knocking a crate over to make cover, destroying cover an enemy hides
-    behind, shooting an obstacle, and pieces left by a destroyed crate.
+  - *Not built:* nothing of this is left.
+- **Review of the rest of the crate behaviours.** Asked for on 2026-12-24: pieces from
+  a destroyed crate, shooting an obstacle, destroying cover, and knocking a crate over
+  to make cover. Made without asking:
+  - *Pieces are crates.* Two new fields on `crate`: `debris`, another crate, and
+    `debris_count`, 8 at most. There is no garbage type as Halo has, since the list of
+    object types is closed (Law 4). They are thrown by rule, the same way every time.
+  - *An actor that destroys an obstacle now shoots it if it can,* and melees it only
+    if its rank may not fire or it has no weapon. It stands still to shoot. A rocket
+    fired at a crate at arm's length will hurt whoever fired it: that is for whoever
+    gives a rocket to an actor with this flag to mind.
+  - *Once a crate has taken damage, any actor with the flag that finds it right in
+    front of it keeps shooting,* stuck or not. That stands in for remembering that it
+    had started, with no state.
+  - *`destroy_cover` is Halo 3's name.* How is ours: while it watches where it lost its
+    enemy, for up to 12 seconds, at a crate within 3 m of where it last saw them.
+  - *Making cover is a new flag,* `knock_to_make_cover`, from one line in Halo 2's
+    design. Our reading is a table turned on its side: a slab that lies flat is stood
+    on its long edge.
+  - *The slab is set on its edge, not shoved.* I tried to think of a shove that would
+    land it there and could not make one that is reliable. This is the one place where
+    an actor moves something by decree. Say if that is not acceptable.
+  - *The generator marks the top and underside of a flat crate* with `hint_bunker`,
+    which only count once it stands on its edge. A crate 0.2 m thick that used to get
+    no markers now gets these.
+  - *No state was added.* The block is still 1,205 KB at version 46.
+  - *Not built:* shooting a crate to make it fall on someone, which Halo 2's design
+    also lists, and mounting cover.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

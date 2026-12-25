@@ -147,6 +147,10 @@ is a slow projectile with `detonation_damage` and an explosion.
   Once that reaches its `health` it is gone at the end of that tick, and its
   `destroyed_effect` is made where it was. A crate with a `health` of 0, as every crate
   starts, cannot be destroyed.
+- A destroyed crate can leave pieces: its `debris` names another crate, and its
+  `debris_count` says how many, 8 at most. They start on a ring inside where it stood
+  and are thrown outwards at 3 m/s and upwards at 2, by rule, with no luck in it. They
+  are crates like any other, so with no room for one it is not made.
 - Standing by a loose weapon shows what E would do: pick it up, or swap the one in
   hand for it. The level works that out, so the words and the button always agree.
 - A new checkpoint shows as a line on the screen for a few seconds.

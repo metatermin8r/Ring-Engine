@@ -67,7 +67,7 @@ public sealed class CrateMarkerTests : IDisposable
     [InlineData("2, 1.2, 2", "hint_mount_crouch,hint_hoist_crouch,hint_bunker", 16)]
     [InlineData("0.4, 1, 3", "hint_vault_crouch,hint_bunker", 11)]
     [InlineData("1, 3, 1", "hint_corner_left,hint_corner_right", 8)]
-    [InlineData("1, 0.5, 1", "hint_vault_crouch,hint_mount_crouch", 2)]
+    [InlineData("0.6, 0.5, 0.6", "hint_vault_crouch,hint_mount_crouch", 2)]
     public void WhichKinds_GoesByHowTallItIs_AndWhetherThereIsRoomToStand(string size, string kinds, int count)
     {
         IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> markers = Plan(size);
@@ -86,8 +86,27 @@ public sealed class CrateMarkerTests : IDisposable
         Assert.All(side, marker => Assert.Equal(90, marker.Rotation.X));
     }
 
+    [Fact]
+    public void ACrateThatLiesFlat_IsMarkedOnItsTopAndUnderside_ForWhenItIsStoodOnItsEdge()
+    {
+        // A slab 2 m by 1.3 m and 0.4 m thick hides nobody as it lies. On its long edge it is a wall 1.3 m tall.
+        IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> cover = [.. Plan("2, 0.4, 1.3").Where(marker => marker.Name == "hint_bunker")];
+        Assert.Equal(
+            [new Vector3(-0.5f, 0.2f, 0), new Vector3(-0.5f, -0.2f, 0), new Vector3(0.5f, 0.2f, 0), new Vector3(0.5f, -0.2f, 0)],
+            cover.Select(marker => marker.Position));
+
+        // Each points out of the face it is on: up from the top, and down from the underside.
+        Assert.All(cover, marker => Assert.Equal(
+            marker.Position.Y > 0 ? Vector3.UnitY : -Vector3.UnitY,
+            Vector3.Transform(Vector3.UnitZ, Engine.Core.Simulation.Angles.ToQuaternion(marker.Rotation)),
+            (a, b) => Vector3.Distance(a, b) < 0.001f));
+
+        // One too narrow to be worth standing up gets none.
+        Assert.DoesNotContain(Plan("2, 0.4, 0.6"), marker => marker.Name == "hint_bunker");
+    }
+
     [Theory]
-    [InlineData("1, 0.2, 1", "box")]
+    [InlineData("0.6, 0.2, 0.6", "box")]
     [InlineData("1, 1, 1", "sphere")]
     [InlineData("1, 2, 1", "capsule")]
     public void ACrateTooLowForAnything_OrWithNoFlatSides_GetsNone(string size, string shape) => Assert.Empty(Plan(size, shape));

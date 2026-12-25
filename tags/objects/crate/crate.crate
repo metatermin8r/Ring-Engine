@@ -9,6 +9,8 @@
   "ai_size": "default",
   "health": 0,
   "destroyed_effect": null,
+  "debris": null,
+  "debris_count": 0,
   "causes_collision_damage": true,
   "collision_damage": null
 }

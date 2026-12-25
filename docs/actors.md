@@ -185,8 +185,30 @@ fights from the crate for as long as it would stay at a firing position, its
 - It only ever stands, crouches or walks, so it needs no clip. Halo's actors lean out
   with clips of their own.
 
-Not built: Halo 2 also lets actors knock crates over to make cover, and destroy cover
-an enemy hides behind.
+**Destroying cover.** With `destroy_cover`, Halo 3's name, an actor whose enemy has gone
+behind a crate that can be destroyed shoots the crate until it is gone.
+
+- It applies while the actor is watching the place where it lost them, and its rank
+  may fire its weapon.
+- The crate is the first thing a shot would hit on the way to where they were last
+  seen, or up to 3 m beyond, struck within 3 m of that place.
+- It fires burst after burst at the crate's middle, and does not go looking while it
+  has that to do, for up to 12 seconds after it last saw or heard them.
+
+**Making cover.** With `knock_to_make_cover`, an actor in trouble that finds nowhere to
+hide looks for a crate to make somewhere out of. Halo 2's design has actors knock
+things over to create cover.
+
+- The crate is a slab that lies flat and hides nobody, but would on its long edge.
+  **Generate Crate Markers** marks the top and underside of such a crate.
+- It has to be no more than three times the actor's weight, not `immobile`, and lying
+  so that on its edge it would be broadside to the enemy.
+- The actor goes to the long side of it away from its enemy, stands it up on its edge
+  where it lay, steps in behind it and crouches.
+- The crate is set on its edge, not shoved there, since a shove does not land a slab
+  on its edge. Its `knock` clip is laid over.
+
+What an actor does with either is ours. Halo's notes name the behaviours and no more.
 
 **Nerves.** An actor that panics runs for its `retreat_time`, to firing positions away
 from its enemy if its squad has any. Then it cowers for its `cowering_time`, and then it

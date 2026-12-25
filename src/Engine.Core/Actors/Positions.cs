@@ -257,6 +257,12 @@ internal sealed class Positions
                 // It has just got there, and may still be seen for a moment while it settles in.
                 actor.CoverEnd = _world.Tick + _system.Pick(tag.HideBehindCoverTime);
                 actor.PositionEnd = _world.Tick + EngineInfo.ToTicks(SecondsToSettle);
+                if ((tag.Flags & ActorFlags.KnockToMakeCover) != 0 && StandCrateUp(biped, body, feet, _world.At(prop.Position)))
+                {
+                    // What it came to was a crate to stand on its edge, and it has. It gets a moment more to step in behind it.
+                    actor.PositionEnd += EngineInfo.ToTicks(SecondsToSettle);
+                    return true;
+                }
             }
 
             if (prop.IsVisible != 0 && _world.Tick < actor.PositionEnd)
@@ -326,6 +332,16 @@ internal sealed class Positions
             return true;
         }
 
+        if (best < 0 && (tag.Flags & ActorFlags.KnockToMakeCover) != 0 && !body.Flies
+            && FindCrateToStandUp(biped, body, tag, feet, _world.At(prop.Position), out Vector3 beside))
+        {
+            // Nowhere to hide, but there is something to make somewhere out of. It goes to it as it would to cover.
+            (actor.Position, actor.Action, actor.CoverEnd) = (0, ActorAction.Cover, 0);
+            _system.Speech.Say(biped.Object, DialogueSlot.Cover);
+            Go(ref actor, biped, feet, beside);
+            return true;
+        }
+
         if (best < 0)
         {
             return false;
@@ -336,6 +352,134 @@ internal sealed class Positions
         _system.Speech.Say(biped.Object, DialogueSlot.Cover);
         Go(ref actor, biped, feet, _world.At(positions[best]));
         return true;
+    }
+
+    // ---- Making somewhere to hide ----
+
+    /// <summary>Someone will not try to stand up a crate more than this many times their own weight.</summary>
+    private const float MostCrateWeight = 3;
+
+    /// <summary>
+    /// Works out how a crate that lies flat could be stood up on its long edge to hide
+    /// behind, and where someone stands to do it: beside its long side, on the side
+    /// away from their enemy. Only a crate whose model marks its top or its underside
+    /// as a place to hide can be, since those are the sides that end up facing them.
+    /// </summary>
+    /// <param name="spot">Where they stand.</param>
+    /// <param name="pose">Where the crate's middle goes, and how it is turned, once it is up.</param>
+    private bool TryPlanStandingUp(
+        DatumHandle handle, in ObjectData crate, BipedTag body, Vector3 enemy, out Vector3 spot, out (Vector3 Position, Quaternion Rotation) pose)
+    {
+        (spot, pose) = (default, default);
+        if (_world.Objects.GetDefinition(handle) is not CrateTag tag || tag.AiSize == AiSize.Immobile || tag.Mass > body.Mass * MostCrateWeight
+            || Vector3.Transform(Vector3.UnitY, crate.Rotation).Y < 0.95f
+            || _world.Navigation.FindCrateHints(tag) is not { Cover.Length: > 0 } hints)
+        {
+            return false;
+        }
+
+        bool isMarked = false;
+        foreach (NavigationSystem.CoverHint hint in hints.Cover)
+        {
+            isMarked |= MathF.Abs(hint.Outward.Y) > 0.9f;
+        }
+
+        // It turns about its long side, so its short side becomes its height.
+        bool isLongX = tag.Size.X >= tag.Size.Z;
+        float tall = isLongX ? tag.Size.Z : tag.Size.X;
+        Vector3 across = Vector3.Transform(isLongX ? Vector3.UnitZ : Vector3.UnitX, crate.Rotation);
+        across.Y = 0;
+        Vector3 toEnemy = enemy - crate.Position;
+        toEnemy.Y = 0;
+        if (!isMarked || across.LengthSquared() < 0.25f || toEnemy.LengthSquared() < 0.25f)
+        {
+            return false;
+        }
+
+        across = Vector3.Normalize(across);
+        across = Vector3.Dot(across, toEnemy) >= 0 ? across : -across;
+        if (Vector3.Dot(across, Vector3.Normalize(toEnemy)) < 0.5f)
+        {
+            // Stood up, it would be end on to them, and hide nobody.
+            return false;
+        }
+
+        float bottom = crate.Position.Y - tag.Size.Y / 2;
+        spot = new Vector3(crate.Position.X, bottom, crate.Position.Z) - across * (tall / 2 + body.Radius + CoverStandOff);
+        pose = (
+            new Vector3(crate.Position.X, bottom + tall / 2, crate.Position.Z),
+            crate.Rotation * Quaternion.CreateFromAxisAngle(isLongX ? Vector3.UnitX : Vector3.UnitZ, MathF.PI / 2));
+        return true;
+    }
+
+    /// <summary>
+    /// Finds the nearest crate that an actor with nowhere to hide could stand up on
+    /// its edge and hide behind, as Halo 2's design has actors knock things over to
+    /// create cover. Where it has to stand to do that must be ground, with no friend
+    /// there or headed there.
+    /// </summary>
+    private bool FindCrateToStandUp(in BipedData biped, BipedTag body, ActorTag tag, Vector3 feet, Vector3 enemy, out Vector3 place)
+    {
+        place = default;
+        float nearest = tag.MaxSeekCoverDistance;
+        foreach (DatumHandle handle in _world.Objects)
+        {
+            ObjectData crate = _world.Objects.Get(handle);
+            if (crate.Type == ObjectType.Crate && Vector3.Distance(crate.Position, feet) <= nearest + CrateReach
+                && TryPlanStandingUp(handle, crate, body, enemy, out Vector3 spot, out _)
+                && _world.Navigation.TryFindPlace(spot, out Vector3 stand)
+                && new Vector2(stand.X - spot.X, stand.Z - spot.Z).Length() <= CoverSlack && Vector3.Distance(feet, stand) < nearest
+                && !IsAFriendNear(biped, stand, tag.FriendAvoidDist))
+            {
+                (place, nearest) = (stand, Vector3.Distance(feet, stand));
+            }
+        }
+
+        return nearest < tag.MaxSeekCoverDistance;
+    }
+
+    /// <summary>
+    /// Stands up the crate an actor has come to, if it is beside one it could: the
+    /// crate is put on its long edge, where it lay, between the actor and its enemy.
+    /// The crate is set there, not shoved: a shove does not land a slab on its edge.
+    /// That is ours. Halo's would be a clip. Then it steps in behind the crate.
+    /// </summary>
+    /// <returns>True if a crate was stood up.</returns>
+    private bool StandCrateUp(in BipedData biped, BipedTag body, Vector3 feet, Vector3 enemy)
+    {
+        foreach (DatumHandle handle in _world.Objects)
+        {
+            ObjectData crate = _world.Objects.Get(handle);
+            if (crate.Type == ObjectType.Crate && Vector3.Distance(crate.Position, feet) <= CrateReach
+                && TryPlanStandingUp(handle, crate, body, enemy, out Vector3 spot, out (Vector3 Position, Quaternion Rotation) pose)
+                && new Vector2(spot.X - feet.X, spot.Z - feet.Z).Length() <= AtCover)
+            {
+                _world.Objects.SetTransform(handle, pose.Position, pose.Rotation);
+                _world.Physics.SetVelocity(handle, Vector3.Zero, Vector3.Zero);
+                _world.Bipeds.PlayOver(biped.Object, AnimationAction.Knock);
+
+                // The nearest place to hide at it, now that it is up.
+                crate = _world.Objects.Get(handle);
+                (Vector3 place, float nearest) = (default, float.MaxValue);
+                foreach (NavigationSystem.CoverHint hint in _world.Navigation.FindCrateHints(_world.Objects.GetDefinition(handle))!.Cover)
+                {
+                    if (TryFindCoverSpot(crate, hint, body, out Vector3 hide) && Vector3.Distance(hide, feet) < nearest
+                        && _world.Navigation.TryFindPlace(hide, out Vector3 stand))
+                    {
+                        (place, nearest) = (stand, Vector3.Distance(hide, feet));
+                    }
+                }
+
+                if (nearest < float.MaxValue && _world.Navigation.Walk(biped.Object, place))
+                {
+                    _world.Navigation.SetKeepsFacing(biped.Object, true);
+                }
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // ---- Hiding behind crates ----

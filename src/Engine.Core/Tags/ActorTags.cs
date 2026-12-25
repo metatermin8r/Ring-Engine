@@ -76,6 +76,15 @@ public enum ActorFlags
 
     /// <summary>With nowhere else to go, it strikes a crate in its way that can be destroyed, until it is gone. The name is Halo's.</summary>
     DestroyObstacle = 1 << 15,
+
+    /// <summary>When its enemy goes behind a crate that can be destroyed, it shoots the crate until it is gone. The name is Halo 3's.</summary>
+    DestroyCover = 1 << 16,
+
+    /// <summary>
+    /// With nowhere to hide, it pushes over a tall crate and hides behind that. Halo 2's design calls this knocking
+    /// something over to create cover.
+    /// </summary>
+    KnockToMakeCover = 1 << 17,
 }
 
 [Flags]

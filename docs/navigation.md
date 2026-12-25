@@ -304,15 +304,19 @@ the ones above, in this order, each time someone has been stuck for half a secon
 | Flag on the actor | The crate | What happens |
 |---|---|---|
 | `knock_obstacle` | any that is not `immobile` | It is shoved at its top, away from them, as hard as their own weight would go at 3 m/s. A light crate goes over or flies. One much heavier than they are hardly moves. Its `knock` clip is laid over |
-| `destroy_obstacle` | one with a `health`: see [the sandbox](sandbox.md) | They turn to it and melee it, with the melee button, again and again until it is gone |
+| `destroy_obstacle` | one with a `health`: see [the sandbox](sandbox.md) | With a weapon their rank may fire, they turn to it and shoot it until it is gone, standing still. Without, they melee it, again and again |
 
 Neither needs a marker. Someone breaking their way through does not give up for getting
-nowhere, as long as their melee does some damage from standing still, which is its
-`damage_lower_bound`. If it does none, they give up after 8 seconds like anyone.
+nowhere. For one that shoots, that holds once the crate has taken some damage. For one
+that strikes, it holds as long as their melee does some damage from standing still,
+which is its `damage_lower_bound`. If it does none, they give up after 8 seconds like
+anyone.
+
+The first shot is fired when they are stuck. After that they keep shooting, every tick
+that a crate which has taken damage is right in front of them, whoever damaged it.
 
 `destroy_obstacle` is Halo's name. Halo 2's design calls the other a knock, and says it
-takes far more effort than smashing. How hard the shove is, and striking with a melee
-and not a weapon, are ours.
+takes far more effort than smashing. How hard the shove is is ours.
 
 In Builder, with *Paths* shown, each marker on a crate is drawn with Halo 2's letter and
 color: a green V, an orange M and a blue H. Places to hide are a pale B for a bunker
@@ -338,6 +342,7 @@ once: they are not part of the level, and every level that uses the crate gets t
 | `hint_hoist_crouch` | within the `hoist_crouch` range, with room to stand |
 | `hint_hoist_stand` | within the `hoist_stand` range, with room to stand |
 | `hint_bunker` | 0.8 m to 1.6 m tall: low enough to shoot over standing up. One every meter along the foot of each side |
+| `hint_bunker`, on its top and its underside | lower than 0.8 m, and at least that much from front to back: a slab that could be [stood on its long edge](actors.md#how-it-fights) to hide behind. These only count once it is on its edge and they face sideways |
 | `hint_corner_left`, `hint_corner_right` | 1.6 m tall or more: tall enough to hide someone standing. One of each on every side, 0.3 m in from its ends |
 
 The last two kinds are for [hiding behind the crate](actors.md#how-it-fights).

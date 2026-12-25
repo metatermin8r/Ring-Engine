@@ -718,7 +718,7 @@ public sealed class NavigationSystem
             {
                 walk.IsStuck = 0;
             }
-            else if (Strike(ref biped, tag, feet, Flat(to) / distance, habits.Flags))
+            else if (Strike(ref biped, tag, feet, Flat(to) / distance, habits))
             {
                 // Getting nowhere is no reason to give up while it is breaking its way through. That only holds for
                 // a blow that does something from standing still, or it would stand there striking for ever.
@@ -727,11 +727,20 @@ public sealed class NavigationSystem
             }
         }
 
-        // A blow at a crate lands a moment after it starts, so it keeps looking at the crate until then.
-        if ((habits.Flags & ActorFlags.DestroyObstacle) != 0 && _world.Tick < biped.MeleeEnd
-            && FindCrateToDestroy(tag, feet, Flat(to) / distance, out Vector3 crate))
+        if ((habits.Flags & ActorFlags.DestroyObstacle) != 0 && FindCrateToDestroy(tag, feet, Flat(to) / distance, out Vector3 crate, out DatumHandle breaking))
         {
-            Actors.ActorSystem.Face(ref biped, tag, feet + new Vector3(0, Math.Min(tag.EyeHeight, tag.Size.Y), 0), crate);
+            if (FindGun(biped, habits) is WeaponTag gun && _world.State.CrateDamage.Items[breaking.Index] > 0)
+            {
+                // It has started on this crate, so it stands and shoots until the crate is gone. That is getting
+                // somewhere, so it does not give up. One that has taken nothing yet is left until it is stuck.
+                Shoot(ref biped, tag, feet, crate, gun);
+                (biped.Move, walk.LastProgress) = (Vector2.Zero, _world.Tick);
+            }
+            else if (_world.Tick < biped.MeleeEnd)
+            {
+                // A blow at a crate lands a moment after it starts, so it keeps looking at the crate until then.
+                Actors.ActorSystem.Face(ref biped, tag, feet + new Vector3(0, Math.Min(tag.EyeHeight, tag.Size.Y), 0), crate);
+            }
         }
     }
 
@@ -846,8 +855,10 @@ public sealed class NavigationSystem
     /// </summary>
     /// <param name="Tall">How tall it is, if that is taller than the navmesh was made for. Otherwise 0.</param>
     /// <param name="Flags">Its actor's habits, for the ones about crates that are marked.</param>
+    /// <param name="CanShoot">True if its rank may use the weapon it holds.</param>
     private readonly record struct Habits(
-        float Extra, AiSize Ignore, AiSize Smash, AiSize LeapMin, AiSize LeapMax, float Tall = 0, ActorFlags Flags = ActorFlags.None)
+        float Extra, AiSize Ignore, AiSize Smash, AiSize LeapMin, AiSize LeapMax, float Tall = 0, ActorFlags Flags = ActorFlags.None,
+        bool CanShoot = false)
     {
         /// <summary>True if it jumps over crates that have a vault marker.</summary>
         public bool Vaults => (Flags & ActorFlags.VaultCrouch) != 0;
@@ -876,7 +887,8 @@ public sealed class NavigationSystem
             mind?.ObstacleLeapMinSize ?? AiSize.Default,
             mind?.ObstacleLeapMaxSize ?? AiSize.Default,
             _meshHeight > 0 && tag.Size.Y > _meshHeight + LeastExtra ? tag.Size.Y : 0,
-            mind?.Flags ?? ActorFlags.None);
+            mind?.Flags ?? ActorFlags.None,
+            mind is not null && (_world.Actors.GetTags(actor).Variant.Flags & ActorVariantFlags.CannotUseRangedWeapons) == 0);
     }
 
     // ---- Room overhead ----
@@ -1144,16 +1156,23 @@ public sealed class NavigationSystem
     }
 
     /// <summary>
-    /// Strikes the crate that someone is stuck against, if it can be destroyed and
-    /// their actor does that: Halo's "destroy obstacle", its very last resort. It is
-    /// an ordinary melee, made with the melee button, and does what theirs does.
+    /// Sets about the crate that someone is stuck against, if it can be destroyed and
+    /// their actor does that: Halo's "destroy obstacle", its very last resort. With a
+    /// weapon its rank may fire, it shoots the crate. Without, it strikes it with an
+    /// ordinary melee. Both work the same buttons a player would.
     /// </summary>
-    /// <returns>True if a blow was started.</returns>
-    private bool Strike(ref BipedData biped, BipedTag tag, Vector3 feet, Vector3 wanted, ActorFlags flags)
+    /// <returns>True if a shot was fired or a blow was started.</returns>
+    private bool Strike(ref BipedData biped, BipedTag tag, Vector3 feet, Vector3 wanted, in Habits habits)
     {
-        if ((flags & ActorFlags.DestroyObstacle) == 0 || _world.Tick < biped.MeleeEnd || !FindCrateToDestroy(tag, feet, wanted, out Vector3 crate))
+        if ((habits.Flags & ActorFlags.DestroyObstacle) == 0 || _world.Tick < biped.MeleeEnd || !FindCrateToDestroy(tag, feet, wanted, out Vector3 crate, out _))
         {
             return false;
+        }
+
+        if (FindGun(biped, habits) is WeaponTag gun)
+        {
+            Shoot(ref biped, tag, feet, crate, gun, isFirst: true);
+            return true;
         }
 
         Actors.ActorSystem.Face(ref biped, tag, feet + new Vector3(0, Math.Min(tag.EyeHeight, tag.Size.Y), 0), crate);
@@ -1161,9 +1180,26 @@ public sealed class NavigationSystem
         return true;
     }
 
+    /// <summary>The weapon someone would shoot a crate with: the one in their hands, if it fires something and their rank may use it.</summary>
+    private WeaponTag? FindGun(in BipedData biped, in Habits habits) =>
+        habits.CanShoot && !biped.IsSeated && !biped.Weapon.IsNone && _world.Objects.GetDefinition(biped.Weapon) is WeaponTag { Projectile.Tag: not null } gun
+            ? gun : null;
+
+    /// <summary>Aims at a crate and pulls the trigger: held down for a weapon that fires that way, and tapped for one that does not.</summary>
+    /// <param name="isFirst">True for the shot that starts it, which is fired whatever tick it is.</param>
+    private void Shoot(ref BipedData biped, BipedTag tag, Vector3 feet, Vector3 crate, WeaponTag gun, bool isFirst = false)
+    {
+        Actors.ActorSystem.Face(ref biped, tag, feet + new Vector3(0, Math.Min(tag.EyeHeight, tag.Size.Y), 0), crate);
+        int between = Math.Max(EngineInfo.ToTicks(1 / Math.Max(gun.ShotsPerSecond, 0.01f)), 2);
+        if (gun.IsAutomatic || isFirst || _world.Tick % between == 0)
+        {
+            biped.Buttons |= PlayerButtons.Fire;
+        }
+    }
+
     /// <summary>Finds a crate right in front of someone that can be destroyed.</summary>
     /// <param name="crate">Its middle.</param>
-    private bool FindCrateToDestroy(BipedTag tag, Vector3 feet, Vector3 wanted, out Vector3 crate)
+    private bool FindCrateToDestroy(BipedTag tag, Vector3 feet, Vector3 wanted, out Vector3 crate, out DatumHandle handle)
     {
         for (int i = 0; i < _obstacleCount; i++)
         {
@@ -1172,12 +1208,12 @@ public sealed class NavigationSystem
                 && FindCrateAhead(other, tag, feet, wanted, out float gap, out _) && gap <= ClimbReach
                 && MathF.Abs(Vector3.Dot(Flat(other.Position - feet), new Vector3(-wanted.Z, 0, wanted.X))) < other.Radius + tag.Radius)
             {
-                crate = other.Position;
+                (crate, handle) = (other.Position, other.Handle);
                 return true;
             }
         }
 
-        crate = default;
+        (crate, handle) = (default, default);
         return false;
     }
 
