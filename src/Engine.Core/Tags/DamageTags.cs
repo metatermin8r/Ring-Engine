@@ -1,9 +1,11 @@
 namespace Engine.Core.Tags;
 
 /// <summary>
-/// What something is made of, as far as getting hurt goes. The list is fixed here,
-/// as in Halo: Combat Evolved. A damage effect has a modifier for each, and a new
-/// kind of character with its own weaknesses needs a new entry.
+/// What something is made of. One list serves for everything, as in Halo: Combat
+/// Evolved: a damage effect has a modifier for each, a level's surfaces and its
+/// objects each name one, and footsteps, the mark a shot leaves and the sound of a
+/// melee are chosen by it. The list is fixed here. A new kind of character with its
+/// own weaknesses needs a new entry.
 /// </summary>
 public enum MaterialType
 {
@@ -19,6 +21,26 @@ public enum MaterialType
     EnergyShield,
     /// <summary>A shield that is carried and only covers what is behind it.</summary>
     HandShield,
+
+    // What the world is made of. Halo's list has much the same.
+    Dirt,
+    Sand,
+    /// <summary>Rock and concrete. What a surface or an object is made of if it does not say.</summary>
+    Stone,
+    Snow,
+    Wood,
+    /// <summary>Metal with nothing behind it, such as a drum or a duct, which rings.</summary>
+    HollowMetal,
+    /// <summary>Sheet metal: a panel, a locker, a railing.</summary>
+    ThinMetal,
+    /// <summary>Plate and girder, which hardly sounds at all.</summary>
+    ThickMetal,
+    Rubber,
+    Glass,
+    Plastic,
+    Water,
+    Leaves,
+    Ice,
 }
 
 /// <summary>The kind of thing that did the damage. Nothing reads it yet: it is for what characters say.</summary>
@@ -627,6 +649,23 @@ public sealed class GlobalsTag : Tag
 
     [TagField("Appears where a melee lands on something.")]
     public TagReference<EffectTag> MeleeHitEffect { get; private set; }
+
+    [TagField("What is different about some materials, as in Halo's globals. One entry for each that needs one.", MaxCount = 32)]
+    public TagBlock<GlobalsMaterial> Materials { get; private set; } = TagBlock<GlobalsMaterial>.Empty;
+
+    /// <summary>What appears where a melee lands on a material: its own effect if the globals name one, and the usual one if not.</summary>
+    public TagSlot? FindMeleeHitEffect(MaterialType material)
+    {
+        for (int i = 0; i < Materials.Count; i++)
+        {
+            if (Materials[i].Material == material && Materials[i].MeleeHitEffect.Slot is TagSlot effect)
+            {
+                return effect;
+            }
+        }
+
+        return MeleeHitEffect.Slot;
+    }
 
     [TagField("Played once to a player whose shield is hit. These five are the warning sounds Halo's player has. None of them comes from a place.")]
     public TagReference<SoundTag> ShieldHitSound { get; private set; }

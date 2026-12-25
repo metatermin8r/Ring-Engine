@@ -1,0 +1,39 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/effects/footstep_metal_1.wav",
+  "sound_class": "unit_footsteps",
+  "minimum_distance": 1.5,
+  "maximum_distance": 22,
+  "random_pitch_bounds": [0.9, 1.1],
+  "gain": 0.55,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "footstep_metal_1",
+      "gain": 1,
+      "start": 0,
+      "length": 8820
+    },
+    {
+      "name": "footstep_metal_2",
+      "gain": 1,
+      "start": 8820,
+      "length": 8820
+    },
+    {
+      "name": "footstep_metal_3",
+      "gain": 1,
+      "start": 17640,
+      "length": 8820
+    },
+    {
+      "name": "footstep_metal_4",
+      "gain": 1,
+      "start": 26460,
+      "length": 8820
+    }
+  ],
+  "samples": { "bytes": 35280, "hash": "49f5889018bdf292" }
+}

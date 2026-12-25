@@ -1404,6 +1404,51 @@ constitution if it needs it, then delete the entry here.
   - *Not built:* renaming from inside Lifeworker, deleting from inside it, and moving
     several picked tags at once. Renaming a file outside is followed.
 
+- **Review of materials and surface kinds.** Made without the developer, on
+  2026-12-25. Nobody has heard or seen any of it.
+  - *One list of materials, as in Halo: Combat Evolved.* Fourteen were added for what
+    the world is made of. The names are plain words, and Halo's list has much the same.
+    Left out are the ones Halo has for each kind of its own characters.
+  - *Anything that does not say is stone.* Halo's first material, and so its default,
+    is dirt. A machine starts as thick metal.
+  - *A new tag type, `material_effects`,* which is Halo's. A biped's `footsteps` now
+    names one, as in Halo, where it named a single effect. A biped tag written before
+    this names an effect there, which no longer loads: the shipped bipeds and the
+    developer's two local ones were changed.
+  - *Four ways of meeting a surface:* walk, run, jump and jump land. Halo has thirteen.
+    The rest need things that are not here: sliding, a vehicle's tires and engine, and
+    objects that bounce.
+  - *The table lists only what differs, with a default,* where Halo's has a place for
+    every material in every row. A run falls back to a walk. Both are ours.
+  - *An entry names an effect and no sound.* Halo's has both. An effect here already
+    brings a sound, and the simulation has no other way to play one at a place.
+  - *A walk becomes a run at six tenths of the biped's run speed.* Halo's rule is not
+    known to us.
+  - *Landing makes its effect only when coming down faster than 2 m a second,* so that
+    stepping off a kerb is not a landing.
+  - *What is underfoot is found by a line straight down from the biped's middle,* each
+    time a foot lands, not from the foot. A biped half on a plate may get either.
+  - *A projectile's `material_responses` have Halo's effect and detonation effect.*
+    Halo's also say whether it bounces, sticks or goes through, by material and by
+    angle. Here those stay on the projectile as a whole.
+  - *A melee's effect by material is in `globals`,* as Halo's sound is.
+  - *Scenery, crates and machines are one material each,* on their tags, because they
+    collide as one simple shape. Halo marks each surface of a collision model. A
+    weapon lying on the ground is stone, having no field for it.
+  - *A level's surface takes its material from the level model's material,* which is
+    where Halo's shaders have it. Importing guesses it from a word in the material's
+    name, once, when the material is new: a naming convention filling a slot (Law 9).
+    The list of words is ours and is in the importer.
+  - *A biped's shield is its material while it is up.* So shots flare on a shield and
+    then mark the body, if a projectile has entries for both.
+  - *The shipped content is two stand-in sounds:* a step and a shot on metal. Wood,
+    glass and the rest still get the default effects. The crate is marked as wood for
+    when something does.
+  - *Not built:* vehicles' material effects, a dropped weapon's, a broken surface's
+    effect by material, and surfaces that change friction or hurt.
+  - *Every level's checksum may have changed,* since a level now also lists the
+    effects its footsteps name, and troopers make different effects on metal.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

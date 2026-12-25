@@ -2,6 +2,7 @@
   "tag": "scenery",
   "version": 1,
   "model": null,
+  "material_type": "stone",
   "shape": "sphere",
   "size": [1.5, 1.5, 1.5],
   "color": [0.75, 0.3, 0.25],

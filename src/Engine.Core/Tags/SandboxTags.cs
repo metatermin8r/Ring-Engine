@@ -190,8 +190,8 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("The clips that move its model. With none, the model is drawn stiff.")]
     public TagReference<AnimationGraphTag> AnimationGraph { get; private set; }
 
-    [TagField("Appears under a foot each time a clip brings it down, which is how steps are heard.")]
-    public TagReference<EffectTag> Footsteps { get; private set; }
+    [TagField("What its feet do on each kind of surface: an effect appears under a foot each time a clip brings it down, which is how steps are heard, and when it jumps and lands. The name is Halo's.")]
+    public TagReference<MaterialEffectsTag> Footsteps { get; private set; }
 
     [TagField("The arms seen when this biped is played, as in Halo. They are moved by the first-person clips of the weapon in hand. With none, the weapon is drawn by itself.")]
     public TagReference<ModelTag> FirstPersonHands { get; private set; }
@@ -511,6 +511,37 @@ public sealed class ProjectileTag : Tag, IAppearance
 
     [TagField("Appears when it goes off.")]
     public TagReference<EffectTag> DetonationEffect { get; private set; }
+
+    [TagField("What it does differently on some materials, as in Halo: sparks from metal, dust from stone. One entry for each material that should differ.", MaxCount = 32)]
+    public TagBlock<ProjectileMaterialResponse> MaterialResponses { get; private set; } = TagBlock<ProjectileMaterialResponse>.Empty;
+
+    /// <summary>What appears where it hits a material: that material's own effect if it has an entry, and the usual one if not.</summary>
+    public TagSlot? FindImpactEffect(MaterialType material)
+    {
+        for (int i = 0; i < MaterialResponses.Count; i++)
+        {
+            if (MaterialResponses[i].Material == material)
+            {
+                return MaterialResponses[i].Effect.Slot;
+            }
+        }
+
+        return ImpactEffect.Slot;
+    }
+
+    /// <summary>What appears where it goes off against a material: that material's own effect if it names one, and the usual one if not.</summary>
+    public TagSlot? FindDetonationEffect(MaterialType material)
+    {
+        for (int i = 0; i < MaterialResponses.Count; i++)
+        {
+            if (MaterialResponses[i].Material == material && MaterialResponses[i].DetonationEffect.Slot is TagSlot effect)
+            {
+                return effect;
+            }
+        }
+
+        return DetonationEffect.Slot;
+    }
 }
 
 /// <summary>What getting hurt by something does.</summary>

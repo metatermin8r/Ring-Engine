@@ -170,7 +170,8 @@ left:
 **Melee.** **Built**: see [sandbox](sandbox.md). The pyramid, the lunge, timing from the
 first-person clip, damage by speed and the kill from behind are in. What is left:
 
-- A sound for what was hit by its material. One effect in `globals` stands in.
+- Nothing. What was hit picks the effect, by its material, and the effect brings the
+  sound: **built**, see [sandbox](sandbox.md#materials).
 
 The effect on whoever swings, the reload that finishes, and the clip for an actor's
 leap are **built**: see [sandbox](sandbox.md) and [actors](actors.md).

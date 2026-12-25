@@ -19,5 +19,27 @@
   "impact_damage": "objects/weapons/rifle/rifle_bullet.damage_effect",
   "impact_effect": "effects/bullet_impact.effect",
   "detonation_damage": null,
-  "detonation_effect": null
+  "detonation_effect": null,
+  "material_responses": [
+    {
+      "material": "hollow_metal",
+      "effect": "effects/bullet_impact_metal.effect",
+      "detonation_effect": null
+    },
+    {
+      "material": "thin_metal",
+      "effect": "effects/bullet_impact_metal.effect",
+      "detonation_effect": null
+    },
+    {
+      "material": "thick_metal",
+      "effect": "effects/bullet_impact_metal.effect",
+      "detonation_effect": null
+    },
+    {
+      "material": "machine",
+      "effect": "effects/bullet_impact_metal.effect",
+      "detonation_effect": null
+    }
+  ]
 }

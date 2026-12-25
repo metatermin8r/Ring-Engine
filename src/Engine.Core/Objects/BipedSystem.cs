@@ -279,7 +279,7 @@ public sealed class BipedSystem
     /// </summary>
     private void StepFeet(in BipedData biped, BipedTag tag)
     {
-        if (tag.Footsteps.Slot is not TagSlot effect || biped.IsOnGround == 0 || biped.Animation <= 0
+        if (tag.Footsteps.Tag is not MaterialEffectsTag feet || biped.IsOnGround == 0 || biped.Animation <= 0
             || tag.AnimationGraph.Tag is not AnimationGraphTag graph || biped.Animation > graph.Animations.Count)
         {
             return;
@@ -294,6 +294,9 @@ public sealed class BipedSystem
             return;
         }
 
+        // Which effect depends on what is underfoot, and on whether this is a walk or a run.
+        bool runs = new Vector2(biped.Velocity.X, biped.Velocity.Z).Length() > tag.RunSpeed * RunShare;
+        TagSlot? effect = feet.Find(runs ? MaterialEffectType.Run : MaterialEffectType.Walk, FindUnderfoot(biped, tag));
         Vector3 ground = _world.Objects.Get(biped.Object).Position - new Vector3(0, tag.Height / 2, 0);
         Vector3 side = new Vector3(MathF.Cos(biped.Yaw), 0, -MathF.Sin(biped.Yaw)) * (tag.Radius * FootSpread);
         if (left)
@@ -304,6 +307,32 @@ public sealed class BipedSystem
         if (right)
         {
             _world.Effects.Create(effect, ground + side, Vector3.UnitY);
+        }
+    }
+
+    /// <summary>Faster than this share of its running speed, a biped's steps are a run's and not a walk's. Our own: Halo's rule is not known.</summary>
+    private const float RunShare = 0.6f;
+
+    /// <summary>How far below its feet a biped looks for what it is standing on.</summary>
+    private const float FootReach = 0.4f;
+
+    /// <summary>Coming down slower than this makes nothing, so that stepping off a kerb is not a landing.</summary>
+    private const float QuietLanding = 2;
+
+    /// <summary>What a biped is standing on, or just over: a line straight down from its middle says.</summary>
+    private MaterialType FindUnderfoot(in BipedData biped, BipedTag tag) =>
+        RayCaster.Cast(
+            _world, _world.Objects.Get(biped.Object).Position, -Vector3.UnitY, tag.Height / 2 + FootReach, RayTarget.Solid, 0, biped.Object)
+            is RayHit ground
+            ? MaterialFinder.Find(_world, ground)
+            : MaterialFinder.Default;
+
+    /// <summary>Makes what a biped's footsteps tag has for jumping off a surface, or for landing on one.</summary>
+    private void MakeFootEffect(in BipedData biped, BipedTag tag, MaterialEffectType type)
+    {
+        if (tag.Footsteps.Tag is MaterialEffectsTag feet && feet.Find(type, FindUnderfoot(biped, tag)) is TagSlot effect)
+        {
+            _world.Effects.Create(effect, _world.Objects.Get(biped.Object).Position - new Vector3(0, tag.Height / 2, 0), Vector3.UnitY);
         }
     }
 
@@ -1247,6 +1276,11 @@ public sealed class BipedSystem
             isOnGround && !jumps && !isRising ? ground.Y : Slowest(velocity.Y, moved.Y),
             Slowest(velocity.Z, moved.Z));
         biped.IsOnGround = isOnGround && !jumps ? 1 : 0;
+        if (jumps && wasOnGround)
+        {
+            MakeFootEffect(biped, tag, MaterialEffectType.Jump);
+        }
+
         if (biped.IsOnGround != 0)
         {
             return wasOnGround || Land(ref biped, tag, velocity);
@@ -1279,6 +1313,11 @@ public sealed class BipedSystem
 
         Vector3 ground = _world.Physics.GetGroundVelocity(biped.Object);
         float impact = -Vector3.Dot(velocity - ground, _world.Physics.GetGroundNormal(biped.Object));
+        if (impact >= QuietLanding)
+        {
+            MakeFootEffect(biped, tag, MaterialEffectType.JumpLand);
+        }
+
         if (tag.MinimumHardLandingVelocity > 0 && impact >= tag.MinimumHardLandingVelocity)
         {
             (biped.Landing, biped.LandingEnd) = (Landing.Hard, _world.Tick + EngineInfo.ToTicks(tag.MaximumHardLandingTime));
@@ -1816,7 +1855,8 @@ public sealed class BipedSystem
             return;
         }
 
-        _world.Effects.Create(_world.Level.Globals.MeleeHitEffect.Slot, struck.Point, struck.Normal);
+        // What it sounds like depends on what was struck.
+        _world.Effects.Create(_world.Level.Globals.FindMeleeHitEffect(MaterialFinder.Find(_world, struck)), struck.Point, struck.Normal);
         _world.Actors.MakeNoise(NoiseVolume.Medium, struck.Point, biped.Object, isAtSource: false);
         if (struck.Handle.IsNone)
         {

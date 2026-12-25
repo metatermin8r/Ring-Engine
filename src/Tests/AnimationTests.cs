@@ -717,9 +717,10 @@ public sealed class AnimationTests : IDisposable
     private World StartStepper(string run = "\"left_foot_frame_index\": 13, \"right_foot_frame_index\": 4")
     {
         _level.Write("step.effect", """{ "tag": "effect", "version": 1 }""");
+        _level.Write("steps.material_effects", """{ "tag": "material_effects", "version": 1, "effects": [ { "type": "walk", "default_effect": "step.effect" } ] }""");
         _level.Write("steps.animation_graph", Moves.Replace(
             "{ \"name\": \"run\" }", $"{{ \"name\": \"run\", \"frame_count\": 19, {run} }}", StringComparison.Ordinal));
-        return StartBiped("\"steps.animation_graph\", \"footsteps\": \"step.effect\"");
+        return StartBiped("\"steps.animation_graph\", \"footsteps\": \"steps.material_effects\"");
     }
 
     [Fact]
@@ -804,12 +805,13 @@ public sealed class AnimationTests : IDisposable
         level.WriteTag($"{name}.model", NewLibrary().Load($"{name}.model")!.Tag);
         level.WriteTag($"{name}.animation_graph", Engine.Core.Editor.PreviewScene.SetFootFrames(slot.Definition, graph, run, feet.Left, feet.Right));
         level.Write("step.effect", """{ "tag": "effect", "version": 1 }""");
+        level.Write("steps.material_effects", """{ "tag": "material_effects", "version": 1, "effects": [ { "type": "walk", "default_effect": "step.effect" } ] }""");
         level.Write("bullet.projectile", """{ "tag": "projectile", "version": 1 }""");
         level.Write("rifle.weapon", """{ "tag": "weapon", "version": 3, "label": "rifle", "projectile": "bullet.projectile" }""");
         level.Write($"{name}.biped", $$"""
             {
               "tag": "biped", "version": 1, "model": "{{name}}.model", "animation_graph": "{{name}}.animation_graph",
-              "weapon": "rifle.weapon", "footsteps": "step.effect"
+              "weapon": "rifle.weapon", "footsteps": "steps.material_effects"
             }
             """);
         level.AddFloor();

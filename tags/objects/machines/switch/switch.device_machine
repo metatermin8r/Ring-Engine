@@ -2,6 +2,7 @@
   "tag": "device_machine",
   "version": 1,
   "model": null,
+  "material_type": "thick_metal",
   "shape": "box",
   "size": [0.35, 1.1, 0.35],
   "color": [0.9, 0.55, 0.15],

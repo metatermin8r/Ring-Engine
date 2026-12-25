@@ -2,6 +2,7 @@
   "tag": "device_machine",
   "version": 1,
   "model": "objects/machines/lift/lift.model",
+  "material_type": "thick_metal",
   "shape": "box",
   "size": [3, 0.3, 3],
   "color": [0.5, 0.52, 0.58],

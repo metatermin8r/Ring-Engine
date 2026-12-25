@@ -107,6 +107,11 @@ public sealed class Level
         // Things in the level can make other things: bipeds have weapons, which have projectiles, and so on.
         Define(scenario.Player.Slot);
         Define(Globals.MeleeHitEffect.Slot);
+        foreach (GlobalsMaterial material in Globals.Materials)
+        {
+            Define(material.MeleeHitEffect.Slot);
+        }
+
         Define(Globals.BreakableSurfaceEffect.Slot);
         Define(Globals.CollisionDamage.Tag?.Effect.Slot);
         for (int i = 0; i < definitions.Count; i++)
@@ -114,6 +119,14 @@ public sealed class Level
             foreach (TagSlot made in definitions[i].Definition.Struct.FindReferences(definitions[i].Tag))
             {
                 Define(made);
+                if (made.Tag is MaterialEffectsTag)
+                {
+                    // A table of effects is not itself made, but what it names is: a biped's footsteps on each surface.
+                    foreach (TagSlot effect in made.Definition.Struct.FindReferences(made.Tag))
+                    {
+                        Define(effect);
+                    }
+                }
 
                 // A vehicle's or a crate's own rules for what it runs into are not something that can be made, but their effect is.
                 Define((made.Tag as CollisionDamageTag)?.Effect.Slot);

@@ -114,6 +114,24 @@
   "vehicle_environment_collision_damage": "globals/vehicle_crash.damage_effect",
   "collision_damage": "globals/default.collision_damage",
   "melee_hit_effect": "effects/melee_hit.effect",
+  "materials": [
+    {
+      "material": "hollow_metal",
+      "melee_hit_effect": "effects/melee_hit_metal.effect"
+    },
+    {
+      "material": "thin_metal",
+      "melee_hit_effect": "effects/melee_hit_metal.effect"
+    },
+    {
+      "material": "thick_metal",
+      "melee_hit_effect": "effects/melee_hit_metal.effect"
+    },
+    {
+      "material": "machine",
+      "melee_hit_effect": "effects/melee_hit_metal.effect"
+    }
+  ],
   "shield_hit_sound": "sound/hud/shield_hit.sound",
   "shield_charging_sound": "sound/hud/shield_charging.sound",
   "shield_low_sound": "sound/hud/shield_low.sound",

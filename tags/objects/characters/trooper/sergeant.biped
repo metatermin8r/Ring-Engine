@@ -75,7 +75,7 @@
   "flashlight_recharge_time": 20,
   "death_effect": "effects/death.effect",
   "animation_graph": "objects/characters/trooper/trooper.animation_graph",
-  "footsteps": "effects/footstep.effect",
+  "footsteps": "effects/footstep.material_effects",
   "first_person_hands": "objects/characters/trooper/arms.model",
   "dialogue": "sound/dialog/sergeant/sergeant.dialogue",
   "dialogue_variant_number": 0,

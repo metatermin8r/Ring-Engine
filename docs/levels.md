@@ -171,8 +171,8 @@ that, the level's own script has yet to run and will undo them.
   `docs/open-questions.md`.
 - **Groups that move.** They are left out of the import.
 - **Lighting, portals, fog and weather.**
-- **Surface kinds,** for footsteps and impacts. Each triangle remembers its material, so
-  nothing will need importing again when they come.
+- **Surfaces that hurt, slow or slide.** A surface's [material](sandbox.md#materials)
+  only picks effects so far.
 
 ## How this compares with Halo
 

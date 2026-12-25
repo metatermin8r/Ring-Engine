@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Engine.Core.Objects;
 using Engine.Core.Tags;
 using Engine.Core.Tags.Editing;
 using SharpGLTF.Schema2;
@@ -211,6 +212,42 @@ public sealed partial class Importer
         }
     }
 
+    /// <summary>
+    /// What a material is made of, going by a word in its name: a naming convention in
+    /// the source file fills the slot, as Halo's importers do (Law 9). It is only a first
+    /// guess, made when the material is new. Whatever is set by hand afterwards is kept.
+    /// </summary>
+    internal static MaterialType GuessMaterialType(string name)
+    {
+        (string Word, MaterialType Type)[] words =
+        [
+            ("grate", MaterialType.ThinMetal), ("grating", MaterialType.ThinMetal), ("sheet", MaterialType.ThinMetal),
+            ("panel", MaterialType.ThinMetal), ("rail", MaterialType.ThinMetal),
+            ("hollow", MaterialType.HollowMetal), ("duct", MaterialType.HollowMetal), ("drum", MaterialType.HollowMetal),
+            ("pipe", MaterialType.HollowMetal),
+            ("metal", MaterialType.ThickMetal), ("steel", MaterialType.ThickMetal), ("iron", MaterialType.ThickMetal),
+            ("wood", MaterialType.Wood), ("plank", MaterialType.Wood), ("timber", MaterialType.Wood),
+            ("dirt", MaterialType.Dirt), ("mud", MaterialType.Dirt), ("soil", MaterialType.Dirt), ("grass", MaterialType.Dirt),
+            ("ground", MaterialType.Dirt),
+            ("sand", MaterialType.Sand), ("snow", MaterialType.Snow), ("ice", MaterialType.Ice),
+            ("glass", MaterialType.Glass), ("window", MaterialType.Glass),
+            ("rubber", MaterialType.Rubber), ("plastic", MaterialType.Plastic), ("water", MaterialType.Water),
+            ("leaf", MaterialType.Leaves), ("leaves", MaterialType.Leaves), ("foliage", MaterialType.Leaves),
+            ("bush", MaterialType.Leaves),
+            ("stone", MaterialType.Stone), ("rock", MaterialType.Stone), ("concrete", MaterialType.Stone),
+            ("brick", MaterialType.Stone), ("tile", MaterialType.Stone),
+        ];
+        foreach ((string word, MaterialType type) in words)
+        {
+            if (name.Contains(word, StringComparison.OrdinalIgnoreCase))
+            {
+                return type;
+            }
+        }
+
+        return MaterialFinder.Default;
+    }
+
     private ITagBlock MakeMaterials(
         TagStructDefinition definition, List<Material?> materials, ModelTag existing, string folder, string sourceName)
     {
@@ -281,7 +318,8 @@ public sealed partial class Importer
                 ("color", new TagColor(ToScreen(color.X), ToScreen(color.Y), ToScreen(color.Z))),
                 ("bitmap", bitmap.MakeReference(bitmapPath is null ? null : _workspace.Library.Load(bitmapPath))),
                 ("emission", bitmap.MakeReference(glowPath is null ? null : _workspace.Library.Load(glowPath))),
-                ("emission_color", emissionColor)));
+                ("emission_color", emissionColor),
+                ("material_type", GuessMaterialType(name))));
         }
 
         return field.EmptyBlock!.With(result);

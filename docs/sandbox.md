@@ -265,7 +265,7 @@ A hit on a biped goes through three steps, in Halo: Combat Evolved's order.
 A `damage_effect` lists the materials it does more or less to in `modifiers`. A material
 it does not list takes the hit as it is, and a scale of 0 does nothing at all. The
 materials are a fixed list in code: flesh, armor, heavy armor, machine, energy shield
-and hand shield.
+and hand shield, and then what the world is made of. See [Materials](#materials).
 
 | Flag on a damage effect | What it does |
 |---|---|
@@ -291,6 +291,43 @@ its health reaches 0, where in Halo it must go below.
 surfaces of a collision model instead.
 
 The trooper has a head above 1.55 m, and the pistol can cause headshots.
+
+### Materials
+
+Everything is made of something, and one list of materials serves for all of it, as in
+Halo: Combat Evolved. After the six that matter for damage come the ones the world is
+made of: dirt, sand, stone, snow, wood, hollow metal, thin metal, thick metal, rubber,
+glass, plastic, water, leaves and ice.
+
+| What | Where its material is set |
+|---|---|
+| A level's walls and floors | `material_type` on each material of the level's `model`, in [Lifeworker](tags.md). Importing guesses it from a word in the material's name the first time: `metal_plate` is thick metal, `floor_concrete` is stone. See [levels](levels.md). |
+| Scenery, a crate, a machine | `material_type` on its tag |
+| A vehicle | `material` on its tag |
+| A biped | The part that was hit, or its `shield_material` while its shield is up |
+
+Anything that does not say is stone.
+
+Three things are chosen by the material that was met:
+
+- **Footsteps.** A biped's `footsteps` names a `material_effects` tag, as in Halo. It
+  has an entry for each way of meeting a surface: `walk`, `run`, `jump` and
+  `jump_land`. Each entry has a `default_effect`, and a list of materials that get an
+  effect of their own. With no entry for `run`, a run sounds as a walk does. A biped
+  runs when it goes faster than six tenths of its `run_speed`.
+- **The mark a shot leaves.** A `projectile` has `material_responses`: for each
+  material listed, the `effect` that appears in place of its `impact_effect`, and a
+  `detonation_effect` to use in place of its own. A material listed with no effect
+  leaves no mark.
+- **A melee.** The `globals` tag has `materials`: for each one listed, the
+  `melee_hit_effect` that appears in place of the usual one.
+
+An effect brings its own sound, so these name effects where Halo names an effect and
+a sound.
+
+The trooper's steps ring on metal, its bullets spark off it, and a melee clanks on it.
+The crate is wood, and doors are thick metal. In the [room](levels.md), the top of the
+platform and the low wall are thick metal, and the window is glass.
 
 ### Melee
 

@@ -55,6 +55,9 @@ public sealed class StructureGrid
     private readonly short[] _surface;
     private readonly bool[] _isSeeThrough;
 
+    // What each of the level model's materials is made of.
+    private readonly MaterialType[] _materials;
+
     private StructureGrid(StructureTag structure)
     {
         _vertices = structure.Vertices.ToArray();
@@ -74,6 +77,9 @@ public sealed class StructureGrid
         }
 
         (_surface, _isSeeThrough, Surfaces) = FindSurfaces(structure, _vertices, _triangles);
+        _materials = structure.Model is { Slot.State: TagState.Loaded, Tag: ModelTag model }
+            ? [.. model.Materials.Select(material => material.MaterialType)]
+            : [];
 
         // A little room all round, so that a triangle lying on the edge is inside.
         (_low, _high) = (low - new Vector3(0.01f), high + new Vector3(0.01f));
@@ -146,6 +152,12 @@ public sealed class StructureGrid
 
     /// <summary>The breakable piece a triangle is part of, or -1.</summary>
     public int FindSurface(int triangle) => _surface[triangle];
+
+    /// <summary>What a triangle is made of: the material type of the level model's material it was given.</summary>
+    public MaterialType FindMaterial(int triangle) =>
+        (uint)triangle < (uint)_triangles.Length && (uint)_triangles[triangle].Material < (uint)_materials.Length
+            ? _materials[_triangles[triangle].Material]
+            : MaterialFinder.Default;
 
     /// <summary>The corners of a triangle, counter-clockwise seen from its front.</summary>
     public (Vector3 A, Vector3 B, Vector3 C) GetCorners(int triangle) =>

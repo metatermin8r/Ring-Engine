@@ -130,7 +130,19 @@ $recipes = @(
         @{ Gain = 0.3; Decay = 0.025; LowPass = 4000; HighPass = 900 }) },
     @{ File = 'weapons/coil/overheat'; Seconds = 0.80; Versions = 1; Layers = @(
         @{ Gain = 0.9; Decay = 0.280; HighPass = 3200 },
-        @{ Gain = 0.3; Decay = 0.200; Tone = 300; ToneEnd = 140 }) }
+        @{ Gain = 0.3; Decay = 0.200; Tone = 300; ToneEnd = 140 }) },
+
+    # On metal: a step rings, and a shot pings off.
+    @{ File = 'effects/footstep_metal'; Seconds = 0.20; Versions = 4; Layers = @(
+        @{ Gain = 0.8; Decay = 0.012; LowPass = 2500; HighPass = 300 },
+        @{ Gain = 0.5; Decay = 0.045; Tone = 620 },
+        @{ Gain = 0.3; Decay = 0.035; Tone = 1130 },
+        @{ Gain = 0.4; Decay = 0.020; Tone = 140; ToneEnd = 90 }) },
+    @{ File = 'effects/bullet_impact_metal'; Seconds = 0.22; Versions = 3; Layers = @(
+        @{ Gain = 0.9; Decay = 0.006; HighPass = 2000 },
+        @{ Gain = 0.7; Decay = 0.050; Tone = 2300; ToneEnd = 2100 },
+        @{ Gain = 0.4; Decay = 0.040; Tone = 3650 },
+        @{ Gain = 0.3; Decay = 0.015; LowPass = 5000; HighPass = 900 }) }
 )
 
 # Adds up the layers of a recipe. Pitch makes every tone and filter that much higher.

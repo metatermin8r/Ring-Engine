@@ -2,6 +2,7 @@
   "tag": "device_machine",
   "version": 1,
   "model": "objects/machines/door/door.model",
+  "material_type": "thick_metal",
   "shape": "box",
   "size": [2.4, 2.6, 0.2],
   "color": [0.45, 0.5, 0.56],

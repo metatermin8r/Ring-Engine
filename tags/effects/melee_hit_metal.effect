@@ -1,0 +1,19 @@
+{
+  "tag": "effect",
+  "version": 1,
+  "flags": [],
+  "bursts": [
+    {
+      "count": 5,
+      "color": [1, 0.95, 0.75],
+      "end_color": [1, 0.55, 0.15],
+      "size": 0.02,
+      "end_size": 0.004,
+      "speed": 4,
+      "spread": 80,
+      "gravity": 1,
+      "lifetime": 0.25
+    }
+  ],
+  "sound": "sound/effects/footstep_metal.sound"
+}

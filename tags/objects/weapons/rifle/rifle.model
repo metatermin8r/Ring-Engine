@@ -11,6 +11,7 @@
       "emission_color": [0, 0, 0],
       "breakable": false,
       "see_through": false,
+      "material_type": "stone",
       "opacity": 1
     },
     {
@@ -21,6 +22,7 @@
       "emission_color": [0, 0, 0],
       "breakable": false,
       "see_through": false,
+      "material_type": "stone",
       "opacity": 1
     },
     {
@@ -31,6 +33,7 @@
       "emission_color": [0, 0, 0],
       "breakable": false,
       "see_through": false,
+      "material_type": "stone",
       "opacity": 1
     },
     {
@@ -41,6 +44,7 @@
       "emission_color": [0, 0, 0],
       "breakable": false,
       "see_through": false,
+      "material_type": "stone",
       "opacity": 1
     }
   ],

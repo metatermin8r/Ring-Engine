@@ -863,4 +863,28 @@ public sealed class StructureTests : IDisposable
         world.Update();
         Assert.Null(world.Level.Structure);
     }
+
+    // ---- What its surfaces are made of ----
+
+    [Fact]
+    public void TheRoomsSurfaces_AreMadeOfWhatTheirMaterialsSay()
+    {
+        var model = (ModelTag)Structure.Model.Tag!;
+        ReadOnlySpan<StructureTriangle> triangles = Structure.Triangles;
+        var found = new HashSet<MaterialType>();
+        for (int i = 0; i < triangles.Length; i++)
+        {
+            Assert.Equal(model.Materials[triangles[i].Material].MaterialType, Grid.FindMaterial(i));
+            found.Add(Grid.FindMaterial(i));
+        }
+
+        Assert.Equal([MaterialType.Stone, MaterialType.ThickMetal, MaterialType.Glass], found.Order());
+        Assert.Equal(MaterialFinder.Default, Grid.FindMaterial(-1));
+
+        // A line that hits the level says which triangle, and so what it is made of: the floor is concrete.
+        World world = Start();
+        RayHit floor = RayCaster.Cast(world, new Vector3(0, 2, 6), -Vector3.UnitY, 10, RayTarget.Solid, 0, world.Player.Biped)!.Value;
+        Assert.True(floor.IsStructure && floor.Triangle >= 0);
+        Assert.Equal(MaterialType.Stone, MaterialFinder.Find(world, floor));
+    }
 }

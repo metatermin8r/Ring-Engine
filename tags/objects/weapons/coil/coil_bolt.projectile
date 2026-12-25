@@ -19,5 +19,6 @@
   "impact_damage": "objects/weapons/coil/coil_bolt.damage_effect",
   "impact_effect": "effects/bullet_impact.effect",
   "detonation_damage": null,
-  "detonation_effect": null
+  "detonation_effect": null,
+  "material_responses": []
 }

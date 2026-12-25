@@ -24,7 +24,7 @@ the bone arithmetic can change how a level plays out.
 |---|---|
 | `model` | Besides its shape: `nodes`, the bones, each after its parent, and which bones move each vertex. A model with no nodes is rigid, as before. Also `markers`: named places on it. |
 | `animation_graph` | Every clip a character has, and which clip goes in which slot. For each clip, the frames its feet come down on. For each kind of weapon, the two markers that meet when it is held. Halo calls this `model_animations`. |
-| `biped` | Names its `animation_graph`. With none, its model is drawn stiff. Also names its `footsteps`, the effect a step makes. |
+| `biped` | Names its `animation_graph`. With none, its model is drawn stiff. Also names its `footsteps`, the effects a step makes on each kind of surface. |
 | `weapon` | Has a `label`, such as `rifle`, that picks which set of a character's clips goes with it, and a `stow_marker` for where it is carried when not in hand. |
 | `device_machine` | Names its `animation_graph`. Its clip is looked up by how open it is. |
 
@@ -293,10 +293,11 @@ A step is heard when a clip brings a foot down. As in Halo, each clip says on wh
 that is: `left_foot_frame_index` and `right_foot_frame_index`, or -1 for a clip in which
 that foot never lands. They are set by hand, and importing the clips again keeps them.
 
-A `biped` names its `footsteps`, an [effect](sandbox.md). Each time the clip it is
-playing passes a foot frame while it is on the ground, that effect appears under that
-side of the body, with its sound and a little dust. A character with no `footsteps`, or
-clips with no foot frames, makes none.
+A `biped` names its `footsteps`, a `material_effects` tag, as in Halo. Each time the
+clip it is playing passes a foot frame while it is on the ground, the effect that tag
+has for [what is underfoot](sandbox.md#materials) appears under that side of the body,
+with its sound and a little dust. A character with no `footsteps`, or clips with no
+foot frames, makes none.
 
 The simulation only asks which frame the clip is on. It never works out where the foot
 is, so the effect goes a fixed way to the left or right of the biped's middle.
@@ -588,7 +589,8 @@ different skeletons and runs each through the same level.
 - Halo's tag editor shows bitmaps and plays sounds, and has no view of a model. Models
   were looked at in the level editor or the game. Lifeworker's view goes past that.
 - Halo's footsteps go through a tag that picks an effect by what is underfoot: dirt,
-  metal, water. Our surfaces have no materials yet, so a biped names one effect.
+  metal, water. So do ours. Halo's tag has a place for every material. Ours lists the
+  ones that differ and has a default for the rest.
 - Halo's clips also mark a key frame and a frame for a sound. Ours mark only the feet.
 - Halo: Combat Evolved pulls a hand onto the weapon with IK points, and so do we, with
   its two fields. Later games have IK that a clip switches on and off with marked

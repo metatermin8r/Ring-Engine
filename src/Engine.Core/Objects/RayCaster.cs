@@ -9,8 +9,9 @@ namespace Engine.Core.Objects;
 /// <param name="Normal">Which way the surface faces where it was hit.</param>
 /// <param name="IsStructure">True if it was the level's structure that was hit.</param>
 /// <param name="Surface">The breakable piece of the level that was hit, or -1.</param>
+/// <param name="Triangle">The triangle of the level's structure that was hit, or -1. It says what the surface is made of.</param>
 public readonly record struct RayHit(
-    DatumHandle Handle, float Distance, Vector3 Point, Vector3 Normal, bool IsStructure = false, int Surface = -1);
+    DatumHandle Handle, float Distance, Vector3 Point, Vector3 Normal, bool IsStructure = false, int Surface = -1, int Triangle = -1);
 
 public enum RayTarget
 {
@@ -55,7 +56,7 @@ public static class RayCaster
         RayHit? nearest = walls?.Cast(origin, direction, distance, radius, world.Breakables.Broken, target == RayTarget.Sight)
             is var (wallDistance, wallNormal, triangle)
             ? new RayHit(
-                DatumHandle.None, wallDistance, origin + direction * wallDistance, wallNormal, IsStructure: true, walls!.FindSurface(triangle))
+                DatumHandle.None, wallDistance, origin + direction * wallDistance, wallNormal, IsStructure: true, walls!.FindSurface(triangle), triangle)
             : null;
         foreach (DatumHandle handle in world.Objects)
         {

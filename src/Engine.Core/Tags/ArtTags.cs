@@ -255,6 +255,9 @@ public sealed class ModelMaterial : TagStruct
     [TagField("In a level's walls: characters can see through this, though it stops them and their shots.")]
     public bool SeeThrough { get; private set; }
 
+    [TagField("In a level's walls and floors: what the surface is made of, which picks the footsteps on it, the mark a shot leaves and what a melee sounds like. Halo's shaders have the same field. Importing guesses it from the material's name the first time.")]
+    public MaterialType MaterialType { get; private set; } = MaterialType.Stone;
+
     [TagField("How solid a breakable piece looks, where 1 hides what is behind it. It is drawn in the material's color alone.", Min = 0, Max = 1)]
     public float Opacity { get; private set; } = 1;
 

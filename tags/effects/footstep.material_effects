@@ -1,0 +1,50 @@
+{
+  "tag": "material_effects",
+  "version": 1,
+  "effects": [
+    {
+      "type": "walk",
+      "default_effect": "effects/footstep.effect",
+      "materials": [
+        {
+          "material": "hollow_metal",
+          "effect": "effects/footstep_metal.effect"
+        },
+        {
+          "material": "thin_metal",
+          "effect": "effects/footstep_metal.effect"
+        },
+        {
+          "material": "thick_metal",
+          "effect": "effects/footstep_metal.effect"
+        },
+        {
+          "material": "machine",
+          "effect": "effects/footstep_metal.effect"
+        }
+      ]
+    },
+    {
+      "type": "jump_land",
+      "default_effect": "effects/footstep.effect",
+      "materials": [
+        {
+          "material": "hollow_metal",
+          "effect": "effects/footstep_metal.effect"
+        },
+        {
+          "material": "thin_metal",
+          "effect": "effects/footstep_metal.effect"
+        },
+        {
+          "material": "thick_metal",
+          "effect": "effects/footstep_metal.effect"
+        },
+        {
+          "material": "machine",
+          "effect": "effects/footstep_metal.effect"
+        }
+      ]
+    }
+  ]
+}

@@ -109,8 +109,10 @@ public sealed class ProjectileSystem
 
     private void HitAndEnd(ProjectileData projectile, ProjectileTag tag, RayHit surface, Vector3 direction)
     {
+        // What it leaves behind depends on what it hit: found before the damage, which may take a shield down.
         Vector3 point = surface.Point - surface.Normal * tag.Radius;
-        _world.Effects.Create(tag.ImpactEffect.Slot, point, surface.Normal);
+        MaterialType material = MaterialFinder.Find(_world, surface);
+        _world.Effects.Create(tag.FindImpactEffect(material), point, surface.Normal);
         if (tag.ImpactDamage.Tag is DamageEffectTag damage)
         {
             float amount = Damage.Pick(_world, damage, 1) * projectile.DamageScale;
@@ -128,7 +130,7 @@ public sealed class ProjectileSystem
         }
 
         _world.Actors.MakeNoise(tag.ImpactNoise, point, projectile.Owner, isAtSource: false);
-        Detonate(projectile, tag, surface.Normal);
+        Detonate(projectile, tag, surface.Normal, material);
         _world.Objects.Destroy(projectile.Object);
     }
 
@@ -138,7 +140,8 @@ public sealed class ProjectileSystem
         Vector3 along = projectile.Velocity - surface.Normal * into;
         if (into < -1.5f)
         {
-            _world.Effects.Create(tag.ImpactEffect.Slot, surface.Point - surface.Normal * tag.Radius, surface.Normal);
+            _world.Effects.Create(
+                tag.FindImpactEffect(MaterialFinder.Find(_world, surface)), surface.Point - surface.Normal * tag.Radius, surface.Normal);
             _world.Actors.MakeNoise(tag.ImpactNoise, surface.Point, projectile.Owner, isAtSource: false);
         }
 
@@ -148,7 +151,8 @@ public sealed class ProjectileSystem
         projectile.HasBounced = 1;
     }
 
-    private void Detonate(in ProjectileData projectile, ProjectileTag tag, Vector3 normal)
+    /// <param name="material">What it went off against, or null if it went off in the open.</param>
+    private void Detonate(in ProjectileData projectile, ProjectileTag tag, Vector3 normal, MaterialType? material = null)
     {
         Vector3 center = _world.Objects.Get(projectile.Object).Position;
         if (!tag.DetonationDamage.IsNone || !tag.DetonationEffect.IsNone)
@@ -156,7 +160,7 @@ public sealed class ProjectileSystem
             _world.Actors.MakeNoise(tag.DetonationNoise, center, projectile.Owner, isAtSource: false);
         }
 
-        _world.Effects.Create(tag.DetonationEffect.Slot, center, normal);
+        _world.Effects.Create(material is MaterialType against ? tag.FindDetonationEffect(against) : tag.DetonationEffect.Slot, center, normal);
         if (tag.DetonationDamage.Tag is DamageEffectTag damage)
         {
             Damage.Explode(_world, damage, center + normal * 0.05f, projectile.DamageScale, projectile.Owner, projectile.Team);

@@ -24,6 +24,9 @@ public sealed class SceneryTag : Tag, IAppearance
     [TagField("What it looks like. With no model, it is drawn as its simple shape.")]
     public TagReference<ModelTag> Model { get; private set; }
 
+    [TagField("What it is made of, which picks the footsteps on it, the mark a shot leaves and what a melee sounds like.")]
+    public MaterialType MaterialType { get; private set; } = MaterialType.Stone;
+
     [TagField("The simple shape used for collision.")]
     public ObjectShape Shape { get; private set; }
 
@@ -77,6 +80,9 @@ public sealed class CrateTag : Tag, IAppearance
 {
     [TagField("What it looks like. With no model, it is drawn as its simple shape.")]
     public TagReference<ModelTag> Model { get; private set; }
+
+    [TagField("What it is made of, which picks the footsteps on it, the mark a shot leaves and what a melee sounds like.")]
+    public MaterialType MaterialType { get; private set; } = MaterialType.Stone;
 
     [TagField("The simple shape used for collision.")]
     public ObjectShape Shape { get; private set; }

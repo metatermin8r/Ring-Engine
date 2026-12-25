@@ -2,6 +2,7 @@
   "tag": "crate",
   "version": 1,
   "model": "objects/crate/crate.model",
+  "material_type": "wood",
   "shape": "box",
   "size": [1, 1, 1],
   "color": [0.6, 0.6, 0.6],
