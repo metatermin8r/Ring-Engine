@@ -246,6 +246,125 @@ public sealed class BigCharacterTests : IDisposable
         Assert.True(Feet(world, "wide").Z > 6, $"The one with its body's radius is at {Feet(world, "wide")}.");
     }
 
+    // ---- Room overhead ----
+
+    /// <summary>
+    /// A wall along Z with two doorways 3 m wide. The one at z = 0 has a beam across it
+    /// 2.2 m up, which a trooper walks under and a brute, 2.6 m tall, does not fit
+    /// under. The one at z = 14 is open to the sky, unless there is to be only the one.
+    /// </summary>
+    private void AddWallWithALowDoorway(bool onlyTheLowOne = false)
+    {
+        _level.Write("beam.scenery", """{ "tag": "scenery", "version": 1, "size": [1, 1.8, 3] }""");
+        _level.Write("pad.scenery", """{ "tag": "scenery", "version": 1, "size": [30, 1, 40] }""");
+        _level.Write("side.scenery", """{ "tag": "scenery", "version": 1, "size": [1, 4, 18.5] }""");
+        _level.Write("short.scenery", """{ "tag": "scenery", "version": 1, "size": [1, 4, 11] }""");
+        _level.Place("scenery", "pad.scenery", new Vector3(0, -0.5f, 0));
+        _level.Place("scenery", "beam.scenery", new Vector3(0, 3.1f, 0));
+        _level.Place("scenery", "side.scenery", new Vector3(0, 2, -10.75f));
+        if (onlyTheLowOne)
+        {
+            _level.Place("scenery", "side.scenery", new Vector3(0, 2, 10.75f));
+        }
+        else
+        {
+            // From the low doorway to z = 12.5, then the open doorway, then on to the edge of the floor.
+            _level.Place("scenery", "short.scenery", new Vector3(0, 2, 7));
+            _level.Place("scenery", "long.scenery", new Vector3(0, 2, 21.5f));
+        }
+    }
+
+    [Fact]
+    public void ATallOne_GoesRoundADoorwayTooLowForIt_WhileATrooperWalksUnder()
+    {
+        AddWallWithALowDoorway();
+        AddTrooper(new Vector3(-4, 0, -1), "small");
+        AddBrute(new Vector3(-5, 0, 3));
+        Assert.Empty(_level.GeneratePathfinding());
+        World world = Start();
+
+        float smallCrossing = float.NaN;
+        float bigCrossing = float.NaN;
+        Walk(world, "small", new Vector3(4, 0, -1), 900, () =>
+            smallCrossing = MathF.Abs(Feet(world, "small").X) < 0.3f ? Feet(world, "small").Z : smallCrossing);
+        Assert.Equal(WalkState.Arrived, State(world, "small"));
+        Assert.InRange(smallCrossing, -1.5f, 1.5f);
+
+        int big = Walk(world, "brute", new Vector3(5, 0, 3), 1500, () =>
+            bigCrossing = MathF.Abs(Feet(world, "brute").X) < 0.3f ? Feet(world, "brute").Z : bigCrossing);
+        Assert.Equal(WalkState.Arrived, State(world, "brute"));
+        Assert.InRange(bigCrossing, 12.5f + BruteRadius, 15.5f - BruteRadius);
+        Assert.True(big < 600, $"The brute took {big} ticks.");
+    }
+
+    [Fact]
+    public void WithOnlyADoorwayTooLowForIt_ATallOneStopsShortOfIt_AndDoesNotPushAtIt()
+    {
+        AddWallWithALowDoorway(onlyTheLowOne: true);
+        AddTrooper(new Vector3(-10, 0, -10), "small");
+        AddBrute(new Vector3(-8, 0, 5));
+        Assert.Empty(_level.GeneratePathfinding());
+        World world = Start();
+        float furthest = float.MinValue;
+        int ticks = Walk(world, "brute", new Vector3(6, 0, 3), 1500, () => furthest = Math.Max(furthest, Feet(world, "brute").X));
+        Assert.Equal(WalkState.GaveUp, State(world, "brute"));
+        Assert.True(furthest < -0.5f - BruteRadius, $"It got to x = {furthest}.");
+        Assert.True(ticks < 400, $"It took {ticks} ticks to give up.");
+    }
+
+    // ---- Choosing where to fight from ----
+
+    /// <summary>
+    /// A wall right across the floor with one doorway, too narrow for a brute, and two
+    /// firing positions: a near one through the doorway and a far one on this side.
+    /// Someone on guard goes to the nearest it can use.
+    /// </summary>
+    /// <returns>Which firing position the one on guard chose, counted from 1, and where it ended up.</returns>
+    private (int Position, Vector3 Feet) GuardBesideANarrowDoorway(string variant, float halfHeight)
+    {
+        _level.Write("pad.scenery", """{ "tag": "scenery", "version": 1, "size": [30, 1, 20] }""");
+        _level.Write("half.scenery", """{ "tag": "scenery", "version": 1, "size": [1, 4, 9.4] }""");
+        _level.Place("scenery", "pad.scenery", new Vector3(0, -0.5f, 0));
+        _level.Place("scenery", "half.scenery", new Vector3(0, 2, -5.3f));
+        _level.Place("scenery", "half.scenery", new Vector3(0, 2, 5.3f));
+        AddTrooper(new Vector3(-13, 0, 8), "small");
+        _level.AddSquad("guards", "one", variant, [(new Vector3(-3, halfHeight + 0.02f, 3), 0f)],
+            ("initial_state", SquadState.Guarding), ("attacking_guard", PositionGroups.A));
+        _level.AddFiringPosition("guards", new Vector3(3, 0, 3));
+        _level.AddFiringPosition("guards", new Vector3(-12, 0, -6));
+        Assert.Empty(_level.GeneratePathfinding());
+        World world = Start();
+        for (int i = 0; i < 600; i++)
+        {
+            world.Update();
+        }
+
+        DatumHandle guard = _level.FindHandle(world, "one");
+        Vector3 feet = world.Objects.Get(guard).Position - new Vector3(0, halfHeight, 0);
+        int position = world.State.Actors.Items[world.Objects.Get(guard).Details.Index].Position;
+        _report.WriteLine($"{variant}: chose {position}, and is at {feet}");
+        return (position, feet);
+    }
+
+    [Fact]
+    public void ABigOne_ChoosesAFiringPositionItCanGetTo_NotANearerOneItCannot()
+    {
+        (int position, Vector3 feet) = GuardBesideANarrowDoorway("blind.actor_variant", BruteHalfHeight);
+        Assert.Equal(2, position);
+        Assert.True(Vector3.Distance(feet, new Vector3(-12, 0, -6)) < 1, $"It is at {feet}.");
+    }
+
+    [Fact]
+    public void ATrooper_ChoosesTheNearerOne_ThroughTheDoorway()
+    {
+        _level.Write("small.actor_variant", """
+            { "tag": "actor_variant", "version": 1, "actor_definition": "blind.actor", "unit": "trooper.biped", "flags": ["cannot_use_ranged_weapons"] }
+            """);
+        (int position, Vector3 feet) = GuardBesideANarrowDoorway("small.actor_variant", 0.95f);
+        Assert.Equal(1, position);
+        Assert.True(Vector3.Distance(feet, new Vector3(3, 0, 3)) < 1, $"It is at {feet}.");
+    }
+
     // ---- What is in the way ----
 
     /// <summary>A brute with a crate between it and where it is sent, and a trooper far away so the level is made for troopers.</summary>
@@ -310,6 +429,46 @@ public sealed class BigCharacterTests : IDisposable
         (float moved, float strayed, _) = WalkThroughACrate("smasher", "sized.crate");
         Assert.Equal(goesRound, strayed > 0.6f);
         Assert.Equal(goesRound, moved < 0.3f);
+    }
+
+    /// <summary>A brute sent straight through where a trooper stands.</summary>
+    /// <returns>How far the trooper ended up from where it stood, how high it was thrown, and how far the brute strayed.</returns>
+    private (float Moved, float Thrown, float Strayed) WalkThroughATrooper(string mind)
+    {
+        _level.AddFloor();
+        AddTrooper(new Vector3(0, 0, 0.2f), "small");
+        _level.Place("actors", $"{mind}.actor_variant", new Vector3(-6, BruteHalfHeight + 0.02f, 0), "brute");
+        Assert.Empty(_level.GeneratePathfinding());
+        World world = Start();
+        Vector3 before = Feet(world, "small");
+        (float thrown, float strayed) = (0, 0);
+        Walk(world, "brute", new Vector3(6, 0, 0), 900, () =>
+        {
+            thrown = Math.Max(thrown, Feet(world, "small").Y);
+            strayed = Math.Max(strayed, MathF.Abs(Feet(world, "brute").Z));
+        });
+        Assert.Equal(WalkState.Arrived, State(world, "brute"));
+        float moved = Vector3.Distance(before, Feet(world, "small"));
+        _report.WriteLine($"{mind}: the trooper went {moved:F2} m and {thrown:F2} m up, and the brute strayed {strayed:F2} m");
+        Assert.False(world.Bipeds.Get(_level.FindHandle(world, "small")).IsDead);
+        return (moved, thrown, strayed);
+    }
+
+    [Fact]
+    public void SomeoneOfASizeItSmashes_IsKnockedOffTheirFeet_AndAside()
+    {
+        (float moved, float thrown, float strayed) = WalkThroughATrooper("smasher");
+        Assert.True(strayed < 0.4f, $"It strayed {strayed} m.");
+        Assert.True(moved > 1, $"The trooper went only {moved} m.");
+        Assert.True(thrown > 0.05f, $"The trooper only got {thrown} m off the ground.");
+    }
+
+    [Fact]
+    public void WithNoRuleForIt_ABigOneGoesRoundSomeoneInItsWay()
+    {
+        (float moved, float thrown, float strayed) = WalkThroughATrooper("blind");
+        Assert.True(moved < 0.3f && thrown < 0.05f, $"The trooper went {moved} m and {thrown} m up.");
+        Assert.True(strayed > 0.6f, $"It strayed only {strayed} m.");
     }
 
     /// <summary>

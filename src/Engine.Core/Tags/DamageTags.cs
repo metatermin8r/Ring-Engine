@@ -505,6 +505,12 @@ public sealed class GlobalsTag : Tag
     [TagField("A body is only cleared away while every player is further from it than this. 0 for however near they are.", Unit = "m", Min = 0, Max = 10_000)]
     public float BodyGarbageDistance { get; private set; } = 20;
 
+    [TagField("How far above someone's feet the top of a crate is that they pull themselves up onto as a crate of middling height: at least the first, and less than the second. Halo 2 keeps such a range for each class of height.", Unit = "m", Min = 0, Max = 100)]
+    public TagBounds HoistCrouch { get; private set; } = new(0.9f, 1.5f);
+
+    [TagField("The same, for a tall crate.", Unit = "m", Min = 0, Max = 100)]
+    public TagBounds HoistStand { get; private set; } = new(1.5f, 2.4f);
+
     [TagField("A fall onto the ground from the first of these heights starts to hurt, and from the second hurts as much as it can. 0 and 0 for falls that never hurt.", Unit = "m", Min = 0, Max = 10_000)]
     public TagBounds HarmfulFallingDistance { get; private set; }
 

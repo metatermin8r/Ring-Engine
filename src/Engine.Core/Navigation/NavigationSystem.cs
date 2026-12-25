@@ -78,6 +78,19 @@ public sealed class NavigationSystem
     /// <summary>Half the width of whoever the level's navmesh was made to fit. Anyone wider is too big for it.</summary>
     private float _meshRadius;
 
+    /// <summary>The height of whoever it was made to fit. Anyone taller may not fit under everything it leads under.</summary>
+    private float _meshHeight;
+
+    /// <summary>
+    /// Where each kind of crate in the level can be vaulted, mounted and hoisted onto: the
+    /// markers for that on its model. Worked out from the tags when the level is taken up,
+    /// and only looked up after.
+    /// </summary>
+    private readonly Dictionary<Tag, CrateHints> _crateHints = [];
+
+    /// <summary>The markers on a crate's model that say what someone on foot can do there, each measured from the crate's middle.</summary>
+    private sealed record CrateHints(Vector3[] Vault, Vector3[] Mount, Vector3[] HoistCrouch, Vector3[] HoistStand);
+
     internal NavigationSystem(World world) => _world = world;
 
     /// <summary>The level's navmesh, or null if it has none.</summary>
@@ -235,6 +248,7 @@ public sealed class NavigationSystem
     /// <summary>Call when the world switches to a different level, or a new version of the same one.</summary>
     internal void UseLevel()
     {
+        FindCrateHints();
         Navmesh? mesh = _world.Level.Scenario.Navmesh.Tag?.Mesh;
         if (mesh == _finder?.Navmesh)
         {
@@ -244,6 +258,7 @@ public sealed class NavigationSystem
         _finder = mesh is null ? null : new PathFinder(mesh);
         _lifts = mesh is null ? [] : mesh.FindLifts();
         _meshRadius = mesh is null ? 0 : _world.Level.Scenario.Navmesh.Tag!.Radius;
+        _meshHeight = mesh is null ? 0 : _world.Level.Scenario.Navmesh.Tag!.Height;
         foreach (ref WalkData walk in Walks)
         {
             // Paths on the old mesh may lead through something that was not there before.
@@ -577,7 +592,9 @@ public sealed class NavigationSystem
         Habits habits = FindHabits(biped, tag);
         if (_world.Tick >= walk.NextSearch && biped.IsOnGround != 0 && visited < SearchLimit)
         {
-            if (!Search(finder, ref walk, feet, under, (tag.Flags & BipedFlags.CannotUseSwitches) == 0 ? tag.Size.Y / 2 : 0, extra: habits.Extra))
+            if (!Search(
+                finder, ref walk, feet, under, (tag.Flags & BipedFlags.CannotUseSwitches) == 0 ? tag.Size.Y / 2 : 0, habits: habits,
+                walker: biped.Object))
             {
                 Finish(ref walk, ref biped, WalkState.GaveUp);
                 return;
@@ -660,15 +677,28 @@ public sealed class NavigationSystem
         float speed = tag.RunSpeed * (stops ? Math.Clamp(distance / 0.8f, 0.25f, 1) : 1);
         if (habits.Smash != AiSize.Default)
         {
-            Smash(tag, feet, Flat(to) / distance, speed, habits.Smash);
+            Smash(biped.Object, tag, feet, Flat(to) / distance, speed, habits.Smash);
+        }
+
+        if (habits.Vaults && biped.IsOnGround != 0)
+        {
+            Vault(ref biped, tag, feet, Flat(to) / distance);
         }
 
         Vector3 direction = Avoid(finder, biped, tag, feet, Flat(to) / distance, speed, distance, habits, out bool isCrateAhead);
         Steer(ref biped, tag, direction, speed, walk.KeepsFacing != 0);
-        if (walk.IsStuck != 0 && isCrateAhead && biped.IsOnGround != 0)
+        if (walk.IsStuck != 0 && biped.IsOnGround != 0)
         {
-            biped.Buttons |= PlayerButtons.Jump;
-            walk.IsStuck = 0;
+            // With nowhere else to go: up onto a crate that is marked for it, and failing that onto any it can jump.
+            if (Climb(ref biped, tag, feet, Flat(to) / distance, habits.Flags))
+            {
+                walk.IsStuck = 0;
+            }
+            else if (isCrateAhead)
+            {
+                biped.Buttons |= PlayerButtons.Jump;
+                walk.IsStuck = 0;
+            }
         }
     }
 
@@ -676,11 +706,13 @@ public sealed class NavigationSystem
     /// <param name="under">The lift it is standing on, if it is on one.</param>
     /// <param name="halfHeight">Half the height of someone on foot, who may go and use a switch. 0 for a driver, who may not.</param>
     /// <param name="isDriver">True for a vehicle's driver, who takes no lifts.</param>
-    /// <param name="extra">How much wider than the navmesh was made for whoever this is for is, on each side. 0 for someone who fits it.</param>
+    /// <param name="habits">What is particular to whoever this is for, if they are on foot.</param>
+    /// <param name="walker">Whoever this is for, if they are on foot.</param>
     private bool Search(
         PathFinder finder, ref WalkData walk, Vector3 feet, DatumHandle under = default, float halfHeight = 0, bool isDriver = false,
-        float extra = 0)
+        Habits habits = default, DatumHandle walker = default)
     {
+        float extra = habits.Extra;
         (walk.Errand, walk.ErrandDoor) = (DatumHandle.None, DatumHandle.None);
         CloseLifts(finder, canUse: halfHeight > 0, isDriver);
 
@@ -706,7 +738,7 @@ public sealed class NavigationSystem
         }
 
         int first = isOnLift ? 1 : 0;
-        FoundPath path = finder.Find(piece, start, goalPiece, goal, _found.AsSpan(first));
+        FoundPath path = FindUnderRoom(finder, piece, start, goalPiece, goal, first, habits, walker);
         _found[0] = isOnLift ? new PathCorner(start, false) : _found[0];
         path = path with { CornerCount = path.CornerCount + first };
 
@@ -728,6 +760,17 @@ public sealed class NavigationSystem
             }
         }
 
+        // Where the way still leads under something too low, after trying to go round, it stops short of it.
+        if (habits.Tall > 0 && walk.Errand.IsNone && FindLowPlace(start, path.CornerCount, habits.Tall, walker, out int leg, out Vector3 low))
+        {
+            Vector3 legStart = leg == 0 ? start : _found[leg - 1].Position;
+            Vector3 back = low - legStart;
+            float room = Math.Max(back.Length() - _meshRadius - extra - StopShort, 0);
+            _found[leg] = new PathCorner(back.LengthSquared() > 1e-6f ? legStart + Vector3.Normalize(back) * room : legStart, false);
+            path = new FoundPath(leg + 1, PathEnd.Nearest, path.Length);
+        }
+
+        finder.SetBlocks(_blocks.AsSpan(0, _blockCount));
         if (extra > 0)
         {
             Widen(finder, start, path.CornerCount, extra);
@@ -768,8 +811,17 @@ public sealed class NavigationSystem
     /// What is particular to whoever is walking: how much wider than the navmesh was made
     /// for it is, on each side, and the sizes of thing its actor ignores, knocks aside and jumps.
     /// </summary>
-    private readonly record struct Habits(float Extra, AiSize Ignore, AiSize Smash, AiSize LeapMin, AiSize LeapMax)
+    /// <param name="Tall">How tall it is, if that is taller than the navmesh was made for. Otherwise 0.</param>
+    /// <param name="Flags">Its actor's habits, for the ones about crates that are marked.</param>
+    private readonly record struct Habits(
+        float Extra, AiSize Ignore, AiSize Smash, AiSize LeapMin, AiSize LeapMax, float Tall = 0, ActorFlags Flags = ActorFlags.None)
     {
+        /// <summary>True if it jumps over crates that have a vault marker.</summary>
+        public bool Vaults => (Flags & ActorFlags.VaultCrouch) != 0;
+
+        /// <summary>True for someone the navmesh was not made to fit, who may have no way to a place that others do.</summary>
+        public bool IsBig => Extra > 0 || Tall > 0;
+
         /// <summary>True if it jumps onto a crate of this size that is in its way. With neither size set, it jumps onto any.</summary>
         public bool Leaps(AiSize size) =>
             (LeapMin == AiSize.Default && LeapMax == AiSize.Default)
@@ -789,7 +841,308 @@ public sealed class NavigationSystem
             mind?.ObstacleIgnoreSize ?? AiSize.Default,
             mind?.ObstacleSmashableSize ?? AiSize.Default,
             mind?.ObstacleLeapMinSize ?? AiSize.Default,
-            mind?.ObstacleLeapMaxSize ?? AiSize.Default);
+            mind?.ObstacleLeapMaxSize ?? AiSize.Default,
+            _meshHeight > 0 && tag.Size.Y > _meshHeight + LeastExtra ? tag.Size.Y : 0,
+            mind?.Flags ?? ActorFlags.None);
+    }
+
+    // ---- Room overhead ----
+
+    /// <summary>How many times a way is found again, going round a place too low for whoever it is for, before it stops short there.</summary>
+    private const int LowTries = 3;
+
+    /// <summary>How far either side of a place found too low the next try keeps away from.</summary>
+    private const float LowWidth = 2;
+
+    /// <summary>How far short of a place too low for it someone stops, besides their own half-width.</summary>
+    private const float StopShort = 0.3f;
+
+    /// <summary>
+    /// Finds a way for someone on foot, into the list of corners from a given place in
+    /// it. For someone taller than the navmesh was made for, the way is then checked
+    /// for room overhead. Where there is not enough, that place is shut to the search,
+    /// as a door is, and the way is found again, a few times.
+    /// </summary>
+    /// <remarks>
+    /// This is ours. Halo 2 keeps no room for size in its walkable area, overhead or
+    /// to the sides. Nothing is kept from one search to the next, so the answer depends
+    /// only on the level and the state block.
+    /// </remarks>
+    private FoundPath FindUnderRoom(
+        PathFinder finder, long piece, Vector3 start, long goalPiece, Vector3 goal, int first, in Habits habits, DatumHandle walker)
+    {
+        int shut = 0;
+        while (true)
+        {
+            FoundPath path = finder.Find(piece, start, goalPiece, goal, _found.AsSpan(first));
+            if (habits.Tall <= 0 || shut == LowTries || _blockCount + shut == _blocks.Length
+                || !FindLowPlace(start, path.CornerCount + first, habits.Tall, walker, out int leg, out Vector3 low, first))
+            {
+                return path;
+            }
+
+            // The list of what no way may cross has room past its end for these. They last until this search is over.
+            Vector3 along = Flat(_found[leg].Position - (leg == first ? start : _found[leg - 1].Position));
+            along = along.LengthSquared() > 1e-6f ? Vector3.Normalize(along) : Vector3.UnitX;
+            _blocks[_blockCount + shut++] = new PathBlock(
+                new Vector2(low.X, low.Z), new Vector2(-along.Z, along.X), LowWidth, StopShort, low.Y - 1, low.Y + 1);
+            finder.SetBlocks(_blocks.AsSpan(0, _blockCount + shut));
+        }
+    }
+
+    /// <summary>
+    /// Looks along the corners of a way just found for somewhere too low for someone
+    /// this tall. Balls as wide as the navmesh's walker are swept along each straight
+    /// stretch, in the space between that walker's height and this one's. Only what
+    /// never moves counts: scenery and the level's own walls.
+    /// </summary>
+    /// <param name="from">Where the way starts.</param>
+    /// <param name="count">How many corners it has.</param>
+    /// <param name="leg">The corner that the stretch with the low place leads to.</param>
+    /// <param name="low">Where on the ground along that stretch it gets too low.</param>
+    /// <param name="first">The first corner to look from. The ones before it are not part of this way.</param>
+    private bool FindLowPlace(Vector3 from, int count, float tall, DatumHandle walker, out int leg, out Vector3 low, int first = 0)
+    {
+        // The highest ball just reaches the top of their head, and the lowest sits on the height the navmesh was made for.
+        float radius = Math.Min(_meshRadius, tall / 4) * 0.9f;
+        float highest = tall - radius;
+        float lowest = Math.Min(highest, _meshHeight + radius);
+        int balls = Math.Clamp((int)MathF.Ceiling((tall - _meshHeight) / (2 * radius)), 1, 3);
+        Vector3 before = from;
+        for (leg = first; leg < count; leg++)
+        {
+            Vector3 to = _found[leg].Position;
+            Vector3 step = to - before;
+            float distance = step.Length();
+            bool isLanding = leg > first && (_found[leg - 1].IsJump || _found[leg - 1].Lift >= 0);
+            if (!isLanding && distance > 0.01f)
+            {
+                float nearest = float.MaxValue;
+                for (int i = 0; i < balls; i++)
+                {
+                    float height = balls == 1 ? highest : highest - (highest - lowest) * i / (balls - 1);
+                    if (RayCaster.Cast(_world, before + new Vector3(0, height, 0), step / distance, distance, RayTarget.Scenery, radius, ignore: walker)
+                        is RayHit hit)
+                    {
+                        nearest = Math.Min(nearest, hit.Distance);
+                    }
+                }
+
+                if (nearest < float.MaxValue)
+                {
+                    low = before + step / distance * nearest;
+                    return true;
+                }
+            }
+
+            before = to;
+        }
+
+        low = default;
+        return false;
+    }
+
+    /// <summary>
+    /// True if someone could walk to a place from where they stand. Anyone the navmesh
+    /// was made to fit can, as far as this knows, and it costs nothing to ask. For
+    /// someone too wide or too tall for it, the way is found, and it has to get there.
+    /// </summary>
+    internal bool CanWalkTo(DatumHandle biped, Vector3 place)
+    {
+        if (_finder is null || !_world.Objects.Exists(biped) || _world.Objects.GetDefinition(biped) is not BipedTag tag)
+        {
+            return true;
+        }
+
+        BipedData body = _world.Bipeds.Get(biped);
+        Habits habits = FindHabits(body, tag);
+        Vector3 feet = _world.Objects.Get(biped).Position - new Vector3(0, tag.Size.Y / 2, 0);
+        if (!habits.IsBig || body.IsSeated || tag.Flies
+            || !_finder.TryFindNearest(place, new Vector3(0.5f, 1, 0.5f), out long goalPiece, out Vector3 goal)
+            || !_finder.TryFindNearest(feet, new Vector3(1.5f, 3, 1.5f), out long piece, out Vector3 start))
+        {
+            return true;
+        }
+
+        _blockCount = _world.Devices.ListPathBlocks(_blocks, BlockMargin, _blockOwners);
+        _finder.SetBlocks(_blocks.AsSpan(0, _blockCount));
+        CloseLifts(_finder, canUse: (tag.Flags & BipedFlags.CannotUseSwitches) == 0, isDriver: false);
+        _finder.SetNarrowest(habits.Extra > 0 ? 2 * habits.Extra - NavmeshSource.FindCellSize(_meshRadius) : 0);
+        FoundPath path = FindUnderRoom(_finder, piece, start, goalPiece, goal, 0, habits, biped);
+        bool isLow = habits.Tall > 0 && FindLowPlace(start, path.CornerCount, habits.Tall, biped, out _, out _);
+        _finder.SetBlocks(_blocks.AsSpan(0, _blockCount));
+        return path.Reaches && !isLow;
+    }
+
+    // ---- Vaulting ----
+
+    /// <summary>How far to one side of a vault marker the line someone is walking may pass and still be a vault there.</summary>
+    private const float VaultAside = 0.5f;
+
+    /// <summary>How much higher than the crate a vault has to be able to go.</summary>
+    private const float VaultClearance = 0.15f;
+
+    /// <summary>Lists what can be done at each kind of crate in the level, from the markers on its model.</summary>
+    private void FindCrateHints()
+    {
+        _crateHints.Clear();
+        foreach (CratePaletteEntry entry in _world.Level.Scenario.CratePalette)
+        {
+            if (entry.Crate.Tag is not CrateTag crate || _crateHints.ContainsKey(crate)
+                || crate.Model.Tag is not ModelTag model || model.FindDataProblem() is not null)
+            {
+                continue;
+            }
+
+            var hints = new CrateHints(
+                Find(ModelTag.VaultMarker), Find(ModelTag.MountMarker), Find(ModelTag.HoistCrouchMarker), Find(ModelTag.HoistStandMarker));
+            if (hints.Vault.Length + hints.Mount.Length + hints.HoistCrouch.Length + hints.HoistStand.Length > 0)
+            {
+                _crateHints.Add(crate, hints);
+            }
+
+            Vector3[] Find(string name) =>
+                [.. Enumerable.Range(0, model.Markers.Count).Where(i => model.Markers[i].Name == name)
+                    .Select(i => Rendering.Poser.FindRestMarker(model, i).Translation)];
+        }
+    }
+
+    /// <summary>
+    /// True if a crate ahead can be vaulted by someone walking a line: it has a vault
+    /// marker that the line passes, and its top is higher than a step and lower than
+    /// they can jump.
+    /// </summary>
+    /// <param name="wanted">The way they are walking, level and 1 long.</param>
+    /// <param name="gap">How far it is from their front to the crate's near side, along the line.</param>
+    /// <param name="top">How far above their feet the crate's top is.</param>
+    private bool CanVault(in Obstacle other, BipedTag tag, Vector3 feet, Vector3 wanted, out float gap, out float top)
+    {
+        (gap, top) = (0, 0);
+        return other.Hints is { Vault.Length: > 0 } hints && FindCrateAhead(other, tag, feet, wanted, out gap, out top)
+            && top > tag.StepHeight && top <= tag.JumpHeight - VaultClearance && PassesMarker(other, hints.Vault, feet, wanted);
+    }
+
+    /// <summary>Measures a crate that is ahead of someone walking a line. False if it is behind them, or too far off to matter.</summary>
+    /// <param name="gap">How far it is from their front to the crate's near side, along the line.</param>
+    /// <param name="top">How far above their feet the crate's top is.</param>
+    private bool FindCrateAhead(in Obstacle other, BipedTag tag, Vector3 feet, Vector3 wanted, out float gap, out float top)
+    {
+        float along = Vector3.Dot(Flat(other.Position - feet), wanted);
+        top = other.Position.Y + other.HalfHeight - feet.Y;
+        gap = 0;
+        if (along <= 0 || along > LookAround + other.Radius)
+        {
+            return false;
+        }
+
+        // How far the crate reaches towards them from its middle, turned as it is.
+        Vector3 size = ((IAppearance)_world.Objects.GetDefinition(other.Handle)).Size / 2;
+        float reach = MathF.Abs(Vector3.Dot(Vector3.Transform(Vector3.UnitX, other.Rotation), wanted)) * size.X
+            + MathF.Abs(Vector3.Dot(Vector3.Transform(Vector3.UnitY, other.Rotation), wanted)) * size.Y
+            + MathF.Abs(Vector3.Dot(Vector3.Transform(Vector3.UnitZ, other.Rotation), wanted)) * size.Z;
+        gap = along - reach - tag.Radius;
+        return true;
+    }
+
+    /// <summary>True if the line someone is walking passes one of a crate's markers, ahead of them.</summary>
+    private static bool PassesMarker(in Obstacle other, Vector3[] markers, Vector3 feet, Vector3 wanted)
+    {
+        var right = new Vector3(-wanted.Z, 0, wanted.X);
+        foreach (Vector3 marker in markers)
+        {
+            Vector3 to = Flat(other.Position + Vector3.Transform(marker, other.Rotation) - feet);
+            if (Vector3.Dot(to, wanted) > 0 && MathF.Abs(Vector3.Dot(to, right)) <= VaultAside)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>How near a crate someone has to be, front to side, to get up onto it.</summary>
+    private const float ClimbReach = 0.3f;
+
+    /// <summary>How much higher than the crate's top a hoist throws them, and how fast it carries them onto it.</summary>
+    private const float HoistClearance = 0.25f;
+    private const float HoistSpeed = 1.5f;
+
+    /// <summary>
+    /// Gets someone who is stuck up onto the crate in front of them, if the crate is
+    /// marked for it and their actor does it. These are Halo 2's last resorts: mount,
+    /// which is a jump onto a crate low enough to jump onto, and hoist, which is for
+    /// one too tall for that. Which hoist marker serves goes by the crate's height,
+    /// against the two ranges in the globals. A hoist throws them just high enough,
+    /// since nobody can climb: how is ours.
+    /// </summary>
+    /// <returns>True if they went.</returns>
+    private bool Climb(ref BipedData biped, BipedTag tag, Vector3 feet, Vector3 wanted, ActorFlags flags)
+    {
+        if ((flags & (ActorFlags.MountCrouch | ActorFlags.HoistCrouch | ActorFlags.HoistStand)) == 0)
+        {
+            return false;
+        }
+
+        GlobalsTag globals = _world.Level.Globals;
+        for (int i = 0; i < _obstacleCount; i++)
+        {
+            ref readonly Obstacle other = ref _obstacles[i];
+            if (other.Hints is not CrateHints hints || !FindCrateAhead(other, tag, feet, wanted, out float gap, out float top) || gap > ClimbReach)
+            {
+                continue;
+            }
+
+            if ((flags & ActorFlags.MountCrouch) != 0 && top > tag.StepHeight && top <= tag.JumpHeight - VaultClearance
+                && PassesMarker(other, hints.Mount, feet, wanted))
+            {
+                biped.Buttons |= PlayerButtons.Jump;
+                _world.Bipeds.PlayOver(biped.Object, AnimationAction.Mount);
+                return true;
+            }
+
+            bool isCrouch = (flags & ActorFlags.HoistCrouch) != 0 && top >= globals.HoistCrouch.Min && top < globals.HoistCrouch.Max
+                && PassesMarker(other, hints.HoistCrouch, feet, wanted);
+            bool isStand = (flags & ActorFlags.HoistStand) != 0 && top >= globals.HoistStand.Min && top < globals.HoistStand.Max
+                && PassesMarker(other, hints.HoistStand, feet, wanted);
+            if (isCrouch || isStand)
+            {
+                float up = MathF.Sqrt(2 * _world.Level.Physics.Gravity * (top + HoistClearance));
+                _world.Bipeds.Launch(biped.Object, wanted * HoistSpeed + new Vector3(0, up, 0));
+                _world.Bipeds.PlayOver(biped.Object, isCrouch ? AnimationAction.HoistCrouch : AnimationAction.HoistStand);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Jumps over a crate ahead that has a vault marker, as in Halo 2: nothing is
+    /// planned for it, and whoever does it did not steer round. It jumps as late as
+    /// still clears the crate's near side, and plays its vault clip if its character
+    /// has one. It works the jump button, so it does nothing a player could not.
+    /// </summary>
+    private void Vault(ref BipedData biped, BipedTag tag, Vector3 feet, Vector3 wanted)
+    {
+        float gravity = _world.Level.Physics.Gravity;
+        float fast = Flat(biped.Velocity).Length();
+        for (int i = 0; i < _obstacleCount; i++)
+        {
+            if (!CanVault(_obstacles[i], tag, feet, wanted, out float gap, out float top))
+            {
+                continue;
+            }
+
+            // How long after leaving the ground it is as high as the crate, with a little to spare.
+            float up = MathF.Sqrt(2 * gravity * tag.JumpHeight);
+            float rise = (up - MathF.Sqrt(Math.Max(up * up - 2 * gravity * (top + VaultClearance), 0))) / Math.Max(gravity, 0.01f);
+            if (gap <= fast * (rise + Tick) || gap <= 0.05f)
+            {
+                biped.Buttons |= PlayerButtons.Jump;
+                _world.Bipeds.PlayOver(biped.Object, AnimationAction.Vault);
+                return;
+            }
+        }
     }
 
     /// <summary>
@@ -859,14 +1212,18 @@ public sealed class NavigationSystem
     /// <summary>How fast it goes upwards as well, which gets it off the ground and out of the way.</summary>
     private const float SmashLift = 2;
 
+    /// <summary>True for what can be knocked aside: a crate, or someone on foot.</summary>
+    private static bool Smashes(in Obstacle other) => other.IsCrate || other.IsBiped;
+
     /// <summary>
     /// Knocks aside the crates someone walks into that their actor says they smash, as
     /// a Hunter does in Halo 2: nothing is planned or steered for them, and it happens
     /// on contact. The crate is sent ahead and to whichever side of them it is on.
-    /// How hard is ours.
+    /// Anyone on foot of such a size goes the same way, friend or enemy, thrown off
+    /// their feet as a jump would throw them. That, and how hard, is ours.
     /// </summary>
     /// <param name="wanted">The way they are walking, level and 1 long.</param>
-    private void Smash(BipedTag tag, Vector3 feet, Vector3 wanted, float speed, AiSize smash)
+    private void Smash(DatumHandle walker, BipedTag tag, Vector3 feet, Vector3 wanted, float speed, AiSize smash)
     {
         var right = new Vector3(-wanted.Z, 0, wanted.X);
         for (int i = 0; i < _obstacleCount; i++)
@@ -874,7 +1231,7 @@ public sealed class NavigationSystem
             ref readonly Obstacle other = ref _obstacles[i];
             Vector3 to = other.Position - feet;
             Vector3 flat = Flat(to);
-            if (!other.IsCrate || !AiSizes.IsAtMost(other.Size, smash)
+            if (!Smashes(other) || other.Handle == walker || !AiSizes.IsAtMost(other.Size, smash)
                 || flat.Length() - tag.Radius - other.Radius > SmashReach || Vector3.Dot(flat, wanted) <= 0
                 || to.Y - other.HalfHeight > tag.Size.Y || to.Y + other.HalfHeight < 0)
             {
@@ -883,11 +1240,23 @@ public sealed class NavigationSystem
 
             Vector3 away = Vector3.Normalize(wanted + right * (Vector3.Dot(flat, right) >= 0 ? 0.7f : -0.7f));
             float fast = Math.Max(speed * SmashSpeed, LeastSmashSpeed);
+            Vector3 knock = away * fast + new Vector3(0, SmashLift, 0);
+            if (other.IsBiped)
+            {
+                BipedData body = _world.Bipeds.Get(other.Handle);
+                if (body.IsOnGround != 0 && !body.IsSeated && Vector3.Dot(body.Velocity, away) < fast / 2)
+                {
+                    _world.Bipeds.Launch(other.Handle, knock);
+                }
+
+                continue;
+            }
+
             (Vector3 velocity, Vector3 spin) = _world.Physics.GetVelocity(other.Handle);
             if (Vector3.Dot(velocity, away) < fast / 2)
             {
                 // Not on its way already: one that was just hit is left to fly.
-                _world.Physics.SetVelocity(other.Handle, away * fast + new Vector3(0, SmashLift, 0), spin);
+                _world.Physics.SetVelocity(other.Handle, knock, spin);
             }
         }
     }
@@ -1649,7 +2018,9 @@ public sealed class NavigationSystem
                 (MathF.Abs(x.Y) + MathF.Abs(y.Y) + MathF.Abs(z.Y)) / 2,
                 isBiped,
                 Size: definition is BipedTag body ? body.AiSize : definition is CrateTag crate ? crate.AiSize : AiSize.Immobile,
-                IsCrate: data.Type == ObjectType.Crate);
+                IsCrate: data.Type == ObjectType.Crate,
+                Rotation: data.Rotation,
+                Hints: data.Type == ObjectType.Crate && _crateHints.TryGetValue(definition, out CrateHints? hints) ? hints : null);
         }
     }
 
@@ -1696,7 +2067,9 @@ public sealed class NavigationSystem
             // is walked straight into, as in Halo 2: the first is shoved along, and the second sent flying.
             if (other.Handle != biped.Object && Flat(to).Length() < LookAround + other.Radius
                 && to.Y + other.HalfHeight > tag.StepHeight && to.Y - other.HalfHeight < tag.Size.Y
-                && !AiSizes.IsAtMost(other.Size, habits.Ignore) && !(other.IsCrate && AiSizes.IsAtMost(other.Size, habits.Smash)))
+                && !AiSizes.IsAtMost(other.Size, habits.Ignore) && !(Smashes(other) && AiSizes.IsAtMost(other.Size, habits.Smash))
+                && !(habits.Vaults && other.Hints is { Vault.Length: > 0 }
+                    && (biped.IsOnGround == 0 || CanVault(other, tag, feet, wanted, out _, out _))))
             {
                 _near[count++] = i;
             }
@@ -1784,5 +2157,5 @@ public sealed class NavigationSystem
     /// <summary>Something to walk around, treated as an upright cylinder.</summary>
     private readonly record struct Obstacle(
         DatumHandle Handle, Vector3 Position, Vector3 Velocity, float Radius, float HalfHeight, bool IsBiped, bool IsVehicle = false,
-        AiSize Size = AiSize.Immobile, bool IsCrate = false);
+        AiSize Size = AiSize.Immobile, bool IsCrate = false, Quaternion Rotation = default, CrateHints? Hints = null);
 }

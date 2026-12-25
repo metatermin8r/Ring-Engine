@@ -557,8 +557,27 @@ internal sealed class Positions
             }
         }
 
+        // Someone too big for the level's walkable area may have no way to the place it likes best, so the way
+        // is found before it is chosen, and the next best tried. Finding a way is slow, so only a few are tried.
+        // For anyone the walkable area was made to fit, asking costs nothing and the answer is yes.
+        for (int tries = 1; best >= 0 && !body.Flies && !_world.Navigation.CanWalkTo(biped.Object, _world.At(positions[best])); tries++)
+        {
+            scores[best] = float.NaN;
+            best = -1;
+            for (int i = 0; i < count && tries < WaysTried; i++)
+            {
+                if (!float.IsNaN(scores[i]) && (best < 0 || scores[i] > scores[best]))
+                {
+                    best = i;
+                }
+            }
+        }
+
         return best;
     }
+
+    /// <summary>How many firing positions someone too big for the walkable area finds the way to, best first, before settling for none.</summary>
+    private const int WaysTried = 3;
 
     /// <summary>How good a firing position is in itself, before the walk there is counted.</summary>
     /// <param name="cover">The positions it may use that its enemy cannot see.</param>

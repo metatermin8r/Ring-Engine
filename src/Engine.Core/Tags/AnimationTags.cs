@@ -37,6 +37,14 @@ public enum AnimationAction
 
     /// <summary>Not played but looked up: one pose for each step from looking straight down to straight up.</summary>
     AimStill,
+
+    /// <summary>Laid over whatever else is playing, once, as it jumps over a crate that has a vault marker.</summary>
+    Vault,
+
+    /// <summary>The same, as it jumps onto a crate that has a mount marker, and as it pulls itself up one of middling height, or a tall one.</summary>
+    Mount,
+    HoistCrouch,
+    HoistStand,
 }
 
 /// <summary>How a hit is answered with a clip. The names are Halo's: s-ping, h-ping, s-kill and h-kill.</summary>

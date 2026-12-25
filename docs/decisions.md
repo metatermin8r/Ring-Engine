@@ -296,8 +296,8 @@ bubble shield, wait.
 
 **Big characters.** **Built**: see [navigation](navigation.md#big-characters). One
 walkable area, baked for standard-sized characters, as in Halo 2. Big characters plan
-on it, keep out of gaps they do not fit, and ignore, smash or jump what is in their way
-by its size. What is left: vaulting, which needs markers and a clip.
+on it, keep out of gaps they do not fit and from under what is too low, and ignore,
+smash, jump, vault, mount or hoist onto what is in their way.
 
 **Flying characters.** **Built**. See
 [sandbox](sandbox.md#flying), [navigation](navigation.md#flyers) and

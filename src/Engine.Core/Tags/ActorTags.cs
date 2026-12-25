@@ -49,6 +49,18 @@ public enum ActorFlags
 
     /// <summary>It crouches while it stands on guard with nobody to fight.</summary>
     CrouchWhenGuarding = 1 << 8,
+
+    /// <summary>It jumps over a crate in its way that has a vault marker, where others go round. The name is Halo 2's.</summary>
+    VaultCrouch = 1 << 9,
+
+    /// <summary>With nowhere else to go, it jumps onto a crate in its way that has a mount marker. Halo 2's name, as the next two are.</summary>
+    MountCrouch = 1 << 10,
+
+    /// <summary>With nowhere else to go, it pulls itself up onto a crate of middling height that has a marker for that.</summary>
+    HoistCrouch = 1 << 11,
+
+    /// <summary>The same, onto a tall crate.</summary>
+    HoistStand = 1 << 12,
 }
 
 [Flags]

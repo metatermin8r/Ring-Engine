@@ -181,6 +181,13 @@ hidden is never noticed by sight, and firing or being hit shows them up for a wh
 **How deadly is it?** With the trooper's numbers, one guard usually needs about 10 seconds
 to kill a player who stands still, and 12 to 17 against one who keeps moving.
 
+**Getting past things.** What an actor does about a crate in its way is on its tag: the
+sizes of crate it ignores, knocks aside and jumps onto. With `vault_crouch` it jumps
+over crates that are marked for it, and with `mount_crouch`, `hoist_crouch` and
+`hoist_stand` it gets up onto them when it is stuck. An actor too big for the level's walkable area keeps
+out of gaps it does not fit, and only picks firing positions it has a way to. See
+[big characters](navigation.md#big-characters) and [vaulting](navigation.md#vaulting).
+
 **Flyers.** An actor whose biped [flies](sandbox.md#flying) thinks like any other. What
 differs is how it gets about: it flies straight to firing positions in the air, with no
 navmesh. See [encounters](encounters.md#in-the-air) and

@@ -80,6 +80,8 @@
   "betrayal_kills": 2,
   "body_garbage_time": 30,
   "body_garbage_distance": 20,
+  "hoist_crouch": [0.9, 1.5],
+  "hoist_stand": [1.5, 2.4],
   "harmful_falling_distance": [6, 14],
   "falling_damage": "globals/falling.damage_effect",
   "maximum_falling_distance": 40,

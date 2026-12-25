@@ -1098,9 +1098,61 @@ constitution if it needs it, then delete the entry here.
   - *Big flyers needed no change.* The sweep was already as wide as the flyer. Tests
     were added for one 5 m across. A biped's `radius` stops at 3 m: is 6 m across
     enough for the biggest flyer you have in mind?
-  - *Not built:* vaulting, room overhead, bipeds being knocked aside, and checking that
-    a big character can get to a firing position before it picks it.
+  - *Not built:* bipeds being knocked aside.
   - *No state was added.* The state block and every level's checksum are unchanged.
+- **Review of vaulting, room overhead and firing positions for big characters.** Asked
+  for on 2026-12-24 as "everything not built" from the big characters. Made without
+  asking:
+  - *Vaulting follows Halo 2:* a `hint_vault_crouch` marker on the crate's model, and a
+    `vault_crouch` flag on `actor`. The marker's name is from c20; that characters have
+    such a flag is from community reverse engineering.
+  - *A vault is an ordinary jump,* made with the jump button, with a `vault` clip laid
+    over it. Halo's is a clip that carries the character across. This way it needs no
+    new state and a player could do the same, but a crate too deep is landed on.
+  - *Halo's crouch and stand heights in `globals` are not used.* The biped's
+    `jump_height` decides what can be vaulted.
+  - *The marker's direction is not used,* only where it is. The actor vaults when its
+    line passes within half a meter of one.
+  - *Model tags now reach the simulation,* for a crate's vault markers only. They are
+    read when a level starts. Sound tags were the first to cross over, for their length.
+  - *`vault` is a new clip action,* added after `aim_still` so that no other changes its
+    number.
+  - *Room overhead is checked along the way found, not kept in the walkable area.* Balls
+    are swept between corners above the height the area was made for. A low place is
+    shut to the search 2 m either side and the way found again, three times at most.
+    Two things this gets wrong are in [navigation](navigation.md#big-characters). The
+    other way is to store headroom in the navmesh when it is baked, which means baking
+    every level again. Say if tall characters get stuck in play.
+  - *A big actor finds the way to a firing position before choosing it,* for the best
+    three at most. That is up to three path searches at once, each time such an actor
+    picks a position. Nobody of the usual size pays for it.
+  - *Not built:* a vault marker on any crate in the game.
+  - *No state was added.* The state block and every level's checksum are unchanged.
+- **Review of mounting, hoisting and knocking people aside.** Asked for on 2026-12-24
+  as the rest of what was not built. Made without asking:
+  - *Mounting and hoisting follow Halo 2's markers:* `hint_mount_crouch`,
+    `hint_hoist_crouch` and `hint_hoist_stand`, with a flag of the same name on `actor`
+    for each. The marker names are from c20. That characters have such flags is from
+    community reverse engineering.
+  - *"Last resort" is read as "stuck":* not having moved 30 cm in half a second. That
+    is the rule a stuck walker already jumped onto crates by, and it still does.
+  - *A hoist throws the biped* just high enough to land on the crate, at 1.5 m/s
+    forwards. Halo's is a clip that pulls it up. This is the first thing a walker does
+    that a player could not. It adds no state: the biped is simply in the air.
+  - *Two new fields in `globals`:* `hoist_crouch` and `hoist_stand`, each a range of
+    heights, 0.9 to 1.5 m and 1.5 to 2.4 m. Halo 2 keeps such ranges in its globals; the
+    numbers are ours. Mounting and vaulting go by `jump_height` and have none.
+  - *Three new clip actions:* `mount`, `hoist_crouch` and `hoist_stand`, after `vault`.
+  - *Knocking people aside is ours.* Halo 2 says smashing only of objects. Anyone on
+    foot whose `ai_size` is within an actor's `obstacle_smashable_size` is thrown as a
+    crate is, friend or enemy, the player included, and is not hurt. Should it hurt,
+    as Halo 2's trample may? Should it spare friends?
+  - *Builder draws the markers* with Halo 2's letters and colors while *Paths* is
+    shown. There is no test for it: it is drawing only.
+  - *Not built:* destroying and knocking over what is in the way, the bunker and corner
+    markers, and a marker on any crate in the game.
+  - *The state block is unchanged.* `globals` gained two fields, which no level in the
+    game acts on, so every level's checksum is unchanged.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

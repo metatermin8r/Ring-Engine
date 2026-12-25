@@ -1077,6 +1077,7 @@ public sealed class BuilderInterface
         DrawJumps(lines, view * projection);
         DrawFlightHints(lines, view * projection);
         DrawBreakables(lines, view * projection);
+        DrawCrateHints(lines, view * projection);
         DrawWalks(lines, view * projection);
         DrawSenses(lines, view * projection);
         DrawSpeech(lines, view * projection);
@@ -1404,6 +1405,46 @@ public sealed class BuilderInterface
             }
 
             DrawText(lines, camera, surfaces[i].Middle, color, _editor.World.Breakables.IsBroken(i) ? "broken" : "breakable");
+        }
+    }
+
+    /// <summary>
+    /// While paths are shown, marks where each crate can be vaulted, mounted and hoisted
+    /// onto, with Halo 2's letters and colors: a green V, an orange M and a blue H.
+    /// </summary>
+    private void DrawCrateHints(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        if (!_log.Shows(DebugOverlays.Paths))
+        {
+            return;
+        }
+
+        World world = _editor!.World;
+        foreach (DatumHandle handle in world.Objects)
+        {
+            ObjectData data = world.Objects.Get(handle);
+            if (data.Type != ObjectType.Crate || world.Objects.GetDefinition(handle) is not CrateTag { Model.Tag: ModelTag model }
+                || model.FindDataProblem() is not null)
+            {
+                continue;
+            }
+
+            for (int i = 0; i < model.Markers.Count; i++)
+            {
+                (uint color, string letter) = model.Markers[i].Name switch
+                {
+                    ModelTag.VaultMarker => (0xFF40E040, "V"),
+                    ModelTag.MountMarker => (0xFF30A0FF, "M"),
+                    ModelTag.HoistCrouchMarker or ModelTag.HoistStandMarker => (0xFFFF8040, "H"),
+                    _ => (0u, ""),
+                };
+                if (letter.Length > 0)
+                {
+                    Vector3 place = data.Position + Vector3.Transform(Poser.FindRestMarker(model, i).Translation, data.Rotation);
+                    DrawDot(lines, camera, place, color);
+                    DrawText(lines, camera, place, color, letter);
+                }
+            }
         }
     }
 

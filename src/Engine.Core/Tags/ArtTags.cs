@@ -86,6 +86,18 @@ public sealed class ModelTag : Tag
     /// <summary>The marker on a weapon that goes where it is stowed. With none, its origin goes there.</summary>
     public const string StowMarker = "stow";
 
+    /// <summary>The marker on a crate that says someone on foot can jump over it there. The name is Halo 2's.</summary>
+    public const string VaultMarker = "hint_vault_crouch";
+
+    /// <summary>The marker on a crate that says someone on foot can jump onto it there. Halo 2's name, as the next two are.</summary>
+    public const string MountMarker = "hint_mount_crouch";
+
+    /// <summary>The marker on a crate too tall to jump onto that says someone can pull themselves up it there: for a crate of middling height.</summary>
+    public const string HoistCrouchMarker = "hint_hoist_crouch";
+
+    /// <summary>The same, for a tall crate.</summary>
+    public const string HoistStandMarker = "hint_hoist_stand";
+
     /// <summary>The marker with a name, or -1.</summary>
     public int FindMarker(string name)
     {

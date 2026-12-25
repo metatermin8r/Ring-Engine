@@ -184,11 +184,25 @@ at the doorway. The room they need is half the width of their body, or their act
 **It turns corners wider.** Where its way bends round the end of a wall, the corner is
 moved out by the room it still needs, as far as there is ground.
 
-Both of these are ours. Halo 2 keeps no room for size in its walkable area, and nothing
+**It does not go under what it does not fit under.** A way found for someone taller
+than the walkable area was made for is checked for room overhead, between the corners it
+turns at. Where there is not enough, that place is shut to the search for 2 m either
+side, as a shut door is, and the way is found again, up to three times. If it still
+leads under something too low, it ends short of it, and the walker stops there at once.
+Only what never moves counts: scenery and the level's own walls.
+
+**It only chooses firing positions it has a way to.** Before an actor too wide or too
+tall for the walkable area settles on a [firing position](encounters.md), the way there
+is found. If there is none it takes the next best, up to three, and otherwise stays
+where it is. Finding a way is the slow part of all this, so it is only done for them.
+
+All of these are ours. Halo 2 keeps no room for size in its walkable area, and nothing
 published says how its Hunters stay out of gaps. The width of an edge is only a guess at
 the width of a gap: one that is crossed at a slant can still be tried and not fit, and
-then the walker gives up after 8 seconds like anyone who is blocked. Ceilings are not
-checked at all, so do not send a tall one under a low beam.
+then the walker gives up after 8 seconds like anyone who is blocked. Room overhead is
+checked along the straight line between corners, which over a dip in the ground runs
+higher than a head does. A low beam wider than the search can be sent round in three
+tries stops a tall one that could have walked round its end.
 
 **What it does about things in its way** is its actor's choice, by size, as in Halo 2.
 Crates and bipeds have an `ai_size`. Vehicles and switches are always gone round.
@@ -196,7 +210,7 @@ Crates and bipeds have an `ai_size`. Vehicles and switches are always gone round
 | On the actor | What it does | Default |
 |---|---|---|
 | `obstacle_ignore_size` | Crates and bipeds of this size and smaller are walked straight into, and shoved along as far as its biped's `push_force` can shove them | none |
-| `obstacle_smashable_size` | Crates of this size and smaller are walked straight into, and knocked aside when it touches them | none |
+| `obstacle_smashable_size` | Crates of this size and smaller are walked straight into, and knocked aside when it touches them. So is anyone on foot of such a size, friend or enemy | none |
 | `obstacle_leap_min_size`, `obstacle_leap_max_size` | A crate it is stuck against is jumped onto only if its size is between these. With neither set, any crate it can jump onto | none |
 | `pathfinding_radius` | The room it leaves between its middle and a wall. 0 for half the width of its body | 0 |
 
@@ -206,8 +220,59 @@ or jumped. A crate that is knocked aside goes ahead and to one side at one and a
 times the walker's speed, and at least 4 m/s, and can
 [hurt whoever it hits](sandbox.md#being-run-over). How hard is ours.
 
+Someone on foot who is knocked aside is thrown off their feet the same way, as a jump
+would throw them, and carries on with whatever they were doing when they land. It does
+not hurt them. A biped's `ai_size` is medium unless it says otherwise, so an actor that
+smashes medium things knocks over troopers and the player alike. Knocking people aside
+is ours: Halo 2 says it only of objects.
+
 Only an actor has these rules. A biped walked by a script with no actor goes round
 everything, and is as wide as its body.
+
+## Vaulting
+
+An actor whose tag has the `vault_crouch` flag jumps over a crate in its way, where
+others go round, if the crate says it can be vaulted there. Both halves are Halo 2's.
+
+- **The crate says where.** Its model has a marker called `hint_vault_crouch`, Halo 2's
+  name: a node called `#hint_vault_crouch` in the source file, or one added in
+  Lifeworker. A crate can have several. One with no model, or no such marker, is never
+  vaulted.
+- **Nothing is planned.** The actor does not look for a marker. It vaults when the line
+  it is walking passes within half a meter of one, the crate's top is higher than it
+  can step and at least 15 cm lower than it can jump. Then it does not steer round
+  the crate, runs at it, and jumps as late as still clears the near side.
+- **It is an ordinary jump,** made by working the jump button, so a crate too deep to
+  clear is landed on and walked off. If its character has a `vault`
+  [clip](animation.md) for the weapon it holds, that is laid over the jump.
+
+Halo's heights for the crouch and stand classes, which it keeps in `globals`, are not
+used for a vault: how high the biped can jump decides.
+
+**Mounting and hoisting** are Halo 2's last resorts, for when there is no way round.
+Someone who has been stuck against a crate for half a second gets up onto it, if the
+crate is marked for that and their actor does it.
+
+| Marker on the crate's model | Flag on the actor | The crate's top is | What happens |
+|---|---|---|---|
+| `hint_mount_crouch` | `mount_crouch` | higher than a step, and at least 15 cm lower than it can jump | It jumps onto it, with its `mount` clip laid over |
+| `hint_hoist_crouch` | `hoist_crouch` | within the globals' `hoist_crouch` range, 0.9 to 1.5 m as shipped | It is thrown just high enough to land on it, with its `hoist_crouch` clip laid over |
+| `hint_hoist_stand` | `hoist_stand` | within the globals' `hoist_stand` range, 1.5 to 2.4 m | The same, with its `hoist_stand` clip |
+
+The line it is walking has to pass within half a meter of the marker, as for a vault.
+Once up, it walks on across the top and off the far side. A hoist is the one thing here
+that a player could not do: nobody can climb, so it is thrown. That is ours. Halo's is
+a clip that pulls the character up.
+
+An actor with none of these flags still jumps onto any crate it can when it is stuck,
+unless its leap sizes rule the crate out, as before.
+
+In Builder, with *Paths* shown, each marker on a crate is drawn with Halo 2's letter and
+color: a green V, an orange M and a blue H.
+
+A model's markers were only for drawing until now. A crate's vault markers are read by
+the simulation when a level starts, so importing a crate's model again with its markers
+moved changes what happens in the level, as changing any tag does.
 
 ## Worth knowing
 
@@ -261,9 +326,7 @@ the doorway can still plan a way out.
   or nothing.
 - Walkable areas on things that move, such as a big lift's deck or a dropship's. A lift
   is only ridden from one end to the other.
-- Vaulting, which needs markers on the crate and a clip, and Halo 2's last resorts:
-  destroying, mounting or hoisting onto what is in the way.
-- Trampling that hurts what is stepped on, and knocking bipeds aside.
-- Room overhead. A tall character can be sent under something it does not fit under.
-- Firing positions are not checked for whether a big character can get to them.
+- Halo 2's other last resorts: destroying what is in the way, and knocking it over.
+- Trampling that hurts what is stepped on.
+- The bunker and corner markers, which are for taking cover at a crate.
 - Two troopers that meet head-on at the same jump can block each other until both give up.
