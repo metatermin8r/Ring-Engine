@@ -389,17 +389,5 @@ is left: decals reuse the place least recently used, when there are decals.
 
 ## Lifeworker
 
-Asked for by the developer on 2026-12-21. Neither is Halo's: Guerilla had nothing like
-them. Both go in [tags](tags.md). What each should do is settled; how, below, is only a
-first suggestion.
-
-**Following changes to the folders.** Lifeworker should keep up when tag files are
-added, moved, renamed or deleted while it is open, as it already does when a file's
-contents change. Today the list is read again every second, but a tag that was opened
-stays listed under its old path after its file is gone, and tags that refer to a moved
-tag are left pointing at nothing.
-
-**Dragging tags between folders.** Drag a tag, or a whole folder, onto another folder in
-the browser to move it. Its `.data` file goes with it, and every tag that refers to it is
-changed to the new path, using find-all-references. Tags with unsaved changes are saved
-first, or the move is refused, so nothing on disk is left half-moved.
+Following changes to the folders, and dragging tags between folders, are **built**:
+see [tags](tags.md#moving-tags). Neither is Halo's: Guerilla had nothing like them.

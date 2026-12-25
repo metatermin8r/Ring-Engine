@@ -16,6 +16,8 @@ arms as the player sees them, or a door at any position. See [animation](animati
 
 Lifeworker keeps up with other programs. About once a second it looks for:
 
+- **Tag files moved, renamed or deleted**, such as in a file manager. See
+  [Moving tags](#moving-tags).
 - **Tags saved elsewhere**, such as by Tool or Builder. They are read again.
 - **Source files written again**, such as by Blender. A `model` or an `animation_graph`
   whose source changed is imported again, as Tool would do it.
@@ -80,6 +82,44 @@ To give a level its script, see [RingScript](ringscript.md).
 
 The `model` field of scenery and crates says what they look like. Shape and size are for
 collision, and are drawn only if there is no model.
+
+### Moving tags
+
+A tag refers to another by its path, so a tag cannot just be moved: every tag that
+refers to it has to change too. Lifeworker does that for you.
+
+**Drag a tag, or a whole folder, onto a folder** in the list on the left. Drop it on
+*(the top folder)*, which shows while you drag, to put it in `/tags` itself. Lifeworker
+asks first, and says how many other tags it will change. Then:
+
+- The file moves, and its data file with it. A folder moves with everything in it.
+- Every tag that refers to a moved tag is saved again with the new path.
+- A tag that is open stays open, under its new path. Undo still works in it.
+- A tag with unsaved changes that the move would write is saved first. The question
+  lists them.
+- A folder left empty is removed.
+
+It is all checked before anything is touched. If a file cannot be moved, the ones
+already moved are put back, and nothing is changed.
+
+**Moved or renamed outside Lifeworker**, while it is open, a tag is followed the same
+way: it stays open under its new path, and the tags that refer to it are saved with it.
+Lifeworker knows a move by finding a new file of the same type, size and time of
+writing as one that has gone. So move a file and change it in two steps, not one.
+
+**Deleted outside Lifeworker**, an open tag is closed. If it had unsaved changes it
+stays open instead, and saving it puts it back. Output names the loaded tags that
+still refer to it.
+
+**Scripts.** A level's script names sounds, looping sounds and animation graphs by
+path, in quotes. When one of those moves, the path is changed in the level's copy of
+the script and in the script's source file under `/data`. If another tag could be
+meant by the same words, the script is left alone and Output says so.
+
+A model or an animation graph still knows its source file after a move. **Import
+again** writes to wherever the tag now is.
+
+To rename a tag, rename its file in a file manager with Lifeworker open.
 
 ### Data files
 

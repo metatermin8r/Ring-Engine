@@ -56,6 +56,9 @@ public sealed class TagDocument
         _saved = Slot.Tag;
     }
 
+    /// <summary>Makes it count as not saved, because its file is gone or could not be written.</summary>
+    internal void MarkUnsaved() => _saved = null;
+
     /// <summary>Throws away unsaved changes by going back to the file.</summary>
     internal void Discard() => _library.Reload(Slot);
 
@@ -79,7 +82,7 @@ public sealed class TagDocument
 }
 
 /// <summary>The tags that are open for editing.</summary>
-public sealed class TagWorkspace(TagLibrary library)
+public sealed partial class TagWorkspace(TagLibrary library)
 {
     private readonly List<TagDocument> _documents = [];
 

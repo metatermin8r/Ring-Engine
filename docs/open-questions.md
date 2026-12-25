@@ -1375,6 +1375,35 @@ constitution if it needs it, then delete the entry here.
     shot's response. Its version is 48. Every level's checksum changed and the recorded
     replay was recorded again. Choosing an aim target costs one ray a tick.
 
+- **Review of moving tags in Lifeworker.** Made without the developer, on 2026-12-25.
+  The dragging itself has not been seen on screen. Neither part is Halo's.
+  - *A tag's path can now change while an editor is open.* Everything that refers to
+    a tag holds its slot, so the slot keeps its place in memory and only its path
+    changes. That is why open tags stay open and undo still works. Only
+    `Engine.Core.Tags.Editing` does it (Law 1). Nothing in the simulation can.
+  - *Dragging asks before it moves.* A move writes to every tag that refers to what
+    moved, so a slip of the mouse could change many files.
+  - *Tags with unsaved changes are saved first,* after the question lists them. The
+    design allowed that or refusing.
+  - *A move made outside is known by type, size and time of writing,* not by reading
+    the files. A file moved and changed in one step is taken for one deleted and one
+    added. Two files alike in all three are told apart by name, and if that fails
+    neither is followed.
+  - *Following a move made outside writes files without asking:* the tags that refer
+    to what moved. A tag that another program is writing at that moment is left alone,
+    and so is one with unsaved changes here. Changing branches in git with Lifeworker
+    open may leave it saving tags. They are saved as the branch has them, unless the
+    branch itself has references that point nowhere.
+  - *A deleted tag that is open and unchanged is closed.* The other choice was to keep
+    it open as unsaved.
+  - *Moving a sound, looping sound or animation graph also changes the script source
+    under `/data`,* since the level would not load otherwise and the next import would
+    undo it. It is the only place Lifeworker writes a source file of that kind.
+  - *Only Lifeworker follows moves.* Builder still only reads changed tags again. A
+    level that is running holds tags by path in places, so it was left alone.
+  - *Not built:* renaming from inside Lifeworker, deleting from inside it, and moving
+    several picked tags at once. Renaming a file outside is followed.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

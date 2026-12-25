@@ -185,8 +185,11 @@ public sealed class TagSlot
         Tag = definition.CreateTag();
     }
 
-    /// <summary>For example <c>objects/crate.scenery</c>.</summary>
-    public string Path { get; }
+    /// <summary>
+    /// For example <c>objects/crate.scenery</c>. Only an editor moving the tag's file changes
+    /// this (Law 1). Everything that refers to the tag holds this slot, so it follows.
+    /// </summary>
+    public string Path { get; internal set; }
 
     public TagDefinition Definition { get; }
 

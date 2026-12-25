@@ -16,6 +16,13 @@ public sealed partial class TagLibrary
     private readonly Dictionary<string, TagSlot> _slots = [];
     private readonly Queue<TagSlot> _toLoad = [];
 
+    /// <summary>
+    /// Where tags used to be before their files were moved. A tag read later that still
+    /// names the old place gets the moved tag, and is written with the new place when
+    /// it is saved. See <see cref="Repath"/>.
+    /// </summary>
+    private readonly Dictionary<string, TagSlot> _movedFrom = [];
+
     public TagLibrary(string folder, TagTypes types)
     {
         Folder = System.IO.Path.GetFullPath(folder);
@@ -176,6 +183,128 @@ public sealed partial class TagLibrary
 
     internal bool Exists(string path) => File.Exists(FileName(path));
 
+    // ---- For editors that move tags (Law 1: never the simulation) ----
+
+    /// <summary>Every tag in memory, whether or not it could be read.</summary>
+    internal IReadOnlyCollection<TagSlot> Slots => _slots.Values;
+
+    /// <summary>The tag in memory at a path, or null if nothing has asked for it yet.</summary>
+    internal TagSlot? FindInMemory(string path) => _slots.GetValueOrDefault(path);
+
+    /// <summary>Loads every tag file, so that everything that refers to a tag can be found.</summary>
+    internal void LoadAll()
+    {
+        foreach (string path in ListFiles())
+        {
+            FindSlot(path);
+        }
+
+        LoadWaiting();
+    }
+
+    /// <summary>True if a tag's file, or its data file, has been written or removed since it was read or saved here.</summary>
+    internal bool IsChangedOnDisk(TagSlot slot) => FindStamp(slot.Path) != slot.Stamp;
+
+    /// <summary>Takes the file as it is now for the one a tag was read from, so that it is not read again.</summary>
+    internal void NoteStamp(TagSlot slot) => slot.Stamp = FindStamp(slot.Path);
+
+    /// <summary>True if a tag has a field that refers to any of the given tags.</summary>
+    internal static bool Refers(TagSlot slot, IReadOnlySet<TagSlot> targets)
+    {
+        return slot.State == TagState.Loaded && Search(slot.Definition.Struct, slot.Tag);
+
+        bool Search(TagStructDefinition definition, TagStruct instance)
+        {
+            foreach (TagField field in definition.Fields)
+            {
+                object value = field.Get(instance);
+                if (value is ITagReference { Slot: TagSlot found } && targets.Contains(found))
+                {
+                    return true;
+                }
+
+                if (value is ITagBlock block)
+                {
+                    for (int i = 0; i < block.Count; i++)
+                    {
+                        if (Search(field.Element!, block[i]))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Moves a tag's file, and its data file if it has one, making the folder it goes
+    /// to. If the data cannot follow, the tag is put back, so the two are never parted.
+    /// </summary>
+    /// <exception cref="IOException">It could not be moved. Nothing has changed.</exception>
+    internal void MoveFiles(string from, string to)
+    {
+        (string source, string target) = (FileName(from), FileName(to));
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
+        File.Move(source, target);
+        if (File.Exists(source + DataSuffix))
+        {
+            try
+            {
+                File.Move(source + DataSuffix, target + DataSuffix);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                File.Move(target, source);
+                throw new IOException(exception.Message, exception);
+            }
+        }
+    }
+
+    /// <summary>Removes the folder a tag was in if nothing is left in it, and the folders above for as long as they are empty.</summary>
+    internal void RemoveEmptyFolders(string path)
+    {
+        try
+        {
+            for (string? folder = System.IO.Path.GetDirectoryName(FileName(path));
+                folder is not null && folder.Length > Folder.Length && Directory.Exists(folder)
+                    && !Directory.EnumerateFileSystemEntries(folder).Any();
+                folder = System.IO.Path.GetDirectoryName(folder))
+            {
+                Directory.Delete(folder);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // An empty folder left behind does no harm.
+        }
+    }
+
+    /// <summary>
+    /// Gives a tag in memory a new path, after its file has moved. Everything that
+    /// refers to it holds its slot, so nothing else in memory needs changing. What
+    /// refers to it on disk still names the old path until it is saved again, and
+    /// until then anything read from disk that names the old path gets this tag.
+    /// </summary>
+    /// <returns>A tag that was in memory at the new path and could not be read, which other tags may still hold. Null if there was none.</returns>
+    internal TagSlot? Repath(TagSlot slot, string path)
+    {
+        string old = slot.Path;
+        _slots.Remove(old);
+        _slots.Remove(path, out TagSlot? stale);
+        _movedFrom.Remove(path);
+        slot.Path = path;
+        _slots[path] = slot;
+        _movedFrom[old] = slot;
+        slot.Stamp = FindStamp(path);
+        return stale;
+    }
+
+    /// <summary>Says that a tag which is already in memory is the one that used to be at another path. See <see cref="Repath"/>.</summary>
+    internal void NoteMovedFrom(string old, TagSlot slot) => _movedFrom[old] = slot;
+
     /// <summary>Puts a new version of a tag in its slot. Only <see cref="Editing.TagDocument"/> may call this (Law 1).</summary>
     internal static void Replace(TagSlot slot, Tag tag)
     {
@@ -223,6 +352,17 @@ public sealed partial class TagLibrary
         if (_slots.TryGetValue(path, out TagSlot? slot))
         {
             return slot;
+        }
+
+        if (_movedFrom.TryGetValue(path, out TagSlot? moved))
+        {
+            // Its file moved while an editor was open. A new file at the old place is a different tag.
+            if (!Exists(path) && _slots.GetValueOrDefault(moved.Path) == moved)
+            {
+                return moved;
+            }
+
+            _movedFrom.Remove(path);
         }
 
         if (FindType(path) is not TagDefinition definition)

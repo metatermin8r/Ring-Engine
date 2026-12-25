@@ -16,6 +16,7 @@ public sealed class LifeworkerInterface
     private const string NewTagPopup = "New tag";
     private const string UnsavedPopup = "Unsaved changes";
     private const string FailedPopup = "Something went wrong";
+    private const string MovePopup = "Move tags";
     private const int MaxOutput = 200;
 
     private readonly TagWorkspace _workspace;
@@ -38,6 +39,17 @@ public sealed class LifeworkerInterface
     private string _newPath = "";
     private int _newType;
     private string? _newError;
+
+    /// <summary>The tag or folder being dragged in the browser, and the folder the mouse is over as it is.</summary>
+    private string? _dragged;
+    private string? _dropFolder;
+
+    /// <summary>A move that is waiting for its user to say yes: what goes where, into which folder, and how many other tags it changes.</summary>
+    private List<TagMove>? _moving;
+    private string _movingFrom = "";
+    private string _movingTo = "";
+    private int _movingReferrers;
+    private List<TagDocument> _movingUnsaved = [];
 
     private List<TagIssue>? _issues;
     private string? _referencesTo;
@@ -123,7 +135,14 @@ public sealed class LifeworkerInterface
         if (ImGui.GetTime() - _followedAt > 1)
         {
             _followedAt = ImGui.GetTime();
-            Report(_follower.Follow());
+            List<EditorMessage> followed = _follower.Follow();
+            if (followed.Count > 0)
+            {
+                // Something moved, went or changed, so the list on the left may be out of date.
+                _pathsReadAt = double.MinValue;
+            }
+
+            Report(followed);
         }
 
         Report(Preview.Messages);
@@ -270,7 +289,49 @@ public sealed class LifeworkerInterface
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##filter", "Filter", ref _filter, 256);
         ImGui.Separator();
+
+        // A tag or a folder can be dragged onto a folder to move it there.
+        _dropFolder = null;
+        if (_dragged is not null)
+        {
+            ImGui.Selectable("(the top folder)");
+            NoteDropTarget("");
+        }
+
         DrawFolder([.. _paths.Where(path => path.Contains(_filter, StringComparison.OrdinalIgnoreCase))], "");
+        if (_dragged is not null)
+        {
+            ImGui.SetTooltip(_dropFolder is null ? $"Move {_dragged}: drop it on a folder" : $"Move {_dragged} to {(_dropFolder.Length == 0 ? "the top folder" : _dropFolder)}");
+            if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
+            {
+                if (_dropFolder is not null)
+                {
+                    StartMove(_dragged, _dropFolder);
+                }
+
+                _dragged = null;
+            }
+        }
+    }
+
+    /// <summary>Call after drawing a row. Dragging from it starts a move of what it stands for.</summary>
+    private void NoteDragSource(string path)
+    {
+        if (_dragged is null && ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+        {
+            _dragged = path;
+        }
+    }
+
+    /// <summary>Call after drawing a folder's row. While something is dragged over it, it is where a drop would go.</summary>
+    private void NoteDropTarget(string folder)
+    {
+        if (_dragged is not null && _dragged != folder
+            && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem | ImGuiHoveredFlags.AllowWhenOverlappedByItem))
+        {
+            _dropFolder = folder;
+            ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(ImGuiCol.DragDropTarget));
+        }
     }
 
     /// <param name="paths">Every tag somewhere inside the folder, in order.</param>
@@ -280,7 +341,10 @@ public sealed class LifeworkerInterface
             .Where(path => path.IndexOf('/', folder.Length) >= 0)
             .GroupBy(path => path[folder.Length..path.IndexOf('/', folder.Length)]))
         {
-            if (ImGui.TreeNodeEx(child.Key, ImGuiTreeNodeFlags.DefaultOpen | ImGuiTreeNodeFlags.SpanAvailWidth))
+            bool isOpen = ImGui.TreeNodeEx(child.Key, ImGuiTreeNodeFlags.DefaultOpen | ImGuiTreeNodeFlags.SpanAvailWidth);
+            NoteDragSource(folder + child.Key);
+            NoteDropTarget(folder + child.Key);
+            if (isOpen)
             {
                 DrawFolder([.. child], $"{folder}{child.Key}/");
                 ImGui.TreePop();
@@ -289,10 +353,12 @@ public sealed class LifeworkerInterface
 
         foreach (string path in paths.Where(path => path.IndexOf('/', folder.Length) < 0))
         {
-            if (ImGui.Selectable(path[folder.Length..], path == _current?.Path))
+            if (ImGui.Selectable(path[folder.Length..], path == _current?.Path) && _dragged is null)
             {
                 Open(path);
             }
+
+            NoteDragSource(path);
 
             if (ImGui.BeginPopupContextItem())
             {
@@ -563,6 +629,12 @@ public sealed class LifeworkerInterface
             ImGui.EndPopup();
         }
 
+        if (ImGui.BeginPopupModal(MovePopup, Flags))
+        {
+            DrawMove();
+            ImGui.EndPopup();
+        }
+
         if (ImGui.BeginPopupModal(FailedPopup, Flags))
         {
             ImGui.TextUnformatted(_failure);
@@ -573,6 +645,74 @@ public sealed class LifeworkerInterface
 
             ImGui.EndPopup();
         }
+    }
+
+    /// <summary>Asks before moving, since a move changes files: the tags moved, and every tag that refers to them.</summary>
+    private void StartMove(string from, string toFolder)
+    {
+        if (_workspace.PlanMove(from, toFolder, out string? error) is not List<TagMove> moves)
+        {
+            Fail(error!);
+            return;
+        }
+
+        (_moving, _movingFrom, _movingTo) = (moves, from, toFolder.Length == 0 ? "the top folder" : toFolder);
+        (_movingReferrers, _movingUnsaved) = (_workspace.CountReferrers(moves), _workspace.FindUnsaved(moves));
+        _popup = MovePopup;
+    }
+
+    private void DrawMove()
+    {
+        if (_moving is not List<TagMove> moves)
+        {
+            ImGui.CloseCurrentPopup();
+            return;
+        }
+
+        ImGui.TextUnformatted(moves.Count == 1 && moves[0].From == _movingFrom
+            ? $"Move {_movingFrom} to {_movingTo}?"
+            : $"Move {_movingFrom}, with the {moves.Count} {(moves.Count == 1 ? "tag" : "tags")} in it, to {_movingTo}?");
+        if (_movingReferrers > 0)
+        {
+            ImGui.TextUnformatted(_movingReferrers == 1
+                ? "One other tag refers to it, and will be saved with the new path."
+                : $"{_movingReferrers} other tags refer to {(moves.Count == 1 ? "it" : "them")}, and will be saved with the new {(moves.Count == 1 ? "path" : "paths")}.");
+        }
+
+        List<TagDocument> unsaved = _movingUnsaved;
+        if (unsaved.Count > 0)
+        {
+            ImGui.Spacing();
+            ImGui.TextUnformatted("These have changes that are not saved, and will be saved first:");
+            foreach (TagDocument document in unsaved)
+            {
+                ImGui.BulletText(document.Path);
+            }
+        }
+
+        ImGui.Spacing();
+        bool move = ImGui.Button(unsaved.Count > 0 ? "Save and move" : "Move");
+        ImGui.SameLine();
+        if (!move && !ImGui.Button("Cancel"))
+        {
+            return;
+        }
+
+        ImGui.CloseCurrentPopup();
+        _moving = null;
+        if (!move || !unsaved.All(Save))
+        {
+            return;
+        }
+
+        if (_workspace.Move(moves, out string? error) is not TagMoveResult result)
+        {
+            Fail(error!);
+            return;
+        }
+
+        Report(TagFollower.Describe(result));
+        (_pathsReadAt, _select) = (double.MinValue, _current);
     }
 
     private void StartNewTag()
