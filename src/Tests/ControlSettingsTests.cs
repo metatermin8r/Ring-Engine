@@ -31,6 +31,7 @@ public sealed class ControlSettingsTests : IDisposable
     public void ToStartWith_TheControllersButtons_DoWhatTheKeysDo()
     {
         var controls = new ControlSettings();
+        controls.SetDeadZone(0);
         PadState pad = Pad(PadControls.RightTrigger | PadControls.A | PadControls.X | PadControls.LeftStick, new Vector2(0.6f, -0.8f), new Vector2(-0.3f, 0.2f));
         (Vector2 move, Vector2 look, PlayerButtons buttons, bool isUsed) = controls.ReadPad(pad, hasAction: false);
         Assert.Equal((new Vector2(0.6f, -0.8f), new Vector2(-0.3f, 0.2f), true), (move, look, isUsed));
@@ -43,6 +44,7 @@ public sealed class ControlSettingsTests : IDisposable
             controls.ReadPad(Pad(PadControls.LeftTrigger | PadControls.B | PadControls.Y | PadControls.RightShoulder), false).Buttons);
 
         // One that is let go, or not plugged in, is not in use, so the keyboard and mouse keep the controls.
+        controls.SetDeadZone(ControlSettings.UsualDeadZone);
         Assert.False(controls.ReadPad(Pad(PadControls.None, new Vector2(0.1f, 0)), false).IsUsed);
         Assert.False(controls.ReadPad(default, false).IsUsed);
 
@@ -134,13 +136,63 @@ public sealed class ControlSettingsTests : IDisposable
     {
         var controls = new ControlSettings();
         controls.SetInverted(true);
+        controls.SetDeadZone(0);
         Assert.True(controls.IsMouseInverted);
         PadState pad = Pad(PadControls.None, new Vector2(1, 0), new Vector2(0.25f, 0.5f));
         Assert.Equal(new Vector2(0.25f, -0.5f), controls.ReadPad(pad, false).Look);
 
-        Assert.Empty(controls.Read("""{ "controller": { "swap_sticks": true } }"""));
+        // A file from before the layouts had names says only this, and still means it.
+        Assert.Empty(controls.Read("""{ "controller": { "swap_sticks": true, "dead_zone": 0 } }"""));
+        Assert.Equal(StickLayout.Southpaw, controls.Sticks);
         (Vector2 move, Vector2 look, _, _) = controls.ReadPad(pad, false);
         Assert.Equal((new Vector2(0.25f, 0.5f), new Vector2(1, 0)), (move, look));
+    }
+
+    [Theory]
+    [InlineData("default", 0.5f, 0.6f, -0.2f, 0.3f)]
+    [InlineData("southpaw", -0.2f, 0.3f, 0.5f, 0.6f)]
+    [InlineData("legacy", -0.2f, 0.6f, 0.5f, 0.3f)]
+    [InlineData("Legacy Southpaw", 0.5f, 0.3f, -0.2f, 0.6f)]
+    public void TheSticks_CanBeAnyOfHalosFourLayouts(string layout, float moveX, float moveY, float lookX, float lookY)
+    {
+        // The left stick is at (0.5, 0.6) and the right at (-0.2, 0.3).
+        var controls = new ControlSettings();
+        controls.SetDeadZone(0);
+        Assert.Null(controls.SetSticks(layout));
+        (Vector2 move, Vector2 look, _, _) = controls.ReadPad(Pad(PadControls.None, new Vector2(0.5f, 0.6f), new Vector2(-0.2f, 0.3f)), false);
+        Assert.Equal((new Vector2(moveX, moveY), new Vector2(lookX, lookY)), (move, look));
+        Assert.Contains("no stick layout", controls.SetSticks("goofy"));
+
+        // It is kept in the file by name.
+        var read = new ControlSettings();
+        Assert.Empty(read.Read(controls.Write()));
+        Assert.Equal(controls.Sticks, read.Sticks);
+    }
+
+    [Fact]
+    public void ADeadZone_SwallowsASmallPush_AndWorksUpFromNothingPastIt()
+    {
+        var controls = new ControlSettings();
+        Assert.Equal(ControlSettings.UsualDeadZone, controls.DeadZone);
+        Assert.Null(controls.SetDeadZone(0.2f));
+        Vector2 Look(float x, float y) => controls.ReadPad(Pad(PadControls.None, default, new Vector2(x, y)), false).Look;
+        Assert.Equal(Vector2.Zero, Look(0.15f, 0.1f));
+        Assert.Equal(0, Look(0.2f, 0).X, 0.0001f);
+        Assert.Equal(0.5f, Look(0.6f, 0).X, 0.0001f);
+        Assert.Equal(1, Look(1, 0).X, 0.0001f);
+
+        // It is measured from the middle whichever way the stick goes, so a diagonal is not swallowed sooner.
+        Assert.Equal(0.5f, Look(0.6f * 0.6f, 0.6f * 0.8f).Length(), 0.0001f);
+
+        // It is kept in the file, and a number that makes no sense is refused.
+        Assert.Null(controls.SetDeadZone(5));
+        Assert.Equal(ControlSettings.MostDeadZone, controls.DeadZone);
+        Assert.Contains("number", controls.SetDeadZone(float.NaN));
+        var read = new ControlSettings();
+        Assert.Single(read.Read("""{ "controller": { "dead_zone": 3 } }"""));
+        Assert.Equal(ControlSettings.UsualDeadZone, read.DeadZone);
+        Assert.Empty(read.Read("""{ "controller": { "dead_zone": 0.3 } }"""));
+        Assert.Equal(0.3f, read.DeadZone);
     }
 
     // ---- The file ----
@@ -257,6 +309,9 @@ public sealed class ControlSettingsTests : IDisposable
         Assert.Null(world.Evaluate("""(unbind "controller" "a")""").Error);
         Assert.Null(world.Evaluate("""(look_sensitivity "controller" 6 4)""").Error);
         Assert.Null(world.Evaluate("(player0_look_invert_pitch true)").Error);
+        Assert.Null(world.Evaluate("(controller_dead_zone 0.25)").Error);
+        Assert.Null(world.Evaluate("""(controller_stick_layout "legacy")""").Error);
+        Assert.Equal((0.25f, StickLayout.Legacy), (controls.DeadZone, controls.Sticks));
         Assert.Equal(PlayerButtons.Jump, controls.ReadPad(Pad(PadControls.B), false).Buttons);
         Assert.Equal(PlayerButtons.None, controls.ReadPad(Pad(PadControls.A), false).Buttons);
         Assert.Equal((new Vector2(6, 4), true, true), (controls.StickSensitivity, controls.IsStickInverted, controls.IsMouseInverted));
@@ -267,7 +322,7 @@ public sealed class ControlSettingsTests : IDisposable
         Assert.Contains("has no 'z'", level.Log.ToString());
         Assert.Null(world.Evaluate("(print_binds)").Error);
         Assert.Contains("controller b: jump", level.Log.ToString());
-        Assert.Contains("controller: sensitivity 6 across and 4 up and down, inverted", level.Log.ToString());
+        Assert.Contains("controller: sensitivity 6 across and 4 up and down, inverted, sticks legacy, dead zone 0.25", level.Log.ToString());
 
         // Where nobody is at the controls, such as in Tool, there is nothing to change.
         output.Controls = null;

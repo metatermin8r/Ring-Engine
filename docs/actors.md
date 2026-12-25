@@ -135,7 +135,7 @@ once each time.
 |---|---|---|---|
 | actor | `hide_shield_fraction` | It is in trouble when its shield is below this | 0.3 |
 | actor | `cover_damage_threshold` | So is losing about this much health and shield within two seconds | 0.4 |
-| actor | `dive_into_cover_chance` | The chance that it then hides | 0.8 |
+| actor | `dive_into_cover_chance` | The chance that it then hides. It throws itself the first couple of meters, if the way is clear | 0.8 |
 | actor | `max_seek_cover_distance` | The furthest it goes to hide | 12 m |
 | actor | `hide_behind_cover_time` | How long it stays hidden | 3–6 s |
 | actor | `attack_shield_fraction` | It also waits for its shield to be above this | 0.8 |
@@ -152,7 +152,8 @@ model says where, with Halo 2's markers:
 | `hint_corner_left`, `hint_corner_right` | A place by a corner of a crate tall enough to hide someone standing | stands there |
 
 **Generate Crate Markers** puts these on a box: see
-[navigation](navigation.md#generating-the-markers).
+[navigation](navigation.md#generating-the-markers). In Lifeworker, a crate has a
+**Generate markers** button that does the same for that one crate.
 
 - It stands out from the crate's side by half its own width and 15 cm.
 - The place has to be ground it can stand on, within `max_seek_cover_distance`, out of

@@ -670,7 +670,8 @@ change it.
 simulation keeps where that leaves the view. The `globals` tag sets the speeds, under
 Halo's names: `look_yaw_rate` and `look_pitch_rate` at full tilt, and held at full tilt
 (past `look_peg_threshold`) the turn speeds up to `look_acceleration_scale` times as fast
-over `look_acceleration_time`. A stick within a tenth of its middle counts as let go.
+over `look_acceleration_time`. How far a stick must be pushed to count is the player's own
+[dead zone](#your-own-controls).
 The player's own sensitivity scales those speeds.
 
 **Aim assist** is for a controller only. A mouse gets none: that was decided, and is
@@ -737,7 +738,8 @@ or the game's terminal.
     "horizontal_sensitivity": 3,
     "vertical_sensitivity": 3,
     "invert_look": false,
-    "swap_sticks": false,
+    "stick_layout": "default",
+    "dead_zone": 0.15,
     "buttons": { "a": "jump", "b": "melee", "x": "action", "right_trigger": "fire" }
   },
   "keyboard": { "W": "move_forward", "Space": "jump", "LeftCtrl": "crouch" }
@@ -754,6 +756,8 @@ fourth is its script function. A change is written to the file straight away.
 | `(print_binds)` | Lists what everything does, and the sensitivities |
 | `(player0_look_invert_pitch true)` | Makes pushing up look down, for the mouse and the stick |
 | `(look_sensitivity "controller" 5 4)` | Sets how fast a device turns the view, across and then up and down |
+| `(controller_stick_layout "legacy")` | Sets which stick moves and which looks |
+| `(controller_dead_zone 0.2)` | Sets how far a stick must be pushed before it does anything |
 
 - **Sensitivity** goes from 1 to 10 and starts at 3, as Halo's does. 3 turns at the
   speeds in the globals, 1 at half of them and 10 at nearly three times.
@@ -770,7 +774,13 @@ fourth is its script function. A change is written to the file straight away.
 - A button does one thing. The same thing may be on several buttons.
 - In the file, a device's list of buttons is taken whole: a button left out of it does
   nothing. Leave the whole list out to keep the usual ones.
-- `swap_sticks` moves with the right stick and looks with the left.
+- `stick_layout` is one of the four in Halo: Combat Evolved. `default` moves with the
+  left stick and looks with the right. `southpaw` is the other way round. `legacy` walks
+  and turns with the left stick, and looks up and down and steps sideways with the
+  right. `legacy_southpaw` is legacy the other way round.
+- `dead_zone` is how far a stick must be pushed before it does anything, from 0 to 0.9.
+  Past it the stick works up from nothing, so there is no jump. Raise it for a worn
+  stick that drifts.
 
 None of this is in the simulation or in a tag. It only changes the input that is made,
 and the input is what a replay plays. The stick's sensitivity is the one thing the
@@ -818,6 +828,6 @@ Characters [fight back](actors.md) and take cover, and [move their limbs](animat
 and aim, flinch when they are hit, and leave a [body](#dying-and-bodies) when they die.
 Bodies are stiff: there are no ragdolls.
 There is a [vehicle](vehicles.md) to drive and fight from, for the player and for actors.
-Nobody dives, and crouching does not get anyone under anything. Of Halo's damage rules,
+Crouching does not get anyone under anything. Of Halo's damage rules,
 shields that fail as they weaken and parts that can be shot off are not built. Of Halo's devices there are doors, switches and
 platforms: no lights.

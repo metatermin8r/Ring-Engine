@@ -108,6 +108,28 @@ public struct HudData
     public int FiringTick;
 
     /// <summary>
+    /// The shake a script has set up, which is Halo's player effect: the most the view
+    /// moves, in meters, the most it turns, in degrees, and how hard each motor of a
+    /// controller shakes, from 0 to 1.
+    /// </summary>
+    public Vector3 EffectTranslation;
+    public Vector3 EffectRotation;
+    public float EffectVibrateLeft;
+    public float EffectVibrateRight;
+
+    /// <summary>
+    /// How it is running. It rises to its intensity over the attack, from its start,
+    /// and holds. Once stopped it falls from the level it had then to nothing over the
+    /// decay. All times are ticks, and a stop of 0 means it has not been stopped.
+    /// </summary>
+    public float EffectIntensity;
+    public float EffectStopLevel;
+    public int EffectStart;
+    public int EffectAttack;
+    public int EffectStop;
+    public int EffectDecay;
+
+    /// <summary>
     /// Where a script has put the timer: how far across and down from a corner, and 1 if
     /// it has put it anywhere. Otherwise it is drawn where it always was.
     /// </summary>
@@ -323,10 +345,57 @@ public sealed class HudSystem
     /// <summary>The help text to show now, or null.</summary>
     public string? HelpText => Data.IsHelpShown != 0 ? FindText(Data.HelpText) : null;
 
+    // ---- The shake a script runs: Halo's player effect ----
+
+    internal void SetEffectTranslation(Vector3 most) => Data.EffectTranslation = most;
+
+    internal void SetEffectRotation(Vector3 most) => Data.EffectRotation = most;
+
+    internal void SetEffectVibrate(float left, float right) =>
+        (Data.EffectVibrateLeft, Data.EffectVibrateRight) = (Math.Clamp(left, 0, 1), Math.Clamp(right, 0, 1));
+
+    /// <summary>Starts the shake, rising to an intensity from 0 to 1 over some seconds, and holding there until it is stopped.</summary>
+    internal void StartEffect(float intensity, float attack)
+    {
+        ref HudData hud = ref Data;
+        (hud.EffectIntensity, hud.EffectStart, hud.EffectAttack) = (Math.Clamp(intensity, 0, 1), _world.Tick, EngineInfo.ToTicks(Math.Max(attack, 0)));
+        (hud.EffectStop, hud.EffectStopLevel, hud.EffectDecay) = (0, 0, 0);
+    }
+
+    /// <summary>Lets the shake die away over some seconds, from however strong it is now.</summary>
+    internal void StopEffect(float decay)
+    {
+        float level = FindEffectLevel(0);
+        ref HudData hud = ref Data;
+        (hud.EffectStopLevel, hud.EffectStop, hud.EffectDecay) = (level, Math.Max(_world.Tick, 1), EngineInfo.ToTicks(Math.Max(decay, 0)));
+    }
+
+    /// <summary>How strong the scripted shake is now, from 0 to 1.</summary>
+    /// <param name="blend">How far the picture is between this tick and the next, from 0 to 1.</param>
+    public float FindEffectLevel(float blend)
+    {
+        HudData hud = Data;
+        float now = _world.Tick + blend;
+        if (hud.EffectStop != 0)
+        {
+            return hud.EffectDecay <= 0 ? 0 : hud.EffectStopLevel * Math.Clamp(1 - (now - hud.EffectStop) / hud.EffectDecay, 0, 1);
+        }
+
+        return hud.EffectIntensity <= 0 ? 0
+            : hud.EffectIntensity * (hud.EffectAttack <= 0 ? 1 : Math.Clamp((now - hud.EffectStart) / hud.EffectAttack, 0, 1));
+    }
+
+    /// <summary>The most the scripted shake moves the view, in meters, and turns it, in degrees, at the strength it has now.</summary>
+    public (Vector3 Translation, Vector3 Rotation) FindEffectShake(float blend)
+    {
+        float level = FindEffectLevel(blend);
+        return (Data.EffectTranslation * level, Data.EffectRotation * level);
+    }
+
     /// <summary>
-    /// How hard a controller should be shaking now, for what the player was last hit
-    /// by and for their own last shot, whichever is the stronger: its heavy motor and
-    /// its light one, each from 0 to 1, fading over the times in the responses. This is
+    /// How hard a controller should be shaking now: for what the player was last hit
+    /// by, for their own last shot, and for a shake that a script is running, whichever
+    /// is the strongest. Its heavy motor and its light one, each from 0 to 1. This is
     /// only ever read to work the controller, never by the level (Law 3).
     /// </summary>
     /// <param name="blend">How far the picture is between this tick and the next, from 0 to 1.</param>
@@ -344,7 +413,9 @@ public sealed class HudSystem
             (low, high) = (Math.Max(low, shotLow), Math.Max(high, shotHigh));
         }
 
-        return (low, high);
+        // Halo's two numbers are the left motor and the right, which on a controller are the heavy one and the light one.
+        float level = FindEffectLevel(blend);
+        return (Math.Max(low, Data.EffectVibrateLeft * level), Math.Max(high, Data.EffectVibrateRight * level));
     }
 
     /// <summary>How long the help text is lit, and then dark, while it flashes.</summary>

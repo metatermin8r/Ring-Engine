@@ -191,6 +191,16 @@ public sealed class ScriptVerbs
             (context, arguments) => Say(context, context.Output.Controls is ControlSettings controls
                 ? controls.SetSensitivity(context.GetString(arguments[0]), arguments[1].AsReal, arguments[2].AsReal)
                 : NoControls)),
+        new("controller_dead_zone", ScriptType.Void, [ScriptType.Real],
+            "Sets how far a controller's stick has to be pushed before it does anything, from 0 to 0.9. It only changes the player's settings.",
+            (context, arguments) => Say(context, context.Output.Controls is ControlSettings controls
+                ? controls.SetDeadZone(arguments[0].AsReal)
+                : NoControls)),
+        new("controller_stick_layout", ScriptType.Void, [ScriptType.String],
+            "Sets which stick moves and which looks: default, southpaw, legacy or legacy_southpaw, as in Halo. It only changes the player's settings.",
+            (context, arguments) => Say(context, context.Output.Controls is ControlSettings controls
+                ? controls.SetSticks(context.GetString(arguments[0]))
+                : NoControls)),
         new("print", ScriptType.Void, [ScriptType.String], "Writes a message to the console.",
             (context, arguments) =>
             {

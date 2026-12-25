@@ -168,6 +168,12 @@ Combat Evolved and Halo 3 point to: no search and no flight graph.
   onto a hint at a point it can fly straight to, along the list, and off at a point with
   a clear line to where it is going. Each hint is tried by itself and the shortest way
   wins. Hints are flown in either direction. Nothing joins one hint to another.
+- **It goes round what stands alone.** With the straight line blocked and no hint that
+  serves, it looks around where the line is first blocked, a little way out and then
+  further, for one place with a clear line to it and a clear line on from it. That is
+  one turn and no more: enough for a pillar, a beam or the end of a wall, and not for a
+  maze, which needs a hint. A firing position whose group names the hint to come in by
+  is only ever reached by that hint.
 - **It gives up like anyone.** Eight seconds with nothing gained, and it stops.
 
 Flight hints are the scenario's `flight_hints`: up to 16, of up to 16 points each. In
@@ -252,10 +258,14 @@ times the walker's speed, and at least 4 m/s, and can
 [hurt whoever it hits](sandbox.md#being-run-over). How hard is ours.
 
 Someone on foot who is knocked aside is thrown off their feet the same way, as a jump
-would throw them, and carries on with whatever they were doing when they land. It does
-not hurt them. A biped's `ai_size` is medium unless it says otherwise, so an actor that
-smashes medium things knocks over troopers and the player alike. Knocking people aside
-is ours: Halo 2 says it only of objects.
+would throw them, and carries on with whatever they were doing when they land. A biped's
+`ai_size` is medium unless it says otherwise, so an actor that smashes medium things
+knocks over troopers and the player alike. Knocking people aside is ours: Halo 2 says it
+only of objects.
+
+It hurts them only if the actor has a `trample_damage`: a damage effect done to each
+person as they are thrown, friend or enemy, once each time. This is trampling, which
+Halo 2 names.
 
 Only an actor has these rules. A biped walked by a script with no actor goes round
 everything, and is as wide as its body.
@@ -418,10 +428,8 @@ the doorway can still plan a way out.
 
 ## Not here yet
 
-- A flyer squeezing past scenery by steering. Scenery in the straight line means a hint
-  or nothing.
 - Walkable areas on things that move, such as a big lift's deck or a dropship's. A lift
   is only ridden from one end to the other.
-- Trampling that hurts what is stepped on.
-- Jumps are not generated across a level's moving parts, or onto crates.
+- Jumps are not generated across a level's moving parts, or onto crates. A jump is a
+  fixed link in the walkable area, and those move.
 - Two troopers that meet head-on at the same jump can block each other until both give up.

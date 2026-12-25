@@ -158,6 +158,41 @@ internal static class HudVerbs
                 context.World.Hud.SetTimerPlace(arguments[0].AsInteger, arguments[1].AsInteger, (HudCorner)arguments[2].Bits);
                 return ScriptValue.Void;
             }),
+        new("player_effect_set_max_translation", ScriptType.Void, [ScriptType.Real, ScriptType.Real, ScriptType.Real],
+            "Sets the most a scripted shake moves the player's view: sideways, up and down, and to and fro, in meters. Nothing shakes until player_effect_start.",
+            (context, arguments) =>
+            {
+                context.World.Hud.SetEffectTranslation(new System.Numerics.Vector3(arguments[0].AsReal, arguments[1].AsReal, arguments[2].AsReal));
+                return ScriptValue.Void;
+            }),
+        new("player_effect_set_max_rotation", ScriptType.Void, [ScriptType.Real, ScriptType.Real, ScriptType.Real],
+            "Sets the most a scripted shake turns the player's view: yaw, pitch and roll, in degrees.",
+            (context, arguments) =>
+            {
+                context.World.Hud.SetEffectRotation(new System.Numerics.Vector3(arguments[0].AsReal, arguments[1].AsReal, arguments[2].AsReal));
+                return ScriptValue.Void;
+            }),
+        new("player_effect_set_max_vibrate", ScriptType.Void, [ScriptType.Real, ScriptType.Real],
+            "Sets how hard a scripted shake works a controller's two motors, the left and the right, each from 0 to 1.",
+            (context, arguments) =>
+            {
+                context.World.Hud.SetEffectVibrate(arguments[0].AsReal, arguments[1].AsReal);
+                return ScriptValue.Void;
+            }),
+        new("player_effect_start", ScriptType.Void, [ScriptType.Real, ScriptType.Real],
+            "Starts the scripted shake: how strong it gets, from 0 to 1, and how many seconds it takes to get there. It goes on until player_effect_stop.",
+            (context, arguments) =>
+            {
+                context.World.Hud.StartEffect(arguments[0].AsReal, arguments[1].AsReal);
+                return ScriptValue.Void;
+            }),
+        new("player_effect_stop", ScriptType.Void, [ScriptType.Real],
+            "Lets the scripted shake die away over this many seconds.",
+            (context, arguments) =>
+            {
+                context.World.Hud.StopEffect(arguments[0].AsReal);
+                return ScriptValue.Void;
+            }),
         new("player_action_test_reset", ScriptType.Void, [],
             "Forgets what the player has done with the controls, so that every player_action_test is false again.",
             (context, arguments) =>

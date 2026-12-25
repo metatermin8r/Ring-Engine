@@ -136,6 +136,27 @@ public sealed class CrateMarkerTests : IDisposable
     private ModelTag Bar => (ModelTag)_level.FindTag("bar.model").Tag;
 
     [Fact]
+    public void GeneratingForOneCrate_AsLifeworkerDoes_PutsTheSameMarkersOnItsModel()
+    {
+        AddBar("");
+        var library = new TagLibrary(_level.Folder, TagTypes.Engine);
+        ImportResult result = Importer.GenerateCrateMarkersFor(library, "bar.crate");
+        Assert.Equal(["bar.model"], result.Tags);
+        int made = ((ModelTag)new TagLibrary(_level.Folder, TagTypes.Engine).Load("bar.model")!.Tag).Markers.Count;
+        Assert.True(made > 0);
+
+        // The same again changes nothing, and what the level's own generator would make is what is there.
+        Assert.Empty(Importer.GenerateCrateMarkersFor(new TagLibrary(_level.Folder, TagTypes.Engine), "bar.crate").Tags);
+        _level.ReloadTags();
+        _level.Place("crates", "bar.crate", new Vector3(4, 0.5f, 4));
+        Assert.Empty(_level.GenerateCrateMarkers().Tags);
+
+        // A crate with no model, and something that is not a crate, are said and not crashed on.
+        Assert.Contains("no model", Assert.Single(Importer.GenerateCrateMarkersFor(library, "box.crate").Warnings));
+        Assert.Throws<ImportException>(() => Importer.GenerateCrateMarkersFor(library, "bar.model"));
+    }
+
+    [Fact]
     public void GeneratingForALevel_PutsTheMarkersOnEachCratesModel_AndKeepsItsOtherMarkers()
     {
         AddBar("""{ "name": "handle", "node": -1, "position": [0, 0.2, 1] }, { "name": "hint_mount_crouch", "node": -1, "position": [9, 9, 9] }""");

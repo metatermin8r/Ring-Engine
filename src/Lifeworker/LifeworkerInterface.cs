@@ -446,6 +446,29 @@ public sealed class LifeworkerInterface
             ImGui.SameLine();
         }
 
+        if (document.Slot.Tag is CrateTag crate)
+        {
+            // What Builder's Generate Crate Markers does for every crate in a level, for this one.
+            TagDocument? model = _workspace.Documents.FirstOrDefault(open => open.Slot == crate.Model.Slot);
+            string? why = crate.Model.Slot is not { State: TagState.Loaded } ? "It has no model to put markers on."
+                : document.IsDirty ? "Save it or undo your changes first."
+                : model is { IsDirty: true } ? "Its model is open with unsaved changes. Save or undo those first."
+                : null;
+            ImGui.BeginDisabled(why is not null);
+            if (ImGui.Button("Generate markers"))
+            {
+                GenerateMarkers(document.Path);
+            }
+
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                ImGui.SetTooltip(why ?? "Puts markers on its model for where it can be vaulted, climbed and hidden behind,\nworked out from its size. Markers of those kinds made before are replaced.");
+            }
+
+            ImGui.SameLine();
+        }
+
         ImGui.TextDisabled(document.Path);
         if (!PreviewScene.Supports(document.Slot.Tag))
         {
@@ -850,6 +873,26 @@ public sealed class LifeworkerInterface
             {
                 return;
             }
+        }
+    }
+
+    /// <summary>Puts markers on a crate's model, by the heights in the game's globals if they can be read, and says what it did.</summary>
+    private void GenerateMarkers(string path)
+    {
+        try
+        {
+            var globals = _workspace.Library.Load("globals/globals.globals") is { State: TagState.Loaded } found ? found.Tag as GlobalsTag : null;
+            Engine.Core.Importing.ImportResult result = Engine.Core.Importing.Importer.GenerateCrateMarkersFor(_workspace.Library, path, globals);
+            _workspace.Accept(result.Tags);
+            Report(
+            [
+                new EditorMessage(result.Tags.Count == 0 ? $"{path}: its model's markers did not change." : $"Put markers on {string.Join(", ", result.Tags)}, and saved."),
+                .. result.Warnings.Select(warning => new EditorMessage(warning)),
+            ]);
+        }
+        catch (Engine.Core.Importing.ImportException exception)
+        {
+            Report([new EditorMessage(exception.Message, IsError: true)]);
         }
     }
 

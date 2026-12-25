@@ -250,6 +250,10 @@ public sealed class NavigationSystem
     }
 
     /// <summary>Like <see cref="Stop"/>, but an actor still belongs wherever it did before.</summary>
+    /// <summary>Where a biped is walking to, or null if it is not walking anywhere.</summary>
+    internal Vector3? FindGoal(DatumHandle biped) =>
+        _world.Bipeds.IsAlive(biped) && Find(biped) is { State: WalkState.Walking } walk ? _world.At(walk.Goal) : null;
+
     internal void Halt(DatumHandle biped)
     {
         if (Find(biped).State == WalkState.Walking)
@@ -690,7 +694,7 @@ public sealed class NavigationSystem
         float speed = tag.RunSpeed * (stops ? Math.Clamp(distance / 0.8f, 0.25f, 1) : 1);
         if (habits.Smash != AiSize.Default)
         {
-            Smash(biped.Object, tag, feet, Flat(to) / distance, speed, habits.Smash);
+            Smash(biped.Object, tag, feet, Flat(to) / distance, speed, habits.Smash, habits.Trample);
         }
 
         if (habits.Vaults && biped.IsOnGround != 0)
@@ -858,7 +862,7 @@ public sealed class NavigationSystem
     /// <param name="CanShoot">True if its rank may use the weapon it holds.</param>
     private readonly record struct Habits(
         float Extra, AiSize Ignore, AiSize Smash, AiSize LeapMin, AiSize LeapMax, float Tall = 0, ActorFlags Flags = ActorFlags.None,
-        bool CanShoot = false)
+        bool CanShoot = false, DamageEffectTag? Trample = null)
     {
         /// <summary>True if it jumps over crates that have a vault marker.</summary>
         public bool Vaults => (Flags & ActorFlags.VaultCrouch) != 0;
@@ -888,7 +892,8 @@ public sealed class NavigationSystem
             mind?.ObstacleLeapMaxSize ?? AiSize.Default,
             _meshHeight > 0 && tag.Size.Y > _meshHeight + LeastExtra ? tag.Size.Y : 0,
             mind?.Flags ?? ActorFlags.None,
-            mind is not null && (_world.Actors.GetTags(actor).Variant.Flags & ActorVariantFlags.CannotUseRangedWeapons) == 0);
+            mind is not null && (_world.Actors.GetTags(actor).Variant.Flags & ActorVariantFlags.CannotUseRangedWeapons) == 0,
+            mind?.TrampleDamage.Tag);
     }
 
     // ---- Room overhead ----
@@ -1407,10 +1412,13 @@ public sealed class NavigationSystem
     /// a Hunter does in Halo 2: nothing is planned or steered for them, and it happens
     /// on contact. The crate is sent ahead and to whichever side of them it is on.
     /// Anyone on foot of such a size goes the same way, friend or enemy, thrown off
-    /// their feet as a jump would throw them. That, and how hard, is ours.
+    /// their feet as a jump would throw them. That, and how hard, is ours. If the
+    /// actor has a trample damage they are hurt by it as they are thrown, once each
+    /// time, since nobody on the way up is thrown again.
     /// </summary>
     /// <param name="wanted">The way they are walking, level and 1 long.</param>
-    private void Smash(DatumHandle walker, BipedTag tag, Vector3 feet, Vector3 wanted, float speed, AiSize smash)
+    /// <param name="trample">Done to anyone on foot who is knocked aside, or null for nothing.</param>
+    private void Smash(DatumHandle walker, BipedTag tag, Vector3 feet, Vector3 wanted, float speed, AiSize smash, DamageEffectTag? trample)
     {
         var right = new Vector3(-wanted.Z, 0, wanted.X);
         for (int i = 0; i < _obstacleCount; i++)
@@ -1434,6 +1442,18 @@ public sealed class NavigationSystem
                 if (body.IsOnGround != 0 && !body.IsSeated && Vector3.Dot(body.Velocity, away) < fast / 2)
                 {
                     _world.Bipeds.Launch(other.Handle, knock);
+                    if (trample is not null)
+                    {
+                        Damage.Apply(_world, other.Handle, new DamageHit
+                        {
+                            Effect = trample,
+                            Amount = Damage.Pick(_world, trample, 1),
+                            Push = away * trample.Push,
+                            Point = other.Position,
+                            Attacker = walker,
+                            Team = _world.Bipeds.FindTeam(walker),
+                        });
+                    }
                 }
 
                 continue;
@@ -1515,7 +1535,60 @@ public sealed class NavigationSystem
         var tag = (BipedTag)_world.Objects.GetDefinition(biped);
         Vector3 feet = _world.Objects.Get(biped).Position - new Vector3(0, tag.Size.Y / 2, 0);
         Span<Vector3> route = stackalloc Vector3[WalkCorners.Count];
-        return IsClearFlight(biped, tag, feet, goal) || FindHintRoute(biped, tag, feet, goal, entry, route, out _) > 0;
+        // Where a level names the hint to come in by, that is the way in, and nothing else will do.
+        return IsClearFlight(biped, tag, feet, goal) || FindHintRoute(biped, tag, feet, goal, entry, route, out _) > 0
+            || (entry.Hint < 0 && TryFindWayPast(biped, tag, feet, goal, out _));
+    }
+
+    /// <summary>The ways a flyer looks for a place to go round something: above first, then to each side, then below, and the diagonals.</summary>
+    private static ReadOnlySpan<float> SidesToPass => [1, 0, 0, 1, 0, -1, -1, 0, 0.7f, 0.7f, 0.7f, -0.7f, -0.7f, 0.7f, -0.7f, -0.7f];
+
+    /// <summary>How far out from what is in the way a flyer looks for a place to go round it, in its own widths, nearest first.</summary>
+    private static ReadOnlySpan<float> WidthsToPass => [1.5f, 3, 5];
+
+    /// <summary>
+    /// Finds one place to fly by so as to get past something that is in the straight
+    /// line: a pillar, a corner, a beam. It looks around where the line is first
+    /// blocked, a little way out and then further, for a place with a clear line to it
+    /// and a clear line on from it. That is one turn and no more, so it squeezes past
+    /// what stands alone and does not find a way through a maze: for that a level has
+    /// flight hints, which are tried first. This is ours. Halo's flyers have hints and
+    /// avoidance, and this is avoidance that looks a little further.
+    /// </summary>
+    /// <param name="from">Where its feet are.</param>
+    /// <param name="by">Where its feet should pass.</param>
+    private bool TryFindWayPast(DatumHandle biped, BipedTag tag, Vector3 from, Vector3 goal, out Vector3 by)
+    {
+        by = default;
+        Vector3 step = goal - from;
+        float distance = step.Length();
+        Vector3 middle = new(0, tag.Size.Y / 2, 0);
+        if (distance < 0.5f
+            || RayCaster.Cast(_world, from + middle, step / distance, distance, RayTarget.Scenery, tag.Radius * 0.9f, ignore: biped) is not RayHit blocked)
+        {
+            return false;
+        }
+
+        Vector3 direction = step / distance;
+        Vector3 right = Vector3.Cross(direction, Vector3.UnitY);
+        right = right.LengthSquared() < 0.01f ? Vector3.UnitX : Vector3.Normalize(right);
+        Vector3 up = Vector3.Cross(right, direction);
+        float width = Math.Max(tag.Radius * 2, tag.Size.Y);
+        Vector3 at = from + direction * blocked.Distance;
+        for (int far = 0; far < WidthsToPass.Length; far++)
+        {
+            for (int side = 0; side < SidesToPass.Length; side += 2)
+            {
+                Vector3 place = at + (up * SidesToPass[side] + right * SidesToPass[side + 1]) * (width * WidthsToPass[far]);
+                if (IsClearFlight(biped, tag, from, place) && IsClearFlight(biped, tag, place, goal))
+                {
+                    by = place;
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1611,7 +1684,8 @@ public sealed class NavigationSystem
 
     /// <summary>
     /// Flies a biped to where it was told to go, as decided: straight at it, with no
-    /// navmesh and no search. If the straight line is blocked it goes by a flight hint.
+    /// navmesh and no search. If the straight line is blocked it goes by a flight hint,
+    /// or failing that round whatever is in the way, if one turn will do it.
     /// On the way it looks a little ahead, and at eight ways round if something is
     /// there. The controls do all of it, so a flyer can do nothing a
     /// player flying one could not.
@@ -1636,7 +1710,13 @@ public sealed class NavigationSystem
             bool isWhole = true;
             if (!IsClearFlight(biped.Object, tag, feet, goal))
             {
-                count = FindHintRoute(biped.Object, tag, feet, goal, FindEntry(biped.Object, goal), route, out isWhole);
+                (int Hint, int Point) entry = FindEntry(biped.Object, goal);
+                count = FindHintRoute(biped.Object, tag, feet, goal, entry, route, out isWhole);
+                if (count == 0 && entry.Hint < 0 && TryFindWayPast(biped.Object, tag, feet, goal, out Vector3 by))
+                {
+                    // No hint serves, but there is room to go round whatever is in the way.
+                    (route[0], route[1], count, isWhole) = (by, goal, 2, true);
+                }
             }
 
             if (count == 0)

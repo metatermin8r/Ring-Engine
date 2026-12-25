@@ -51,6 +51,11 @@ public enum AnimationAction
 
     /// <summary>The same, as an actor leaves the ground to leap at its enemy with a melee.</summary>
     Leap,
+
+    /// <summary>The same, as an actor throws itself out of the way of a grenade or towards cover: ahead, or to one side. The names are Halo's.</summary>
+    DiveFront,
+    DiveLeft,
+    DiveRight,
 }
 
 /// <summary>How a hit is answered with a clip. The names are Halo's: s-ping, h-ping, s-kill and h-kill.</summary>

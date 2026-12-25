@@ -32,6 +32,7 @@
   "pathfinding_radius": 0,
   "obstacle_ignore_size": "default",
   "obstacle_smashable_size": "default",
+  "trample_damage": null,
   "obstacle_leap_min_size": "default",
   "obstacle_leap_max_size": "default",
   "flight_wander_distance": 2.5,

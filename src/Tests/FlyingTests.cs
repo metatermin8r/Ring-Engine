@@ -438,17 +438,32 @@ public sealed class FlyingTests : IDisposable
     [Fact]
     public void AFlyer_ChoosesOnlyPositionsItHasAClearWayTo()
     {
-        // One beyond a wall, and one on its own side that is worse in every other way: further from its enemy.
+        // A wall too wide to get round in one turn. What is beyond it cannot be flown to, and what is on its own side can.
+        _level.Write("barrier.scenery", """{ "tag": "scenery", "version": 1, "size": [1, 30, 80] }""");
+        _level.Place("scenery", "barrier.scenery", new Vector3(0, 14, 0), "wall", new Vector3(90, 0, 0));
+        (World world, DatumHandle drone) = StartWithDrone(new Vector3(8, 4, 8));
+        Assert.False(world.Navigation.CanFlyTo(drone, new Vector3(0, 4, -4), (-1, -1)));
+        Assert.True(world.Navigation.CanFlyTo(drone, new Vector3(10, 4, 14), (-1, -1)));
+
+        // Told to go there all the same, it is refused, and stays where it is.
+        Assert.False(world.Navigation.Walk(drone, new Vector3(0, 4, -4)));
+    }
+
+    [Fact]
+    public void AFlyer_GoesRoundTheEndOfAWall_WhenOneTurnWillDoIt_WithNoHint()
+    {
+        // The wall is ten meters across and the flyer starts beyond its end, so there is room to go round.
         _level.Place("scenery", "slab.scenery", new Vector3(0, 14, 0), "wall", new Vector3(90, 0, 0));
-        World world = StartAFight(isThreeD: true, new Vector3(8, 4, 8), new Vector3(0, 4, -4), new Vector3(10, 4, 14));
+        World world = StartAFight(isThreeD: true, new Vector3(8, 4, 8), new Vector3(0, 4, -4));
         DatumHandle drone = Drone(world);
-        for (int i = 0; i < 900 && !(Actor(world, drone).Position != 0 && world.Navigation.Get(drone).State == WalkState.Arrived); i++)
+        Assert.True(world.Navigation.CanFlyTo(drone, new Vector3(0, 4, -4), (-1, -1)));
+        for (int i = 0; i < 1200 && !(Actor(world, drone).Position == 1 && world.Navigation.Get(drone).State == WalkState.Arrived); i++)
         {
             world.Update();
         }
 
-        Assert.Equal(2, Actor(world, drone).Position);
-        Assert.True(Vector3.Distance(Feet(world, drone), new Vector3(10, 4, 14)) < 0.5f, $"It is at {Feet(world, drone)}.");
+        Assert.Equal(1, Actor(world, drone).Position);
+        Assert.True(Vector3.Distance(Feet(world, drone), new Vector3(0, 4, -4)) < 0.5f, $"It is at {Feet(world, drone)}.");
     }
 
     [Fact]

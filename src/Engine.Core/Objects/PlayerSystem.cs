@@ -164,9 +164,6 @@ public sealed class PlayerSystem
 
     // ---- Looking with a controller, and help with aiming ----
 
-    /// <summary>A stick this near its middle counts as let go.</summary>
-    private const float DeadZone = 0.1f;
-
     /// <summary>The fastest a target can cross the view and still be followed, in radians a second: to the side, and up or down.</summary>
     private const float FastestFollowedYaw = 160 * (MathF.PI / 180);
     private const float FastestFollowedPitch = 80 * (MathF.PI / 180);
@@ -212,8 +209,8 @@ public sealed class PlayerSystem
     private void TurnByStick(in BipedData biped, BipedTag body, PlayerInput now)
     {
         GlobalsTag globals = _world.Level.Globals;
+        // How far a stick must be pushed to count at all is the player's own setting, taken out before the input is made.
         Vector2 stick = now.Look;
-        stick = new Vector2(MathF.Abs(stick.X) < DeadZone ? 0 : stick.X, MathF.Abs(stick.Y) < DeadZone ? 0 : stick.Y);
         Data.LookPegged = stick.Length() >= globals.LookPegThreshold ? Data.LookPegged + 1 : 0;
         int ticksToFull = EngineInfo.ToTicks(globals.LookAccelerationTime);
         float boost = 1 + (globals.LookAccelerationScale - 1) * (ticksToFull > 0 ? Math.Clamp((float)Data.LookPegged / ticksToFull, 0, 1) : 1);

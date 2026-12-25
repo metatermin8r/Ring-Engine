@@ -377,19 +377,28 @@ public sealed class CombatTests : IDisposable
             $$"""{ "tag": "actor", "version": 1, "non_combat_perception_time": 0.1, "surprise_distance": 0, "dive_from_grenade_chance": {{chance}} }"""));
         World world = Start(14, "\"shield_vitality\": 0.01");
         _world = world;
+
+        // A few ticks for it to come to rest on the floor: nobody dives who is not on their feet.
+        Watch(world, 8);
         world.Projectiles.Fire(_level.FindTag("frag.projectile"), world.Player.Biped, new Vector3(0.5f, 0.5f, 1.5f), Vector3.UnitY, 1);
         float before = Vitality(world, Guard);
         bool wasRunning = false;
+        bool wasDiving = false;
         int shotsWhileRunning = 0;
         for (int i = 0; i < 170; i++)
         {
             int shots = Watch(world, 1).Count;
             bool isRunning = world.Actors.Get(Guard).Action == ActorAction.Avoid;
             wasRunning |= isRunning;
+
+            // One that runs throws itself clear first: off the ground, and faster than it can run.
+            BipedData body = world.Bipeds.Get(Guard);
+            wasDiving |= isRunning && body.IsOnGround == 0 && new Vector2(body.Velocity.X, body.Velocity.Z).Length() > 6;
             shotsWhileRunning += isRunning ? shots : 0;
         }
 
         Assert.Equal(runs, wasRunning);
+        Assert.Equal(runs, wasDiving);
         Assert.Equal(runs, shotsWhileRunning > 0);
         Assert.Equal(runs, before - Vitality(world, Guard) < 15);
 
@@ -538,7 +547,8 @@ public sealed class CombatTests : IDisposable
         }
 
         _report.WriteLine($"{before - CountActors(whole)} of {before} died");
-        Assert.True(CountActors(whole) < before - 5);
+        // Fewer die than before actors dived for cover and away from grenades, which is the point of diving.
+        Assert.True(CountActors(whole) <= before - 4);
         Assert.Contains(ActorAction.Avoid, seen);
         Assert.Contains(ActorAction.Fight, seen);
         foreach ((int start, byte[] save) in saves)

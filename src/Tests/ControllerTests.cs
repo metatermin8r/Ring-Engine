@@ -93,9 +93,10 @@ public sealed class ControllerTests : IDisposable
         Pad(world, 60, new Vector2(0, 0.5f));
         Assert.Equal(30 * Degree, Me(world).Pitch, 0.01f);
 
-        // Let go, or barely touched, it stays where it is. And it never goes past straight up.
+        // Let go, it stays where it is. How far a stick must be pushed to count is the player's own setting, taken
+        // out before the input is made. And it never goes past straight up.
         (float yaw, float pitch) = (Me(world).Yaw, Me(world).Pitch);
-        Pad(world, 30, new Vector2(0.06f, -0.06f));
+        Pad(world, 30, Vector2.Zero);
         Assert.Equal((yaw, pitch), (Me(world).Yaw, Me(world).Pitch));
         Pad(world, 300, new Vector2(0, 1));
         Assert.InRange(Me(world).Pitch, 89 * Degree, 90 * Degree);

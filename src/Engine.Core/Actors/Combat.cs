@@ -675,6 +675,9 @@ internal sealed class Combat
             if (attack.IsRunning != 0)
             {
                 _actors.Speech.Say(biped.Object, DialogueSlot.GrenadeSighted);
+
+                // It throws itself the way it is going, which is wherever it found to run to.
+                Dive(biped, _world.Navigation.FindGoal(biped.Object) ?? place + (place - _world.Objects.Get(attack.Danger).Position));
             }
             else if (attack.Danger.IsNone && !biped.IsSeated)
             {
@@ -685,6 +688,57 @@ internal sealed class Combat
         }
 
         return attack.IsRunning != 0;
+    }
+
+    /// <summary>How fast an actor throws itself when it dives, as a share of its running speed, and how fast upwards, in meters a second.</summary>
+    private const float DiveSpeed = 1.3f;
+    private const float DiveLift = 2.2f;
+
+    /// <summary>Nearer than this to where it is going, an actor just steps there.</summary>
+    private const float ShortestDive = 1.5f;
+
+    /// <summary>
+    /// Throws an actor towards somewhere: off the ground and through the air for a
+    /// couple of meters, with its dive clip for that way, if it has one. It then runs
+    /// the rest. Halo's actors dive from grenades and into cover, and have a clip for
+    /// ahead and for each side. How far and how fast is ours.
+    ///
+    /// It only dives where it will come down on ground it could have walked to, so
+    /// nobody dives off a ledge. Halo has a flag for those who may. A flyer, someone in
+    /// a seat and someone already in the air do not dive.
+    /// </summary>
+    internal void Dive(in BipedData biped, Vector3 toward)
+    {
+        var body = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+        Vector3 place = _world.Objects.Get(biped.Object).Position;
+        Vector3 to = new(toward.X - place.X, 0, toward.Z - place.Z);
+        float distance = to.Length();
+        if (body.Flies || biped.IsSeated || biped.IsOnGround == 0 || biped.IsDead || distance < ShortestDive)
+        {
+            return;
+        }
+
+        to /= distance;
+        float speed = body.RunSpeed * DiveSpeed;
+        float inAir = 2 * DiveLift / Math.Max(_world.Level.Physics.Gravity, 0.1f);
+        // Where its feet would come down, which has to be ground it could walk on, at about the height it is at now.
+        float reach = Math.Min(speed * inAir, distance);
+        Vector3 landing = place + to * reach - new Vector3(0, body.Size.Y / 2, 0);
+        if (!_world.Navigation.TryFindPlace(biped.Object, landing, out Vector3 found)
+            || new Vector2(found.X - landing.X, found.Z - landing.Z).Length() > 0.75f || MathF.Abs(found.Y - landing.Y) > 0.6f
+            || RayCaster.Cast(_world, place, to, reach + body.Radius, RayTarget.Solid, body.Radius * 0.5f, biped.Object) is not null)
+        {
+            // Nowhere to come down, or something in the way. It runs.
+            return;
+        }
+
+        // Which clip depends on which way it goes, against the way it faces.
+        Vector3 ahead = new(-MathF.Sin(biped.Yaw), 0, -MathF.Cos(biped.Yaw));
+        Vector3 right = new(MathF.Cos(biped.Yaw), 0, -MathF.Sin(biped.Yaw));
+        (float forward, float across) = (Vector3.Dot(to, ahead), Vector3.Dot(to, right));
+        AnimationAction clip = forward >= MathF.Abs(across) ? AnimationAction.DiveFront : across < 0 ? AnimationAction.DiveLeft : AnimationAction.DiveRight;
+        _world.Bipeds.Launch(biped.Object, to * speed + new Vector3(0, DiveLift, 0));
+        _world.Bipeds.PlayOver(biped.Object, clip);
     }
 
     /// <summary>The first vehicle that is about to run over someone standing at a place, or none.</summary>

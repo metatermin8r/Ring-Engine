@@ -195,6 +195,22 @@ Halo's tests for accept, back and zoom are not here: the game has no such button
   (show_hud_help_text false))
 ```
 
+## Shaking the view
+
+A script can shake the player's view and their controller, as in Halo, for a tremor or
+a ship going down. Set how much, start it, and stop it later.
+
+| Function | What it does |
+|---|---|
+| `(player_effect_set_max_translation 0 0.02 0.02)` | The most the view moves: sideways, up and down, and to and fro, in meters |
+| `(player_effect_set_max_rotation 0 1 1)` | The most it turns: yaw, pitch and roll, in degrees |
+| `(player_effect_set_max_vibrate 0.6 0.3)` | How hard a controller's two motors shake, each from 0 to 1 |
+| `(player_effect_start 0.8 2)` | Starts it rising to this strength, from 0 to 1, over this many seconds. It then holds |
+| `(player_effect_stop 3)` | Lets it die away over this many seconds |
+
+Nothing shakes until it is started. The settings and how far it has got are in the
+state block, so going back to a checkpoint puts the shake back as it was.
+
 ## Sound
 
 `sound_impulse_start`, `sound_impulse_time` and `sound_impulse_stop` play a sound, say how
@@ -368,8 +384,8 @@ Console expressions run immediately, between ticks. They can call anything a
 script can, but they cannot sleep, and cannot store text that is not already in
 the script file.
 
-`bind`, `unbind`, `print_binds`, `player0_look_invert_pitch` and `look_sensitivity`
-change the player's own controls. See [sandbox](sandbox.md#your-own-controls). They
+`bind`, `unbind`, `print_binds`, `player0_look_invert_pitch`, `look_sensitivity`,
+`controller_stick_layout` and `controller_dead_zone` change the player's own controls. See [sandbox](sandbox.md#your-own-controls). They
 change nothing in a level, and do nothing where nobody is at the controls.
 
 `(cheat_bump_possession true)` is one for trying a level out: from then on, walking

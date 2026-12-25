@@ -1173,7 +1173,7 @@ constitution if it needs it, then delete the entry here.
   - *The game's own crate now has markers:* one each of vault, mount and hoist crouch,
     in the middle of its top. No actor in the game has a flag for them, so nothing
     behaves differently, and every level's checksum is unchanged.
-  - *Not built:* markers for crates with no model, and the same button in Lifeworker.
+  - *Not built:* markers for crates with no model. Lifeworker's button came later.
 - **Review of generated jumps and cover at crates.** Asked for on 2026-12-24. Made
   without asking:
   - *Generating jumps is ours.* In Halo a designer draws each one. The rules are in
@@ -1337,8 +1337,9 @@ constitution if it needs it, then delete the entry here.
     changes what input is made.
   - *One setting inverts both mouse and stick from the console,* as Halo's one
     function does. The file can set them apart.
-  - *Not built:* Halo's named button and stick layouts beyond swapped sticks, a dead
-    zone setting, a trigger threshold, and remapping Builder's own keys (Tab, F5, F9).
+  - *Not built:* Halo 2's named button layouts, a trigger threshold, and remapping
+    Builder's own keys (Tab, F5, F9). The stick layouts and a dead zone came later: see
+    the second lot of small leftovers.
   - *Whichever of mouse and controller was touched last is in use.* There is no setting.
   - *Aim assist follows a community specification of Halo: Combat Evolved* that we
     have not checked against the game. The field names are Halo's. Every number is
@@ -1354,8 +1355,7 @@ constitution if it needs it, then delete the entry here.
     a second to the side and 80 up or down.
   - *No help while riding in a vehicle.* Vehicle guns have no aim assist fields set.
   - *The look speeds are in `globals` under Halo's names,* with our numbers: 140 and 70
-    degrees a second, 2.5 times that after a second at full tilt. The dead zone, a tenth,
-    is fixed in code.
+    degrees a second, 2.5 times that after a second at full tilt.
   - *With a controller the view turns 60 times a second,* in step with the simulation,
     since the simulation owns where it points. On a faster display that may look less
     smooth than a mouse does. Smoothing it in the view would be presentation only.
@@ -1366,7 +1366,8 @@ constitution if it needs it, then delete the entry here.
     Halo's firing damage. Its flash and shake are shown as well as its rumble, and it
     does not wipe the flash of being hit. The three shipped weapons each have one with
     rumble only.
-  - *Halo's `player_effect_set_max_vibrate` script functions are not built.*
+  - *Halo's `player_effect` script functions came later:* see the second lot of small
+    leftovers.
   - *A recording made with a controller is stored as mouse input.* It keeps where the
     view ended each tick, not the stick. The format's version did not change: old
     recordings read as before.
@@ -1486,6 +1487,41 @@ constitution if it needs it, then delete the entry here.
   - *A test that fills tags with extreme values now accepts being told a level is too
     big for pathfinding.* The new field moved its dice, and scenery a kilometer wide
     is a refusal, not a crash.
+
+- **Review of the small leftovers, second lot.** Made without the developer, on
+  2026-12-25. None of it has been seen on screen or felt on a controller.
+  - *Diving.* An actor that decides to run from a grenade, or to hide, throws itself
+    the first couple of meters: 1.3 times its running speed and 2.2 m a second upwards,
+    which are ours. It plays `dive-front`, `dive-left` or `dive-right`, Halo's names, by
+    which way it goes against the way it faces. No shipped character has those clips,
+    so for now it is a hop. It dives only where it would land on ground it could walk
+    to, with nothing in the way, so nobody dives off a ledge. Halo's `dive_off_ledges`
+    flag is not built. One long battle in the tests now ends with one fewer dead.
+  - *Trampling.* `trample_damage` on the actor tag, done to anyone on foot it knocks
+    aside, friend or enemy alike. An earlier review asked whether friends should be
+    spared: they are not, and the usual rules for hurting a friend apply.
+  - *A flyer goes round what stands alone,* with one turn, when no flight hint serves.
+    It looks at eight sides and three distances out from where its line is blocked.
+    This is ours. It makes a flyer's check of whether it can get somewhere dearer when
+    the way is blocked: up to 48 more swept lines each time. A firing position whose
+    group names its flight hint is still only reached by that hint.
+  - *The dead zone is the player's setting now,* 0.15 to start, and the simulation no
+    longer has one of its own. The controller is read raw, without the dead zone that
+    MonoGame applies by itself.
+  - *Stick layouts are Halo: Combat Evolved's four.* A file that says only
+    `swap_sticks` still works. Whether southpaw also swaps the triggers in Halo is not
+    known to us, and here it does not. Halo 2's named button layouts are not built:
+    `bind` does all they do.
+  - *The scripted shake is all five of Halo's functions,* since one alone is no use.
+    What each number means is our reading: meters, degrees, and a strength from 0 to
+    1 that rises in a straight line and falls in one. Halo's deprecated
+    `player_effect_set_max_rumble` is left out. The state block is version 50.
+  - *Lifeworker's Generate markers button* uses the heights in
+    `globals/globals.globals` if that tag can be read, since it has no level to ask.
+  - *Not built, because they are not small:* jumps onto crates and across a level's
+    moving parts, and choosing to climb onto cover. Both need somewhere to walk to that
+    is not on the baked walkable area. The two difficulty rows left, overcharge and
+    special fire, need charged shots or a second way to fire first.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

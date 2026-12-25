@@ -109,11 +109,12 @@ public sealed class PlayerView(WorldClock clock)
     private Vector2 _stick;
     private (float Low, float High) _shaking;
 
-    /// <summary>Reads the first controller. One that is not there reads as let go.</summary>
+    /// <summary>Reads the first controller, raw: the player's own dead zone is taken out later. One that is not there reads as let go.</summary>
     private static PadState ReadPad()
     {
         Microsoft.Xna.Framework.Input.GamePadState pad =
-            Microsoft.Xna.Framework.Input.GamePad.GetState(Microsoft.Xna.Framework.PlayerIndex.One);
+            Microsoft.Xna.Framework.Input.GamePad.GetState(
+                Microsoft.Xna.Framework.PlayerIndex.One, Microsoft.Xna.Framework.Input.GamePadDeadZone.None);
         if (!pad.IsConnected)
         {
             return default;
@@ -348,8 +349,29 @@ public sealed class PlayerView(WorldClock clock)
     internal Matrix4x4 FindShake()
     {
         World world = clock.World;
-        return IsActive ? FindShake(world.Hud.FindResponse()) * FindShake(world.Hud.FindFiring()) : Matrix4x4.Identity;
+        return IsActive
+            ? FindShake(world.Hud.FindResponse()) * FindShake(world.Hud.FindFiring()) * FindScriptedShake()
+            : Matrix4x4.Identity;
     }
+
+    /// <summary>The shake a script is running, which is Halo's player effect. Each way it can move or turn has its own most.</summary>
+    private Matrix4x4 FindScriptedShake()
+    {
+        (Vector3 move, Vector3 turn) = clock.World.Hud.FindEffectShake(clock.Blend);
+        if (move == Vector3.Zero && turn == Vector3.Zero)
+        {
+            return Matrix4x4.Identity;
+        }
+
+        float phase = (clock.World.Tick + clock.Blend) * 1.3f;
+        turn *= MathF.PI / 180;
+        return Matrix4x4.CreateFromYawPitchRoll(Wobble(phase, 1) * turn.X, Wobble(phase, 2) * turn.Y, Wobble(phase, 3) * turn.Z)
+            * Matrix4x4.CreateTranslation(Wobble(phase, 4) * move.X, Wobble(phase, 5) * move.Y, Wobble(phase, 6) * move.Z);
+    }
+
+    /// <summary>A wobble that never quite repeats, standing in for a random number, so that the same moment always looks the same.</summary>
+    private static float Wobble(float phase, int which) =>
+        MathF.Sin(phase * (1.7f + which * 0.93f) + which * 2.1f) * MathF.Sin(phase * (0.57f + which * 0.31f) + which);
 
     /// <summary>The shake of one response: the last hit, or the player's own last shot.</summary>
     private Matrix4x4 FindShake((DamageResponse Response, int Tick)? shown)
@@ -372,9 +394,6 @@ public sealed class PlayerView(WorldClock clock)
         float move = response.CameraShakeRandomTranslation * left;
         return Matrix4x4.CreateFromYawPitchRoll(Wobble(phase, 1) * turn, Wobble(phase, 2) * turn, Wobble(phase, 3) * turn)
             * Matrix4x4.CreateTranslation(Wobble(phase, 4) * move, Wobble(phase, 5) * move, 0);
-
-        static float Wobble(float phase, int which) =>
-            MathF.Sin(phase * (1.7f + which * 0.93f) + which * 2.1f) * MathF.Sin(phase * (0.57f + which * 0.31f) + which);
     }
 
     /// <summary>How far above a biped's eyes the third-person view passes, and how far behind them it is from.</summary>

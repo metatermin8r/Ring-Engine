@@ -202,56 +202,83 @@ public sealed partial class Importer
                 continue;
             }
 
-            if (crate.Model.Slot is not { State: TagState.Loaded, Tag: ModelTag model } modelSlot)
-            {
-                importer._warnings.Add($"{slot.Path} has no model to put markers on.");
-                continue;
-            }
-
-            if (model.Markers.Any(marker => marker.FromSource && CrateMarkerNames.Contains(marker.Name)))
-            {
-                importer._warnings.Add($"{modelSlot.Path} has markers of these kinds from its source file, so it was left alone.");
-                continue;
-            }
-
-            if (!done.Add(modelSlot.Path))
-            {
-                // Two crates with one model: the first one's shape decided.
-                continue;
-            }
-
-            TagField field = modelSlot.Definition.Struct.Fields.First(field => field.Name == "markers");
-            ITagBlock kept = model.Markers;
-            for (int i = model.Markers.Count - 1; i >= 0; i--)
-            {
-                kept = CrateMarkerNames.Contains(model.Markers[i].Name) ? TagEdits.Remove(kept, i) : kept;
-            }
-
-            IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> planned = PlanCrateMarkers(crate, globals, field.MaxCount - kept.Count);
-            ITagBlock markers = kept;
-            foreach ((string name, Vector3 position, Vector3 rotation) in planned)
-            {
-                TagStruct marker = Set(field.Element!, field.Element!.Create(), ("name", name), ("position", position), ("rotation", rotation));
-                markers = TagEdits.Insert(field, markers, markers.Count, marker);
-            }
-
-            if (planned.Count == 0 && kept.Count == model.Markers.Count)
-            {
-                importer._warnings.Add($"{slot.Path} is not a box of a height for any of these, so it has none.");
-                continue;
-            }
-
-            if (planned.SequenceEqual(model.Markers.Where(marker => CrateMarkerNames.Contains(marker.Name))
-                .Select(marker => (marker.Name, marker.Position, marker.Rotation))))
-            {
-                // It has exactly these already.
-                continue;
-            }
-
-            TagDocument document = importer.OpenOrCreate(modelSlot.Path);
-            importer.Save(document, (Tag)modelSlot.Definition.Struct.With(model, field, markers));
+            importer.MarkCrate(slot, crate, globals, done);
         }
 
         return new ImportResult(importer._written, importer._warnings);
+    }
+
+    /// <summary>
+    /// Puts markers on the model of one kind of crate, and saves the model if that
+    /// changed it: what <see cref="GenerateCrateMarkers"/> does for every crate in a
+    /// level, for an editor that has a crate open and no level.
+    /// </summary>
+    /// <param name="cratePath">The crate, such as <c>objects/crate/crate.crate</c>.</param>
+    /// <param name="globals">Where the heights that can be climbed come from. With none, the usual ones.</param>
+    /// <exception cref="ImportException">It could not be done.</exception>
+    public static ImportResult GenerateCrateMarkersFor(TagLibrary library, string cratePath, GlobalsTag? globals = null)
+    {
+        var importer = new Importer(library, fresh: false);
+        if (library.Load(cratePath) is not { State: TagState.Loaded, Tag: CrateTag crate } slot)
+        {
+            throw new ImportException($"{cratePath} is not a crate that can be read.");
+        }
+
+        importer.MarkCrate(slot, crate, globals ?? new GlobalsTag(), [slot.Path]);
+        return new ImportResult(importer._written, importer._warnings);
+    }
+
+    /// <summary>Puts markers on one kind of crate's model, and saves the model if that changed it.</summary>
+    /// <param name="done">The crates and models dealt with so far, so that a model two crates share is done once.</param>
+    private void MarkCrate(TagSlot slot, CrateTag crate, GlobalsTag globals, HashSet<string> done)
+    {
+        if (crate.Model.Slot is not { State: TagState.Loaded, Tag: ModelTag model } modelSlot)
+        {
+            _warnings.Add($"{slot.Path} has no model to put markers on.");
+            return;
+        }
+
+        if (model.Markers.Any(marker => marker.FromSource && CrateMarkerNames.Contains(marker.Name)))
+        {
+            _warnings.Add($"{modelSlot.Path} has markers of these kinds from its source file, so it was left alone.");
+            return;
+        }
+
+        if (!done.Add(modelSlot.Path))
+        {
+            // Two crates with one model: the first one's shape decided.
+            return;
+        }
+
+        TagField field = modelSlot.Definition.Struct.Fields.First(field => field.Name == "markers");
+        ITagBlock kept = model.Markers;
+        for (int i = model.Markers.Count - 1; i >= 0; i--)
+        {
+            kept = CrateMarkerNames.Contains(model.Markers[i].Name) ? TagEdits.Remove(kept, i) : kept;
+        }
+
+        IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> planned = PlanCrateMarkers(crate, globals, field.MaxCount - kept.Count);
+        ITagBlock markers = kept;
+        foreach ((string name, Vector3 position, Vector3 rotation) in planned)
+        {
+            TagStruct marker = Set(field.Element!, field.Element!.Create(), ("name", name), ("position", position), ("rotation", rotation));
+            markers = TagEdits.Insert(field, markers, markers.Count, marker);
+        }
+
+        if (planned.Count == 0 && kept.Count == model.Markers.Count)
+        {
+            _warnings.Add($"{slot.Path} is not a box of a height for any of these, so it has none.");
+            return;
+        }
+
+        if (planned.SequenceEqual(model.Markers.Where(marker => CrateMarkerNames.Contains(marker.Name))
+            .Select(marker => (marker.Name, marker.Position, marker.Rotation))))
+        {
+            // It has exactly these already.
+            return;
+        }
+
+        TagDocument document = OpenOrCreate(modelSlot.Path);
+        Save(document, (Tag)modelSlot.Definition.Struct.With(model, field, markers));
     }
 }

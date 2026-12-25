@@ -57,6 +57,19 @@ public enum ControlAction
     MoveRight,
 }
 
+/// <summary>Which stick does what. These are the four that Halo: Combat Evolved offers on a controller.</summary>
+public enum StickLayout
+{
+    /// <summary>The left stick moves and the right one looks.</summary>
+    Default,
+    /// <summary>The right stick moves and the left one looks.</summary>
+    Southpaw,
+    /// <summary>The left stick walks forward and back and turns. The right one looks up and down and steps sideways.</summary>
+    Legacy,
+    /// <summary>Legacy with the sticks the other way round.</summary>
+    LegacySouthpaw,
+}
+
 /// <summary>The actions whose buttons are held right now.</summary>
 public struct ActionSet
 {
@@ -108,9 +121,6 @@ public sealed class ControlSettings
 
     private const int FileVersion = 1;
 
-    /// <summary>A stick this far over shows that the controller is what the player is using.</summary>
-    private const float InUse = 0.25f;
-
     private static readonly string[] PadNames =
     [
         "a", "b", "x", "y", "left_stick", "right_stick", "left_shoulder", "right_shoulder",
@@ -143,8 +153,17 @@ public sealed class ControlSettings
     /// <summary>True if pushing the stick up looks down.</summary>
     public bool IsStickInverted { get; private set; }
 
-    /// <summary>True if the right stick moves and the left one looks: Halo's southpaw sticks.</summary>
-    public bool SwapsSticks { get; private set; }
+    /// <summary>Which stick moves and which looks.</summary>
+    public StickLayout Sticks { get; private set; }
+
+    /// <summary>
+    /// How far a stick has to be pushed before it does anything, from 0 to 0.9 of the way. Past that it works up
+    /// smoothly from nothing, so there is no jump. A worn stick that drifts needs more.
+    /// </summary>
+    public float DeadZone { get; private set; }
+
+    public const float UsualDeadZone = 0.15f;
+    public const float MostDeadZone = 0.9f;
 
     /// <summary>True if something has changed that the file does not have yet.</summary>
     public bool IsUnsaved { get; private set; }
@@ -172,7 +191,7 @@ public sealed class ControlSettings
     public void Reset()
     {
         (MouseSensitivity, StickSensitivity) = (new Vector2(UsualSensitivity), new Vector2(UsualSensitivity));
-        (IsMouseInverted, IsStickInverted, SwapsSticks) = (false, false, false);
+        (IsMouseInverted, IsStickInverted, Sticks, DeadZone) = (false, false, StickLayout.Default, UsualDeadZone);
         Array.Clear(_pad);
         Array.Clear(_mouse);
         _keys.Clear();
@@ -293,6 +312,34 @@ public sealed class ControlSettings
         return null;
     }
 
+    /// <summary>Sets how far a stick has to be pushed before it does anything, from 0 to 0.9.</summary>
+    public string? SetDeadZone(float deadZone)
+    {
+        if (!float.IsFinite(deadZone))
+        {
+            return "A dead zone is a number from 0 to 0.9.";
+        }
+
+        (DeadZone, IsUnsaved) = (Math.Clamp(deadZone, 0, MostDeadZone), true);
+        return null;
+    }
+
+    /// <summary>Sets which stick does what, by name: <c>default</c>, <c>southpaw</c>, <c>legacy</c> or <c>legacy_southpaw</c>.</summary>
+    public string? SetSticks(string layout)
+    {
+        string simple = Simplify(layout);
+        foreach (StickLayout candidate in Enum.GetValues<StickLayout>())
+        {
+            if (Simplify(candidate.ToString()) == simple)
+            {
+                (Sticks, IsUnsaved) = (candidate, true);
+                return null;
+            }
+        }
+
+        return $"There is no stick layout called '{layout}'. They are: {string.Join(", ", Enum.GetValues<StickLayout>().Select(ToName))}.";
+    }
+
     /// <summary>Makes up look down, or not, for the mouse and the stick alike, as Halo's one setting does.</summary>
     public void SetInverted(bool isInverted)
     {
@@ -303,7 +350,7 @@ public sealed class ControlSettings
     public IEnumerable<string> Describe()
     {
         yield return string.Create(CultureInfo.InvariantCulture, $"mouse: sensitivity {MouseSensitivity.X:0.##} across and {MouseSensitivity.Y:0.##} up and down{(IsMouseInverted ? ", inverted" : "")}");
-        yield return string.Create(CultureInfo.InvariantCulture, $"controller: sensitivity {StickSensitivity.X:0.##} across and {StickSensitivity.Y:0.##} up and down{(IsStickInverted ? ", inverted" : "")}{(SwapsSticks ? ", sticks swapped" : "")}");
+        yield return string.Create(CultureInfo.InvariantCulture, $"controller: sensitivity {StickSensitivity.X:0.##} across and {StickSensitivity.Y:0.##} up and down{(IsStickInverted ? ", inverted" : "")}, sticks {ToName(Sticks)}, dead zone {DeadZone:0.##}");
         for (int i = 0; i < _pad.Length; i++)
         {
             if (_pad[i] != ControlAction.None)
@@ -348,12 +395,26 @@ public sealed class ControlSettings
         }
 
         (Vector2 pressed, PlayerButtons buttons) = held.ToInput(hasAction);
-        (Vector2 move, Vector2 look) = SwapsSticks ? (pad.RightStick, pad.LeftStick) : (pad.LeftStick, pad.RightStick);
+        (Vector2 left, Vector2 right) = (Deaden(pad.LeftStick), Deaden(pad.RightStick));
+        (Vector2 move, Vector2 look) = Sticks switch
+        {
+            StickLayout.Southpaw => (right, left),
+            StickLayout.Legacy => (new Vector2(right.X, left.Y), new Vector2(left.X, right.Y)),
+            StickLayout.LegacySouthpaw => (new Vector2(left.X, right.Y), new Vector2(right.X, left.Y)),
+            _ => (left, right),
+        };
         look = IsStickInverted ? look with { Y = -look.Y } : look;
-        bool isUsed = pad.LeftStick.Length() > InUse || pad.RightStick.Length() > InUse || pad.Down != PadControls.None;
+        bool isUsed = left != Vector2.Zero || right != Vector2.Zero || pad.Down != PadControls.None;
         return (Clamp(move + pressed), Clamp(look), buttons, isUsed);
 
         static Vector2 Clamp(Vector2 stick) => stick.LengthSquared() > 1 ? Vector2.Normalize(stick) : stick;
+    }
+
+    /// <summary>A stick with the dead zone taken out of it: nothing inside the zone, and from nothing up to full over the rest.</summary>
+    private Vector2 Deaden(Vector2 stick)
+    {
+        float length = stick.Length();
+        return length <= DeadZone || length <= 0 ? Vector2.Zero : stick * (Math.Min((length - DeadZone) / (1 - DeadZone), 1) / length);
     }
 
     // ---- The file ----
@@ -482,7 +543,23 @@ public sealed class ControlSettings
             {
                 StickSensitivity = new Vector2(Number(controller, "horizontal_sensitivity"), Number(controller, "vertical_sensitivity"));
                 IsStickInverted = Flag(controller, "invert_look");
-                SwapsSticks = Flag(controller, "swap_sticks");
+                DeadZone = controller.TryGetProperty("dead_zone", out JsonElement zone)
+                    ? zone.ValueKind == JsonValueKind.Number && zone.TryGetSingle(out float deadZone) && deadZone is >= 0 and <= MostDeadZone
+                        ? deadZone
+                        : Complain($"'dead_zone' should be a number from 0 to {MostDeadZone}. It is left at {UsualDeadZone}.", UsualDeadZone)
+                    : UsualDeadZone;
+
+                // A file from before the layouts had names says only whether the sticks are swapped.
+                Sticks = Flag(controller, "swap_sticks") ? StickLayout.Southpaw : StickLayout.Default;
+                if (controller.TryGetProperty("stick_layout", out JsonElement layout))
+                {
+                    string? problem = layout.ValueKind == JsonValueKind.String ? SetSticks(layout.GetString()!) : "'stick_layout' should be a name in quotes.";
+                    if (problem is not null)
+                    {
+                        problems.Add(problem);
+                    }
+                }
+
                 Buttons(controller, "buttons", "controller", () => Array.Clear(_pad));
             }
 
@@ -490,6 +567,12 @@ public sealed class ControlSettings
         }
 
         return problems;
+
+        float Complain(string problem, float value)
+        {
+            problems.Add(problem);
+            return value;
+        }
 
         JsonElement? Section(JsonElement parent, string name) =>
             parent.TryGetProperty(name, out JsonElement found) && found.ValueKind == JsonValueKind.Object ? found : null;
@@ -573,7 +656,8 @@ public sealed class ControlSettings
             writer.WriteNumber("horizontal_sensitivity", StickSensitivity.X);
             writer.WriteNumber("vertical_sensitivity", StickSensitivity.Y);
             writer.WriteBoolean("invert_look", IsStickInverted);
-            writer.WriteBoolean("swap_sticks", SwapsSticks);
+            writer.WriteString("stick_layout", ToName(Sticks));
+            writer.WriteNumber("dead_zone", MathF.Round(DeadZone, 3));
             writer.WriteStartObject("buttons");
             for (int i = 0; i < _pad.Length; i++)
             {
@@ -612,10 +696,15 @@ public sealed class ControlSettings
     private static IEnumerable<string> ActionNames() => Enum.GetValues<ControlAction>().Select(ToName);
 
     /// <summary>An action's name as it is written: <c>swap_weapon</c>.</summary>
-    public static string ToName(ControlAction action)
+    public static string ToName(ControlAction action) => ToName(action.ToString());
+
+    /// <summary>A stick layout's name as it is written: <c>legacy_southpaw</c>.</summary>
+    public static string ToName(StickLayout layout) => ToName(layout.ToString());
+
+    private static string ToName(string words)
     {
         var name = new StringBuilder();
-        foreach (char letter in action.ToString())
+        foreach (char letter in words)
         {
             name.Append(char.IsUpper(letter) && name.Length > 0 ? "_" : "").Append(char.ToLowerInvariant(letter));
         }

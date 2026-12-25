@@ -231,6 +231,9 @@ public sealed class ActorTag : Tag
     [TagField("It knocks aside crates of this size and smaller that it walks into.")]
     public AiSize ObstacleSmashableSize { get; private set; }
 
+    [TagField("Done to anyone on foot that it knocks aside as it walks through them, friend or enemy: trampling, as in Halo 2. With none, being knocked aside does not hurt.")]
+    public TagReference<DamageEffectTag> TrampleDamage { get; private set; }
+
     [TagField("The smallest crate it jumps onto when one is in its way. With neither size set, it jumps onto any it can.")]
     public AiSize ObstacleLeapMinSize { get; private set; }
 

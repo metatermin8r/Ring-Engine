@@ -463,6 +463,32 @@ public sealed class BigCharacterTests : IDisposable
         Assert.True(thrown > 0.05f, $"The trooper only got {thrown} m off the ground.");
     }
 
+    [Theory]
+    [InlineData("smasher", 0)]
+    [InlineData("trampler", 30)]
+    public void SomeoneKnockedAside_IsHurt_IfTheActorTramples(string mind, float hurt)
+    {
+        _level.Write("stamp.damage_effect", """{ "tag": "damage_effect", "version": 2, "damage_lower_bound": 30, "damage_upper_bound": [30, 30] }""");
+        _level.Write("trampler.actor", """
+            {
+              "tag": "actor", "version": 1, "max_vision_distance": 0, "hearing_distance": 0, "idle_facing_range": 0,
+              "obstacle_smashable_size": "medium", "trample_damage": "stamp.damage_effect"
+            }
+            """);
+        _level.Write("trampler.actor_variant", """{ "tag": "actor_variant", "version": 1, "actor_definition": "trampler.actor", "unit": "brute.biped" }""");
+        _level.AddFloor();
+        AddTrooper(new Vector3(0, 0, 0.2f), "small");
+        _level.Place("actors", $"{mind}.actor_variant", new Vector3(-6, BruteHalfHeight + 0.02f, 0), "brute");
+        Assert.Empty(_level.GeneratePathfinding());
+        World world = Start();
+        BipedData before = world.Bipeds.Get(_level.FindHandle(world, "small"));
+        Walk(world, "brute", new Vector3(6, 0, 0), 900, () => { });
+        BipedData after = world.Bipeds.Get(_level.FindHandle(world, "small"));
+
+        // Thrown once and hurt once: whoever is on the way up is not thrown again.
+        Assert.Equal(hurt, before.Shield + before.Health - (after.Shield + after.Health), 0.01f);
+    }
+
     [Fact]
     public void WithNoRuleForIt_ABigOneGoesRoundSomeoneInItsWay()
     {
