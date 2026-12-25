@@ -2252,6 +2252,12 @@ public sealed class NavigationSystem
                 continue;
             }
 
+            if (data.Type == ObjectType.DeviceMachine && _world.Objects.GetDefinition(handle) is DeviceMachineTag { CollisionBoxes.Count: > 0 } legged)
+            {
+                AddLegs(handle, data, legged);
+                continue;
+            }
+
             // A switch is a post standing in the open, which the navmesh knows nothing of, so it is walked round as a crate is.
             bool isSwitch = data.Type == ObjectType.DeviceMachine
                 && ((DeviceMachineTag)_world.Objects.GetDefinition(handle)).ControlType != ControlType.None;
@@ -2287,6 +2293,31 @@ public sealed class NavigationSystem
                 IsCrate: data.Type == ObjectType.Crate,
                 Rotation: data.Rotation,
                 Hints: data.Type == ObjectType.Crate && _crateHints.TryGetValue(definition, out CrateHints? hints) ? hints : null);
+        }
+    }
+
+    /// <summary>
+    /// The boxes a platform is solid as besides its own, such as a walking machine's
+    /// legs, are each walked round as a vehicle is: a cylinder that moves as the machine
+    /// moves, so that someone on foot keeps out of the way of a leg that is coming.
+    /// Its own box is left out: it is a deck overhead, or a lift, which the navmesh or
+    /// the lift's own rules deal with.
+    /// </summary>
+    private void AddLegs(DatumHandle handle, in ObjectData data, DeviceMachineTag tag)
+    {
+        DeviceData device = _world.Devices.Get(handle);
+        if (device.IsSolid == 0)
+        {
+            return;
+        }
+
+        Vector3 velocity = Flat(_world.Devices.FindVelocity(device, tag));
+        for (int i = 0; i < tag.CollisionBoxes.Count && _obstacleCount < _obstacles.Length; i++)
+        {
+            MachineCollisionBox box = tag.CollisionBoxes[i];
+            _obstacles[_obstacleCount++] = new Obstacle(
+                handle, data.Position + Vector3.Transform(box.Position, data.Rotation), velocity,
+                new Vector2(box.Size.X, box.Size.Z).Length() / 2, box.Size.Y / 2, IsBiped: false, IsVehicle: true);
         }
     }
 

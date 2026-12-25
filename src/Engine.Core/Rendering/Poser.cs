@@ -359,9 +359,10 @@ public sealed class Poser
     /// and not played, as Halo's devices are. Nothing if its graph has no such clip.
     /// </summary>
     /// <param name="position">From 0 for shut to 1 for open.</param>
-    public static Playing FindDevicePlaying(AnimationGraphTag? graph, float position) =>
-        graph is not null && (uint)graph.DevicePosition < (uint)graph.Animations.Count
-            ? new Playing(graph, graph.DevicePosition, Math.Clamp(position, 0, 1) * graph.GetDuration(graph.DevicePosition), Holds: true)
+    /// <param name="track">Which of its clips it is going by: 0 for the device position clip, or one more than the place of another track.</param>
+    public static Playing FindDevicePlaying(AnimationGraphTag? graph, float position, int track = 0) =>
+        graph is not null && graph.FindDeviceClip(track) is int clip && (uint)clip < (uint)graph.Animations.Count
+            ? new Playing(graph, clip, Math.Clamp(position, 0, 1) * graph.GetDuration(clip), Holds: true)
             : default;
 
     /// <summary>

@@ -16,6 +16,7 @@
   "call_value": 1,
   "position_transition_time": 0.8,
   "position_acceleration_time": 0.2,
+  "collision_boxes": [],
   "automatic_activation_radius": 3.5,
   "door_open_time": 1.5,
   "return_time": 0,

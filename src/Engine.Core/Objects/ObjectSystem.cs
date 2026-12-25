@@ -123,7 +123,7 @@ public sealed class ObjectSystem
             // it was placed, so its home is turned back by as much.
             ref DeviceData device = ref _world.State.Devices.Get(data.Details);
             var machine = (DeviceMachineTag)GetDefinition(handle);
-            device.HomeRotation = Quaternion.Normalize(rotation * Quaternion.Conjugate(DeviceSystem.FindTurn(machine, device.Position)));
+            device.HomeRotation = Quaternion.Normalize(rotation * Quaternion.Conjugate(DeviceSystem.FindTurn(machine, device.Position, device.Track)));
             device.Home = position - (_world.Devices.FindPlace(device, machine) - device.Home);
         }
         else if (data.Type == ObjectType.Vehicle)

@@ -16,6 +16,33 @@
   "call_value": 1,
   "position_transition_time": 70,
   "position_acceleration_time": 4,
+  "collision_boxes": [
+    {
+      "name": "front left leg",
+      "position": [-2.4, -2.25, -3.4],
+      "size": [0.7, 3.5, 0.7]
+    },
+    {
+      "name": "front right leg",
+      "position": [2.4, -2.25, -3.4],
+      "size": [0.7, 3.5, 0.7]
+    },
+    {
+      "name": "back left leg",
+      "position": [-2.4, -2.25, 3.4],
+      "size": [0.7, 3.5, 0.7]
+    },
+    {
+      "name": "back right leg",
+      "position": [2.4, -2.25, 3.4],
+      "size": [0.7, 3.5, 0.7]
+    },
+    {
+      "name": "belly",
+      "position": [0, -0.9, 0],
+      "size": [3, 0.8, 5]
+    }
+  ],
   "automatic_activation_radius": 0,
   "door_open_time": 2,
   "return_time": 0,

@@ -1540,22 +1540,60 @@ constitution if it needs it, then delete the entry here.
     get somewhere.
   - *Nothing walks between a deck and the ground.* The crew is placed aboard. This is
     the walking level of Phase 11.
-  - *One box is solid:* the hull. The legs are drawn and nothing else. So a giant has
-    no legs to shoot, cannot be boarded by its legs, and steps on nobody.
+  - *At first one box was solid:* the hull. Legs came next: see the review below.
   - *`device_animate_position` is Halo 2's and Halo 3's.* What its time means is our
     reading: the time for this move, from wherever the machine is. Its last value is
     taken and not used, since what Halo does with it is not known to us. Halo's
-    `device_set_position_track` and its two overlay functions are not built.
+    two overlay functions are not built. `device_set_position_track` came next.
   - *A script-set pace on a machine that shares a device group moves that machine
     alone* and leaves the group as it was.
   - *Riders are carried round a turn by the platform's own movement,* as on any early
     mover. Their view does not turn with it.
   - *Pathfinding takes no notice of a giant.* Ground actors do not keep out from
-    under it, and it does not need them to, since its legs are not solid.
+    under it. Once its legs were solid they began to steer round those: see below.
   - *The walker and its level are new content:* made by `scripts/make-walker.cs`, with
     a crew of two aboard and six enemies on the ground. The level has a determinism
     check in CI, which is a new line in the workflow file.
   - *The lift's animation graph was saved again,* with no turn at any point.
+
+- **Review of more for giants.** Made without the developer, on 2026-12-25, after
+  their first look at the walker.
+  - *The friends who ran at the deck's edge were standing still.* A biped's speed
+    included the speed of what it stood on, and the walker carries its crew at 0.8 m a
+    second, which is faster than the speed at which someone counts as moving. So they
+    played their run clip on the spot, facing outward at the enemy. We could not see
+    the screen: this is what the numbers showed, and the developer should say whether
+    it was what they saw.
+  - *A biped now keeps how fast it goes over what it stands on,* apart from how fast
+    it goes through the level. Its clip, its footsteps, the noise of running and the
+    bob of a player's arms go by that. What characters aim ahead by, and the pull of
+    aim assist, still go by speed through the level, which is right for them.
+  - *A body on something that carries people is never put to rest,* so that it goes on
+    being carried. Before, a body that had come to rest on a deck would have been left
+    in the air when the deck moved on.
+  - *Legs are more boxes on the machine's tag,* `collision_boxes`, fixed to it. A
+    vehicle's boxes are the same idea. They do not follow the model's bones, so the
+    walker's legs were changed to lift straight up and down and not to swing.
+  - *A leg cannot be shot off.* Machines have no health. Halo 3's Scarab kneels when
+    its legs are hurt, which belongs to the vehicle version that was left for later.
+  - *A leg shoves whoever it meets and catches whoever it pins,* by the platform's own
+    rule. It does not step on anyone in the open.
+  - *People on foot steer round each leg* as round a vehicle. They take no notice of
+    the hull overhead.
+  - *Tracks are Halo 2's and Halo 3's `device_set_position_track`.* Every other clip
+    on a machine's animation graph that moves its first bone becomes one at import.
+    Choosing a track takes where the machine stands as its new start, which is ours:
+    it lets walks be chained in any order. Halo's time to ease onto a track is taken
+    and not used.
+  - *A machine that takes its position from a device group should not be given
+    tracks,* since the group goes on saying where it should be.
+  - *The walker has a second clip, `walk on`,* and its level walks it ten meters
+    further after a rest.
+  - *The state block is version 53:* a biped's speed over what it stands on, and a
+    machine's track. Every level's checksum changed and the recorded replay was
+    recorded again.
+  - *Not looked at:* the motion tracker still shows everyone aboard a moving machine
+    as moving, since it goes by speed through the level.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

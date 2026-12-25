@@ -287,9 +287,26 @@ which is Halo's, sends it there over 75 seconds, with 5 to get going and 5 to st
 place of the tag's time. That is for this move only, and it can be sent part of the
 way: 0.5 is half the path.
 
-Its legs are only drawn. What is solid is one box, its hull, so nothing can be hit
-on its legs and it steps on nobody. Someone it presses against a wall is caught as by
-any platform.
+**Its legs are solid** if its tag says so. A platform's `collision_boxes` are more boxes
+it is solid as, besides its own size, each fixed to it: where its middle is, from the
+machine's middle, and its size. They go where it goes and turn as it turns. Shots stop
+at them, nobody walks through them, and a leg that comes up behind someone shoves them
+along. Someone a leg presses against a wall is caught, as by any platform. People on
+foot steer round a leg as they do round a vehicle. The boxes do not follow the model's
+bones, so a leg that swings far in its clip would leave its box behind: the walker's
+legs lift straight up and down. Nothing here has health, so a leg cannot be shot off.
+
+**It can go by more than one clip.** Every other clip on its animation graph that moves
+the first bone is a track, as Halo's position tracks are. `(device_set_position_track
+walker "walk on" 0)` has it go by the clip of that name from now on. The new clip is
+measured from where the machine stands at that moment, and it starts at the beginning
+of it, so choosing a track moves nothing. Make each track's clip start with the model
+at rest. So one walk can follow another, in any order: `"device position"` goes back to
+the first. The last value is Halo's time to ease onto the track, and is not used.
+
+**Standing still on a deck is standing still.** Whoever rides is carried along at the
+machine's speed, but plays its idle clip and makes no sound of steps: the clip, the
+steps and the noise of running go by how fast someone moves over what they stand on.
 
 `levels/walker.scenario` has one: see [levels](levels.md#the-walker).
 
@@ -545,6 +562,7 @@ For a door, by the name it has in the level, with Halo's names and meanings:
 | `(device_set_position door 1)` | Sends it to a position at its own speed. True if that is a machine. |
 | `(device_set_position_immediate door 1)` | Puts it there at once |
 | `(device_animate_position walker 1 75 5 5 false)` | Sends it to a position over a time of the script's own: 75 seconds, with 5 to get going and 5 to stop. For [walking a machine along a path](#giants). The last value is Halo's and is not used |
+| `(device_set_position_track walker "walk on" 0)` | Has it go by another of its clips from now on, starting from where it stands. True if it has a clip of that name that takes it anywhere |
 | `(device_get_position door)` | How open it is, from 0 to 1 |
 | `(device_set_power door 0)` | Sets its power at once |
 | `(device_get_power door)` | Its power, from 0 to 1 |

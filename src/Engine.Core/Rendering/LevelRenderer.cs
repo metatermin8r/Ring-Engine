@@ -377,7 +377,7 @@ public sealed class LevelRenderer : IDisposable
             // What is on screen is part of the way from the tick before last to the last one.
             DeviceData device = clock.World.Devices.Get(handle);
             float position = device.Position - device.Speed * EngineInfo.SecondsPerTick * (1 - clock.Blend);
-            playing = Poser.FindDevicePlaying(machine.AnimationGraph.Tag, position);
+            playing = Poser.FindDevicePlaying(machine.AnimationGraph.Tag, position, device.Track);
             if (DeviceSystem.FollowsClip(machine))
             {
                 // The object has gone where the clip takes the model's first bone, and turned as it turns, and the

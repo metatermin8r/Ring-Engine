@@ -460,7 +460,7 @@ public sealed class PlayerView(WorldClock clock)
         }
 
         const float PerSecond = EngineInfo.TicksPerSecond;
-        float speed = biped.IsOnGround != 0 ? new Vector2(biped.Velocity.X, biped.Velocity.Z).Length() / Math.Max(body.RunSpeed, 0.01f) : 0;
+        float speed = biped.IsOnGround != 0 ? new Vector2(biped.Walking.X, biped.Walking.Z).Length() / Math.Max(body.RunSpeed, 0.01f) : 0;
         float sinceShot = data.NextShot == 0 ? -1 : (now - (data.NextShot - Math.Max(EngineInfo.ToTicks(1 / tag.ShotsPerSecond), 1))) / PerSecond;
         float reloaded = data.ReloadDone == 0 ? -1 : Math.Clamp(1 - (data.ReloadDone - now) / Math.Max(EngineInfo.ToTicks(tag.ReloadTime), 1), 0, 1);
         float sinceThrow = biped.NextGrenade == 0 ? -1 : (now - (biped.NextGrenade - EngineInfo.ToTicks(BipedSystem.SecondsBetweenGrenades))) / PerSecond;

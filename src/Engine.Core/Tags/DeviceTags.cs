@@ -65,6 +65,19 @@ public enum MachineFlags
     Deck = 1 << 3,
 }
 
+/// <summary>One more box that a platform is solid as, fixed to it. A vehicle's boxes are the same idea.</summary>
+public sealed class MachineCollisionBox : TagStruct
+{
+    [TagField("What to call it, such as front left leg.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("Where its middle is, from the middle of the machine: to the right, up and back.", Unit = "m", Min = -1_000, Max = 1_000)]
+    public Vector3 Position { get; private set; }
+
+    [TagField("Its width, height and depth.", Unit = "m", Min = 0.01f, Max = 100)]
+    public Vector3 Size { get; private set; } = Vector3.One;
+}
+
 /// <summary>
 /// Something in a level that opens and closes: a door, for now. Halo calls these
 /// devices. It has a position, from 0 for shut to 1 for open, and its clip is not
@@ -117,6 +130,12 @@ public sealed class DeviceMachineTag : Tag, IAppearance
 
     [TagField("How much of that it spends getting up to speed, and as much again slowing down.", Unit = "s", Min = 0, Max = 300)]
     public float PositionAccelerationTime { get; private set; } = 0.25f;
+
+    [TagField("More boxes a platform is solid as, besides its own size: each fixed to it, going where it goes and turning as it turns. For the legs of a walking machine. Nobody fights from them as from its deck.", MaxCount = MaxCollisionBoxes)]
+    public TagBlock<MachineCollisionBox> CollisionBoxes { get; private set; } = TagBlock<MachineCollisionBox>.Empty;
+
+    /// <summary>The most boxes a platform can be solid as, besides its own.</summary>
+    public const int MaxCollisionBoxes = 16;
 
     [TagField("How near a biped must come for a door to open by itself. 0 uses its size.", Unit = "m", Min = 0, Max = 1_000)]
     public float AutomaticActivationRadius { get; private set; }

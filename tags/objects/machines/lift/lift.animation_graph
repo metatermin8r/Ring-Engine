@@ -151,5 +151,6 @@
       "rotation": [0, 0, 0]
     }
   ],
+  "device_tracks": [],
   "frames": { "bytes": 1256, "hash": "7b6faf354ce3ddc5" }
 }

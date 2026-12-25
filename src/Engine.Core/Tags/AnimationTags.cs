@@ -176,6 +176,12 @@ public sealed class AnimationGraphTag : Tag
     [TagField("For a machine: how far the first bone has moved at each frame of the device position clip, from where it is at the first. A platform travels along these. Empty if that bone stays where it is.", MaxCount = MaxDevicePathPoints, IsImported = true)]
     public TagBlock<DevicePathPoint> DevicePath { get; private set; } = TagBlock<DevicePathPoint>.Empty;
 
+    [TagField("For a machine: its other clips that move the first bone, each with the path it takes. A script can have a platform go by one of these in place of the device position clip, as Halo's position tracks do. Each is measured from wherever the machine stands when it is chosen.", MaxCount = MaxDeviceTracks, IsImported = true)]
+    public TagBlock<DeviceTrack> DeviceTracks { get; private set; } = TagBlock<DeviceTrack>.Empty;
+
+    /// <summary>The most other clips a machine can go by.</summary>
+    public const int MaxDeviceTracks = 16;
+
     [TagField("Every frame of every clip: where each bone is compared with its parent. Then, for each clip, which bones it moves.", IsImported = true)]
     public TagData Frames { get; private set; } = TagData.Empty;
 
@@ -372,18 +378,46 @@ public sealed class AnimationGraphTag : Tag
     /// it goes straight from each to the next. False if the clip does not move that bone.
     /// </summary>
     /// <param name="position">From 0 for shut to 1 for open.</param>
-    public bool TryFindDeviceOffset(float position, out Vector3 offset)
+    /// <param name="track">Which path: 0 for the device position clip's, or one more than its place among the other tracks.</param>
+    public bool TryFindDeviceOffset(float position, out Vector3 offset, int track = 0)
     {
         offset = default;
-        if (DevicePath.Count < 2)
+        TagBlock<DevicePathPoint> path = FindDevicePath(track);
+        if (path.Count < 2)
         {
             return false;
         }
 
-        float along = Math.Clamp(position, 0, 1) * (DevicePath.Count - 1);
-        int before = Math.Min((int)along, DevicePath.Count - 2);
-        offset = Vector3.Lerp(DevicePath[before].Offset, DevicePath[before + 1].Offset, along - before);
+        float along = Math.Clamp(position, 0, 1) * (path.Count - 1);
+        int before = Math.Min((int)along, path.Count - 2);
+        offset = Vector3.Lerp(path[before].Offset, path[before + 1].Offset, along - before);
         return true;
+    }
+
+    /// <summary>The path of one of a machine's tracks. A track that is not there is the device position clip's.</summary>
+    private TagBlock<DevicePathPoint> FindDevicePath(int track) =>
+        track > 0 && track <= DeviceTracks.Count ? DeviceTracks[track - 1].Points : DevicePath;
+
+    /// <summary>The clip a machine's model is looked up in for one of its tracks. -1 if it has none.</summary>
+    public int FindDeviceClip(int track) => track > 0 && track <= DeviceTracks.Count ? DeviceTracks[track - 1].Animation : DevicePosition;
+
+    /// <summary>Which track a clip of this name is: one more than its place among the tracks, 0 for the device position clip, or -1 if no track has that name.</summary>
+    public int FindDeviceTrack(string name)
+    {
+        if (name == DevicePositionName)
+        {
+            return 0;
+        }
+
+        for (int i = 0; i < DeviceTracks.Count; i++)
+        {
+            if (DeviceTracks[i].Name == name)
+            {
+                return i + 1;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -392,17 +426,19 @@ public sealed class AnimationGraphTag : Tag
     /// clip does not move its first bone.
     /// </summary>
     /// <param name="position">From 0 for shut to 1 for open.</param>
-    public Quaternion FindDeviceTurn(float position)
+    /// <param name="track">Which path, as for <see cref="TryFindDeviceOffset"/>.</param>
+    public Quaternion FindDeviceTurn(float position, int track = 0)
     {
-        if (DevicePath.Count < 2)
+        TagBlock<DevicePathPoint> path = FindDevicePath(track);
+        if (path.Count < 2)
         {
             return Quaternion.Identity;
         }
 
-        float along = Math.Clamp(position, 0, 1) * (DevicePath.Count - 1);
-        int before = Math.Min((int)along, DevicePath.Count - 2);
-        Vector3 from = DevicePath[before].Rotation;
-        Vector3 to = DevicePath[before + 1].Rotation;
+        float along = Math.Clamp(position, 0, 1) * (path.Count - 1);
+        int before = Math.Min((int)along, path.Count - 2);
+        Vector3 from = path[before].Rotation;
+        Vector3 to = path[before + 1].Rotation;
         return from == Vector3.Zero && to == Vector3.Zero
             ? Quaternion.Identity
             : Quaternion.Slerp(Angles.ToQuaternion(from), Angles.ToQuaternion(to), along - before);
@@ -617,6 +653,19 @@ public sealed class DevicePathPoint : TagStruct
 
     [TagField("How far the machine's first bone has turned from how it started: yaw, pitch and roll. A machine that walks a path turns as it goes.", Unit = "°", IsImported = true)]
     public Vector3 Rotation { get; private set; }
+}
+
+/// <summary>Another clip a machine can go by, and the path it takes: one of Halo's position tracks.</summary>
+public sealed class DeviceTrack : TagStruct
+{
+    [TagField("The clip's name, which is what a script calls the track.", IsImported = true)]
+    public string Name { get; private set; } = "";
+
+    [TagField("Which clip it is.", IsImported = true)]
+    public int Animation { get; private set; } = -1;
+
+    [TagField("Where the clip takes the machine, as for the device position clip.", MaxCount = AnimationGraphTag.MaxDevicePathPoints, IsImported = true)]
+    public TagBlock<DevicePathPoint> Points { get; private set; } = TagBlock<DevicePathPoint>.Empty;
 }
 
 public sealed class AnimationUnit : TagStruct

@@ -32,6 +32,10 @@ internal static class DeviceVerbs
                     Find(context, arguments[0]), arguments[1].AsReal, arguments[2].AsReal, arguments[3].AsReal, arguments[4].AsReal));
                 return ScriptValue.Void;
             }),
+        new("device_set_position_track", ScriptType.Boolean, [ScriptType.ObjectName, ScriptType.String, ScriptType.Real],
+            "Has a named machine go by another of its clips from now on, by the clip's name, starting from where it stands: for one walk after another. False if it has no such clip. The last value is Halo's time to ease onto it, and is not used here.",
+            (context, arguments) => ScriptValue.FromBoolean(
+                context.World.Devices.SetTrack(Find(context, arguments[0]), context.GetString(arguments[1])))),
         new("device_group_get", ScriptType.Real, [ScriptType.DeviceGroup], "What a device group is at, from 0 to 1.",
             (context, arguments) => ScriptValue.FromReal(context.World.Devices.GetGroup(arguments[0].Bits))),
         new("device_group_set", ScriptType.Boolean, [ScriptType.DeviceGroup, ScriptType.Real],

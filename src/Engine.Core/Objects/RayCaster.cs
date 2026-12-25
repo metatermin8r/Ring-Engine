@@ -90,6 +90,21 @@ public static class RayCaster
                 continue;
             }
 
+            // A platform with more boxes than its own, such as a walking machine's legs, can be hit on any of them.
+            if (look is DeviceMachineTag { CollisionBoxes.Count: > 0 } legged)
+            {
+                for (int i = 0; i < legged.CollisionBoxes.Count; i++)
+                {
+                    ObjectData box = data;
+                    box.Position = data.Position + Vector3.Transform(legged.CollisionBoxes[i].Position, data.Rotation);
+                    if (CastAt(box, ObjectShape.Box, legged.CollisionBoxes[i].Size, origin, direction, distance, radius) is var (boxDistance, boxNormal)
+                        && (nearest is null || boxDistance < nearest.Value.Distance))
+                    {
+                        nearest = new RayHit(handle, boxDistance, origin + direction * boxDistance, Vector3.Transform(boxNormal, box.Rotation));
+                    }
+                }
+            }
+
             // Someone crouching is a shorter thing to hit, with their feet where they were.
             ObjectData shape = data;
             Vector3 size = look.Size;

@@ -199,7 +199,10 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         settings.Position = ToJoltPosition(data.Position);
         settings.Rotation = ToJolt(kind == BodyKind.Biped ? Quaternion.Identity : Quaternion.Normalize(data.Rotation));
         // A vehicle that is solid as several boxes has a shape of its own, since its hatch moves.
-        IntPtr ownShape = tag is VehicleTag { CollisionBoxes.Count: > 0 } hollow ? MakeBoxes(hollow) : IntPtr.Zero;
+        // So has a platform with more boxes than its own, such as a walking machine with legs.
+        IntPtr ownShape = tag is VehicleTag { CollisionBoxes.Count: > 0 } hollow ? MakeBoxes(hollow)
+            : kind == BodyKind.Vehicle && tag is DeviceMachineTag { CollisionBoxes.Count: > 0 } legged ? MakeBoxes(legged)
+            : IntPtr.Zero;
         settings.Shape = ownShape != IntPtr.Zero ? ownShape : GetShape(tag);
         settings.Friction = Settings.Friction;
         settings.Restitution = Settings.Bounciness;
@@ -272,6 +275,38 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         {
             IntPtr shape = JoltPhysics.MutableCompoundShape_Create(first, parts.Length);
             return shape != IntPtr.Zero ? shape : throw new InvalidOperationException("Jolt could not make a vehicle's boxes into one shape.");
+        }
+    }
+
+    /// <summary>
+    /// The shape of a platform that is solid as more than its own box: its own, and each
+    /// of the others where its tag puts it. They are fixed to it, so the shape never changes.
+    /// </summary>
+    private IntPtr MakeBoxes(DeviceMachineTag tag)
+    {
+        Span<CompoundShapeSubShape> parts = stackalloc CompoundShapeSubShape[tag.CollisionBoxes.Count + 1];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            // The first is the machine's own box, and the rest are the others, in the tag's order.
+            (Vector3 position, Vector3 size) = i == 0 ? (Vector3.Zero, tag.Size) : (tag.CollisionBoxes[i - 1].Position, tag.CollisionBoxes[i - 1].Size);
+            if (!_boxes.TryGetValue((tag, i), out IntPtr box))
+            {
+                box = JoltPhysics.BoxShape_Create(ToJolt(size / 2), Math.Min(0.02f, Math.Min(size.X, Math.Min(size.Y, size.Z)) * 0.1f));
+                if (box == IntPtr.Zero)
+                {
+                    throw new InvalidOperationException($"Jolt could not make a box of size {size}.");
+                }
+
+                _boxes.Add((tag, i), box);
+            }
+
+            parts[i] = new CompoundShapeSubShape { Position = ToJolt(position), Rotation = ToJolt(Quaternion.Identity), Shape = box, UserData = (uint)i };
+        }
+
+        fixed (CompoundShapeSubShape* first = parts)
+        {
+            IntPtr shape = JoltPhysics.MutableCompoundShape_Create(first, parts.Length);
+            return shape != IntPtr.Zero ? shape : throw new InvalidOperationException("Jolt could not make a machine's boxes into one shape.");
         }
     }
 

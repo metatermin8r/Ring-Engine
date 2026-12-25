@@ -79,6 +79,14 @@ public struct BipedData
 
     public Vector3 Velocity;
 
+    /// <summary>
+    /// How fast it is going over whatever it stands on. On the ground the two are the
+    /// same. On the deck of something that moves, this is nothing while it stands
+    /// still, though the deck is carrying it along. Which clip it plays, the sound of
+    /// its steps and the noise it makes running all go by this.
+    /// </summary>
+    public Vector3 Walking;
+
     /// <summary>Which way it is looking, in radians. See <see cref="PlayerInput"/>.</summary>
     public float Yaw;
     public float Pitch;
@@ -370,6 +378,12 @@ public struct DeviceData
     public float PaceTop;
     public float PaceIn;
     public float PaceOut;
+
+    /// <summary>
+    /// Which of its clips a platform goes by: 0 for its device position clip, or one
+    /// more than the place of another track on its animation graph. A script chooses.
+    /// </summary>
+    public int Track;
 }
 
 /// <summary>What one of the level's device groups is at.</summary>

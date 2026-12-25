@@ -115,5 +115,6 @@
   "device_power": -1,
   "vehicle_landing": -1,
   "device_path": [],
+  "device_tracks": [],
   "frames": { "bytes": 48256, "hash": "eb3f5985daa99ed1" }
 }

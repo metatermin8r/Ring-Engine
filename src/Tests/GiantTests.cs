@@ -78,6 +78,58 @@ public sealed class GiantTests(ITestOutputHelper report)
         Assert.True(aboardAtTheTurn >= 2, $"{aboardAtTheTurn} were aboard half way.");
     }
 
+    [Fact]
+    public void SomeoneStandingStillOnItsDeck_IsStandingStill_HoweverFastItCarriesThem()
+    {
+        using World world = Start();
+        DatumHandle walker = Walker(world);
+        Assert.Null(world.Evaluate("(ai_erase near)").Error);
+        Assert.Null(world.Evaluate("(ai_erase far)").Error);
+
+        // Twenty seconds in, it is well under way.
+        for (int i = 0; i < 20 * 60; i++)
+        {
+            world.Update(PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.None));
+        }
+
+        Assert.InRange(world.Devices.Get(walker).Speed, 0.005f, 1);
+        int checkedCount = 0;
+        foreach (DatumHandle details in world.State.Bipeds)
+        {
+            BipedData biped = world.State.Bipeds.Get(details);
+            if (biped.IsDead)
+            {
+                continue;
+            }
+
+            // Carried along at the walker's pace, and going nowhere over its deck. So it plays its idle clip, not
+            // its run, and makes no sound of steps.
+            checkedCount++;
+            float carried = new Vector2(biped.Velocity.X, biped.Velocity.Z).Length();
+            float walking = new Vector2(biped.Walking.X, biped.Walking.Z).Length();
+            report.WriteLine($"Carried at {carried:F2} m a second, walking at {walking:F2}: {Engine.Core.Editor.LevelEditor.DescribeClips(world, biped.Object)}");
+            Assert.True(carried > 0.5f, $"It should be carried along: {carried}.");
+            Assert.True(walking < 0.2f, $"It should not be walking: {walking}.");
+            Assert.Contains("idle", Engine.Core.Editor.LevelEditor.DescribeClips(world, biped.Object), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(3, checkedCount);
+
+        // Nobody's feet came down in the last second, so no footstep was made.
+        int steps = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            world.Update(PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.None));
+            foreach (DatumHandle handle in world.Objects)
+            {
+                ObjectData made = world.Objects.Get(handle);
+                steps += made.Type == ObjectType.EffectInstance && world.State.Effects.Get(made.Details).Start == world.Tick - 1 ? 1 : 0;
+            }
+        }
+
+        Assert.Equal(0, steps);
+    }
+
     private static int CountAboard(World world, DatumHandle walker)
     {
         int count = 0;
@@ -179,13 +231,27 @@ public sealed class GiantPartsTests : IDisposable
         _level.Write("turns.animation_graph", """
             {
               "tag": "animation_graph", "version": 1,
-              "device_path": [ { "offset": [0, 0, 0] }, { "offset": [0, 0, -3], "rotation": [-45, 0, 0] }, { "offset": [0, 0, -6], "rotation": [-90, 0, 0] } ]
+              "animations": [ { "name": "device position" }, { "name": "on" } ], "device_position": 0,
+              "device_path": [ { "offset": [0, 0, 0] }, { "offset": [0, 0, -3], "rotation": [-45, 0, 0] }, { "offset": [0, 0, -6], "rotation": [-90, 0, 0] } ],
+              "device_tracks": [ { "name": "on", "animation": 1, "points": [ { "offset": [0, 0, 0] }, { "offset": [0, 0, -4] } ] } ]
             }
             """);
         Write("turner", "\"early_mover\"", ", \"animation_graph\": \"turns.animation_graph\"");
         Write("lift", "\"early_mover\"", ", \"travel\": [0, 0, -6]");
         Write("deck", "\"early_mover\", \"deck\"", ", \"travel\": [0, 0, -6]");
-        _level.Write("player.biped", """{ "tag": "biped", "version": 1 }""");
+
+        // A deck three meters up on one leg, which reaches down to the floor under its middle.
+        _level.Write("squeeze.damage_effect", """{ "tag": "damage_effect", "version": 2, "damage_lower_bound": 0.5, "damage_upper_bound": [0.5, 0.5] }""");
+        Write("legged", "\"early_mover\"", """
+            , "travel": [0, 0, -6], "crush_damage": "squeeze.damage_effect",
+            "collision_boxes": [ { "name": "leg", "position": [0, -1.5, 0], "size": [0.6, 2.6, 0.6] } ]
+            """);
+        _level.Write("player.biped", """{ "tag": "biped", "version": 1, "health": 100, "shield": 0 }""");
+        _level.Write("soldier.biped", """{ "tag": "biped", "version": 1, "default_team": "ally" }""");
+        _level.Write("mind.actor", """{ "tag": "actor", "version": 1, "max_vision_distance": 0, "hearing_distance": 0, "idle_facing_range": 0 }""");
+        _level.Write("soldier.actor_variant", """
+            { "tag": "actor_variant", "version": 1, "actor_definition": "mind.actor", "unit": "soldier.biped", "flags": ["cannot_use_ranged_weapons"] }
+            """);
         _level.AddFloor();
     }
 
@@ -300,6 +366,111 @@ public sealed class GiantPartsTests : IDisposable
 
         // Something that is not a machine is said so, and nothing breaks.
         _ = world.Evaluate("(device_animate_position nothing 1 1 0 0 false)");
+    }
+
+    // ---- Tracks ----
+
+    [Fact]
+    public void AScript_CanHaveItGoByAnotherOfItsClips_FromWhereItStands()
+    {
+        (World world, DatumHandle machine) = Start("turner", new Vector3(8, 0, 8));
+        Tell(world, "(device_set_position_immediate lift 1)");
+        Run(world, 2);
+        Assert.True(Vector3.Distance(world.Objects.Get(machine).Position, new Vector3(0, 0.2f, -6)) < 0.001f);
+
+        // Its second clip is four meters straight ahead. It faces east by now, so ahead is east. Choosing the clip moves nothing.
+        Assert.True(world.Evaluate("""(device_set_position_track lift "on" 0)""").Value.AsBoolean);
+        Run(world, 2);
+        Assert.Equal(0, world.Devices.Get(machine).Position);
+        Assert.True(Vector3.Distance(world.Objects.Get(machine).Position, new Vector3(0, 0.2f, -6)) < 0.001f);
+        Assert.True(Vector3.Distance(Ahead(world, machine), Vector3.UnitX) < 0.001f);
+        Tell(world, "(device_set_position lift 1)");
+        Run(world, 150);
+        Vector3 place = world.Objects.Get(machine).Position;
+        Assert.True(Vector3.Distance(place, new Vector3(4, 0.2f, -6)) < 0.001f, $"It is at {place}.");
+        Assert.True(Vector3.Distance(Ahead(world, machine), Vector3.UnitX) < 0.001f);
+
+        // Its first clip again, from here: six meters on, turning another quarter turn, so it ends facing south.
+        Assert.True(world.Evaluate("""(device_set_position_track lift "device position" 0)""").Value.AsBoolean);
+        Tell(world, "(device_set_position lift 1)");
+        Run(world, 150);
+        place = world.Objects.Get(machine).Position;
+        Assert.True(Vector3.Distance(place, new Vector3(10, 0.2f, -6)) < 0.001f, $"It is at {place}.");
+        Assert.True(Vector3.Distance(Ahead(world, machine), Vector3.UnitZ) < 0.001f, $"It faces {Ahead(world, machine)}.");
+
+        // A clip it does not have is refused, and so is anything that is not a platform.
+        Assert.False(world.Evaluate("""(device_set_position_track lift "sideways" 0)""").Value.AsBoolean);
+        Assert.True(Vector3.Distance(world.Objects.Get(machine).Position, place) < 0.001f);
+
+        // What is drawn is the clip it is going by.
+        var graph = (AnimationGraphTag)_level.FindTag("turns.animation_graph").Tag;
+        Assert.Equal(1, Engine.Core.Rendering.Poser.FindDevicePlaying(graph, 0.5f, 1).Animation);
+        Assert.Equal(0, Engine.Core.Rendering.Poser.FindDevicePlaying(graph, 0.5f).Animation);
+    }
+
+    // ---- Legs ----
+
+    [Fact]
+    public void ALeg_IsSolid_ToShotsAndToPeople_AndShovesWhoeverIsInItsWay()
+    {
+        // The deck is overhead, and its leg stands on the floor at the middle. The player is three meters north of it.
+        (World world, DatumHandle machine) = Start("legged", new Vector3(0, 0, -3), top: 3);
+        RayHit? shot = RayCaster.Cast(world, new Vector3(-5, 1, 0), Vector3.UnitX, 20, RayTarget.Solid);
+        Assert.Equal(machine, shot!.Value.Handle);
+        Assert.Equal(4.7f, shot.Value.Distance, 0.01f);
+        Assert.Null(RayCaster.Cast(world, new Vector3(-5, 1, 1), Vector3.UnitX, 20, RayTarget.Solid));
+        Assert.Equal(MaterialType.ThickMetal, MaterialFinder.Find(world, shot.Value));
+
+        // It sets off north. The leg comes up behind the player and pushes them along in front of it, unhurt.
+        Tell(world, "(device_set_position lift 1)");
+        Run(world, 150);
+        float leg = world.Objects.Get(machine).Position.Z;
+        float player = world.Objects.Get(world.Player.Biped).Position.Z;
+        Assert.Equal(-6, leg, 0.001f);
+        Assert.True(player < leg - 0.5f, $"The player is at {player} and the leg at {leg}.");
+        Assert.Equal(100, world.Bipeds.Get(world.Player.Biped).Health);
+    }
+
+    [Fact]
+    public void SomeoneALegPinsAgainstAWall_IsCaught_AsByAnyPlatform()
+    {
+        // A wall across the way, a meter and a half beyond the player.
+        _level.Place("scenery", "wall.scenery", new Vector3(0, 15, -5), "wall", new Vector3(90, 0, 0));
+        (World world, DatumHandle machine) = Start("legged", new Vector3(0, 0, -3), top: 3);
+        Tell(world, "(device_set_position lift 1)");
+        Run(world, 240);
+        BipedData caught = world.Bipeds.Get(world.Player.Biped);
+        Assert.True(caught.Health < 100, "It should have hurt whoever it pinned.");
+        Assert.True(world.Devices.Get(machine).Position < 1 || caught.IsDead, "It should hold still while someone is caught.");
+    }
+
+    [Fact]
+    public void SomeoneOnFoot_WalksRoundALeg_ThatIsInTheirWay()
+    {
+        // The leg stands at the middle. Someone is sent from one side of it straight to the other.
+        _level.Place("actors", "soldier.actor_variant", new Vector3(-5, 0.97f, 0), "walker");
+        int index = _level.Place("machines", "legged.device_machine", new Vector3(0, 2.8f, 0), "lift");
+        _level.SetElement("machines", index, "flags", MachinePlacementFlags.DoesNotOperateAutomatically);
+        _level.GeneratePathfinding();
+        _level.SetPlayer("player.biped", new Vector3(8, 0, 8));
+        World world = _level.Start();
+        Run(world, 30);
+        DatumHandle soldier = _level.FindHandle(world, "walker");
+        Assert.True(world.Navigation.WalkTo(soldier, new Vector3(5, 0, 0)));
+        (float aside, float nearest) = (0, float.MaxValue);
+        for (int i = 0; i < 600 && world.Navigation.Get(soldier).State == WalkState.Walking; i++)
+        {
+            Run(world, 1);
+            Vector3 place = world.Objects.Get(soldier).Position;
+            aside = Math.Max(aside, MathF.Abs(place.Z));
+            nearest = Math.Min(nearest, new Vector2(place.X, place.Z).Length());
+        }
+
+        // It got there, went well to one side to do it, and never squeezed against the leg.
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(soldier).State);
+        Assert.True(aside > 0.6f, $"It strayed only {aside} m to the side, came within {nearest} m, and ended at {world.Objects.Get(soldier).Position} after {world.Tick} ticks.");
+        // Sliding along the leg would bring it to 0.65 m from the middle: its own half width and the leg's. It keeps further off.
+        Assert.True(nearest > 0.75f, $"It came within {nearest} m of the middle of the leg.");
     }
 
     // ---- A deck ----

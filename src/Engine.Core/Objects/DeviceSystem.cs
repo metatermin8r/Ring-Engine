@@ -83,6 +83,30 @@ public sealed class DeviceSystem
     }
 
     /// <summary>
+    /// Has a platform go by another of its clips from now on: Halo's position track.
+    /// The new clip is measured from where the machine stands at this moment, and it
+    /// starts at the beginning of it. So one walk can follow another, each picking up
+    /// where the last one left it. The name is the clip's, and <c>device position</c>
+    /// goes back to the usual one.
+    /// </summary>
+    /// <returns>False if that is not a platform, or it has no clip of that name that takes it anywhere.</returns>
+    internal bool SetTrack(DatumHandle handle, string name)
+    {
+        if (!IsDevice(handle) || _world.Objects.GetDefinition(handle) is not DeviceMachineTag { MachineType: MachineType.Platform } tag
+            || tag.AnimationGraph.Tag is not AnimationGraphTag graph || graph.FindDeviceTrack(name) is not (>= 0 and int track))
+        {
+            return false;
+        }
+
+        ObjectData body = _world.Objects.Get(handle);
+        ref DeviceData device = ref Pool.Get(body.Details);
+        (device.Home, device.HomeRotation, device.Track) = (body.Position, body.Rotation, track);
+        (device.Position, device.DesiredPosition, device.Speed) = (0, 0, 0);
+        (device.PaceTop, device.PaceIn, device.PaceOut) = (0, 0, 0);
+        return true;
+    }
+
+    /// <summary>
     /// Sends a machine to a position over a time that a script gives, in place of its
     /// tag's: Halo's <c>device_animate_position</c>. The time is for this move, from
     /// wherever it is now. Part of it is spent getting up to speed and part slowing
@@ -120,22 +144,37 @@ public sealed class DeviceSystem
     /// <summary>Where a machine is for the position it has: at its home, or for a platform, that far along its travel.</summary>
     internal Vector3 FindPlace(in DeviceData device, DeviceMachineTag tag) =>
         tag.MachineType == MachineType.Platform
-            ? device.Home + Vector3.Transform(FindOffset(tag, device.Position), device.HomeRotation)
+            ? device.Home + Vector3.Transform(FindOffset(tag, device.Position, device.Track), device.HomeRotation)
             : device.Home;
+
+    /// <summary>How fast a platform is moving through the level now, in meters a second: where it will be a moment on, less where it is.</summary>
+    internal Vector3 FindVelocity(in DeviceData device, DeviceMachineTag tag)
+    {
+        const float Step = 0.001f;
+        if (device.Speed == 0 || tag.MachineType != MachineType.Platform)
+        {
+            return Vector3.Zero;
+        }
+
+        float ahead = Math.Clamp(device.Position + MathF.Sign(device.Speed) * Step, 0, 1);
+        Vector3 gone = FindOffset(tag, ahead, device.Track) - FindOffset(tag, device.Position, device.Track);
+        return ahead == device.Position ? Vector3.Zero : Vector3.Transform(gone, device.HomeRotation) * (MathF.Abs(device.Speed) / MathF.Abs(ahead - device.Position));
+    }
 
     /// <summary>
     /// How far a platform has turned when it is this open, from how it was placed.
     /// Only one that goes where its clip takes it turns at all, and only if the clip
     /// turns its first bone: a machine that walks a path, as Halo 2's Scarab does.
     /// </summary>
-    public static Quaternion FindTurn(DeviceMachineTag tag, float position) =>
+    /// <param name="track">Which of its clips it is going by: see <see cref="DeviceData.Track"/>.</param>
+    public static Quaternion FindTurn(DeviceMachineTag tag, float position, int track = 0) =>
         tag.MachineType == MachineType.Platform && tag.AnimationGraph.Tag is AnimationGraphTag graph
-            ? graph.FindDeviceTurn(position)
+            ? graph.FindDeviceTurn(position, track)
             : Quaternion.Identity;
 
     /// <summary>How a machine is turned for the position it has: as it was placed, and then as its path has turned it.</summary>
     internal static Quaternion FindRotation(in DeviceData device, DeviceMachineTag tag) =>
-        Quaternion.Normalize(device.HomeRotation * FindTurn(tag, device.Position));
+        Quaternion.Normalize(device.HomeRotation * FindTurn(tag, device.Position, device.Track));
 
     /// <summary>
     /// How far a platform is from where it was placed when it is this open, in its own
@@ -144,8 +183,9 @@ public sealed class DeviceSystem
     /// clip is read here. One whose clip does not move that bone, or with no clip,
     /// goes in a straight line to the end of its travel.
     /// </summary>
-    public static Vector3 FindOffset(DeviceMachineTag tag, float position) =>
-        tag.AnimationGraph.Tag is AnimationGraphTag graph && graph.TryFindDeviceOffset(position, out Vector3 offset)
+    /// <param name="track">Which of its clips it is going by: see <see cref="DeviceData.Track"/>.</param>
+    public static Vector3 FindOffset(DeviceMachineTag tag, float position, int track = 0) =>
+        tag.AnimationGraph.Tag is AnimationGraphTag graph && graph.TryFindDeviceOffset(position, out Vector3 offset, track)
             ? offset
             : tag.Travel * Math.Clamp(position, 0, 1);
 
@@ -218,7 +258,6 @@ public sealed class DeviceSystem
     private bool Crush(DeviceMachineTag tag, in ObjectData body, Vector3 next)
     {
         bool isCaught = false;
-        Vector3 half = tag.Size / 2;
         Quaternion undo = Quaternion.Conjugate(body.Rotation);
         foreach (DatumHandle details in _world.State.Bipeds)
         {
@@ -228,12 +267,26 @@ public sealed class DeviceSystem
                 continue;
             }
 
+            // Caught by its own box, or by any other it is solid as, such as a leg.
             var bipedTag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
             Vector3 place = _world.Objects.Get(biped.Object).Position;
-            float depth = FindDepth(Vector3.Transform(place - next, undo), bipedTag);
-            if (depth <= CrushDepth || depth <= FindDepth(Vector3.Transform(place - body.Position, undo), bipedTag))
+            Vector3 after = Vector3.Transform(place - next, undo);
+            Vector3 now = Vector3.Transform(place - body.Position, undo);
+            bool isIn = IsDeeper(Vector3.Zero, tag.Size / 2);
+            for (int i = 0; i < tag.CollisionBoxes.Count && !isIn; i++)
+            {
+                isIn = IsDeeper(tag.CollisionBoxes[i].Position, tag.CollisionBoxes[i].Size / 2);
+            }
+
+            if (!isIn)
             {
                 continue;
+            }
+
+            bool IsDeeper(Vector3 middle, Vector3 half)
+            {
+                float depth = FindDepth(after - middle, half, bipedTag);
+                return depth > CrushDepth && depth > FindDepth(now - middle, half, bipedTag);
             }
 
             isCaught = true;
@@ -245,8 +298,8 @@ public sealed class DeviceSystem
 
         return isCaught;
 
-        // How far inside the platform's box someone is, by the side they are nearest to getting out of. Negative for outside it.
-        float FindDepth(Vector3 local, BipedTag caught) => Math.Min(
+        // How far inside one of the platform's boxes someone is, by the side they are nearest to getting out of. Negative for outside it.
+        static float FindDepth(Vector3 local, Vector3 half, BipedTag caught) => Math.Min(
             half.Y + caught.Size.Y / 2 - MathF.Abs(local.Y),
             Math.Min(half.X + caught.Radius - MathF.Abs(local.X), half.Z + caught.Radius - MathF.Abs(local.Z)));
     }

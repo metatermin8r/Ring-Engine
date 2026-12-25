@@ -254,9 +254,10 @@ public sealed class BipedSystem
             return;
         }
 
-        // Which way it is going compared with the way it faces.
+        // Which way it is going compared with the way it faces. Someone standing still on a deck that moves is
+        // standing still, however fast the deck carries them.
         var forward = new Vector2(-MathF.Sin(biped.Yaw), -MathF.Cos(biped.Yaw));
-        var going = new Vector2(biped.Velocity.X, biped.Velocity.Z);
+        var going = new Vector2(biped.Walking.X, biped.Walking.Z);
         float along = Vector2.Dot(going, forward);
         float across = Vector2.Dot(going, new Vector2(-forward.Y, forward.X));
         AnimationAction action = biped.IsOnGround == 0 ? AnimationAction.Airborne
@@ -295,7 +296,7 @@ public sealed class BipedSystem
         }
 
         // Which effect depends on what is underfoot, and on whether this is a walk or a run.
-        bool runs = new Vector2(biped.Velocity.X, biped.Velocity.Z).Length() > tag.RunSpeed * RunShare;
+        bool runs = new Vector2(biped.Walking.X, biped.Walking.Z).Length() > tag.RunSpeed * RunShare;
         TagSlot? effect = feet.Find(runs ? MaterialEffectType.Run : MaterialEffectType.Walk, FindUnderfoot(biped, tag));
         Vector3 ground = _world.Objects.Get(biped.Object).Position - new Vector3(0, tag.Height / 2, 0);
         Vector3 side = new Vector3(MathF.Cos(biped.Yaw), 0, -MathF.Sin(biped.Yaw)) * (tag.Radius * FootSpread);
@@ -1061,10 +1062,12 @@ public sealed class BipedSystem
                 (biped.Animation, biped.AnimationStart) = (landing + 1, _world.Tick);
             }
 
-            if (biped.IsOnGround != 0 && new Vector2(biped.Velocity.X, biped.Velocity.Z).Length() < SlowestMove)
+            // A body lying on something that carries people stays as it is, so that it goes on being carried.
+            if (biped.IsOnGround != 0 && new Vector2(biped.Walking.X, biped.Walking.Z).Length() < SlowestMove
+                && Frames.FindUnder(_world, _world.Objects.Get(biped.Object).Position - new Vector3(0, tag.Size.Y / 2, 0)).IsNone)
             {
                 // Nothing runs into it from now on, and nothing moves it.
-                (biped.IsAtRest, biped.Velocity) = (1, Vector3.Zero);
+                (biped.IsAtRest, biped.Velocity, biped.Walking) = (1, Vector3.Zero, Vector3.Zero);
                 _world.Physics.Remove(biped.Object);
             }
 
@@ -1276,6 +1279,9 @@ public sealed class BipedSystem
             isOnGround && !jumps && !isRising ? ground.Y : Slowest(velocity.Y, moved.Y),
             Slowest(velocity.Z, moved.Z));
         biped.IsOnGround = isOnGround && !jumps ? 1 : 0;
+
+        // What it stands on may be moving too. How fast it is walking is what is left without that.
+        biped.Walking = biped.IsOnGround != 0 ? biped.Velocity - ground : biped.Velocity;
         if (jumps && wasOnGround)
         {
             MakeFootEffect(biped, tag, MaterialEffectType.Jump);
@@ -1389,7 +1395,7 @@ public sealed class BipedSystem
     private void MakeRunningNoise(in BipedData biped, BipedTag tag, int slot)
     {
         const int TicksPerStep = 20;
-        var pace = new Vector2(biped.Velocity.X, biped.Velocity.Z);
+        var pace = new Vector2(biped.Walking.X, biped.Walking.Z);
         if ((_world.Tick + slot) % TicksPerStep == 0 && biped.IsOnGround != 0 && pace.Length() > tag.RunSpeed / 2)
         {
             _world.Actors.MakeNoise(

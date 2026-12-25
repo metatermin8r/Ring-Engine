@@ -112,19 +112,40 @@ public sealed partial class Importer
         List<(string Name, int Clip)> names = ReadNames([.. clips.Select(clip => clip.Name)], folder);
         int FindClip(string name) => names.FindIndex(known => known.Name == name) is >= 0 and int found ? names[found].Clip : -1;
         TagField travelled = definition.Fields.First(field => field.Name == "device_path");
+
+        // A machine's other clips that move its first bone are more ways for it to go, which a script can choose.
+        TagField tracks = definition.Fields.First(field => field.Name == "device_tracks");
+        TagField points = tracks.Element!.Fields.First(field => field.Name == "points");
+        var others = new List<TagStruct>();
+        var trackNames = new HashSet<string>();
+        string[] own = [AnimationGraphTag.DevicePositionName, AnimationGraphTag.DevicePowerName, AnimationGraphTag.VehicleLandingName];
+        foreach ((string name, int clip) in names)
+        {
+            if (FindClip(AnimationGraphTag.DevicePositionName) < 0 || own.Contains(name) || others.Count == tracks.MaxCount
+                || FindDevicePath(clip, clips, frames, shared!.Joints.Count) is not { Count: > 0 } walked)
+            {
+                continue;
+            }
+
+            trackNames.Add(name);
+            others.Add(Set(tracks.Element!, tracks.Element!.Create(), ("name", name), ("animation", clip),
+                ("points", points.EmptyBlock!.With(walked.Select(point => Set(points.Element!, points.Element!.Create(), ("offset", point.Offset), ("rotation", point.Rotation)))))));
+        }
+
         Save(document, (Tag)Set(definition, existing,
             ("source", sourceName),
             ("turn_around", turns),
             ("nodes", MakeNodes(definition.Fields.First(field => field.Name == "nodes"), shared)),
             ("animations", animations.EmptyBlock!.With(clips.Select(clip => KeepFeet(animations.Element!, existing, Set(animations.Element!, animations.Element!.Create(),
                 ("name", clip.Name), ("frame_count", clip.FrameCount), ("frames_per_second", clip.FramesPerSecond)), clip.Name)))),
-            ("units", MakeSlots(definition.Fields.First(field => field.Name == "units"), [.. clips.Select(clip => clip.Name)], names, existing)),
+            ("units", MakeSlots(definition.Fields.First(field => field.Name == "units"), [.. clips.Select(clip => clip.Name)], names, existing, trackNames)),
             ("first_person", MakeFirstPersonSlots(definition.Fields.First(field => field.Name == "first_person"), clips.Count, names)),
             ("device_position", FindClip(AnimationGraphTag.DevicePositionName)),
             ("device_power", FindClip(AnimationGraphTag.DevicePowerName)),
             ("vehicle_landing", FindClip(AnimationGraphTag.VehicleLandingName)),
             ("device_path", travelled.EmptyBlock!.With(FindDevicePath(FindClip(AnimationGraphTag.DevicePositionName), clips, frames, shared!.Joints.Count)
                 .Select(point => Set(travelled.Element!, travelled.Element!.Create(), ("offset", point.Offset), ("rotation", point.Rotation))))),
+            ("device_tracks", tracks.EmptyBlock!.With(others)),
             ("frames", new TagData([.. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(frames)), .. masks]))));
     }
 
@@ -318,7 +339,8 @@ public sealed partial class Importer
     /// <summary>Puts each clip whose name is a slot into that slot, under any of the names it goes by.</summary>
     /// <param name="names">From <see cref="ReadNames"/>.</param>
     /// <param name="existing">The graph as it was. The marker names on it are kept.</param>
-    private ITagBlock MakeSlots(TagField units, string[] clips, List<(string Name, int Clip)> names, AnimationGraphTag existing)
+    private ITagBlock MakeSlots(
+        TagField units, string[] clips, List<(string Name, int Clip)> names, AnimationGraphTag existing, IReadOnlySet<string>? tracks = null)
     {
         // Stance, then weapon, then action, each in the order it first turns up.
         var slots = new List<(string Unit, List<(string Weapon, List<(AnimationAction Action, int Clip)> Actions)> Weapons,
@@ -362,7 +384,7 @@ public sealed partial class Importer
                 {
                     Warn($"{RenameFile} gives a clip the name '{name}', which is not a slot such as 'stand rifle idle'.");
                 }
-                else if (names.Count(other => other.Clip == clip) == 1)
+                else if (names.Count(other => other.Clip == clip) == 1 && tracks?.Contains(name) != true)
                 {
                     Warn($"The clip '{name}' is not named for a slot, such as 'stand rifle idle', so only a script can play it, with custom_animation. A {RenameFile} can give it another name.");
                 }

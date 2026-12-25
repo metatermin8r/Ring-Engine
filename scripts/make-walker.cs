@@ -6,12 +6,14 @@
 //   dotnet run --project src/Tool -- import-model data/objects/machines/walker/walker.glb
 //   dotnet run --project src/Tool -- import-animations data/objects/machines/walker/walker.glb
 //
-// Its one clip is named "device position", as Halo names a machine's: the first frame is
+// Its first clip is named "device position", as Halo names a machine's: the first frame is
 // where it is placed and the last is the end of its walk. The clip moves and turns the
 // model's first bone, the hull, and as in Halo that is what the machine itself goes by:
 // the importer notes where the bone goes and how it turns, and the walker does the same.
 // It walks 24 meters ahead, a quarter turn to its right on a circle of 12 meters, and 14
-// meters on. The legs swing as it goes, for show: nothing stands on them.
+// meters on. Each leg lifts and comes down again as it goes, straight up and down, so that
+// it stays over the box that the machine's tag makes solid for it. A second clip, "walk on",
+// is ten meters straight ahead: a track that a script can send it along afterwards.
 //
 // The hull is 6 meters wide, 1 thick and 9 long, made around its middle, which is where a
 // machine is placed. Its top is the deck. Running it again writes the same file.
@@ -26,8 +28,9 @@ const int Frames = 181;
 const float Ahead = 24;
 const float Circle = 12;
 const float On = 14;
+const float OnAgain = 10;
 const float Stride = 6;
-const float Swing = 0.35f;
+const float Lift = 0.5f;
 string target = args.Length > 0 ? args[0] : Path.Combine("data", "objects", "machines", "walker", "walker.glb");
 
 // ---- The skeleton: each bone, what it hangs from, and where it is measured from that ----
@@ -132,8 +135,8 @@ var nodes = bones.Select((bone, index) =>
 nodes.Add("{\"name\":\"walker\",\"mesh\":0,\"skin\":0}");
 
 // The one clip. The hull goes along its path at an even pace and faces the way it is going: ahead, round a
-// quarter of a circle to its right, and on. How it eases is the engine's business. Each leg swings from its
-// hip, once for every stride it covers, and the two on one diagonal swing together.
+// quarter of a circle to its right, and on. How it eases is the engine's business. Each leg lifts straight
+// up and comes down, once for every stride it covers, and the two on one diagonal lift together.
 float[] times = [.. Enumerable.Range(0, Frames).Select(frame => frame / Rate)];
 int time = Add<float>(times, "SCALAR", 5126, Frames, $",\"min\":[0],\"max\":[{N(times[^1])}]");
 var samplers = new List<string>();
@@ -156,8 +159,6 @@ float whole = Ahead + bend + On;
     return (new Vector3(Circle + (gone - Ahead - bend), 0, -Ahead - Circle), -MathF.PI / 2);
 }
 
-Vector3[] steps = [.. Enumerable.Range(0, Frames).Select(frame => At(whole * frame / (Frames - 1f)).Place)];
-Quaternion[] turns = [.. Enumerable.Range(0, Frames).Select(frame => Quaternion.CreateFromYawPitchRoll(At(whole * frame / (Frames - 1f)).Yaw, 0, 0))];
 void Track<T>(T[] values, string type, int bone, string path) where T : struct
 {
     int output = Add<T>(values, type, 5126, Frames);
@@ -165,15 +166,31 @@ void Track<T>(T[] values, string type, int bone, string path) where T : struct
     samplers.Add($"{{\"input\":{time},\"output\":{output}}}");
 }
 
-Track(steps, "VEC3", Bone("hull"), "translation");
-Track(turns, "VEC4", Bone("hull"), "rotation");
-foreach ((string leg, float lead) in ((string, float)[])[("leg_front_left", 0), ("leg_back_right", 0), ("leg_front_right", MathF.PI), ("leg_back_left", MathF.PI)])
+// Writes one clip: the hull along a way of some length, and the legs lifting as it goes.
+var clipsWritten = new List<string>();
+void Clip(string name, float length, Func<float, (Vector3 Place, float Yaw)> way)
 {
+    samplers.Clear();
+    channels.Clear();
+    Track<Vector3>([.. Enumerable.Range(0, Frames).Select(frame => way(length * frame / (Frames - 1f)).Place)], "VEC3", Bone("hull"), "translation");
     Track<Quaternion>(
-        [.. Enumerable.Range(0, Frames).Select(frame =>
-            Quaternion.CreateFromAxisAngle(Vector3.UnitX, Swing * MathF.Sin(whole * frame / (Frames - 1f) / Stride * MathF.Tau + lead)))],
-        "VEC4", Bone(leg), "rotation");
+        [.. Enumerable.Range(0, Frames).Select(frame => Quaternion.CreateFromYawPitchRoll(way(length * frame / (Frames - 1f)).Yaw, 0, 0))],
+        "VEC4", Bone("hull"), "rotation");
+    foreach ((string leg, float lead) in ((string, float)[])[("leg_front_left", 0), ("leg_back_right", 0), ("leg_front_right", MathF.PI), ("leg_back_left", MathF.PI)])
+    {
+        Track<Vector3>(
+            [.. Enumerable.Range(0, Frames).Select(frame =>
+                bones[Bone(leg)].Offset + new Vector3(0, Lift * MathF.Max(MathF.Sin(length * frame / (Frames - 1f) / Stride * MathF.Tau + lead), 0), 0))],
+            "VEC3", Bone(leg), "translation");
+    }
+
+    clipsWritten.Add($"{{\"name\":\"{name}\",\"samplers\":[{string.Join(',', samplers)}],\"channels\":[{string.Join(',', channels)}]}}");
 }
+
+// The walk it is placed to make, and a second, shorter one: straight on from wherever it stands. A script can have it
+// go by the second once the first is done, as Halo's position tracks allow.
+Clip("device position", whole, At);
+Clip("walk on", OnAgain, gone => (new Vector3(0, 0, -gone), 0));
 
 while (data.Count % 4 != 0)
 {
@@ -185,7 +202,7 @@ string materials = string.Join(',', paints.Select(paint =>
 string json = $"{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"Ring Engine make-walker\"}},\"scene\":0,\"scenes\":[{{\"nodes\":[0,{body}]}}],"
     + $"\"nodes\":[{string.Join(',', nodes)}],\"meshes\":[{{\"name\":\"walker\",\"primitives\":[{string.Join(',', parts)}]}}],"
     + $"\"skins\":[{{\"joints\":[{string.Join(',', Enumerable.Range(0, bones.Length))}],\"inverseBindMatrices\":{bind}}}],"
-    + $"\"materials\":[{materials}],\"animations\":[{{\"name\":\"device position\",\"samplers\":[{string.Join(',', samplers)}],\"channels\":[{string.Join(',', channels)}]}}],"
+    + $"\"materials\":[{materials}],\"animations\":[{string.Join(',', clipsWritten)}],"
     + $"\"buffers\":[{{\"byteLength\":{data.Count}}}],\"bufferViews\":[{string.Join(',', views)}],\"accessors\":[{string.Join(',', accessors)}]}}";
 byte[] text = Encoding.UTF8.GetBytes(json);
 int padding = (4 - text.Length % 4) % 4;
@@ -205,4 +222,4 @@ using (var writer = new BinaryWriter(File.Create(target)))
     writer.Write(CollectionsMarshal.AsSpan(data));
 }
 
-Console.WriteLine($"wrote {target}: {bones.Length} bones, {boxes.Length} boxes, 1 clip");
+Console.WriteLine($"wrote {target}: {bones.Length} bones, {boxes.Length} boxes, {clipsWritten.Count} clips");
