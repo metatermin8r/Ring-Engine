@@ -216,29 +216,49 @@ public sealed class PhysicsTests(ITestOutputHelper report) : IDisposable
     }
 
     [Fact]
-    public void TooManyMovingObjects_AreRefused_AndTheRestStillFit()
+    public void TooManyMovingObjects_AreRefused_AndAPileOfTheRestCanAlwaysBeSaved()
     {
         _level.AddFloor();
         _level.AddWalls();
         _level.Place("crates", "box.crate", new Vector3(0, 1, 0), "a");
+
+        // With a player this near, nothing loose is cleared away to make room for more: see FullPoolTests.
+        _level.Write("player.biped", """{ "tag": "biped", "version": 1 }""");
+        _level.SetPlayer("player.biped", new Vector3(8, 0, 0));
         World world = _level.Start();
-        int crate = world.Level.Placements[^1].Definition;
+        int crate = world.Level.FindDefinition(_level.FindTag("box.crate"));
         for (int i = 0; i < PhysicsSystem.MaxMoving + 20; i++)
         {
             world.Objects.Create(crate, new Vector3(i % 6 - 2.5f, 1 + i / 36 * 1.05f, i / 6 % 6 - 2.5f), Quaternion.Identity);
         }
 
         Assert.Equal(PhysicsSystem.MaxMoving, CountCrates());
+        Assert.Contains("There is no room for another object", _level.Log.ToString(), StringComparison.Ordinal);
+
+        // They all come down at once, which is as big as the physics state gets. Saving never fails, because some
+        // are cleared away while it is nearly too big to save.
         var save = new byte[world.SnapshotSize];
-        for (int i = 0; i < 30; i++)
+        int biggest = 0;
+        for (int i = 0; i < 300; i++)
         {
-            RunTo(world, world.Tick + 10);
+            world.Update();
             world.Save(save);
+            biggest = Math.Max(biggest, world.Physics.LastSize);
         }
 
-        // Once something goes, there is room for something else.
-        world.Evaluate("(object_destroy a)");
-        Assert.False(world.Objects.Create(crate, Vector3.One, Quaternion.Identity).IsNone);
+        int left = CountCrates();
+        report.WriteLine($"The physics state got to {biggest / 1024} KB, and {PhysicsSystem.MaxMoving - left} crates were cleared away.");
+        Assert.InRange(left, PhysicsSystem.MaxMoving * 3 / 4, PhysicsSystem.MaxMoving);
+        Assert.False(world.Physics.IsNearlyFull);
+
+        // Once it has settled there is room again, up to the same number as before.
+        for (int i = left; i < PhysicsSystem.MaxMoving; i++)
+        {
+            Assert.False(world.Objects.Create(crate, new Vector3(i % 6 - 2.5f, 10, i / 6 % 6 - 2.5f), Quaternion.Identity).IsNone);
+        }
+
+        DatumHandle last = world.Objects.Create(crate, new Vector3(0, 12, 0), Quaternion.Identity);
+        Assert.True(last.IsNone);
         Assert.Equal(PhysicsSystem.MaxMoving, CountCrates());
 
         int CountCrates()

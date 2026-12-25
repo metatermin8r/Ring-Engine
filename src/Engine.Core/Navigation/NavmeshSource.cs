@@ -6,9 +6,9 @@ using Engine.Core.Tags;
 namespace Engine.Core.Navigation;
 
 /// <summary>
-/// Who a level's navmesh has to suit. It has room for the biggest biped in the
-/// level, and only asks for what the least able one can do, so wherever it leads,
-/// anyone can follow.
+/// Who a level's navmesh has to suit. It has room for the biggest biped of the
+/// usual size in the level, and only asks for what the least able one of any size
+/// can do. A biped whose AI size is large or huge is not counted for room.
 /// </summary>
 internal readonly record struct NavmeshWalker(
     float Height, float Radius, float StepHeight, float SteepestSlope, float JumpHeight, float RunSpeed);
@@ -32,14 +32,24 @@ internal static class NavmeshSource
             bipeds.Add(new BipedTag());
         }
 
+        // One walkable area, made for those of the usual size, as in Halo 2. A big biped finds its way on the
+        // same one, so it does not shut the rest out of narrow places. A level of nothing but big ones is made for them.
+        List<BipedTag> usual = [.. bipeds.Where(biped => !AiSizes.IsBig(biped.AiSize))];
+        usual = usual.Count == 0 ? bipeds : usual;
         return new NavmeshWalker(
-            bipeds.Max(biped => biped.Size.Y),
-            bipeds.Max(biped => biped.Radius),
+            usual.Max(biped => biped.Size.Y),
+            usual.Max(biped => biped.Radius),
             bipeds.Min(biped => biped.StepHeight),
             bipeds.Min(biped => biped.SteepestSlope),
             bipeds.Min(biped => biped.JumpHeight),
             bipeds.Min(biped => biped.RunSpeed));
     }
+
+    /// <summary>
+    /// How fine the grid is that a navmesh for a walker this wide is made on. Fine enough for
+    /// the gap between the grid and the walls to stay small, next to a person.
+    /// </summary>
+    public static float FindCellSize(float radius) => MathF.Round(Math.Clamp(radius / 1.75f, 0.1f, 0.5f), 2);
 
     public static float FindGravity(ScenarioTag scenario) => (scenario.Physics.Tag ?? new PhysicsSettingsTag()).Gravity;
 

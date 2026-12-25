@@ -195,6 +195,25 @@ public sealed class EffectSystem
         }
     }
 
+    /// <summary>
+    /// Removes the effect in the lowest place that the game does not need, to make
+    /// room for one it does. This is the rule for a full pool of effects, and Halo:
+    /// Combat Evolved's reason for the flag. Returns false if every one is needed.
+    /// </summary>
+    internal bool RemoveOneNotNeeded()
+    {
+        foreach (DatumHandle details in _world.State.Effects)
+        {
+            DatumHandle effect = _world.State.Effects.Get(details).Object;
+            if (_world.Objects.GetDefinition(effect) is EffectTag { IsRequired: false })
+            {
+                return _world.Objects.Destroy(effect);
+            }
+        }
+
+        return false;
+    }
+
     internal void Update()
     {
         foreach (DatumHandle details in _world.State.Effects)

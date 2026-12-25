@@ -481,11 +481,13 @@ internal sealed class Combat
         float reach = starts > 0 ? _world.Bipeds.FindMeleeReach(biped.Object) : 0;
         if (reach <= 0)
         {
-            actor.MeleeEnd = 0;
+            (actor.MeleeEnd, actor.MeleeLeap) = (0, MeleeLeap.None);
             return false;
         }
 
-        float distance = Vector3.Distance(_world.Objects.Get(biped.Object).Position, _world.At(prop.Position));
+        Vector3 place = _world.Objects.Get(biped.Object).Position;
+        Vector3 enemy = _world.At(prop.Position);
+        float distance = Vector3.Distance(place, enemy);
         if (actor.MeleeEnd == 0)
         {
             if (distance > starts || _world.Tick < actor.NextMelee)
@@ -493,22 +495,52 @@ internal sealed class Combat
                 return false;
             }
 
+            // Whether it leaps is decided once, as it sets off. One that cannot leap does not roll for it.
             actor.MeleeEnd = _world.Tick + Math.Max(EngineInfo.ToTicks(tag.MeleeChargeTime), 1);
+            actor.MeleeLeap = tag.MeleeLeapVelocity > 0 && tag.MeleeLeapRange.Max > 0 && !body.Flies
+                && _world.State.Random.NextUnit() < tag.MeleeLeapChance ? MeleeLeap.Wanted : MeleeLeap.None;
         }
         else if (distance > Math.Max(aborts, starts) || _world.Tick >= actor.MeleeEnd)
         {
-            (actor.MeleeEnd, actor.NextMelee) = (0, _world.Tick + EngineInfo.ToTicks(tag.MeleeAttackDelay));
+            EndMelee(ref actor, biped, tag);
             return false;
         }
 
         // It has no use for a firing position while it does this, so someone else can have it.
         (actor.Action, actor.Position) = (ActorAction.Charge, 0);
-        ActorSystem.Face(ref biped, body, eye, _world.At(prop.Position));
-        if (distance <= reach * MeleeShare)
+        ActorSystem.Face(ref biped, body, eye, enemy);
+        float theirRadius = _world.Objects.Exists(prop.Unit) && _world.Objects.GetDefinition(prop.Unit) is BipedTag theirs ? theirs.Radius : body.Radius;
+        if (distance <= (tag.MeleeFudgeFactor > 0 ? Math.Min(body.Radius + theirRadius + tag.MeleeFudgeFactor, reach) : reach * MeleeShare))
         {
             // It swings on the run, since a blow is harder the faster whoever throws it is going.
             biped.Buttons |= PlayerButtons.Melee;
-            (actor.MeleeEnd, actor.NextMelee) = (0, _world.Tick + EngineInfo.ToTicks(tag.MeleeAttackDelay));
+            EndMelee(ref actor, biped, tag);
+            return true;
+        }
+
+        if (actor.MeleeLeap == MeleeLeap.InAir)
+        {
+            if (biped.IsOnGround == 0)
+            {
+                // In the air there is nothing to do but wait to come within reach.
+                return true;
+            }
+
+            // It came down short, and runs the rest of the way.
+            actor.MeleeLeap = MeleeLeap.None;
+        }
+
+        float across = new Vector2(enemy.X - place.X, enemy.Z - place.Z).Length();
+        if (actor.MeleeLeap == MeleeLeap.Wanted && biped.IsOnGround != 0 && across > 0.1f
+            && distance >= tag.MeleeLeapRange.Min && distance <= tag.MeleeLeapRange.Max)
+        {
+            // Off the ground at its leaping speed, and as high as lands it on its enemy, or less for a flatter leap.
+            float time = across / tag.MeleeLeapVelocity;
+            float up = (enemy.Y - place.Y) / time + tag.MeleeLeapBallistic * _world.Level.Physics.Gravity * time / 2;
+            Vector3 along = new Vector3(enemy.X - place.X, 0, enemy.Z - place.Z) / across;
+            _world.Navigation.Halt(biped.Object);
+            _world.Bipeds.Launch(biped.Object, along * tag.MeleeLeapVelocity + new Vector3(0, Math.Max(up, 0), 0));
+            actor.MeleeLeap = MeleeLeap.InAir;
             return true;
         }
 
@@ -520,6 +552,17 @@ internal sealed class Combat
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Ends an actor's run at an enemy, and sets when it may next try. For the
+    /// player's enemies the wait is changed by the difficulty, as in Halo: Combat Evolved.
+    /// </summary>
+    public void EndMelee(ref ActorData actor, in BipedData biped, ActorTag tag)
+    {
+        float delay = _world.Actors.Allegiances.AreEnemies(biped.Team, Team.Player)
+            ? _world.Level.Globals.FindMeleeDelay(_world.Difficulty, tag.MeleeAttackDelay) : tag.MeleeAttackDelay;
+        (actor.MeleeEnd, actor.MeleeLeap, actor.NextMelee) = (0, MeleeLeap.None, _world.Tick + EngineInfo.ToTicks(delay));
     }
 
     // ---- Getting away from grenades and vehicles ----

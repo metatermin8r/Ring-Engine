@@ -879,6 +879,19 @@ public sealed class BipedSystem
         biped.SeatExit = _world.Tick + Math.Max((int)MathF.Round(leaving.FrameCount * EngineInfo.TicksPerSecond / leaving.FramesPerSecond), 1);
     }
 
+    /// <summary>
+    /// Throws a biped that is on its feet into the air at a speed, as a leap into a
+    /// melee does. From there it flies and comes down as it would from a jump.
+    /// </summary>
+    internal void Launch(DatumHandle handle, Vector3 velocity)
+    {
+        ref BipedData biped = ref Pool.Get(_world.State.Objects.Get(handle).Details);
+        if (!biped.IsDead && !biped.IsSeated)
+        {
+            (biped.Velocity, biped.IsOnGround, biped.AirStart) = (velocity, 0, _world.Tick);
+        }
+    }
+
     /// <summary>Takes a biped out of its seat and puts it somewhere, moving as fast as the vehicle was. For <see cref="VehicleSystem"/>.</summary>
     internal void Unseat(DatumHandle handle, Vector3 place, Vector3 velocity)
     {
@@ -1879,13 +1892,16 @@ public sealed class BipedSystem
         StopReloading(weapon);
         biped.Weapon = biped.Weapon == weapon ? DatumHandle.None : biped.Weapon;
         biped.SpareWeapon = biped.SpareWeapon == weapon ? DatumHandle.None : biped.SpareWeapon;
-        if (!_world.Physics.HasRoomFor(ObjectType.Weapon))
+        // With no room for one more loose thing, something loose that no player is near goes. Failing that, this does.
+        if (!_world.Physics.HasRoomFor(ObjectType.Weapon)
+            && !(_world.Objects.RemoveLoose(onlyWeapons: false, evenNearPlayers: false) && _world.Physics.HasRoomFor(ObjectType.Weapon)))
         {
             _world.Objects.Destroy(weapon);
             return;
         }
 
-        _world.State.Weapons.Get(_world.Objects.Get(weapon).Details).Owner = DatumHandle.None;
+        ref WeaponData dropped = ref _world.State.Weapons.Get(_world.Objects.Get(weapon).Details);
+        (dropped.Owner, dropped.Dropped) = (DatumHandle.None, _world.Tick + 1);
         _world.Physics.Add(weapon);
         _world.Physics.SetVelocity(weapon, biped.Velocity + velocity, Vector3.Zero);
     }

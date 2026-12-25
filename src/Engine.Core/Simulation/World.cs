@@ -155,6 +155,7 @@ public sealed class World : IDisposable
 
         // A tag that was read again may give its objects another shape.
         Physics.MatchBodies();
+        Physics.Measure();
         if (old.HasSameScript(next) && Scripts.TryRenumber(placements))
         {
             return true;
@@ -171,6 +172,7 @@ public sealed class World : IDisposable
     /// <param name="input">What the player is doing, or null if nobody is at the controls.</param>
     public void Update(PlayerInput? input = null)
     {
+        Objects.KeepPhysicsSmall();
         Actors.StartTick();
         Scripts.Update();
         Player.Update(input);
@@ -194,10 +196,20 @@ public sealed class World : IDisposable
 
         // Last, and after the tick has been counted, so that a checkpoint is of a moment between two ticks.
         Saves.Update();
+
+        // And how big the physics state has got, which the next tick goes by. Going back to a snapshot finds the same.
+        Physics.Measure();
     }
 
     /// <summary>Runs one console expression, between ticks.</summary>
-    public ScriptEvaluation Evaluate(string source) => Scripts.Evaluate(source);
+    public ScriptEvaluation Evaluate(string source)
+    {
+        ScriptEvaluation result = Scripts.Evaluate(source);
+
+        // A command can make or remove things, and what the next tick goes by has to follow from the state as it now is.
+        Physics.Measure();
+        return result;
+    }
 
     /// <summary>
     /// Writes a snapshot into a buffer of <see cref="SnapshotSize"/> bytes: the state

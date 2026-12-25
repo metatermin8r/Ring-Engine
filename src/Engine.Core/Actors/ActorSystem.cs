@@ -419,7 +419,7 @@ public sealed class ActorSystem
         if (prop.IsVisible == 0 && actor.MeleeEnd != 0)
         {
             // It has lost sight of whoever it was running at, so that is over.
-            (actor.MeleeEnd, actor.NextMelee) = (0, _world.Tick + EngineInfo.ToTicks(tag.MeleeAttackDelay));
+            _combat.EndMelee(ref actor, biped, tag);
         }
 
         if (actor.IsBerserk == 0 && !ridesAlong && Positions.TakeCover(ref actor, ref biped, bodyTag, variant, tag, feet, eye, prop))

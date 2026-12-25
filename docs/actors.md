@@ -88,6 +88,23 @@ gets beyond `melee_abort_range`, if it loses sight of them, or after the actor's
 it uses `berserk_melee_range` and `berserk_melee_abort_range` if they are set. The blow
 is the biped's own, the same as a player's: see [the sandbox](sandbox.md).
 
+| On the actor | What it does | Default |
+|---|---|---|
+| `melee_attack_delay` | The least time between one try and the next. For the player's enemies the [difficulty](sandbox.md#difficulty) changes it | 1.5 s |
+| `melee_charge_time` | How long it runs at an enemy before giving up | 3 s |
+| `melee_fudge_factor` | The gap between itself and its enemy at which it starts its swing, never more than its reach. 0 for the usual, four fifths of its reach between their middles | 0 |
+| `melee_leap_range` | An enemy it is running at that is between these two distances may be leapt at | 0 and 0, for never |
+| `melee_leap_velocity` | How fast a leap carries it over the ground | 0, for never |
+| `melee_leap_chance` | The chance that it leaps, decided once each time it sets off | 0 |
+| `melee_leap_ballistic` | How much of an arc a leap is. At 1 it comes down where its enemy was. Less is flatter, and comes down short | 0 |
+
+**Leaping.** These are Halo: Combat Evolved's fields. An actor that is to leap runs
+until its enemy is within its leap range, then leaves the ground at its leap velocity,
+aimed at where the enemy is now. It swings as it comes within reach, and a blow thrown
+after half a second in the air is the hardest there is. If it comes down short it runs
+the rest of the way. It leaps at most once each time it sets off, and a flyer never
+does. There is no clip for it yet: it is seen as falling.
+
 **Crouching.** An actor crouches to be a smaller target when its `defensive_crouch_type`
 says: `danger` for a few seconds after it is hurt, `low_shields` while its shield is
 under half, `any_target` whenever it is fighting someone it can see. With
@@ -108,7 +125,7 @@ grenade, and how often it notices a vehicle about to run it over.
 | actor | `combat_position_time` | How long it stays at one position | 4–9 s |
 | actor | `guard_position_time` | The same, while guarding | 6–14 s |
 | actor | `old_position_avoid_dist` | Its next position is at least this far from the last | 3 m |
-| actor | `friend_avoid_dist` | It does not pick a position this close to a friend | 2.5 m |
+| actor | `friend_avoid_dist` | It does not pick a position this close to a friend. Make it wider than a [big character](navigation.md#big-characters) is | 2.5 m |
 
 **Cover.** An actor thinks about hiding when it gets into trouble, and makes up its mind
 once each time.
@@ -236,10 +253,12 @@ Evolved, by name where possible. The values are our own.
 - **Leaders.** Halo's `leader_type` picks from a fixed list of its own kinds of character,
   each with its own decision code. Here it names an `actor` tag, and there is one set of
   behaviors for everyone.
-- **Berserk without fists.** In Halo a berserk actor hits what it reaches. Here it can
-  only shoot until there is animation.
+- **A leap's arc.** Halo documents `melee_leap_ballistic` only as a number from 0 to 1.
+  What it does here is our reading. So is how the difficulty's two melee rows combine
+  with the actor's own delay, and `melee_fudge_factor` being a gap between two bodies.
 
 | Not here yet | Waiting for |
 |---|---|
-| Diving, leaping into a melee, and crouching to move | Clips for them |
+| Diving, and crouching to move | Clips for them |
+| A clip for leaping into a melee | A character that has one |
 | Noticing vehicles as dangerous, and getting out of one when danger nears | Later in Phase 10. Getting in, driving and firing from seats are in [vehicles](vehicles.md) |

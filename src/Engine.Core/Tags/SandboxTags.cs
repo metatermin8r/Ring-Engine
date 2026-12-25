@@ -36,6 +36,9 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("Half as wide as it is.", Unit = "m", Min = 0.1f, Max = 3)]
     public float Radius { get; private set; } = 0.35f;
 
+    [TagField("How big it is to anyone on foot who finds it in their way. One that is large or huge is also left out when the level's walkable area is sized, so it does not shut everyone else out of narrow places. The name is Halo 2's.")]
+    public AiSize AiSize { get; private set; }
+
     [TagField("Whose side it is on. A player's biped is always on the player's side.")]
     public Team DefaultTeam { get; private set; }
 
@@ -558,10 +561,27 @@ public sealed class DamageEffectTag : Tag
     }
 }
 
+[Flags]
+public enum EffectFlags
+{
+    None = 0,
+    /// <summary>
+    /// The game needs it to be seen or heard, such as an explosion. When there is no room
+    /// for it, it takes the place of an effect without this. The name is Halo's.
+    /// </summary>
+    RequiredForGameplay = 1 << 0,
+}
+
 /// <summary>Something brief that is seen and heard, such as sparks or an explosion: bursts of particles, a sound, or both.</summary>
 [Tag("effect", 1)]
 public sealed class EffectTag : Tag
 {
+    [TagField("Things to turn on.")]
+    public EffectFlags Flags { get; private set; }
+
+    /// <summary>True if the game needs it seen or heard, so that it is never the one left out when room is short.</summary>
+    public bool IsRequired => (Flags & EffectFlags.RequiredForGameplay) != 0;
+
     [TagField("The bursts that make it up. All start together.", MaxCount = 16)]
     public TagBlock<EffectBurst> Bursts { get; private set; } = TagBlock<EffectBurst>.Empty;
 

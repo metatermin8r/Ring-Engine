@@ -285,10 +285,11 @@ public sealed class Level
     public ImmutableArray<Placement> Placements { get; }
 
     /// <summary>
-    /// The lift that a firing position or a move position was placed on, as one of
-    /// <see cref="Placements"/>, and where on it, in the lift's own space. Nobody marks
-    /// these: as in Halo 2, one placed on a lift takes the lift as its frame. False for
-    /// one that is on the ground, which is nearly all of them.
+    /// The lift that a firing position or a move position was placed on, or the vehicle
+    /// that carries people that it was placed in, as one of <see cref="Placements"/>,
+    /// and where on it, in that object's own space. Nobody marks these: as in Halo 2,
+    /// one placed on a lift takes the lift as its frame. False for one that is on the
+    /// ground, which is nearly all of them.
     /// </summary>
     public bool TryFindFrame(IPlacement position, out int placement, out Vector3 point)
     {
@@ -321,7 +322,41 @@ public sealed class Level
                 }
             }
         }
+
+        // And those inside a vehicle that carries what is in it, where that is placed.
+        for (int i = 0; i < Placements.Length; i++)
+        {
+            if (Placements[i].Source is not VehiclePlacement placed
+                || scenario.VehiclePalette[placed.Palette].Vehicle.Tag is not { } tag || (tag.Flags & VehicleFlags.EarlyMover) == 0)
+            {
+                continue;
+            }
+
+            HasShips = true;
+            Quaternion undo = Quaternion.Conjugate(Placements[i].Rotation);
+            foreach (Encounter encounter in scenario.Encounters)
+            {
+                foreach (IPlacement position in encounter.FiringPositions.Concat<IPlacement>(encounter.Squads.SelectMany(squad => squad.MovePositions)))
+                {
+                    Vector3 local = Vector3.Transform(position.Position - Placements[i].Position, undo);
+                    if (Frames.IsOn(local, tag))
+                    {
+                        _frames.TryAdd(position, (i, local));
+                    }
+                }
+            }
+        }
     }
+
+    /// <summary>True if the level places a vehicle that carries whoever stands in it. Most do not, which saves looking.</summary>
+    public bool HasShips { get; private set; }
+
+    /// <summary>
+    /// Which of <see cref="Placements"/> is the vehicle that a firing position or a move
+    /// position rides in, or -1 for one that is on the ground or on a lift.
+    /// </summary>
+    public int FindShip(IPlacement position) =>
+        TryFindFrame(position, out int placement, out _) && Placements[placement].Source is VehiclePlacement ? placement : -1;
 
     /// <summary>Which of <see cref="Placements"/> one of the scenario's machines is, by its place in the scenario's list. -1 if it is not placed.</summary>
     public int FindMachinePlacement(int machine)

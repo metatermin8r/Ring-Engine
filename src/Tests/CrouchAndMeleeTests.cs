@@ -40,6 +40,9 @@ public sealed class CrouchAndMeleeTests : IDisposable
         {
             ("plain", ""), ("wary", ", \"defensive_crouch_type\": \"any_target\""), ("hurt", ", \"defensive_crouch_type\": \"danger\""),
             ("guard", ", \"flags\": [\"crouch_when_guarding\"]"), ("polite", ", \"flags\": [\"crouch_when_in_line_of_fire\"]"),
+            ("leaper", ", \"melee_leap_range\": [3, 7], \"melee_leap_velocity\": 7, \"melee_leap_chance\": 1, \"melee_leap_ballistic\": 1"),
+            ("runner", ", \"melee_leap_range\": [3, 7], \"melee_leap_velocity\": 7, \"melee_leap_chance\": 0, \"melee_leap_ballistic\": 1"),
+            ("closer", ", \"melee_fudge_factor\": 0.5"),
         })
         {
             _level.Write(name + ".actor", $$"""
@@ -55,6 +58,9 @@ public sealed class CrouchAndMeleeTests : IDisposable
         Variant("wary", "wary", "soldier", "");
         Variant("hurt", "hurt", "soldier", "");
         Variant("brawler", "plain", "soldier", ", \"melee_range\": 6, \"melee_abort_range\": 10");
+        Variant("leaper", "leaper", "soldier", ", \"melee_range\": 8, \"melee_abort_range\": 12");
+        Variant("runner", "runner", "soldier", ", \"melee_range\": 8, \"melee_abort_range\": 12");
+        Variant("closer", "closer", "soldier", ", \"melee_range\": 6, \"melee_abort_range\": 10");
         Variant("guard", "guard", "friend", "");
         Variant("polite", "polite", "friend", "");
         _level.AddFloor();
@@ -236,6 +242,106 @@ public sealed class CrouchAndMeleeTests : IDisposable
         else
         {
             Assert.Equal(before, Player(world).Health);
+        }
+    }
+
+    [Theory]
+    [InlineData("leaper", true)]
+    [InlineData("runner", false)]
+    public void AnActorThatLeaps_LeavesTheGroundForItsEnemy_AndOneWhoseChanceIsNoughtRuns(string kind, bool leaps)
+    {
+        _level.AddSquad("foes", "one", kind + ".actor_variant", [(new Vector3(0, HalfHeight, -6), 0f)]);
+        World world = Start();
+        DatumHandle soldier = First(world, "foes");
+        float before = Player(world).Health;
+        (float highest, bool wasInAir, float nearestInAir) = (0, false, float.MaxValue);
+        for (int i = 0; i < 300; i++)
+        {
+            world.Update();
+            if (!world.Objects.Exists(soldier))
+            {
+                break;
+            }
+
+            Vector3 place = world.Objects.Get(soldier).Position;
+            highest = Math.Max(highest, place.Y);
+            if (world.Actors.Get(soldier).MeleeLeap == MeleeLeap.InAir)
+            {
+                wasInAir = true;
+                nearestInAir = Math.Min(nearestInAir, Vector3.Distance(place, world.Objects.Get(world.Player.Biped).Position));
+            }
+        }
+
+        // Either way it gets its blows in.
+        Assert.True(Player(world).Health <= before - 20, $"The player has {Player(world).Health} of {before}.");
+        Assert.Equal(leaps, wasInAir);
+        if (leaps)
+        {
+            // Well clear of the ground, and it came down on the player and not short of them.
+            Assert.InRange(highest, HalfHeight + 0.3f, HalfHeight + 3);
+            Assert.InRange(nearestInAir, 0, 2.5f);
+        }
+        else
+        {
+            Assert.InRange(highest, HalfHeight - 0.1f, HalfHeight + 0.1f);
+        }
+    }
+
+    [Theory]
+    [InlineData("brawler", 1.35f, 1.7f)]
+    [InlineData("closer", 0.95f, 1.25f)]
+    public void AnActorStartsItsSwing_AsFarOffAsItsTagSays(string kind, float nearest, float furthest)
+    {
+        _level.AddSquad("foes", "one", kind + ".actor_variant", [(new Vector3(0, HalfHeight, -5), 0f)]);
+        World world = Start();
+        DatumHandle soldier = First(world, "foes");
+        for (int i = 0; i < 300 && (world.Bipeds.Get(soldier).Buttons & PlayerButtons.Melee) == 0; i++)
+        {
+            world.Update();
+        }
+
+        Assert.NotEqual(PlayerButtons.None, world.Bipeds.Get(soldier).Buttons & PlayerButtons.Melee);
+        float distance = Vector3.Distance(world.Objects.Get(soldier).Position, world.Objects.Get(world.Player.Biped).Position);
+        Assert.InRange(distance, nearest, furthest);
+    }
+
+    [Fact]
+    public void OnAHarderDifficulty_AnEnemyWaitsLessBetweenMelees_IfTheGlobalsSaySo()
+    {
+        _level.Write("game.globals", """
+            {
+              "tag": "globals", "version": 1,
+              "easy_melee_delay_base": 2, "easy_melee_delay_scale": 1,
+              "impossible_melee_delay_base": 0, "impossible_melee_delay_scale": 0.5
+            }
+            """);
+        _level.Set("globals", _level.Field("globals").MakeReference(_level.FindTag("game.globals")));
+        var globals = (GlobalsTag)_level.FindTag("game.globals").Tag;
+        Assert.Equal((3, 1, 0.5f), (
+            globals.FindMeleeDelay(Difficulty.Easy, 1), globals.FindMeleeDelay(Difficulty.Normal, 1), globals.FindMeleeDelay(Difficulty.Impossible, 1)));
+
+        // The brawler's own tag has it wait one second. Its first run ends when the player gets away.
+        _level.AddSquad("foes", "one", "brawler.actor_variant", [(new Vector3(0, HalfHeight, -5.5f), 0f)]);
+        _level.SetPlayer("player.biped", Vector3.Zero);
+        _level.GeneratePathfinding();
+        Level level = _level.Load();
+        foreach ((Difficulty difficulty, int ticks) in new[] { (Difficulty.Easy, 180), (Difficulty.Normal, 60), (Difficulty.Impossible, 30) })
+        {
+            World world = _level.Start(level, difficulty: difficulty);
+            DatumHandle soldier = First(world, "foes");
+            for (int i = 0; i < 60 && world.Actors.Get(soldier).MeleeEnd == 0; i++)
+            {
+                world.Update();
+            }
+
+            world.Objects.SetTransform(world.Player.Biped, new Vector3(0, 1, 30), Quaternion.Identity);
+            int ended = world.Tick;
+            for (; world.Actors.Get(soldier).MeleeEnd != 0 && world.Tick < ended + 30; ended = world.Tick)
+            {
+                world.Update();
+            }
+
+            Assert.Equal(ended - 1 + ticks, world.Actors.Get(soldier).NextMelee);
         }
     }
 

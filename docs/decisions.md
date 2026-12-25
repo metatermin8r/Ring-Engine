@@ -119,9 +119,12 @@ exit spots in a fixed order, as in Halo: Combat Evolved.
 [simulation](simulation.md#the-state-block). Every position the state block keeps is in
 an object's space, held by a handle, or in the world when the handle is empty, as in
 Halo 2. All of them changed in one change, with the first lift. A firing position or
-move position placed on a lift takes the lift as its frame without being told to, as
-Halo 2's do. Ring's firing positions are in lettered groups, not areas, so there is no
-area to tie.
+move position placed on a lift, or inside a vehicle that carries people, takes it as its
+frame without being told to, as Halo 2's do. Ring's firing positions are in lettered
+groups, not areas, so there is no area to tie. Whoever stands in such a vehicle fights
+from the positions that ride in it: see [vehicles](vehicles.md#a-hull-to-stand-in).
+Finding a way on foot between a vehicle's floor and the ground is not built: it is the
+"walking level" of Phase 11.
 
 **Machines.** **Built**: see [sandbox](sandbox.md#lifts-and-platforms). A platform's tag
 chooses what happens when someone is caught in its way: pause until crushed, or turn
@@ -158,15 +161,16 @@ in the state block, sixteen rows, squad counts and a way to choose it are in. Wh
 left:
 
 - Halo's rows with nothing here to act on yet: burst error, overcharge chance, special
-  fire delay, guidance against the player, the two melee delays, and the three upgrade
-  mixes that make more of a squad its higher rank.
+  fire delay, guidance against the player, and the three upgrade mixes that make more
+  of a squad its higher rank. The two melee delays are **built**.
 - Tuning. The numbers in the game's `globals` are a first guess. Tune at hard first, as
   Bungie did at Heroic.
 
 **Melee.** **Built**: see [sandbox](sandbox.md). The pyramid, the lunge, timing from the
 first-person clip, damage by speed and the kill from behind are in. What is left:
 
-- Actors do not melee. Halo: Combat Evolved tunes that on the actor and its rank.
+- Actors melee, and leap into it: **built**, see [actors](actors.md). A clip for the
+  leap waits for a character that has one.
 - The effect on whoever swings, which shakes their view, as Halo's weapons have.
 - A sound for what was hit by its material. One effect in `globals` stands in.
 - A reload more than half done finishing when a melee starts. It is always lost.
@@ -290,10 +294,10 @@ bubble shield, wait.
 
 ## Characters
 
-**Big characters.** Goes in [navigation](navigation.md). One walkable area, baked for
-standard-sized characters, as in Halo 2. Big characters plan on it and push through on
-contact, using their own radius and Halo 2's rules for small obstacles: ignore, vault,
-smash or trample. Today's bake for the biggest biped changes when they arrive.
+**Big characters.** **Built**: see [navigation](navigation.md#big-characters). One
+walkable area, baked for standard-sized characters, as in Halo 2. Big characters plan
+on it, keep out of gaps they do not fit, and ignore, smash or jump what is in their way
+by its size. What is left: vaulting, which needs markers and a clip.
 
 **Flying characters.** **Built**. See
 [sandbox](sandbox.md#flying), [navigation](navigation.md#flyers) and
@@ -377,19 +381,9 @@ Halo never says what these do, so the rules are Ring's own:
 - Starting a sound that is already playing starts it again.
 - A camera cut during a blend starts from where the blend has got to.
 
-**Full pools, as in Halo: Combat Evolved.** Goes in [simulation](simulation.md). Each
-pool gets its own rule for when it is full, written in its doc, and each rule uses only
-the state block, never what is drawn.
-
-- Objects in the simulation: the new one is refused and logged, as today.
-- Effects: the effect tag gets a "required for gameplay" flag. A flagged effect replaces
-  an unflagged one, lowest slot first, so an explosion's damage never fails to appear.
-- Decals reuse the slot least recently used. Sounds are dropped by priority.
-- Script stacks are checked in every build. An overflow stops only that thread, with a
-  console error. A full thread or list pool is reported where the call was made.
-- Before the physics snapshot outgrows its 672 KB, the oldest loose weapons and crates
-  are removed, chosen from simulation state alone, as cleanup is. Then new moving
-  bodies are refused, so a save never fails part way.
+**Full pools, as in Halo: Combat Evolved.** **Built**: see
+[simulation](simulation.md#when-there-is-no-room), which lists every pool's rule. What
+is left: decals reuse the place least recently used, when there are decals.
 
 ## Lifeworker
 

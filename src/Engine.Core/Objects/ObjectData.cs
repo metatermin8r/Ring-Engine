@@ -277,6 +277,9 @@ public struct WeaponData
 
     /// <summary>How inaccurate firing has made it: 0 is settled, and 1 is as bad as it gets.</summary>
     public float Error;
+
+    /// <summary>The tick after the one it was last dropped on, or 0 if nobody has ever held it. When room is short, the one dropped longest ago goes first.</summary>
+    public int Dropped;
 }
 
 /// <summary>The rest of a projectile.</summary>

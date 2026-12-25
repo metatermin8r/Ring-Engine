@@ -6,6 +6,7 @@
   "size": [1, 1, 1],
   "color": [0.6, 0.6, 0.6],
   "mass": 50,
+  "ai_size": "default",
   "causes_collision_damage": true,
   "collision_damage": null
 }

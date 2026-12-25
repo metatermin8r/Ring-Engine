@@ -58,6 +58,9 @@ internal sealed class Positions
 
     /// <summary>Which firing positions someone can stand at. It follows from the level alone, so it is worked out once.</summary>
     private readonly bool[] _isStandable = new bool[GameState.MaxEncounters * GameState.MaxFiringPositions];
+
+    /// <summary>The vehicle each firing position rides in, as one of the level's placements, or -1. Follows from the level, like the above.</summary>
+    private readonly int[] _ships = new int[GameState.MaxEncounters * GameState.MaxFiringPositions];
     private Level? _checkedLevel;
     private Navmesh? _checkedMesh;
 
@@ -450,12 +453,16 @@ internal sealed class Positions
         isHidden.Clear();
         isTaken.Clear();
 
-        // First, which may be used at all, and which of those the enemy could see.
+        // First, which may be used at all, and which of those the enemy could see. Someone standing in a vehicle
+        // that carries people uses the ones that ride in it and no others, and nobody else uses those: there is
+        // no walking between a ship and the ground.
+        int aboard = biped.IsSeated ? -1 : FindShip(feet);
         float furthest = 0;
         for (int i = 0; i < count; i++)
         {
             bool isUsable = ((int)groups & 1 << (int)positions[i].GroupIndex) != 0
-                && _isStandable[encounter * GameState.MaxFiringPositions + i];
+                && _isStandable[encounter * GameState.MaxFiringPositions + i]
+                && _ships[encounter * GameState.MaxFiringPositions + i] == aboard;
             scores[i] = isUsable ? 0 : float.NaN;
             if (isUsable && enemy is Vector3 place)
             {
@@ -652,6 +659,17 @@ internal sealed class Positions
         return false;
     }
 
+    /// <summary>
+    /// The vehicle that carries people which someone is standing in, as one of the
+    /// level's placements. -1 for someone on the ground, and -2 in one the level did not
+    /// place, which no firing position can ride in.
+    /// </summary>
+    private int FindShip(Vector3 feet)
+    {
+        DatumHandle ship = _world.Level.HasShips ? Frames.FindShip(_world, feet) : DatumHandle.None;
+        return ship.IsNone ? -1 : _world.Objects.Get(ship).Placement is >= 0 and int placement ? placement : -2;
+    }
+
     /// <summary>Finds out again which firing positions can be stood at, if the level or its navmesh has changed.</summary>
     private void CheckLevel()
     {
@@ -667,9 +685,12 @@ internal sealed class Positions
             TagBlock<FiringPosition> positions = level.Encounters[i].Source.FiringPositions;
             for (int j = 0; j < positions.Count; j++)
             {
-                // As in Halo, an encounter marked for 3D firing positions has them where they were put, in the air or not.
+                // As in Halo, an encounter marked for 3D firing positions has them where they were put, in the air or
+                // not. One that rides in a vehicle is on its floor, wherever that is.
+                int ship = level.FindShip(positions[j]);
+                _ships[i * GameState.MaxFiringPositions + j] = ship;
                 _isStandable[i * GameState.MaxFiringPositions + j] =
-                    (level.Encounters[i].Source.Flags & EncounterFlags.ThreeDFiringPositions) != 0
+                    ship >= 0 || (level.Encounters[i].Source.Flags & EncounterFlags.ThreeDFiringPositions) != 0
                     || (_world.Navigation.TryFindPlace(_world.At(positions[j]), out Vector3 found)
                         && Vector3.Distance(found, _world.At(positions[j])) <= Reach);
             }

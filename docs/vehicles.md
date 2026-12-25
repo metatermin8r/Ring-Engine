@@ -144,9 +144,24 @@ a ramp. People walk about inside, shots hit whichever box is in their way and pa
 through any opening, and a shot fired from inside goes out through one.
 
 With the `early_mover` flag, as in Halo 2, **it carries whoever and whatever stands in
-it**, and [places kept](simulation.md#the-state-block) inside the box of its size go
-where it goes. Vehicles move before bipeds in the tick, so a rider goes with it the same
+it**, and [places kept](simulation.md#the-state-block) on it go where it goes. On it
+means over the top of one of its solid boxes, up to 2.2 m above: its floor, or its roof,
+but not the ground under it, and not its hatch. Vehicles move before bipeds in the tick, so a rider goes with it the same
 tick. Climbing hard or turning sharply can still shake someone about.
+
+**Firing positions and move positions ride in it too.** One that a level places on the
+floor of such a vehicle, where the vehicle is placed, is in the vehicle from then on,
+wherever it flies. Nobody marks it: as with a [lift](sandbox.md#lifts-and-platforms), it
+goes by where it was put. Builder shows it where the vehicle is now.
+
+**Whoever stands in it fights from it.** An actor standing in such a vehicle, not in a
+seat, uses the firing positions that ride in it and no others, and nobody outside uses
+those. It walks straight from one to the next across the floor, in the air or on the
+ground: there is no navmesh aboard and none is needed, as for a
+[flyer](navigation.md#flyers). Told to walk somewhere outside, it waits until the vehicle
+has all but stopped and then finds its way from where it stands, as it would from the
+ground. Nobody walks aboard by themselves: actors get in by its
+[seats](#seats), or are placed in it.
 
 **Its hatch** is the boxes flagged `on_hatch`. They swing about a line from side to side
 through `hatch_hinge`, by `hatch_open_angle` over `hatch_time`. The yard's dropship has a

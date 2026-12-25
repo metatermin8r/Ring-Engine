@@ -59,6 +59,7 @@ internal sealed class PathFinder : DtNavMeshQuery
     private int _blockCount;
     private readonly int[] _closedLifts = new int[Simulation.GameState.MaxDevices];
     private int _closedLiftCount;
+    private float _narrowest;
     private int _openCount;
     private int _search;
 
@@ -93,6 +94,34 @@ internal sealed class PathFinder : DtNavMeshQuery
     {
         _closedLiftCount = Math.Min(machines.Length, _closedLifts.Length);
         machines[.._closedLiftCount].CopyTo(_closedLifts);
+    }
+
+    /// <summary>
+    /// Says how wide an edge between two pieces has to be for whoever the next search is
+    /// for to go through it. 0 for anyone the navmesh was made to fit, who fits everywhere.
+    /// </summary>
+    /// <remarks>
+    /// This is how someone wider than the navmesh was made for is kept out of gaps they
+    /// would wedge in. The navmesh keeps no room for size, as Halo 2's does not, so the
+    /// width of the edge crossed stands in for the width of the gap. An edge that crosses
+    /// a gap at a slant is longer than the gap is wide, so now and then a gap is still
+    /// tried that does not fit.
+    /// </remarks>
+    public void SetNarrowest(float width) => _narrowest = Math.Max(width, 0);
+
+    /// <summary>True if the edge between two pieces of ground is too short for whoever this search is for.</summary>
+    private bool IsTooNarrow(long from, long to)
+    {
+        GetPortalPoints(from, to, out RcVec3f left, out RcVec3f right, out int fromType, out int toType);
+        if (fromType == DtPolyTypes.DT_POLYTYPE_OFFMESH_CONNECTION || toType == DtPolyTypes.DT_POLYTYPE_OFFMESH_CONNECTION)
+        {
+            // A jump or a lift has no width.
+            return false;
+        }
+
+        float x = left.X - right.X;
+        float z = left.Z - right.Z;
+        return x * x + z * z < _narrowest * _narrowest;
     }
 
     /// <summary>
@@ -253,6 +282,12 @@ internal sealed class PathFinder : DtNavMeshQuery
             {
                 long neighbor = tile.links[link].refs;
                 if (neighbor == 0 || neighbor == cameFrom)
+                {
+                    continue;
+                }
+
+                // Out of the piece it starts in, any edge will do: it is there already, however it got there.
+                if (_narrowest > 0 && node.Parent >= 0 && IsTooNarrow(node.Piece, neighbor))
                 {
                     continue;
                 }

@@ -40,13 +40,17 @@ dotnet run --project src/Game -- levels/demo.scenario
 12. Anything that has fallen out of the level is removed
 13. The tick counter goes up
 
+Before the first of these, loose things are cleared away if the physics state is
+[nearly too big to save](#when-there-is-no-room). After the last, a checkpoint is taken
+if one is due, and the physics state is measured for the next tick.
+
 **The order affects the result**, so
 changing it means raising `CurrentVersion` in `GameState`, which makes old saves
 unusable.
 
 ## The state block
 
-It is 1,195 KB, always, however busy the level is:
+It is 1,197 KB, always, however busy the level is:
 
 | Part | Holds | Size |
 |---|---|---|
@@ -64,14 +68,18 @@ That covers an actor's post, what it is curious about, what it flees from, where
 last aimed, where it thinks each enemy is and the firing position it last left; where a
 walker is going, each corner of its path and where it last was; and where the camera
 set off from. A place is kept on an object when it is on or just above a
-[platform that carries riders](sandbox.md#lifts-and-platforms), and in the world
-otherwise. So an actor whose post is on a lift still has its post there when the lift
-arrives. A firing position or move position that a level places on a lift is read the
-same way, through `World.At`: nothing is stored for it, since where it sits on the lift
-comes from the level. `World.Keep` makes one and `World.At` reads one: nothing else should store a
+[platform that carries riders](sandbox.md#lifts-and-platforms), or on the floor of a
+[vehicle that carries whoever stands in it](vehicles.md#a-hull-to-stand-in), and in the
+world otherwise. So an actor whose post is on a lift still has its post there when the
+lift arrives, and one whose post is in a dropship's bay has it there wherever the ship
+flies. A firing position or move position that a level places on a lift, or inside such
+a vehicle where the vehicle is placed, is read the same way, through `World.At`: nothing
+is stored for it, since where it sits on the lift or in the vehicle comes from the level.
+`World.Keep` makes one and `World.At` reads one: nothing else should store a
 bare position across ticks. An object's own position, a machine's home and things that
-last one tick, such as a noise or a spoken line, are not places of this kind. Vehicles
-do not frame anything yet.
+last one tick, such as a noise or a spoken line, are not places of this kind. An ordinary
+vehicle carries no places: an actor would otherwise know where someone it had lost sight
+of had been driven to.
 
 It also holds the part of the display that scripts control: what is hidden, the help
 and objective text, the timer, up to 16 markers, what the player has done with the
@@ -153,6 +161,65 @@ Three traps in Jolt and its binding, all avoided in `PhysicsSystem`:
   time, and never keep it.
 - The default filters are new on every call, and leak if they are not kept.
 - The top bit of a body ID belongs to Jolt. Setting it crashes.
+
+### When there is no room
+
+Everything in the state block has a fixed amount of room. As in Halo: Combat Evolved,
+there is no one rule for what happens when some of it runs out: each part has its own,
+so that a shortage in one never shows up as a fault in another. Every rule goes by the
+state block alone, never by what is drawn, so a level plays out the same however it is
+watched.
+
+| What | Room | When it is full |
+|---|---|---|
+| Objects of every kind | 2,048 | The new one is refused, and the console says so. A weapon or a crate first tries to make room as below |
+| Bipeds, living and dead | 64 | The [body](sandbox.md#dying-and-bodies) that has lain longest gives up its place. With no body, the new one is refused |
+| Weapons | 256 | A loose weapon that no player is near gives up its place. With none, the new one is refused |
+| Crates and loose weapons | 512 moving at once | Something loose that no player is near gives up its place. With nothing, the new one is refused, and a weapon that was being dropped is removed |
+| Projectiles | 256 | The new one is refused, and the console says so |
+| Effects | 256 | One the game needs takes the place of one it does not. Any other is left out, and nothing is said: that is ordinary in a firefight |
+| Machines, vehicles | 32, 16 | The new one is refused, and the console says so |
+| The physics state | 672 KB | Loose things are cleared away before it gets there: see below |
+| Breakable pieces of the level | 256 | Any more are solid for good |
+| Noises, and lines spoken, in one tick | 64, 16 | The later ones are not heard |
+| Who an actor keeps track of | 8 | It forgets whoever it sensed longest ago that it cannot see |
+| Orders waiting for one actor | 8 | It does not take another |
+| Markers, script sounds, looping sounds, recordings playing, sides joined | 16, 16, 8, 16, 8 | The new one is refused. A script that asked is told so |
+| Titles on the screen | 4 | The oldest makes way |
+| A script's nested expressions, and values it is holding | 64, 64 | That script stops, with an error on the console. The others carry on |
+| Lists of objects in scripts | 48 | Those nobody holds are cleared out. If that frees none, the script that asked stops |
+| Scripts, and globals | 128, 256 | The script file does not compile |
+
+**"Loose" things go in a fixed order:** weapons before crates. Of the weapons, the one
+that was dropped longest ago goes first, and one that nobody has ever held goes last,
+since the level put it there. Crates go in the order of their places in the pool. One
+that a player is within `body_garbage_distance` of stays, as a
+[body](sandbox.md#dying-and-bodies) does.
+
+**An effect the game needs** is one whose tag has the `required_for_gameplay` flag,
+which is Halo: Combat Evolved's. It takes the place of the effect in the lowest place
+that does not have the flag. So an explosion is always seen and heard, however many
+sparks are in the air. If every effect there is has the flag, the new one is refused
+and the console says so.
+
+**The physics state** is the one part whose size is not known ahead. Jolt's copy of
+itself is small while things are apart and grows as they touch: 512 crates landing in
+one heap take it from 300 KB to 680 KB in a dozen ticks, which is all but the 672 KB
+and 16 KB to spare that are set aside. A save that did not fit would fail part way
+through. So after every tick its size is measured, and while it is within 96 KB of the
+room there is:
+
+- At least eight loose things are cleared away each tick, and more the further over it
+  is: those no player is near first, in the order above, and then any.
+- Nothing new that moves is made.
+
+It ends as soon as the state is smaller again. In the heap of 512 crates, 55 are
+cleared away and the rest stay. Measuring takes about a millisecond with that much
+moving, so it is skipped while the level holds too few bodies for the state to be
+anywhere near its limit, which is nearly always.
+
+Not here yet: decals, which do not exist. When they do, the least recently used one is
+to make way. [Sounds](sound.md) are not in the state block, and have their own rule.
 
 ### Handles
 

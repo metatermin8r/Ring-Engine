@@ -62,6 +62,21 @@ public sealed class VehicleSystem
 
     private bool IsVehicle(DatumHandle handle) => _world.Objects.Exists(handle) && _world.Objects.Get(handle).Type == ObjectType.Vehicle;
 
+    /// <summary>The live vehicle made from one of the level's placements, or none.</summary>
+    internal DatumHandle FindPlaced(int placement)
+    {
+        foreach (DatumHandle details in Pool)
+        {
+            DatumHandle vehicle = Pool.Get(details).Object;
+            if (_world.Objects.Get(vehicle).Placement == placement)
+            {
+                return vehicle;
+            }
+        }
+
+        return DatumHandle.None;
+    }
+
     /// <summary>Who is driving a vehicle: whoever is in its first driver's seat. None if nobody is.</summary>
     public DatumHandle FindDriver(DatumHandle vehicle)
     {

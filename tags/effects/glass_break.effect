@@ -1,6 +1,7 @@
 {
   "tag": "effect",
   "version": 1,
+  "flags": ["required_for_gameplay"],
   "bursts": [
     {
       "count": 28,

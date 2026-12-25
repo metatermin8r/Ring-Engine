@@ -61,8 +61,9 @@ public static class Frames
 
     /// <summary>
     /// Where one of the level's firing positions or move positions is now. As in Halo 2,
-    /// one that was placed on a lift is on the lift wherever the lift has got to. Any
-    /// other is where it was placed.
+    /// one that was placed on a lift is on the lift wherever the lift has got to, and
+    /// one placed inside a vehicle that carries people is in it wherever it has flown
+    /// to. Any other is where it was placed.
     /// </summary>
     public static Vector3 At(this World world, IPlacement position)
     {
@@ -71,8 +72,56 @@ public static class Frames
             return position.Position;
         }
 
-        DatumHandle frame = world.Devices.FindPlaced(placement);
+        DatumHandle frame = world.Level.Placements[placement].Source is VehiclePlacement
+            ? world.Vehicles.FindPlaced(placement) : world.Devices.FindPlaced(placement);
         return frame.IsNone ? position.Position : world.At(new FramedPosition { Frame = frame, Point = point });
+    }
+
+    /// <summary>
+    /// True if a point, in a vehicle's own space, is on the vehicle: over the top of one
+    /// of the boxes it is solid as, and not far above or below it. So the floor of a
+    /// dropship's bay counts, and so does its roof, but the ground under it does not,
+    /// and neither does its ramp, which moves by itself. A vehicle that is solid as one
+    /// box of its size is stood on like a platform.
+    /// </summary>
+    public static bool IsOn(Vector3 local, VehicleTag tag)
+    {
+        if (tag.CollisionBoxes.Count == 0)
+        {
+            return IsOn(local, tag.Size);
+        }
+
+        for (int i = 0; i < tag.CollisionBoxes.Count; i++)
+        {
+            VehicleCollisionBox box = tag.CollisionBoxes[i];
+            if ((box.Flags & VehicleBoxFlags.OnHatch) == 0 && IsOn(local - box.Position, box.Size))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The vehicle that carries people which a place is on or in, or none. See <see cref="FindUnder"/>.</summary>
+    public static DatumHandle FindShip(World world, Vector3 place)
+    {
+        foreach (DatumHandle details in world.State.Vehicles)
+        {
+            DatumHandle handle = world.State.Vehicles.Get(details).Object;
+            if (world.Objects.GetDefinition(handle) is not VehicleTag tag || (tag.Flags & VehicleFlags.EarlyMover) == 0)
+            {
+                continue;
+            }
+
+            ObjectData body = world.Objects.Get(handle);
+            if (IsOn(Vector3.Transform(place - body.Position, Quaternion.Conjugate(body.Rotation)), tag))
+            {
+                return handle;
+            }
+        }
+
+        return DatumHandle.None;
     }
 
     /// <summary>True if a point, in a platform's own space, is on the platform: over its top, and not far above or below it.</summary>
@@ -99,23 +148,7 @@ public static class Frames
             }
         }
 
-        // And a vehicle that carries what is in it: anywhere inside the box of its size, which for a dropship takes in its bay.
-        foreach (DatumHandle details in world.State.Vehicles)
-        {
-            DatumHandle handle = world.State.Vehicles.Get(details).Object;
-            if (world.Objects.GetDefinition(handle) is not VehicleTag tag || (tag.Flags & VehicleFlags.EarlyMover) == 0)
-            {
-                continue;
-            }
-
-            ObjectData body = world.Objects.Get(handle);
-            Vector3 local = Vector3.Transform(place - body.Position, Quaternion.Conjugate(body.Rotation));
-            if (MathF.Abs(local.X) <= tag.Size.X / 2 && MathF.Abs(local.Y) <= tag.Size.Y / 2 + Below && MathF.Abs(local.Z) <= tag.Size.Z / 2)
-            {
-                return handle;
-            }
-        }
-
-        return DatumHandle.None;
+        // And a vehicle that carries what is in it.
+        return FindShip(world, place);
     }
 }

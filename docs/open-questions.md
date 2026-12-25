@@ -1003,6 +1003,104 @@ constitution if it needs it, then delete the entry here.
     process, in the vehicle, biped and physics steps. It was not pinned down. It may be
     the first call into each function of the physics library. Should it be chased?
   - *Three older tests* measured one long stretch by hand. They use the checker now.
+- **Review of full pools, the melee leap, and positions in vehicles.** Asked for on
+  2026-12-24 as three pieces. Two of them turned out to be partly built already, and the
+  docs that said otherwise were out of date: actors have meleed since 2026-12-23, and
+  places kept in a dropship's bay have ridden with it since dropships. What was built is
+  what was truly left of each. Made without asking:
+  - *One new tag field for full pools:* `flags` on `effect`, with
+    `required_for_gameplay`, Halo: Combat Evolved's name. Its other two effect flags
+    were not taken. `explosion` and `glass_break` have it.
+  - *What goes when room is short* is ours, since Halo does not say: loose weapons before
+    crates; of the weapons, the one dropped longest ago first and one nobody has held
+    last; crates in pool order; and nothing a player is within `body_garbage_distance`
+    of. No new field was added for the distance. A full pool of weapons goes by the same
+    rule. A weapon now keeps the tick it was dropped.
+  - *A projectile that is refused is now said on the console.* Before, it was not.
+  - *The physics state was closer to its limit than anyone knew.* A test that drops 512
+    crates in one heap got to 682 KB of the 688 KB set aside: 6 KB from a save that
+    fails. Nothing guarded against it. Now the state is measured after every tick, and
+    within 96 KB of the limit loose things are cleared away: at least 8 a tick, and one
+    more for each KB it is over. In that test 55 of the 512 go and the state stops at
+    593 KB. Raising the room by 96 KB instead, so that all 512 stay, was put to the
+    developer on 2026-12-24: it stays as it is for now. The test that asked for all 512 was changed to ask
+    that saving never fails and at least three quarters stay.
+  - *Measuring costs about a millisecond* with 512 crates moving, which is too much to
+    pay every tick. So it is skipped while the level holds too few bodies to be near the
+    limit, by a count that allows 2 KB for each loose thing, 4 KB for each biped and
+    vehicle and 192 bytes for each thing that does not move. Those are guesses with
+    room to spare, from one measured heap.
+  - *Already built, and only tested or written down here:* a script's stacks and lists,
+    bipeds, and every small table. The decision said sounds are dropped by priority.
+    What is built drops the quietest and never cuts speech. Decals do not exist.
+  - *The melee leap:* `melee_leap_range`, `melee_leap_velocity`, `melee_leap_chance` and
+    `melee_leap_ballistic` on `actor`, Halo: Combat Evolved's names. The velocity is in
+    meters a second, where Halo's is in world units a tick. Halo gives the ballistic
+    value no meaning, so ours is how much of a true arc the leap is. Whether to leap is
+    decided once as it sets off, it leaps once, and it leaps without a clip, where Halo
+    refuses to. No character in the game leaps: every default is 0.
+  - *`melee_fudge_factor`* on `actor`: the gap between the two bodies at which it
+    swings, capped at its reach, with 0 for the old four fifths of its reach. Halo's is
+    where a clip starts, which we have no clip for.
+  - *The difficulty's two melee rows,* `melee_delay_base` and `melee_delay_scale`:
+    the actor's own delay times the scale, plus the base. Halo names them and no more.
+    At their defaults nothing changes.
+  - *Firing positions and move positions in a vehicle* take it as their frame if they
+    are placed on its floor where it is placed, with no new field, as on a lift.
+  - *Whoever stands in such a vehicle uses only the firing positions that ride in it,*
+    and nobody outside uses those. That is strict on purpose: nobody finds a way on foot
+    between a vehicle's floor and the ground, which is Phase 11's "walking level". They
+    walk straight across the floor, with no navmesh, and wait to leave until it is
+    slower than half a meter a second.
+  - *"On a vehicle" was too loose, and is fixed.* It meant anywhere inside the box of
+    the vehicle's size, which took in the ground under a parked dropship. A patrol
+    point in the yard sits there, and would have flown away with the ship. It now means
+    over the top of one of the vehicle's solid boxes, not counting its hatch. This also
+    changes which kept places ride, which was built with dropships.
+  - *A fault found on the way:* someone standing in a carrying vehicle and told to walk
+    was looked up as if the vehicle were a lift. Fixed.
+  - *The state block* is 1,197 KB and its version is 45. Every level's checksum changed,
+    and the recorded baseline was made again.
+  - *Not built:* a clip for the leap, Halo's `suicidal_melee_attack` flag, walking on
+    and off a vehicle, positions on a vehicle that a script made, and decals.
+- **Review of big characters.** Asked for on 2026-12-24, for things the size of a Hunter
+  on foot and an Enforcer in the air. The design was decided on 2026-12-20: one walkable
+  area for the usual size, as in Halo 2. Made without asking:
+  - *Three new kinds of tag field.* `ai_size` on `biped` and `crate`, Halo 2's name and
+    values. Four obstacle sizes on `actor`, Halo 2's names: `obstacle_ignore_size`,
+    `obstacle_smashable_size`, `obstacle_leap_min_size` and `obstacle_leap_max_size`.
+    And `pathfinding_radius` on `actor`, Halo: Combat Evolved's name. The Halo 2 names
+    come from community reverse engineering. Vehicles, machines and scenery have no
+    `ai_size`: vehicles and switches are always gone round.
+  - *`default` means medium on an object and "none" on an actor's rule.* Halo does not
+    say what its default means.
+  - *A biped is big, for the bake, if its `ai_size` is `large` or `huge`.* Nothing is
+    worked out from its radius, so a wide biped that does not say so still sizes the
+    walkable area, as before. No level in the game has a big biped, so no navmesh is out
+    of date.
+  - *How a big one stays out of gaps is ours,* because Halo 2's way is not known. It
+    will not cross an edge of the walkable area narrower than the room it still needs,
+    less one square of the bake's grid. That is a guess at the gap's width from the
+    edge's length. It errs towards trying: a gap crossed at a slant can still be tried.
+    The other way to do it is to ask the library how far the nearest wall is at each
+    edge, which is truer and slower. Say if big characters wedge in play.
+  - *Corners are moved out* by the room still needed, and turned from that much further
+    off. Without it a big character stopped dead at the end of every wall.
+  - *Ignore and trample are one thing here.* What is ignored is walked into and shoved
+    by the biped's `push_force`. Halo 2's trample may also hurt what is stepped on.
+  - *How hard a smash knocks a crate* is ours: ahead and to one side at one and a half
+    times the walker's speed, at least 4 m/s, and 2 m/s upwards. Should the actor or
+    the crate set it?
+  - *The leap sizes change nothing unless set.* With neither, a stuck walker jumps onto
+    any crate it can, as before.
+  - *Only actors have these rules.* A biped walked by a script with no actor goes round
+    everything.
+  - *Big flyers needed no change.* The sweep was already as wide as the flyer. Tests
+    were added for one 5 m across. A biped's `radius` stops at 3 m: is 6 m across
+    enough for the biggest flyer you have in mind?
+  - *Not built:* vaulting, room overhead, bipeds being knocked aside, and checking that
+    a big character can get to a firing position before it picks it.
+  - *No state was added.* The state block and every level's checksum are unchanged.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

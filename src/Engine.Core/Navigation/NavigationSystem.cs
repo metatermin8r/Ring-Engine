@@ -75,6 +75,9 @@ public sealed class NavigationSystem
     private readonly int[] _closedLifts = new int[GameState.MaxDevices];
     private int _obstacleCount;
 
+    /// <summary>Half the width of whoever the level's navmesh was made to fit. Anyone wider is too big for it.</summary>
+    private float _meshRadius;
+
     internal NavigationSystem(World world) => _world = world;
 
     /// <summary>The level's navmesh, or null if it has none.</summary>
@@ -130,7 +133,8 @@ public sealed class NavigationSystem
         }
 
         // A flyer goes only where it can fly straight to, or get to along a flight hint: the swept test of the design.
-        if (flies ? !CanFlyTo(biped, goal, FindEntry(biped, goal)) : !TryFindPlace(place, out goal))
+        // Someone standing in a vehicle that carries people walks straight to anywhere else in it.
+        if (flies ? !CanFlyTo(biped, goal, FindEntry(biped, goal)) : !IsAboardWith(biped, place) && !TryFindPlace(place, out goal))
         {
             return false;
         }
@@ -167,6 +171,58 @@ public sealed class NavigationSystem
         return true;
     }
 
+    /// <summary>True if a place is inside a vehicle that carries people, and a biped is standing in the same one.</summary>
+    private bool IsAboardWith(DatumHandle biped, Vector3 place)
+    {
+        if (!_world.Level.HasShips || _world.Bipeds.Get(biped).IsSeated)
+        {
+            return false;
+        }
+
+        DatumHandle ship = Frames.FindShip(_world, place);
+        return !ship.IsNone && Frames.FindShip(_world, _world.Objects.Get(biped).Position) == ship;
+    }
+
+    /// <summary>
+    /// Walks someone across the floor of the vehicle they are standing in, to a place
+    /// that was kept in it. There is no navmesh there: as in a flyer's case they go
+    /// straight at it, and what is in the way stops them.
+    /// </summary>
+    /// <returns>False if that is not where they are and where they are going, so they walk as anyone else does.</returns>
+    private bool WalkAboard(ref WalkData walk, ref BipedData biped, BipedTag tag)
+    {
+        DatumHandle ship = walk.Goal.Frame;
+        if (!_world.Level.HasShips || biped.IsSeated || walk.Jump != JumpStage.None || walk.Ride != RideStage.None
+            || !_world.Objects.Exists(ship) || _world.Objects.Get(ship).Type != ObjectType.Vehicle)
+        {
+            return false;
+        }
+
+        Vector3 feet = _world.Objects.Get(biped.Object).Position - new Vector3(0, tag.Size.Y / 2, 0);
+        if (Frames.FindShip(_world, feet) != ship)
+        {
+            return false;
+        }
+
+        Vector3 to = Flat(_world.At(walk.Goal) - feet);
+        float distance = to.Length();
+        if (distance < CloseEnough)
+        {
+            Finish(ref walk, ref biped, WalkState.Arrived);
+            return true;
+        }
+
+        CheckProgress(ref walk, feet);
+        if (_world.Tick >= walk.LastProgress + EngineInfo.ToTicks(SecondsToGiveUp))
+        {
+            Finish(ref walk, ref biped, WalkState.GaveUp);
+            return true;
+        }
+
+        Steer(ref biped, tag, to / distance, tag.RunSpeed * Math.Clamp(distance / 0.8f, 0.25f, 1), walk.KeepsFacing != 0);
+        return true;
+    }
+
     /// <summary>Like <see cref="Stop"/>, but an actor still belongs wherever it did before.</summary>
     internal void Halt(DatumHandle biped)
     {
@@ -187,6 +243,7 @@ public sealed class NavigationSystem
 
         _finder = mesh is null ? null : new PathFinder(mesh);
         _lifts = mesh is null ? [] : mesh.FindLifts();
+        _meshRadius = mesh is null ? 0 : _world.Level.Scenario.Navmesh.Tag!.Radius;
         foreach (ref WalkData walk in Walks)
         {
             // Paths on the old mesh may lead through something that was not there before.
@@ -221,6 +278,11 @@ public sealed class NavigationSystem
             {
                 // A flyer needs no navmesh: it flies straight at where it is going.
                 Fly(ref walk, ref biped, flyer);
+                continue;
+            }
+
+            if (!walk.Goal.Frame.IsNone && WalkAboard(ref walk, ref biped, (BipedTag)_world.Objects.GetDefinition(biped.Object)))
+            {
                 continue;
             }
 
@@ -268,6 +330,9 @@ public sealed class NavigationSystem
         biped.Move = Vector2.Zero;
         biped.MoveUp = 0;
     }
+
+    /// <summary>A vehicle going slower than this has stopped, as far as someone waiting to walk off it is concerned.</summary>
+    private const float StillEnough = 0.5f;
 
     /// <summary>How near a corner on the way a vehicle has to pass to count as having turned it.</summary>
     private const float CloseEnoughDriving = 2.5f;
@@ -489,13 +554,18 @@ public sealed class NavigationSystem
             (walk.ErrandDoor, walk.NextSearch) = (DatumHandle.None, _world.Tick);
         }
 
-        // Someone told to go somewhere while a lift is carrying them waits for it to stop.
+        // Someone told to go somewhere while a lift or a vehicle is carrying them waits for it to stop.
         DatumHandle under = biped.IsOnGround != 0 ? Frames.FindUnder(_world, feet) : DatumHandle.None;
-        if (!under.IsNone && !IsAtRest(_world.Devices.Get(under)))
+        bool isInShip = !under.IsNone && _world.Objects.Get(under).Type == ObjectType.Vehicle;
+        if (isInShip ? _world.Vehicles.Get(under).Velocity.LengthSquared() > StillEnough * StillEnough
+            : !under.IsNone && !IsAtRest(_world.Devices.Get(under)))
         {
             walk.LastProgress = _world.Tick;
             return;
         }
+
+        // From a vehicle that has stopped, the way starts from where they stand, as it does from the ground.
+        under = isInShip ? DatumHandle.None : under;
 
         CheckProgress(ref walk, feet);
         if (_world.Tick >= walk.LastProgress + EngineInfo.ToTicks(SecondsToGiveUp))
@@ -504,9 +574,10 @@ public sealed class NavigationSystem
             return;
         }
 
+        Habits habits = FindHabits(biped, tag);
         if (_world.Tick >= walk.NextSearch && biped.IsOnGround != 0 && visited < SearchLimit)
         {
-            if (!Search(finder, ref walk, feet, under, (tag.Flags & BipedFlags.CannotUseSwitches) == 0 ? tag.Size.Y / 2 : 0))
+            if (!Search(finder, ref walk, feet, under, (tag.Flags & BipedFlags.CannotUseSwitches) == 0 ? tag.Size.Y / 2 : 0, extra: habits.Extra))
             {
                 Finish(ref walk, ref biped, WalkState.GaveUp);
                 return;
@@ -534,7 +605,7 @@ public sealed class NavigationSystem
         }
 
         Vector3 to = _world.At(walk.Corners[walk.NextCorner].Position) - feet;
-        while (Flat(to).Length() < CloseEnough && MathF.Abs(to.Y) < tag.Size.Y / 2)
+        while (Flat(to).Length() < FindReach(ref walk, habits.Extra) && MathF.Abs(to.Y) < tag.Size.Y / 2)
         {
             if (walk.Corners[walk.NextCorner].IsJump != 0)
             {
@@ -573,7 +644,7 @@ public sealed class NavigationSystem
 
         float distance = Flat(to).Length();
         bool isLast = walk.NextCorner == walk.CornerCount - 1 && walk.End != PathEnd.More;
-        if (walk.IsStuck != 0 && isLast && distance < CloseEnoughIfBlocked)
+        if (walk.IsStuck != 0 && isLast && distance < CloseEnoughIfBlocked + habits.Extra)
         {
             Finish(ref walk, ref biped, walk.End == PathEnd.Goal ? WalkState.Arrived : WalkState.GaveUp);
             return;
@@ -587,7 +658,12 @@ public sealed class NavigationSystem
         // Slow down for a stop, a jump or a lift, so as not to run past it.
         bool stops = isLast || walk.Corners[walk.NextCorner].IsJump != 0 || walk.Corners[walk.NextCorner].Lift != 0;
         float speed = tag.RunSpeed * (stops ? Math.Clamp(distance / 0.8f, 0.25f, 1) : 1);
-        Vector3 direction = Avoid(finder, biped, tag, feet, Flat(to) / distance, speed, distance, out bool isCrateAhead);
+        if (habits.Smash != AiSize.Default)
+        {
+            Smash(tag, feet, Flat(to) / distance, speed, habits.Smash);
+        }
+
+        Vector3 direction = Avoid(finder, biped, tag, feet, Flat(to) / distance, speed, distance, habits, out bool isCrateAhead);
         Steer(ref biped, tag, direction, speed, walk.KeepsFacing != 0);
         if (walk.IsStuck != 0 && isCrateAhead && biped.IsOnGround != 0)
         {
@@ -600,11 +676,17 @@ public sealed class NavigationSystem
     /// <param name="under">The lift it is standing on, if it is on one.</param>
     /// <param name="halfHeight">Half the height of someone on foot, who may go and use a switch. 0 for a driver, who may not.</param>
     /// <param name="isDriver">True for a vehicle's driver, who takes no lifts.</param>
+    /// <param name="extra">How much wider than the navmesh was made for whoever this is for is, on each side. 0 for someone who fits it.</param>
     private bool Search(
-        PathFinder finder, ref WalkData walk, Vector3 feet, DatumHandle under = default, float halfHeight = 0, bool isDriver = false)
+        PathFinder finder, ref WalkData walk, Vector3 feet, DatumHandle under = default, float halfHeight = 0, bool isDriver = false,
+        float extra = 0)
     {
         (walk.Errand, walk.ErrandDoor) = (DatumHandle.None, DatumHandle.None);
         CloseLifts(finder, canUse: halfHeight > 0, isDriver);
+
+        // The mesh may stop up to one square of its grid further from a wall than it was asked to, so a gap
+        // that only just fits can look that much too narrow. It is let through.
+        finder.SetNarrowest(extra > 0 ? 2 * extra - NavmeshSource.FindCellSize(_meshRadius) : 0);
         walk.NextSearch = _world.Tick + EngineInfo.ToTicks(SecondsBetweenSearches);
         if (!finder.TryFindNearest(_world.At(walk.Goal), new Vector3(0.5f, 1, 0.5f), out long goalPiece, out Vector3 goal))
         {
@@ -646,6 +728,11 @@ public sealed class NavigationSystem
             }
         }
 
+        if (extra > 0)
+        {
+            Widen(finder, start, path.CornerCount, extra);
+        }
+
         for (int i = 0; i < path.CornerCount; i++)
         {
             walk.Corners[i] = new WalkCorner
@@ -670,6 +757,139 @@ public sealed class NavigationSystem
         }
 
         return true;
+    }
+
+    // ---- Someone too big for the navmesh ----
+
+    /// <summary>Wider than the navmesh was made for by less than this, on each side, is not worth doing anything about.</summary>
+    private const float LeastExtra = 0.05f;
+
+    /// <summary>
+    /// What is particular to whoever is walking: how much wider than the navmesh was made
+    /// for it is, on each side, and the sizes of thing its actor ignores, knocks aside and jumps.
+    /// </summary>
+    private readonly record struct Habits(float Extra, AiSize Ignore, AiSize Smash, AiSize LeapMin, AiSize LeapMax)
+    {
+        /// <summary>True if it jumps onto a crate of this size that is in its way. With neither size set, it jumps onto any.</summary>
+        public bool Leaps(AiSize size) =>
+            (LeapMin == AiSize.Default && LeapMax == AiSize.Default)
+            || (size != AiSize.Immobile && AiSizes.Of(size) >= (LeapMin == AiSize.Default ? AiSize.Tiny : LeapMin)
+                && AiSizes.Of(size) <= (LeapMax == AiSize.Default ? AiSize.Huge : LeapMax));
+    }
+
+    /// <summary>A biped with no actor has no rules, and is as wide as its body.</summary>
+    private Habits FindHabits(in BipedData biped, BipedTag tag)
+    {
+        ref readonly Actors.ActorData actor = ref _world.Actors.Get(biped.Object);
+        ActorTag? mind = actor.IsActive ? _world.Actors.GetTags(actor).Actor : null;
+        float radius = mind is { PathfindingRadius: > 0 } ? mind.PathfindingRadius : tag.Radius;
+        float extra = _meshRadius > 0 ? radius - _meshRadius : 0;
+        return new Habits(
+            extra > LeastExtra ? extra : 0,
+            mind?.ObstacleIgnoreSize ?? AiSize.Default,
+            mind?.ObstacleSmashableSize ?? AiSize.Default,
+            mind?.ObstacleLeapMinSize ?? AiSize.Default,
+            mind?.ObstacleLeapMaxSize ?? AiSize.Default);
+    }
+
+    /// <summary>
+    /// How near the corner it is walking to counts as having turned it. A corner of the
+    /// way is as near a wall as the navmesh goes, which someone wider cannot get to, so
+    /// they turn it from that much further off. Where it stops, jumps or takes a lift
+    /// is a place to stand, and is as exact for them as for anyone.
+    /// </summary>
+    private static float FindReach(ref WalkData walk, float extra)
+    {
+        ref WalkCorner corner = ref walk.Corners[walk.NextCorner];
+        bool isTurn = walk.NextCorner < walk.CornerCount - 1 && corner.IsJump == 0 && corner.Lift == 0;
+        return CloseEnough + (isTurn ? extra : 0);
+    }
+
+    /// <summary>
+    /// Moves the corners of a way just found out from the walls they go round, by how
+    /// much wider than the navmesh was made for whoever will walk it is. A corner is
+    /// where the way bends round something, so out is away from the inside of the bend.
+    /// It moves only as far as there is ground. This is ours: Halo 2 does not say how
+    /// its big characters keep off walls.
+    /// </summary>
+    /// <param name="from">Where the way starts.</param>
+    /// <param name="count">How many corners it has. The last is where it ends, and stays put.</param>
+    private void Widen(PathFinder finder, Vector3 from, int count, float extra)
+    {
+        const float Nudge = 0.05f;
+        Vector3 before = from;
+        for (int i = 0; i < count - 1; i++)
+        {
+            PathCorner corner = _found[i];
+            Vector3 place = corner.Position;
+            bool isLanding = i > 0 && (_found[i - 1].IsJump || _found[i - 1].Lift >= 0);
+            Vector3 back = Flat(before - place);
+            Vector3 on = Flat(_found[i + 1].Position - place);
+            before = place;
+            if (corner.IsJump || corner.Lift >= 0 || isLanding || back.LengthSquared() < 1e-4f || on.LengthSquared() < 1e-4f)
+            {
+                // Where a jump or a ride starts and lands is a place to stand, not a bend.
+                continue;
+            }
+
+            Vector3 away = -(Vector3.Normalize(back) + Vector3.Normalize(on));
+            if (away.LengthSquared() < 0.01f)
+            {
+                // Hardly a bend at all.
+                continue;
+            }
+
+            // A corner is on the very edge of the navmesh, where a hair either way is off it, so it starts a little way in.
+            away = Vector3.Normalize(away);
+            if (finder.TryFindNearest(place + away * Nudge, new Vector3(0.5f, 1, 0.5f), out long piece, out Vector3 start))
+            {
+                Vector3 step = away * Math.Max(extra - Nudge, 0);
+                _found[i] = corner with { Position = start + step * finder.FindClearPart(piece, start, step) };
+            }
+        }
+    }
+
+    /// <summary>How near a crate has to be to be knocked aside, between its side and the side of whoever walks into it.</summary>
+    private const float SmashReach = 0.15f;
+
+    /// <summary>How fast a crate that is knocked aside goes, as a multiple of how fast whoever hit it was walking, and at least.</summary>
+    private const float SmashSpeed = 1.5f;
+    private const float LeastSmashSpeed = 4;
+
+    /// <summary>How fast it goes upwards as well, which gets it off the ground and out of the way.</summary>
+    private const float SmashLift = 2;
+
+    /// <summary>
+    /// Knocks aside the crates someone walks into that their actor says they smash, as
+    /// a Hunter does in Halo 2: nothing is planned or steered for them, and it happens
+    /// on contact. The crate is sent ahead and to whichever side of them it is on.
+    /// How hard is ours.
+    /// </summary>
+    /// <param name="wanted">The way they are walking, level and 1 long.</param>
+    private void Smash(BipedTag tag, Vector3 feet, Vector3 wanted, float speed, AiSize smash)
+    {
+        var right = new Vector3(-wanted.Z, 0, wanted.X);
+        for (int i = 0; i < _obstacleCount; i++)
+        {
+            ref readonly Obstacle other = ref _obstacles[i];
+            Vector3 to = other.Position - feet;
+            Vector3 flat = Flat(to);
+            if (!other.IsCrate || !AiSizes.IsAtMost(other.Size, smash)
+                || flat.Length() - tag.Radius - other.Radius > SmashReach || Vector3.Dot(flat, wanted) <= 0
+                || to.Y - other.HalfHeight > tag.Size.Y || to.Y + other.HalfHeight < 0)
+            {
+                continue;
+            }
+
+            Vector3 away = Vector3.Normalize(wanted + right * (Vector3.Dot(flat, right) >= 0 ? 0.7f : -0.7f));
+            float fast = Math.Max(speed * SmashSpeed, LeastSmashSpeed);
+            (Vector3 velocity, Vector3 spin) = _world.Physics.GetVelocity(other.Handle);
+            if (Vector3.Dot(velocity, away) < fast / 2)
+            {
+                // Not on its way already: one that was just hit is left to fly.
+                _world.Physics.SetVelocity(other.Handle, away * fast + new Vector3(0, SmashLift, 0), spin);
+            }
+        }
     }
 
     private void CheckProgress(ref WalkData walk, Vector3 feet)
@@ -1420,13 +1640,16 @@ public sealed class NavigationSystem
                 break;
             }
 
+            Tag definition = _world.Objects.GetDefinition(handle);
             _obstacles[_obstacleCount++] = new Obstacle(
                 handle,
                 data.Position,
                 isBiped ? Flat(_world.State.Bipeds.Get(data.Details).Velocity) : Vector3.Zero,
                 isBiped ? size.X / 2 : Math.Max(width, depth) / 2,
                 (MathF.Abs(x.Y) + MathF.Abs(y.Y) + MathF.Abs(z.Y)) / 2,
-                isBiped);
+                isBiped,
+                Size: definition is BipedTag body ? body.AiSize : definition is CrateTag crate ? crate.AiSize : AiSize.Immobile,
+                IsCrate: data.Type == ObjectType.Crate);
         }
     }
 
@@ -1460,7 +1683,7 @@ public sealed class NavigationSystem
     /// <param name="distance">How far it wants to go that way. Nothing beyond matters.</param>
     private Vector3 Avoid(
         PathFinder finder, in BipedData biped, BipedTag tag, Vector3 feet, Vector3 wanted, float speed, float distance,
-        out bool isCrateAhead)
+        in Habits habits, out bool isCrateAhead)
     {
         isCrateAhead = false;
         int count = 0;
@@ -1469,9 +1692,11 @@ public sealed class NavigationSystem
             ref readonly Obstacle other = ref _obstacles[i];
             Vector3 to = other.Position - feet;
 
-            // Low things can be stepped onto, and high ones walked under.
+            // Low things can be stepped onto, and high ones walked under. What its actor ignores or knocks aside
+            // is walked straight into, as in Halo 2: the first is shoved along, and the second sent flying.
             if (other.Handle != biped.Object && Flat(to).Length() < LookAround + other.Radius
-                && to.Y + other.HalfHeight > tag.StepHeight && to.Y - other.HalfHeight < tag.Size.Y)
+                && to.Y + other.HalfHeight > tag.StepHeight && to.Y - other.HalfHeight < tag.Size.Y
+                && !AiSizes.IsAtMost(other.Size, habits.Ignore) && !(other.IsCrate && AiSizes.IsAtMost(other.Size, habits.Smash)))
             {
                 _near[count++] = i;
             }
@@ -1487,7 +1712,7 @@ public sealed class NavigationSystem
         if (first >= 0)
         {
             ref readonly Obstacle crate = ref _obstacles[first];
-            isCrateAhead = !crate.IsBiped && !crate.IsVehicle && straight < 0.2f
+            isCrateAhead = !crate.IsBiped && !crate.IsVehicle && straight < 0.2f && habits.Leaps(crate.Size)
                 && crate.Position.Y + crate.HalfHeight - feet.Y < tag.JumpHeight - 0.1f;
         }
 
@@ -1509,8 +1734,8 @@ public sealed class NavigationSystem
                 cost += FindCost(FindTimeToHit(feet, direction * speed, tag.Radius, count, horizon, out _), horizon);
                 if (cost < bestCost)
                 {
-                    // Only now check for walls and drops, because that takes longer.
-                    cost += 3 * (1 - finder.FindClearPart(piece, start, direction));
+                    // Only now check for walls and drops, because that takes longer. Someone too wide for the navmesh looks that much further.
+                    cost += 3 * (1 - finder.FindClearPart(piece, start, direction * (1 + habits.Extra)));
                 }
 
                 if (cost < bestCost)
@@ -1558,5 +1783,6 @@ public sealed class NavigationSystem
 
     /// <summary>Something to walk around, treated as an upright cylinder.</summary>
     private readonly record struct Obstacle(
-        DatumHandle Handle, Vector3 Position, Vector3 Velocity, float Radius, float HalfHeight, bool IsBiped, bool IsVehicle = false);
+        DatumHandle Handle, Vector3 Position, Vector3 Velocity, float Radius, float HalfHeight, bool IsBiped, bool IsVehicle = false,
+        AiSize Size = AiSize.Immobile, bool IsCrate = false);
 }

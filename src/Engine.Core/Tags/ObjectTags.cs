@@ -39,6 +39,38 @@ public sealed class SceneryTag : Tag, IAppearance
     public bool IsSolid => (Flags & SceneryFlags.NoCollision) == 0;
 }
 
+/// <summary>
+/// How big something is to whoever has to get past it on foot, from smallest to
+/// biggest. The idea and the names are Halo 2's, where every object has one and
+/// every character says which sizes it ignores, knocks aside and jumps.
+/// </summary>
+public enum AiSize
+{
+    /// <summary>On an object: medium. On a character's rule: no size at all.</summary>
+    Default,
+    Tiny,
+    Small,
+    Medium,
+    Large,
+    Huge,
+    /// <summary>Never ignored, knocked aside or jumped, whatever a character's rules say.</summary>
+    Immobile,
+}
+
+/// <summary>Comparing one <see cref="AiSize"/> with another.</summary>
+public static class AiSizes
+{
+    /// <summary>The size an object counts as: its own, or medium if it does not say.</summary>
+    public static AiSize Of(AiSize size) => size == AiSize.Default ? AiSize.Medium : size;
+
+    /// <summary>True if an object is no bigger than the size a character's rule names. A rule that names none covers nothing.</summary>
+    public static bool IsAtMost(AiSize size, AiSize rule) =>
+        rule != AiSize.Default && size != AiSize.Immobile && Of(size) <= rule;
+
+    /// <summary>True for a biped too big to count when a level's walkable area is sized: large and up.</summary>
+    public static bool IsBig(AiSize size) => Of(size) >= AiSize.Large;
+}
+
 /// <summary>A loose object that can be moved around.</summary>
 [Tag("crate", 1)]
 public sealed class CrateTag : Tag, IAppearance
@@ -57,6 +89,9 @@ public sealed class CrateTag : Tag, IAppearance
 
     [TagField("How heavy it is.", Unit = "kg", Min = 0.01f, Max = 100_000)]
     public float Mass { get; private set; } = 50;
+
+    [TagField("How big it is to anyone on foot who finds it in their way. Their actor says which sizes they ignore, knock aside and jump. The name is Halo 2's.")]
+    public AiSize AiSize { get; private set; }
 
     [TagField("Whether it hurts whoever it runs into when it is thrown or shoved fast enough.")]
     public bool CausesCollisionDamage { get; private set; } = true;

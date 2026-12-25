@@ -9,6 +9,15 @@ public sealed class ObjectSystem
 {
     private readonly World _world;
 
+    /// <summary>Sorts a weapon that nobody has ever held after every one that was dropped: it is part of the level.</summary>
+    private const long NeverHeld = 1L << 40;
+
+    /// <summary>The fewest loose things cleared away in one tick while the physics state is nearly too big to save.</summary>
+    private const int RemovedPerTick = 8;
+
+    /// <summary>About how many bytes of physics state one loose thing in a pile takes. Measured: 512 crates in a heap took 380 KB more than 512 apart.</summary>
+    private const int FreedByEach = 1024;
+
     internal ObjectSystem(World world) => _world = world;
 
     public int Count => Pool.Count;
@@ -283,22 +292,16 @@ public sealed class ObjectSystem
             throw new ArgumentException($"A {tag.GetType().Name} cannot be an object.", nameof(definition));
         }
 
-        DatumHandle handle = _world.Physics.HasRoomFor(type)
-            ? Pool.Allocate(new ObjectData
-            {
-                Type = type,
-                Definition = definition,
-                Placement = placement,
-                Position = position,
-                Rotation = rotation,
-            })
-            : DatumHandle.None;
-        if (handle.IsNone || !AddDetails(handle, tag))
+        DatumHandle handle = TryAllocate(type, tag, definition, placement, position, rotation);
+        if (handle.IsNone && MakeRoomFor(type, tag))
         {
-            Pool.Free(handle);
+            handle = TryAllocate(type, tag, definition, placement, position, rotation);
+        }
 
+        if (handle.IsNone)
+        {
             // Running out of room for sparks is normal. Running out for anything else is worth knowing.
-            if (type is not (ObjectType.EffectInstance or ObjectType.Projectile))
+            if (type != ObjectType.EffectInstance || tag is EffectTag { IsRequired: true })
             {
                 _world.Output.Print("There is no room for another object, so it was not created.");
             }
@@ -327,6 +330,114 @@ public sealed class ObjectSystem
         }
 
         return handle;
+    }
+
+    /// <summary>Takes a place for an object and for the rest of its state. Returns none, taking nothing, if either has no room.</summary>
+    private DatumHandle TryAllocate(ObjectType type, Tag tag, int definition, int placement, Vector3 position, Quaternion rotation)
+    {
+        if (!_world.Physics.HasRoomFor(type))
+        {
+            return DatumHandle.None;
+        }
+
+        DatumHandle handle = Pool.Allocate(new ObjectData
+        {
+            Type = type,
+            Definition = definition,
+            Placement = placement,
+            Position = position,
+            Rotation = rotation,
+        });
+        if (handle.IsNone || !AddDetails(handle, tag))
+        {
+            Pool.Free(handle);
+            return DatumHandle.None;
+        }
+
+        return handle;
+    }
+
+    /// <summary>
+    /// What happens when there is no room for a new object. Each kind has its own
+    /// rule, as in Halo: Combat Evolved, and every rule goes by the state block alone,
+    /// never by what is drawn. An effect the game needs takes the place of one it does
+    /// not. A weapon or a crate takes the place of something loose that no player is
+    /// near. A biped has made its room already: see <see cref="BipedSystem.RemoveOldestBody"/>.
+    /// Anything else is refused.
+    /// </summary>
+    /// <returns>True if something was removed, so that it is worth trying again.</returns>
+    private bool MakeRoomFor(ObjectType type, Tag tag) => type switch
+    {
+        ObjectType.EffectInstance => tag is EffectTag { IsRequired: true } && _world.Effects.RemoveOneNotNeeded(),
+        ObjectType.Weapon => RemoveLoose(onlyWeapons: _world.State.Weapons.Count == GameState.MaxWeapons, evenNearPlayers: false),
+        ObjectType.Crate => RemoveLoose(onlyWeapons: false, evenNearPlayers: false),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Clears away one loose thing, to make room for another or to keep the physics
+    /// state small enough to save. Weapons go before crates. Of the weapons, the one
+    /// that was dropped longest ago goes first, and one that nobody has ever held goes
+    /// last. Crates go in the order of their places in the pool. As with bodies, one
+    /// that a player is near stays, unless that is asked for.
+    /// </summary>
+    /// <returns>False if there was nothing to remove.</returns>
+    internal bool RemoveLoose(bool onlyWeapons, bool evenNearPlayers)
+    {
+        DatumHandle oldest = DatumHandle.None;
+        long oldestRank = long.MaxValue;
+        foreach (DatumHandle details in _world.State.Weapons)
+        {
+            ref readonly WeaponData weapon = ref _world.State.Weapons.Get(details);
+            long rank = weapon.Dropped != 0 ? weapon.Dropped : NeverHeld + details.Index;
+            if (weapon.Owner.IsNone && rank < oldestRank && (evenNearPlayers || IsFarFromPlayers(weapon.Object)))
+            {
+                (oldest, oldestRank) = (weapon.Object, rank);
+            }
+        }
+
+        if (oldest.IsNone && !onlyWeapons)
+        {
+            foreach (DatumHandle handle in this)
+            {
+                if (Pool.Get(handle).Type == ObjectType.Crate && (evenNearPlayers || IsFarFromPlayers(handle)))
+                {
+                    oldest = handle;
+                    break;
+                }
+            }
+        }
+
+        return !oldest.IsNone && Destroy(oldest);
+    }
+
+    /// <summary>
+    /// Keeps the physics state small enough to save. While it is nearly as big as the
+    /// room set aside for it, a few loose things are cleared away each tick: those no
+    /// player is near first, and then any. Until it is smaller again nothing new that
+    /// moves is made. So a save never fails part way through.
+    /// </summary>
+    internal void KeepPhysicsSmall()
+    {
+        // The further over it is, the more go. What they free shows a tick or two later, so this cannot wait and see.
+        int most = _world.Physics.IsNearlyFull
+            ? Math.Max(RemovedPerTick, (_world.Physics.LastSize - _world.Physics.NearlyFullAt) / FreedByEach) : 0;
+        for (int i = 0; i < most; i++)
+        {
+            if (!RemoveLoose(onlyWeapons: false, evenNearPlayers: false) && !RemoveLoose(onlyWeapons: false, evenNearPlayers: true))
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>True if no player is within the distance that keeps things from being cleared away, which is the one for bodies.</summary>
+    private bool IsFarFromPlayers(DatumHandle handle)
+    {
+        float distance = _world.Level.Globals.BodyGarbageDistance;
+        DatumHandle player = _world.State.Player.Biped;
+        return distance <= 0 || !Exists(player)
+            || Vector3.DistanceSquared(Pool.Get(player).Position, Pool.Get(handle).Position) > distance * distance;
     }
 
     /// <summary>Fills in the state that only some types have. Returns false if there is no room for it.</summary>

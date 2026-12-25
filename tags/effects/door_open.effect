@@ -1,6 +1,7 @@
 {
   "tag": "effect",
   "version": 1,
+  "flags": [],
   "bursts": [],
   "sound": "sound/effects/door_open.sound"
 }

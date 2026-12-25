@@ -31,6 +31,12 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     /// </summary>
     private const int Capacity = 672 * 1024;
 
+    /// <summary>
+    /// How near the end of that space Jolt's state may get before loose things are
+    /// cleared away to shrink it. It has to be more than the state can grow in a tick.
+    /// </summary>
+    private const int Headroom = 96 * 1024;
+
     private const int MaxBodyPairs = 8192;
     private const int MaxContacts = 4096;
     private const uint SaveEverything = 15;
@@ -128,7 +134,54 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
 
     /// <summary>False if there is no room for another moving object of this kind.</summary>
     public bool HasRoomFor(ObjectType type) =>
-        type is not (ObjectType.Crate or ObjectType.Weapon) || _moving < MaxMoving;
+        type is not (ObjectType.Crate or ObjectType.Weapon) || (_moving < MaxMoving && !IsNearlyFull);
+
+    /// <summary>
+    /// True while Jolt's state is within <see cref="Headroom"/> of the room set aside
+    /// for it. It is worked out after every tick and whenever the state is restored,
+    /// so it follows from the state block alone.
+    /// </summary>
+    public bool IsNearlyFull { get; private set; }
+
+    /// <summary>The size at which Jolt's state counts as nearly full. Tests lower it, since few levels they can build come close.</summary>
+    internal int NearlyFullAt { get; set; } = Capacity - Headroom;
+
+    /// <summary>
+    /// Finds how big Jolt's state is now. Call after anything that changes it between
+    /// ticks. Measuring takes about a millisecond with everything moving, so it is
+    /// only done when the level holds enough bodies that the state could be nearly full.
+    /// </summary>
+    public void Measure()
+    {
+        LastSize = CouldBeNearlyFull() ? MeasureSize() : 0;
+        IsNearlyFull = LastSize > NearlyFullAt;
+    }
+
+    /// <summary>How many bytes Jolt's state took when it was last measured, or 0 if there was too little in the level to need measuring.</summary>
+    internal int LastSize { get; private set; }
+
+    /// <summary>
+    /// False if there are too few bodies for Jolt's state to be nearly full, going by
+    /// the most each kind has been seen to take: a pile of 512 crates took 1.3 KB each
+    /// as it landed, and something that never moves takes about 130 bytes.
+    /// </summary>
+    private bool CouldBeNearlyFull()
+    {
+        const int Empty = 64 * 1024, Still = 192, Moving = 2048, Walking = 4096;
+        int most = Empty + _surfaceBodies * Still;
+        foreach (ref readonly Entry entry in _entries.AsSpan())
+        {
+            most += entry.Kind switch
+            {
+                BodyKind.None => 0,
+                BodyKind.Fixed => Still,
+                BodyKind.Moving => Moving,
+                _ => Walking,
+            };
+        }
+
+        return most > NearlyFullAt;
+    }
 
     /// <summary>Gives an object a body, if it should have one.</summary>
     public void Add(DatumHandle handle)
@@ -265,7 +318,11 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     }
 
     /// <summary>Call once after creating a whole level, to make finding collisions quicker.</summary>
-    public void FinishLoading() => JoltPhysics.PhysicsSystem_OptimizeBroadPhase(_system);
+    public void FinishLoading()
+    {
+        JoltPhysics.PhysicsSystem_OptimizeBroadPhase(_system);
+        Measure();
+    }
 
     // ---- Each tick ----
 
@@ -413,6 +470,7 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         Release();
         Create();
         MatchStructure();
+        (LastSize, IsNearlyFull) = (0, false);
     }
 
     public void Write(Span<byte> destination)
@@ -434,6 +492,9 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
             JoltPhysics.StateRecorderImpl_SetData(_recorder, bytes, (ulong)length);
         }
 
+        // The same answer as measuring it would give, so that going back to a snapshot changes nothing that follows.
+        LastSize = CouldBeNearlyFull() ? length : 0;
+        IsNearlyFull = LastSize > NearlyFullAt;
         JoltPhysics.StateRecorderImpl_Rewind(_recorder);
         if (!JoltPhysics.PhysicsSystem_RestoreState(_system, _recorder))
         {
@@ -450,6 +511,22 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     }
 
     public ulong Checksum() => StateHash.Compute(Record());
+
+    /// <summary>How many bytes Jolt's state takes to save right now.</summary>
+    private int MeasureSize()
+    {
+        JoltPhysics.StateRecorderImpl_Clear(_recorder);
+        JoltPhysics.PhysicsSystem_SaveState(_system, _recorder, SaveEverything);
+        foreach (Entry entry in _entries)
+        {
+            if (entry.Character != IntPtr.Zero)
+            {
+                JoltPhysics.CharacterVirtual_SaveState(entry.Character, _recorder);
+            }
+        }
+
+        return (int)JoltPhysics.StateRecorderImpl_GetDataSize(_recorder);
+    }
 
     /// <summary>Copies Jolt's state into the buffer and returns the part that was used.</summary>
     private ReadOnlySpan<byte> Record()

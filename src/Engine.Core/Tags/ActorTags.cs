@@ -144,8 +144,23 @@ public sealed class ActorTag : Tag
     [TagField("The least time between one try at a melee and the next.", Unit = "s", Min = 0, Max = 600)]
     public float MeleeAttackDelay { get; private set; } = 1.5f;
 
+    [TagField("The gap between itself and its enemy at which it starts its swing, never more than its reach. 0 for the usual, which is four fifths of its reach between their middles.", Unit = "m", Min = 0, Max = 100)]
+    public float MeleeFudgeFactor { get; private set; }
+
     [TagField("How long it runs at an enemy to get a melee in before giving up.", Unit = "s", Min = 0, Max = 600)]
     public float MeleeChargeTime { get; private set; } = 3;
+
+    [TagField("An enemy it is running at that is between these distances away may be leapt at. 0 and 0 for one that never leaps.", Unit = "m", Min = 0, Max = 100)]
+    public TagBounds MeleeLeapRange { get; private set; }
+
+    [TagField("How fast a leap carries it over the ground. 0 for one that never leaps.", Unit = "m/s", Min = 0, Max = 100)]
+    public float MeleeLeapVelocity { get; private set; }
+
+    [TagField("The chance that it leaps, decided once each time it sets off at an enemy.", Min = 0, Max = 1)]
+    public float MeleeLeapChance { get; private set; }
+
+    [TagField("How much of an arc a leap is. At 1 it comes down where its enemy was. Less is flatter, and comes down short of them.", Min = 0, Max = 1)]
+    public float MeleeLeapBallistic { get; private set; }
 
     [TagField("How long it watches the place where it lost an enemy before going to look.", Unit = "s", Min = 0, Max = 600)]
     public TagBounds UncoverDelayTime { get; private set; } = new(1, 2.5f);
@@ -164,6 +179,21 @@ public sealed class ActorTag : Tag
 
     [TagField("How far it turns either way while standing around.", Unit = "°", Min = 0, Max = 180)]
     public float IdleFacingRange { get; private set; } = 40;
+
+    [TagField("How much room it leaves between its middle and a wall as it finds its way. 0 for half as wide as its body. Only matters when that is more than the level's walkable area was made for. The name is Halo's.", Unit = "m", Min = 0, Max = 10)]
+    public float PathfindingRadius { get; private set; }
+
+    [TagField("It walks straight into loose things and bipeds of this size and smaller, as if they were not there. The names of these four are Halo 2's.")]
+    public AiSize ObstacleIgnoreSize { get; private set; }
+
+    [TagField("It knocks aside crates of this size and smaller that it walks into.")]
+    public AiSize ObstacleSmashableSize { get; private set; }
+
+    [TagField("The smallest crate it jumps onto when one is in its way. With neither size set, it jumps onto any it can.")]
+    public AiSize ObstacleLeapMinSize { get; private set; }
+
+    [TagField("The biggest crate it jumps onto when one is in its way.")]
+    public AiSize ObstacleLeapMaxSize { get; private set; }
 
     [TagField("For a flyer with nothing to do: how far from its post it drifts about. 0 to hang still.", Unit = "m", Min = 0, Max = 100)]
     public float FlightWanderDistance { get; private set; }

@@ -50,6 +50,16 @@ public enum Knowledge
     Known,
 }
 
+/// <summary>How far an actor's leap into a melee has got.</summary>
+internal enum MeleeLeap
+{
+    /// <summary>It runs all the way.</summary>
+    None,
+    /// <summary>It will leap as soon as its enemy is at a distance it leaps from.</summary>
+    Wanted,
+    InAir,
+}
+
 /// <summary>An actor: the mind of one biped, in the same slot. All times are ticks.</summary>
 public struct ActorData
 {
@@ -187,6 +197,9 @@ public struct ActorData
     /// <summary>Until when it is running at an enemy to strike them, or 0 if it is not. And the tick it may next try.</summary>
     internal int MeleeEnd;
     internal int NextMelee;
+
+    /// <summary>Whether it leaps at whoever it is running at: decided as it sets off, and then how far that has got.</summary>
+    internal MeleeLeap MeleeLeap;
 
     /// <summary>What a script has told it to look at until told otherwise, or none.</summary>
     internal DatumHandle LookAt;

@@ -47,8 +47,7 @@ public static class NavmeshBaker
     {
         NavmeshWalker walker = NavmeshSource.FindWalker(scenario);
 
-        // Fine enough for the gap between the grid and the walls to stay small, next to a person.
-        float cell = MathF.Round(Math.Clamp(walker.Radius / 1.75f, 0.1f, 0.5f), 2);
+        float cell = NavmeshSource.FindCellSize(walker.Radius);
         List<Solid> solids = [.. NavmeshSource.FindSolids(scenario).Select(item => new Solid(item.Tag, item.Placement))];
         if (NavmeshSource.FindStructure(scenario) is StructureTag structure)
         {

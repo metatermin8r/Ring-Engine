@@ -73,6 +73,14 @@ from beside the lift and from on it. Such a lift is still linked, and anyone who
 it from that end waits their 45 seconds and gives up.
 
 A ride counts as 12 meters of walking when a path is chosen, so stairs nearby win.
+
+## Aboard a vehicle
+
+Someone standing in a [vehicle that carries people](vehicles.md#a-hull-to-stand-in), and
+told to go somewhere else in it, walks straight there. The navmesh is of the level and
+knows nothing of the vehicle's floor, so it is not used: what is in the way stops them,
+and after a while of getting nowhere they give up. Told to go somewhere outside, they
+wait while the vehicle is moving faster than half a meter a second.
 Someone who is knocked off finds a new way from where they land, and anyone gives up on
 a lift after 45 seconds. A vehicle's driver does not take lifts. Someone who is told to
 go somewhere while standing on a lift waits for it to stop, then leaves by the place
@@ -147,11 +155,65 @@ A flyer with nothing to do hangs at its post, or drifts about it if its actor ta
 The navmesh is not made to fit flyers. A level's walkable area is sized by the bipeds in
 it that walk.
 
+A big flyer needs nothing special. The balls swept along its way are as wide as it is,
+so one 5 m across will not set off through a gap 4 m wide, and goes round what a small
+one goes round. Give its actor a `friend_avoid_dist` wider than it is, or two will pick
+firing positions that overlap.
+
+## Big characters
+
+There is one walkable area in a level, made for characters of the usual size, as in
+Halo 2. A big character finds its way on the same one.
+
+**Say that it is big.** A biped's tag has an `ai_size`, Halo 2's name: `tiny`, `small`,
+`medium`, `large`, `huge` or `immobile`, with `default` counting as medium. A biped that
+is `large` or `huge` is left out when **Generate Pathfinding** works out how much room
+to leave, so it does not shut everyone else out of narrow places. What everyone must be
+able to do, such as the highest step, still counts it. A level with nothing but big
+bipeds in it is made to fit them.
+
+A biped that is wide but does not say so is counted like any other, as it always was.
+
+**It keeps out of gaps it does not fit.** The walkable area stops a trooper's half-width
+short of every wall. Someone wider will not cross an edge of it that is narrower than
+the room they still need, so a doorway too narrow for them is not on any way they find.
+If that leaves no way, they go as near as they can and stop, at once, without pushing
+at the doorway. The room they need is half the width of their body, or their actor's
+`pathfinding_radius` if it has one, which is Halo's field.
+
+**It turns corners wider.** Where its way bends round the end of a wall, the corner is
+moved out by the room it still needs, as far as there is ground.
+
+Both of these are ours. Halo 2 keeps no room for size in its walkable area, and nothing
+published says how its Hunters stay out of gaps. The width of an edge is only a guess at
+the width of a gap: one that is crossed at a slant can still be tried and not fit, and
+then the walker gives up after 8 seconds like anyone who is blocked. Ceilings are not
+checked at all, so do not send a tall one under a low beam.
+
+**What it does about things in its way** is its actor's choice, by size, as in Halo 2.
+Crates and bipeds have an `ai_size`. Vehicles and switches are always gone round.
+
+| On the actor | What it does | Default |
+|---|---|---|
+| `obstacle_ignore_size` | Crates and bipeds of this size and smaller are walked straight into, and shoved along as far as its biped's `push_force` can shove them | none |
+| `obstacle_smashable_size` | Crates of this size and smaller are walked straight into, and knocked aside when it touches them | none |
+| `obstacle_leap_min_size`, `obstacle_leap_max_size` | A crate it is stuck against is jumped onto only if its size is between these. With neither set, any crate it can jump onto | none |
+| `pathfinding_radius` | The room it leaves between its middle and a wall. 0 for half the width of its body | 0 |
+
+Nothing is planned for a crate it ignores or smashes: it happens on contact, which is
+Halo 2's rule for cheap ways past. A crate marked `immobile` is never ignored, smashed
+or jumped. A crate that is knocked aside goes ahead and to one side at one and a half
+times the walker's speed, and at least 4 m/s, and can
+[hurt whoever it hits](sandbox.md#being-run-over). How hard is ours.
+
+Only an actor has these rules. A biped walked by a script with no actor goes round
+everything, and is as wide as its body.
+
 ## Worth knowing
 
-- **One size for everyone.** The walkable area has room for the biggest biped in the
-  level, and only goes where the least able one can follow. One giant shuts everyone out
-  of narrow places.
+- **One size for everyone of the usual size.** The walkable area has room for the biggest
+  biped in the level that is not [marked as big](#big-characters), and only goes where
+  the least able one can follow.
 - **Only scenery counts.** Crates can move, so characters walk around them as they go.
 - **If there is no way,** they go as near as they can and stop. If something blocks them
   for 8 seconds, they give up.
@@ -199,6 +261,9 @@ the doorway can still plan a way out.
   or nothing.
 - Walkable areas on things that move, such as a big lift's deck or a dropship's. A lift
   is only ridden from one end to the other.
-- Choosing to vault, smash or trample things in the way. A trooper that gets stuck on a
-  crate just tries to jump onto it.
+- Vaulting, which needs markers on the crate and a clip, and Halo 2's last resorts:
+  destroying, mounting or hoisting onto what is in the way.
+- Trampling that hurts what is stepped on, and knocking bipeds aside.
+- Room overhead. A tall character can be sent under something it does not fit under.
+- Firing positions are not checked for whether a big character can get to them.
 - Two troopers that meet head-on at the same jump can block each other until both give up.

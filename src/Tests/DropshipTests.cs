@@ -279,11 +279,13 @@ public sealed class DropshipTests : IDisposable
     private static void AssertOnTheFloor(World world) => Assert.InRange(Feet(world).Y, FloorHeight - 0.05f, FloorHeight + 0.2f);
 
     /// <summary>Starts with the hollow ship landed, a friend in its pilot's seat, and the player standing in the middle of its bay.</summary>
-    private (World World, DatumHandle Ship, DatumHandle Pilot) StartInBay()
+    /// <param name="add">Places anything else the level needs, before it starts.</param>
+    private (World World, DatumHandle Ship, DatumHandle Pilot) StartInBay(Action? add = null)
     {
         _level.Place("vehicles", "hull.vehicle", new Vector3(0, RestHeight + 0.2f, 0), "ship");
         _level.Place("bipeds", "friend.biped", new Vector3(-8, HalfHeight, -3), "pilot");
         _level.SetPlayer("player.biped", new Vector3(0, FloorHeight + 0.3f, 0));
+        add?.Invoke();
         World world = _level.Start();
         DatumHandle ship = _level.FindHandle(world, "ship");
         DatumHandle pilot = _level.FindHandle(world, "pilot");
@@ -355,6 +357,136 @@ public sealed class DropshipTests : IDisposable
         Vector3 after = Feet(world) - Place(world, ship);
         Assert.True(Vector3.Distance(before, after) < 0.6f, $"The rider was {before} from the ship's middle and is now {after}.");
         Assert.True(Vector3.Distance(world.At(kept), Feet(world)) < 0.6f);
+    }
+
+    /// <summary>
+    /// Two actors of one encounter, one standing in the bay and one on the ground, and
+    /// a firing position for each. The ship is placed a little above where it rests,
+    /// so what is placed in it is placed that much above its floor.
+    /// </summary>
+    private void AddCrew()
+    {
+        (string, object)[] guards = [("initial_state", SquadState.Guarding), ("attacking_guard", PositionGroups.A)];
+        _level.AddSquad("crew", "deck", "soldier.actor_variant", [(new Vector3(1.5f, FloorHeight + 0.2f + HalfHeight + 0.05f, 2), 0f)], guards);
+        _level.AddSquad("crew", "ground", "soldier.actor_variant", [(new Vector3(15, HalfHeight, 15), 0f)], guards);
+        _level.AddFiringPosition("crew", new Vector3(-1.5f, FloorHeight + 0.2f, 3));
+        _level.AddFiringPosition("crew", new Vector3(15, 0, 10));
+        _level.AddFiringPosition("crew", new Vector3(1.5f, FloorHeight + 0.2f, -3));
+        _level.Place("bipeds", "friend.biped", new Vector3(-1.5f, FloorHeight + 0.2f + HalfHeight + 0.05f, -2), "walker");
+        _level.GeneratePathfinding();
+    }
+
+    [Fact]
+    public void TheGroundUnderAShip_IsNotOnIt_ButItsFloorAndItsRoofAre()
+    {
+        (World world, DatumHandle ship, _) = StartInBay(() =>
+        {
+            _level.AddSquad("under", "one", "soldier.actor_variant", [(new Vector3(15, HalfHeight, 15), 0f)]);
+            _level.AddFiringPosition("under", new Vector3(1, 0, 1));
+            _level.AddFiringPosition("under", new Vector3(1, FloorHeight + 0.2f, 1));
+        });
+        TagBlock<FiringPosition> positions = world.Level.Encounters[0].Source.FiringPositions;
+        Assert.Equal(-1, world.Level.FindShip(positions[0]));
+        Assert.True(world.Level.FindShip(positions[1]) >= 0);
+
+        // The same goes for a place that is kept: under the hull it stays where it is when the ship leaves.
+        Assert.True(world.Keep(new Vector3(1, 0.05f, 1)).Frame.IsNone);
+        Assert.Equal(ship, world.Keep(new Vector3(1, FloorHeight + 0.05f, 1)).Frame);
+        Assert.Equal(ship, world.Keep(new Vector3(1, RestHeight + 1.55f, 1)).Frame);
+
+        // And not for the ramp, which swings by itself.
+        Assert.True(world.Keep(new Vector3(0, RestHeight + 1.2f, 4.9f)).Frame.IsNone);
+    }
+
+    [Fact]
+    public void AFiringPositionPlacedInTheBay_GoesWhereTheShipGoes_AndOneOnTheGroundStaysPut()
+    {
+        (World world, DatumHandle ship, DatumHandle pilot) = StartInBay(AddCrew);
+        TagBlock<FiringPosition> positions = world.Level.Encounters[0].Source.FiringPositions;
+        Assert.True(world.Level.HasShips);
+        Assert.True(world.Level.FindShip(positions[0]) >= 0);
+        Assert.Equal(-1, world.Level.FindShip(positions[1]));
+        Vector3 before = world.At(positions[0]) - Place(world, ship);
+        Vector3 ground = world.At(positions[1]);
+
+        // Up, across, and to a stop.
+        Fly(world, pilot, 240, up: 1);
+        Fly(world, pilot, 240, right: 1);
+        Fly(world, pilot, 180);
+        Assert.True(Place(world, ship).Y > 20 && Place(world, ship).X > 20, $"The ship is at {Place(world, ship)}.");
+        Vector3 after = world.At(positions[0]) - Place(world, ship);
+        Assert.True(Vector3.Distance(before, after) < 0.3f, $"It was {before} from the ship's middle and is now {after}.");
+        Assert.Equal(ground, world.At(positions[1]));
+        Assert.Equal(new Vector3(15, 0, 10), ground);
+    }
+
+    [Fact]
+    public void WhoeverStandsInTheBay_UsesOnlyTheFiringPositionsThatRideInIt_AndNobodyElseUsesThose()
+    {
+        (World world, DatumHandle ship, DatumHandle pilot) = StartInBay(AddCrew);
+        TagBlock<FiringPosition> positions = world.Level.Encounters[0].Source.FiringPositions;
+        DatumHandle deck = _level.FindHandle(world, "deck");
+        var scores = new float[4];
+        foreach (bool isFlying in new[] { false, true })
+        {
+            // The first and third ride in the bay, and the second is on the ground.
+            Assert.Equal(3, world.Actors.ScorePositions(deck, scores, out _));
+            Assert.True(float.IsNaN(scores[1]), $"Aboard, the scores are {string.Join(", ", scores)}.");
+            Assert.Equal(3, world.Actors.ScorePositions(_level.FindHandle(world, "ground"), scores, out _));
+            Assert.True(float.IsNaN(scores[0]) && float.IsNaN(scores[2]), $"On the ground, the scores are {string.Join(", ", scores)}.");
+            if (!isFlying)
+            {
+                Fly(world, pilot, 240, up: 1);
+                Fly(world, pilot, 120);
+            }
+        }
+
+        // Each has gone to one it may use by itself: the one aboard to one in the bay, which is far off the ground
+        // by now, and the other to the one on the ground.
+        Assert.True(Place(world, ship).Y > 20);
+        Vector3 feet = Place(world, deck) - new Vector3(0, HalfHeight, 0);
+        float nearest = Math.Min(Vector3.Distance(feet, world.At(positions[0])), Vector3.Distance(feet, world.At(positions[2])));
+        Assert.True(nearest < 0.8f, $"The one aboard is {nearest} m from the nearer of its two firing positions.");
+        Vector3 other = Place(world, _level.FindHandle(world, "ground")) - new Vector3(0, HalfHeight, 0);
+        Assert.True(Vector3.Distance(other, world.At(positions[1])) < 0.8f, $"The one on the ground is at {other}.");
+    }
+
+    [Fact]
+    public void SomeoneStandingInTheBay_WalksStraightToAPlaceInIt_WhileTheShipIsInTheAir()
+    {
+        (World world, DatumHandle ship, DatumHandle pilot) = StartInBay(AddCrew);
+        DatumHandle walker = _level.FindHandle(world, "walker");
+        Fly(world, pilot, 240, up: 1);
+        Fly(world, pilot, 60, right: 1);
+        Assert.True(Place(world, ship).Y > 20);
+        Vector3 Aboard(Vector3 local) => Place(world, ship) + local;
+        Vector3 WalkerFeet() => Place(world, walker) - new Vector3(0, HalfHeight, 0);
+
+        // From the front of the bay to the back, on the other side, while the ship goes sideways. There is no
+        // navmesh up here, and none is needed.
+        var corner = new Vector3(1.5f, -1.1f, 3);
+        Assert.True(world.Navigation.Walk(walker, Aboard(corner)));
+        Assert.Equal(ship, world.Navigation.Get(walker).Goal.Frame);
+        Fly(world, pilot, 240, right: 1);
+        Assert.Equal(Engine.Core.Navigation.WalkState.Arrived, world.Navigation.Get(walker).State);
+        Assert.True(Vector3.Distance(WalkerFeet(), Aboard(corner)) < 0.6f, $"The walker is {WalkerFeet() - Place(world, ship)} from the ship's middle.");
+
+        // Told to go somewhere on the ground, it waits for the ship to stop, and stays where it is in the bay.
+        Vector3 before = WalkerFeet() - Place(world, ship);
+        Assert.True(world.Navigation.Walk(walker, new Vector3(15, 0, 10)));
+        Fly(world, pilot, 120, right: 1);
+        Assert.Equal(Engine.Core.Navigation.WalkState.Walking, world.Navigation.Get(walker).State);
+        Assert.True(Vector3.Distance(before, WalkerFeet() - Place(world, ship)) < 0.6f);
+
+        // And walking about in it costs no memory.
+        var back = new Vector3(-1.5f, -1.1f, -2);
+        bool isGoingBack = true;
+        SteadyState.AssertNoAllocation(() =>
+        {
+            world.Navigation.Walk(walker, Aboard(isGoingBack ? back : corner));
+            isGoingBack = !isGoingBack;
+            Fly(world, pilot, 60, right: 0.2f);
+        });
     }
 
     [Fact]

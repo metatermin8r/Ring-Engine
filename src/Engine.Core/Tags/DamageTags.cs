@@ -436,6 +436,30 @@ public sealed class GlobalsTag : Tag
     [TagField("The same on impossible.", Min = -1, Max = 1)]
     public float ImpossibleTargetLeading { get; private set; }
 
+    [TagField("This is added to how long an enemy actor waits between one try at a melee and the next, on easy.", Unit = "s", Min = 0, Max = 600)]
+    public float EasyMeleeDelayBase { get; private set; }
+
+    [TagField("The same on normal.", Unit = "s", Min = 0, Max = 600)]
+    public float NormalMeleeDelayBase { get; private set; }
+
+    [TagField("The same on hard.", Unit = "s", Min = 0, Max = 600)]
+    public float HardMeleeDelayBase { get; private set; }
+
+    [TagField("The same on impossible.", Unit = "s", Min = 0, Max = 600)]
+    public float ImpossibleMeleeDelayBase { get; private set; }
+
+    [TagField("How long an enemy actor's own tag has it wait between one try at a melee and the next is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasyMeleeDelayScale { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalMeleeDelayScale { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardMeleeDelayScale { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleMeleeDelayScale { get; private set; } = 1;
+
     [TagField("An enemy actor's chance of throwing a grenade is multiplied by this on easy.", Min = 0, Max = Most)]
     public float EasyGrenadeChanceScale { get; private set; } = 1;
 
@@ -611,6 +635,11 @@ public sealed class GlobalsTag : Tag
 
     public float FindTargetLeading(Difficulty difficulty) =>
         Pick(difficulty, EasyTargetLeading, NormalTargetLeading, HardTargetLeading, ImpossibleTargetLeading);
+
+    /// <summary>How long an enemy actor waits between melees, given how long its own tag says, in seconds. Halo names the two rows and no more, so how they combine is ours.</summary>
+    public float FindMeleeDelay(Difficulty difficulty, float delay) =>
+        Pick(difficulty, EasyMeleeDelayBase, NormalMeleeDelayBase, HardMeleeDelayBase, ImpossibleMeleeDelayBase)
+        + delay * Pick(difficulty, EasyMeleeDelayScale, NormalMeleeDelayScale, HardMeleeDelayScale, ImpossibleMeleeDelayScale);
 
     public float FindGrenadeChanceScale(Difficulty difficulty) =>
         Pick(difficulty, EasyGrenadeChanceScale, NormalGrenadeChanceScale, HardGrenadeChanceScale, ImpossibleGrenadeChanceScale);

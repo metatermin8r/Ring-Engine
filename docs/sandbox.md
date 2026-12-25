@@ -36,7 +36,7 @@ biped ── weapon ── projectile ──┬── damage_effect   what it do
 | `weapon` | What it fires, how fast, how accurately, and how much it holds |
 | `projectile` | How it flies, and whether it goes off on impact or on a timer |
 | `damage_effect` | How much it hurts, what it does more or less to, how hard it pushes, and how far an explosion reaches |
-| `effect` | Bursts of particles, a [sound](sound.md), or both |
+| `effect` | Bursts of particles, a [sound](sound.md), or both. Its `required_for_gameplay` flag keeps it from being [left out](simulation.md#when-there-is-no-room) when there are too many |
 | `device_machine` | A door: how fast it opens, when it opens by itself, and what it sounds like |
 | `globals` | Values for the whole game: so far, what each difficulty changes, how far a fall hurts, the motion tracker, what breaks glass, and kinds of marker |
 | `damage_response` | What a player who is hit sees and feels: a flash over the picture and a shake of the view |
@@ -309,7 +309,7 @@ hand if the biped has its own.
 - While the hands are busy nothing else can be done with them: no firing, reloading,
   throwing, swapping or picking up. Starting one stops a reload.
 
-Actors do not melee yet.
+[Actors](actors.md) melee too, with the same blow, and some leap into it.
 
 ### Flinching and staggering
 
@@ -361,7 +361,8 @@ every body that no player is near without waiting.
 
 **When there is no room.** Bodies share the 64 places for bipeds with the living. When
 all are taken and someone new has to be placed, the body that has lain longest gives up
-its place.
+its place. Weapons and crates lying about make way in much the same manner: see
+[when there is no room](simulation.md#when-there-is-no-room).
 
 A body does not ride a lift or a moving platform: it stays where it came to rest.
 
@@ -412,13 +413,14 @@ itself, as in Halo.
 | `new_target_delay` | How long it waits before its first burst at someone new |
 | `burst_separation` | How long it waits between bursts |
 | `target_tracking`, `target_leading` | Added to how closely its bursts follow someone who moves, and how well it aims ahead |
+| `melee_delay_base`, `melee_delay_scale` | How long it waits between one try at a [melee](actors.md) and the next: its own tag's time, times the scale, plus the base in seconds |
 | `grenade_chance_scale` | Its chance of throwing a grenade |
 | `grenade_timer_scale` | How long an encounter waits after one of its actors throws |
 | `forgiveness_time` | How long friends take to [forgive](actors.md) a player, for each friend killed, in seconds |
 
 Each is written with the difficulty in front, such as `hard_rate_of_fire`. A row is
-multiplied in, so 1 changes nothing, except the two that are added, where 0 does, and
-the forgiveness time, which is a time.
+multiplied in, so 1 changes nothing, except the two that are added and the melee delay's
+base, where 0 does, and the forgiveness time, which is a time.
 The rows from `rate_of_fire` down change only the player's enemies.
 
 A squad can also place more on harder difficulties: see [encounters](encounters.md).
@@ -610,6 +612,5 @@ and aim, flinch when they are hit, and leave a [body](#dying-and-bodies) when th
 Bodies are stiff: there are no ragdolls.
 There is a [vehicle](vehicles.md) to drive and fight from, for the player and for actors.
 Nobody dives, and crouching does not get anyone under anything. Of Halo's damage rules,
-shields that fail as they weaken, stun, parts that can be shot off and the screen's
-response to a hit are not built. Of Halo's devices there are doors, switches and
+shields that fail as they weaken and parts that can be shot off are not built. Of Halo's devices there are doors, switches and
 platforms: no lights.
