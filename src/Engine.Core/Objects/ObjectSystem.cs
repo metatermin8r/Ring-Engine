@@ -39,14 +39,14 @@ public sealed class ObjectSystem
         }
 
         Placement source = _world.Level.Placements[placement];
-        return Create(source.Definition, placement, source.Position, source.Rotation);
+        return Create(PickRank(source, out bool isMajor), placement, source.Position, source.Rotation, isMajor);
     }
 
     /// <summary>Creates what a placement describes once more, whether or not the last one is still there. Returns none if there is no room.</summary>
     internal DatumHandle CreateAnother(int placement)
     {
         Placement source = _world.Level.Placements[placement];
-        return Create(source.Definition, placement, source.Position, source.Rotation);
+        return Create(PickRank(source, out bool isMajor), placement, source.Position, source.Rotation, isMajor);
     }
 
     /// <summary>Removes an object, and anything it is carrying. Returns false if it was already gone.</summary>
@@ -254,7 +254,7 @@ public sealed class ObjectSystem
             Placement source = _world.Level.Placements[i];
             if (IsCreatedAtStart(source))
             {
-                Create(source.Definition, i, source.Position, source.Rotation);
+                Create(PickRank(source, out bool isMajor), i, source.Position, source.Rotation, isMajor);
             }
         }
     }
@@ -341,7 +341,28 @@ public sealed class ObjectSystem
             before.Position != after.Position || before.Rotation != after.Rotation;
     }
 
-    private DatumHandle Create(int definition, int placement, Vector3 position, Quaternion rotation)
+    /// <summary>
+    /// Chooses whether an actor is placed as its own rank or the next one up, as in
+    /// Halo: by its squad's setting and the difficulty's share for that. Luck is only
+    /// used when the share is neither none nor all, and its rank names a next one.
+    /// </summary>
+    /// <returns>What to create: an index into <see cref="Level.Definitions"/>.</returns>
+    private int PickRank(in Placement source, out bool isMajor)
+    {
+        isMajor = false;
+        if (source.MajorActor < 0 || source.MajorDefinition < 0 || source.Encounter < 0)
+        {
+            return source.Definition;
+        }
+
+        Squad squad = _world.Level.Encounters[source.Encounter].Squads[source.Squad].Source;
+        float chance = _world.Level.Globals.FindMajorUpgrade(_world.Difficulty, squad.MajorUpgrade);
+        isMajor = chance >= 1 || (chance > 0 && _world.State.Random.NextUnit() < chance);
+        return isMajor ? source.MajorDefinition : source.Definition;
+    }
+
+    /// <param name="isMajor">True for an actor that is placed as the next rank up from its placement's.</param>
+    private DatumHandle Create(int definition, int placement, Vector3 position, Quaternion rotation, bool isMajor = false)
     {
         Tag tag = _world.Level.Definitions[definition].Tag;
         ObjectType type = ObjectTypes.Of(tag);
@@ -372,6 +393,7 @@ public sealed class ObjectSystem
         if (type == ObjectType.Biped)
         {
             Placement? source = placement < 0 ? null : _world.Level.Placements[placement];
+            source = isMajor && source is Placement minor ? minor with { Actor = minor.MajorActor, Definition = minor.MajorDefinition } : source;
             var variant = source is { Actor: >= 0 } ? (ActorVariantTag)_world.Level.Actors[source.Value.Actor].Tag : null;
             // What its starting location gives it comes before what its rank does, and that before what its body comes with.
             ScenarioTag scenario = _world.Level.Scenario;

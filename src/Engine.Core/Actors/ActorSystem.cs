@@ -458,6 +458,7 @@ public sealed class ActorSystem
             {
                 bool isMoving = Positions.Reposition(ref actor, biped, bodyTag, variant, tag, feet, _world.At(prop.Position));
                 _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, prop, isMoving, isBlind: false);
+                _combat.KnockOntoTarget(ref actor, biped, bodyTag, tag, _world.At(prop.Position));
             }
 
             return;

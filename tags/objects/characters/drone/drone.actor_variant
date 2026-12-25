@@ -2,6 +2,7 @@
   "tag": "actor_variant",
   "version": 1,
   "actor_definition": "objects/characters/drone/drone.actor",
+  "major_variant": null,
   "unit": "objects/characters/drone/drone.biped",
   "flags": ["can_shoot_while_flying"],
   "weapon": null,

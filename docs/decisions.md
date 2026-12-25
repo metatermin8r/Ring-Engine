@@ -160,27 +160,26 @@ with an AI pilot stays possible later, so nothing built for it should rule that 
 in the state block, sixteen rows, squad counts and a way to choose it are in. What is
 left:
 
-- Halo's rows with nothing here to act on yet: burst error, overcharge chance, special
-  fire delay, guidance against the player, and the three upgrade mixes that make more
-  of a squad its higher rank. The two melee delays are **built**.
+- Halo's rows with nothing here to act on yet: overcharge chance, special fire delay
+  and guidance against the player. There are no charged shots, second fire modes or
+  homing shots for them to scale. Burst error, the three upgrade mixes and the two melee
+  delays are **built**.
 - Tuning. The numbers in the game's `globals` are a first guess. Tune at hard first, as
   Bungie did at Heroic.
 
 **Melee.** **Built**: see [sandbox](sandbox.md). The pyramid, the lunge, timing from the
 first-person clip, damage by speed and the kill from behind are in. What is left:
 
-- Actors melee, and leap into it: **built**, see [actors](actors.md). A clip for the
-  leap waits for a character that has one.
-- The effect on whoever swings, which shakes their view, as Halo's weapons have.
 - A sound for what was hit by its material. One effect in `globals` stands in.
-- A reload more than half done finishing when a melee starts. It is always lost.
+
+The effect on whoever swings, the reload that finishes, and the clip for an actor's
+leap are **built**: see [sandbox](sandbox.md) and [actors](actors.md).
 
 **Falls, as in Halo: Combat Evolved.** **Built**: see [sandbox](sandbox.md). Landing
 speed along the ground's normal, the two damage effects, heights in `globals`, the
 immunity flag and soft and hard landings are in. What is left:
 
-- A recent attacker getting the kill. Nothing keeps who last hurt a biped yet.
-- A script flag that makes a unit immune.
+- Nothing. A recent attacker getting the kill and the script flag are **built**.
 
 **Aim assist.** Goes in [sandbox](sandbox.md).
 
@@ -365,9 +364,7 @@ in this order, by how soon a first level needs them.
    time left from the length in its tag, and stops it, and the scenario lists the sounds
    its script names. Looping sounds and music are in too.
 4. The HUD. **Built**: see [RingScript](ringscript.md). Left out until there is
-   something for them to act on: blinking a part, the motion sensor, navpoints for a
-   team, moving the timer, flashing the help text, clearing messages, and the training
-   checks for accept, back and zoom.
+   something for them to act on: the training checks for accept, back and zoom.
 5. Cameras and cutscenes. **Built**: see [RingScript](ringscript.md). Camera points
    and titles in the scenario, camera moves, fades, letterbox, turning player input
    off, skipping, and clips that scripts play on bipeds.

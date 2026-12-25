@@ -1262,8 +1262,54 @@ constitution if it needs it, then delete the entry here.
     which only count once it stands on its edge. A crate 0.2 m thick that used to get
     no markers now gets these.
   - *No state was added.* The block is still 1,205 KB at version 46.
-  - *Not built:* shooting a crate to make it fall on someone, which Halo 2's design
-    also lists, and mounting cover.
+  - *Not built:* mounting cover.
+- **Review of the small leftovers.** Asked for on 2026-12-24. Made without asking:
+  - *`player_melee_response` on `weapon`* is Halo's name. Halo's is a damage effect.
+    Ours is a damage response, since that is where a shake of the view is kept here.
+  - *A reload more than half done finishes when a melee starts.* This was decided. A
+    reload exactly half done is lost.
+  - *A fall is blamed on whoever hurt the biped in the five seconds before.* That an
+    attacker gets the kill is Halo's and was decided. Five seconds is ours.
+  - *`unit_falling_damage_disable`* is Halo 3's verb, and sets a flag on the biped.
+  - *`burst_error` scales how far to one side a burst starts.* Halo names the row and
+    says nothing of what it does, so this is a reading. The other three rows that were
+    left, overcharge chance, special fire delay and guidance, still have nothing here
+    to act on and were not added.
+  - *Ranks follow Halo: Combat Evolved:* `major_variant` on `actor_variant`,
+    `major_upgrade` on a squad, and twelve rows in `globals`. Luck decides when an
+    actor is placed, and only when the chance is between none and all. In Builder, an
+    actor placed as the next rank is made again from its own rank when its placement
+    is edited.
+  - *The `hurt_enemy` lines* are Halo's, less `hurt_enemy_re` and `hurt_enemy_cm`,
+    whose meanings are not known. The ten kinds are the ten the `killed_enemy` lines
+    already had, so Halo's `needler` and `plasma` are one line here, `energy`.
+  - *A `leap` clip* is laid over an actor's leap, if its character has one.
+  - *`knock_onto_target`* is a new flag from one line of Halo 2's design. Everything
+    about when and how hard is ours: a loose crate within 1.2 m, on the line to an
+    enemy within 8 m, shoved at twice the speed of an ordinary knock, every two seconds
+    at most.
+  - *Four HUD verbs from Halo: Combat Evolved,* and the team versions of the navpoint
+    verbs. A marker for a side other than the player's does nothing, since there is
+    one player. `hud_clear_messages` clears the objective, the only thing here that is
+    shown for a while. A new kind of script value, a corner of the screen, was added
+    for `hud_set_timer_position`.
+  - *The docs were wrong about the HUD.* They said blinking and the motion sensor verbs
+    were left out. Both were already built.
+  - *A crate with no model is given the markers for its shape when a level starts.*
+    This is the one place where markers are not data: there is nowhere to keep them.
+    It means such a crate can be hidden behind, vaulted and climbed with no setting
+    up. The recorded replay uses such crates, so what happens in it may have changed.
+  - *The state block grew.* A biped keeps who last hurt it and when, and the display
+    keeps where the timer is and whether the help text is flashing. Its version is 47.
+    Every level's checksum changed and the recorded replay was recorded again.
+  - *Not done, on purpose:*
+    - *Jumps onto crates and across a level's moving parts.* A jump is a fixed link in
+      the walkable area, and those move. Mount and hoist markers already get actors
+      onto crates.
+    - *Mounting cover.* An actor looking for an enemy behind a marked crate already
+      climbs onto it when it is stuck against it. Choosing to do that, and not go
+      round, needs a way to send someone to a place that is not on the walkable area.
+    - *Halo's tests for accept, back and zoom.* There are no such buttons.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

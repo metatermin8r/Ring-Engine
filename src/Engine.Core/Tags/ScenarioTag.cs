@@ -1081,6 +1081,19 @@ public enum SquadState
     Fleeing,
 }
 
+/// <summary>How many of a squad are placed as the next rank up, where their rank has one. The names are Halo's.</summary>
+public enum MajorUpgrade
+{
+    /// <summary>As many as the difficulty's usual share.</summary>
+    Normal,
+    /// <summary>The difficulty's smaller share.</summary>
+    Few,
+    /// <summary>The difficulty's larger share.</summary>
+    Many,
+    None,
+    All,
+}
+
 [Flags]
 public enum SquadFlags
 {
@@ -1220,6 +1233,9 @@ public sealed class Squad : TagStruct
 
     [TagField("How many to place on impossible, as in Halo. Hard places halfway between this and the count above. -1 for the same at every difficulty.", Min = -1, Max = GameState.MaxSquadSize)]
     public int InsaneCount { get; private set; } = -1;
+
+    [TagField("How many of them are placed as the next rank up, if their rank names one. The share for each setting is in the globals, by difficulty.")]
+    public MajorUpgrade MajorUpgrade { get; private set; }
 
     [TagField("What they do when they are placed.")]
     public SquadState InitialState { get; private set; }

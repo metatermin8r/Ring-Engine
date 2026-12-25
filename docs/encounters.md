@@ -405,6 +405,11 @@ Evolved. Much of what they mean in detail is our reading:
   those. What the five moving ones do differently, it does not say.
 - **Platoon conditions** are written `strength75` and `dead25` here. Halo writes
   `75_strength` and `25_dead`.
+- **Ranks.** As in Halo, an `actor_variant` can name its `major_variant`, the next rank
+  up, and a squad's `major_upgrade` says how many of it are placed as that: `normal`,
+  `few` or `many`, each a chance from the difficulty's row in `globals`, or `none` or
+  `all`. An actor placed as the next rank has that rank's body, weapon and mind. Luck
+  decides only when the chance is between none and all. No rank in the game names one.
 - **`count` and `insane_count`.** As in Halo, a squad has one number for easy and normal
   and one for impossible, and hard places halfway between, rounded up. Halo calls them
   the normal and insane counts. Ours leaves `insane_count` at -1 to mean the same at

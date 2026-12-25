@@ -2,6 +2,7 @@
   "tag": "actor_variant",
   "version": 1,
   "actor_definition": "objects/characters/trooper/trooper.actor",
+  "major_variant": null,
   "unit": "objects/characters/trooper/trooper.biped",
   "flags": [],
   "weapon": null,

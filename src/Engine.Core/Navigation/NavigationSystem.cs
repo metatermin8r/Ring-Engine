@@ -1027,14 +1027,47 @@ public sealed class NavigationSystem
     /// <summary>How much higher than the crate a vault has to be able to go.</summary>
     private const float VaultClearance = 0.15f;
 
+    /// <summary>
+    /// Gives a crate that has no model the markers that Generate Crate Markers would put
+    /// on one of its shape, worked out when the level is taken up. Nothing is saved.
+    /// </summary>
+    private void AddPlannedHints(CrateTag crate)
+    {
+        IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> planned =
+            Importing.Importer.PlanCrateMarkers(crate, _world.Level.Globals, ModelTag.MaxMarkers);
+        if (planned.Count == 0)
+        {
+            return;
+        }
+
+        Vector3[] Find(string name) => [.. planned.Where(marker => marker.Name == name).Select(marker => marker.Position)];
+        _crateHints.Add(crate, new CrateHints(
+            Find(ModelTag.VaultMarker), Find(ModelTag.MountMarker), Find(ModelTag.HoistCrouchMarker), Find(ModelTag.HoistStandMarker),
+            [.. planned.Where(marker => marker.Name is ModelTag.BunkerMarker or ModelTag.CornerLeftMarker or ModelTag.CornerRightMarker)
+                .Select(marker => new CoverHint(
+                    marker.Position, Vector3.Transform(Vector3.UnitZ, Angles.ToQuaternion(marker.Rotation)),
+                    marker.Name switch { ModelTag.BunkerMarker => 0, ModelTag.CornerLeftMarker => 1, _ => -1 }))]));
+    }
+
     /// <summary>Lists what can be done at each kind of crate in the level, from the markers on its model.</summary>
     private void FindCrateHints()
     {
         _crateHints.Clear();
         foreach (CratePaletteEntry entry in _world.Level.Scenario.CratePalette)
         {
-            if (entry.Crate.Tag is not CrateTag crate || _crateHints.ContainsKey(crate)
-                || crate.Model.Tag is not ModelTag model || model.FindDataProblem() is not null)
+            if (entry.Crate.Tag is not CrateTag crate || _crateHints.ContainsKey(crate))
+            {
+                continue;
+            }
+
+            if (crate.Model.Slot is null)
+            {
+                // A crate with no model has nowhere to keep markers, so it has the ones its shape would be given.
+                AddPlannedHints(crate);
+                continue;
+            }
+
+            if (crate.Model.Tag is not ModelTag model || model.FindDataProblem() is not null)
             {
                 continue;
             }

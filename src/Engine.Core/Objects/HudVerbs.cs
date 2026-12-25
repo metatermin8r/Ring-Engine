@@ -91,6 +91,73 @@ internal static class HudVerbs
                 context.World.Hud.RemoveNavpoint(-1, context.GetObject(arguments[1]));
                 return ScriptValue.Void;
             }),
+        new("activate_team_nav_point_flag", ScriptType.Void,
+            [ScriptType.Navpoint, ScriptType.Team, ScriptType.CutsceneFlag, ScriptType.Real],
+            "Shows a side a marker of some kind on a cutscene flag, this far above it. Only the player's side has anyone to show it to.",
+            (context, arguments) =>
+            {
+                if ((Tags.Team)arguments[1].Bits == Tags.Team.Player)
+                {
+                    Add(context, "activate_team_nav_point_flag", arguments, arguments[2].Bits, DatumHandle.None);
+                }
+
+                return ScriptValue.Void;
+            }),
+        new("activate_team_nav_point_object", ScriptType.Void,
+            [ScriptType.Navpoint, ScriptType.Team, ScriptType.Object, ScriptType.Real],
+            "Shows a side a marker of some kind on an object, this far above its middle.",
+            (context, arguments) =>
+            {
+                DatumHandle target = context.GetObject(arguments[2]);
+                if (!target.IsNone && (Tags.Team)arguments[1].Bits == Tags.Team.Player)
+                {
+                    Add(context, "activate_team_nav_point_object", arguments, -1, target);
+                }
+
+                return ScriptValue.Void;
+            }),
+        new("deactivate_team_nav_point_flag", ScriptType.Void, [ScriptType.Team, ScriptType.CutsceneFlag],
+            "Takes a side's marker off a cutscene flag.",
+            (context, arguments) =>
+            {
+                if ((Tags.Team)arguments[0].Bits == Tags.Team.Player)
+                {
+                    context.World.Hud.RemoveNavpoint(arguments[1].Bits, DatumHandle.None);
+                }
+
+                return ScriptValue.Void;
+            }),
+        new("deactivate_team_nav_point_object", ScriptType.Void, [ScriptType.Team, ScriptType.Object],
+            "Takes a side's marker off an object.",
+            (context, arguments) =>
+            {
+                if ((Tags.Team)arguments[0].Bits == Tags.Team.Player)
+                {
+                    context.World.Hud.RemoveNavpoint(-1, context.GetObject(arguments[1]));
+                }
+
+                return ScriptValue.Void;
+            }),
+        Switch("enable_hud_help_flash", "Sets the help text flashing, or stops it.", (hud, isOn) => hud.FlashHelpText(isOn)),
+        new("hud_help_flash_restart", ScriptType.Void, [], "Starts the help text's flashing again from lit.",
+            (context, arguments) =>
+            {
+                context.World.Hud.RestartHelpFlash();
+                return ScriptValue.Void;
+            }),
+        new("hud_clear_messages", ScriptType.Void, [], "Takes away what is only on the display for a while, which is the objective.",
+            (context, arguments) =>
+            {
+                context.World.Hud.ClearMessages();
+                return ScriptValue.Void;
+            }),
+        new("hud_set_timer_position", ScriptType.Void, [ScriptType.Short, ScriptType.Short, ScriptType.HudCorner],
+            "Puts the timer this far across and this far down from a corner of the screen.",
+            (context, arguments) =>
+            {
+                context.World.Hud.SetTimerPlace(arguments[0].AsInteger, arguments[1].AsInteger, (HudCorner)arguments[2].Bits);
+                return ScriptValue.Void;
+            }),
         new("player_action_test_reset", ScriptType.Void, [],
             "Forgets what the player has done with the controls, so that every player_action_test is false again.",
             (context, arguments) =>
@@ -127,7 +194,8 @@ internal static class HudVerbs
     /// <summary>Adds a marker for the player whose biped is the second argument.</summary>
     private static void Add(ScriptContext context, string verb, ReadOnlySpan<ScriptValue> arguments, int flag, DatumHandle target)
     {
-        DatumHandle unit = context.GetObject(arguments[1]);
+        // Whoever it is for is a player, or a side, which the caller has checked is the player's.
+        DatumHandle unit = arguments[1].Type == ScriptType.Team ? context.World.Player.Biped : context.GetObject(arguments[1]);
         if (unit.IsNone || unit != context.World.Player.Biped)
         {
             context.Output.Print($"{verb} was ignored, because that is not a player.");

@@ -590,6 +590,33 @@ public sealed class BipedSystem
 
         bool wasFelt = biped.Shield < shieldBefore || hurt > 0;
         biped.LastHurt = wasFelt ? _world.Tick : biped.LastHurt;
+        if (wasFelt && !hit.Attacker.IsNone)
+        {
+            (biped.LastAttacker, biped.LastAttackerTeam, biped.LastAttack) = (hit.Attacker, hit.Team, _world.Tick);
+        }
+
+        if (wasFelt && biped.Health > 0 && hit.Attacker != handle && _world.Objects.Exists(hit.Attacker)
+            && _world.Objects.GetDefinition(hit.Attacker) is BipedTag { Dialogue.Tag.HurtEnemy.Tag: not null }
+            && _world.Actors.Allegiances.AreEnemies(biped.Team, Get(hit.Attacker).Team))
+        {
+            // Whoever did it may say so, with the line for what they did it with if their character has one. One
+            // with no plain line for it says nothing, and is not kept from saying anything else.
+            _world.Actors.Speech.Say(hit.Attacker, (effect?.Category ?? DamageCategory.None) switch
+            {
+                DamageCategory.Bullet => DialogueSlot.HurtEnemyBullet,
+                DamageCategory.Energy => DialogueSlot.HurtEnemyEnergy,
+                DamageCategory.Sniper => DialogueSlot.HurtEnemySniper,
+                DamageCategory.Grenade => DialogueSlot.HurtEnemyGrenade,
+                DamageCategory.HighExplosive => DialogueSlot.HurtEnemyExplosion,
+                DamageCategory.Melee => DialogueSlot.HurtEnemyMelee,
+                DamageCategory.Flame => DialogueSlot.HurtEnemyFlame,
+                DamageCategory.Shotgun => DialogueSlot.HurtEnemyShotgun,
+                DamageCategory.Vehicle => DialogueSlot.HurtEnemyVehicle,
+                DamageCategory.MountedWeapon => DialogueSlot.HurtEnemyMountedWeapon,
+                _ => DialogueSlot.HurtEnemy,
+            }, DialogueSlot.HurtEnemy);
+        }
+
         if (wasFelt && effect is not null)
         {
             // Being hit shows up someone who is camouflaged, by as much as this kind of hit does.
@@ -1271,32 +1298,47 @@ public sealed class BipedSystem
         }
 
         TagBounds harmful = _world.Level.HarmfulFallSpeed;
-        if (harmful.Max <= 0 || impact <= harmful.Min || (tag.Flags & BipedFlags.ImmuneToFallingDamage) != 0
+        if (harmful.Max <= 0 || impact <= harmful.Min || IsImmuneToFalls(biped, tag)
             || _world.Level.Globals.FallingDamage.Tag is not DamageEffectTag damage)
         {
             return true;
         }
 
-        // Nobody did this, so nobody is blamed. The shield takes it first, like any other hit.
+        // The shield takes it first, like any other hit. Whoever hurt it a moment ago is blamed, and otherwise nobody.
         float strength = harmful.Max > harmful.Min ? Math.Clamp((impact - harmful.Min) / (harmful.Max - harmful.Min), 0, 1) : 1;
         DatumHandle handle = biped.Object;
-        Hurt(handle, new DamageHit { Effect = damage, Amount = Damage.Pick(_world, damage, strength) });
+        (DatumHandle attacker, Team team) = FindWhoToBlame(biped);
+        Hurt(handle, new DamageHit { Effect = damage, Amount = Damage.Pick(_world, damage, strength), Attacker = attacker, Team = team });
         return IsAlive(handle);
     }
+
+    /// <summary>How long after someone hurt a biped a fall still counts as their doing. Halo's time is not known.</summary>
+    private const float SecondsToBlame = 5;
+
+    /// <summary>True if falls do a biped no harm: its tag says so, or a script has.</summary>
+    private static bool IsImmuneToFalls(in BipedData biped, BipedTag tag) =>
+        (tag.Flags & BipedFlags.ImmuneToFallingDamage) != 0 || (biped.Orders & BipedOrders.NoFallingDamage) != 0;
+
+    /// <summary>Whoever hurt a biped recently enough for a fall to be theirs, with their side, or nobody.</summary>
+    private (DatumHandle Attacker, Team Team) FindWhoToBlame(in BipedData biped) =>
+        !biped.LastAttacker.IsNone && biped.LastAttacker != biped.Object && _world.Tick - biped.LastAttack <= EngineInfo.ToTicks(SecondsToBlame)
+            ? (biped.LastAttacker, biped.LastAttackerTeam)
+            : (DatumHandle.None, Team.None);
 
     /// <summary>Hurts a biped every tick that it falls faster than anything should, so that it dies before it lands.</summary>
     /// <returns>False if that killed it.</returns>
     private bool FallTooFast(ref BipedData biped, BipedTag tag)
     {
         float most = _world.Level.MaximumFallSpeed;
-        if (biped.IsDead || most <= 0 || -biped.Velocity.Y <= most || (tag.Flags & BipedFlags.ImmuneToFallingDamage) != 0
+        if (biped.IsDead || most <= 0 || -biped.Velocity.Y <= most || IsImmuneToFalls(biped, tag)
             || _world.Level.Globals.DistanceDamage.Tag is not DamageEffectTag damage)
         {
             return true;
         }
 
         DatumHandle handle = biped.Object;
-        Hurt(handle, new DamageHit { Effect = damage, Amount = Damage.Pick(_world, damage, 1) });
+        (DatumHandle attacker, Team team) = FindWhoToBlame(biped);
+        Hurt(handle, new DamageHit { Effect = damage, Amount = Damage.Pick(_world, damage, 1), Attacker = attacker, Team = team });
         return IsAlive(handle);
     }
 
@@ -1452,12 +1494,7 @@ public sealed class BipedSystem
                 return;
             }
 
-            // Actors never run out, or a long fight would end with everyone standing around.
-            int missing = weaponTag.Magazine - weapon.Rounds;
-            int loaded = mind is null ? Math.Min(missing, weapon.SpareRounds) : missing;
-            weapon.Rounds += loaded;
-            weapon.SpareRounds -= mind is null ? loaded : 0;
-            weapon.ReloadDone = 0;
+            FinishReload(ref weapon, weaponTag, isActor: mind is not null);
         }
 
         bool pullsTrigger = weaponTag.IsAutomatic
@@ -1604,11 +1641,33 @@ public sealed class BipedSystem
         biped.MeleeTarget = FindLungeTarget(biped, tag, weapon);
         if (!biped.Weapon.IsNone)
         {
-            StopReloading(biped.Weapon);
+            // A reload that is more than half done goes through. One that is not is lost.
+            ref WeaponData held = ref _world.State.Weapons.Get(_world.Objects.Get(biped.Weapon).Details);
+            if (held.ReloadDone != 0 && 2 * (held.ReloadDone - tick) < Math.Max(EngineInfo.ToTicks(weapon.ReloadTime), 1))
+            {
+                FinishReload(ref held, weapon, isActor: _world.Actors.FindMind(biped.Object) is not null);
+            }
+
+            held.ReloadDone = 0;
+        }
+
+        if (biped.Object == _world.State.Player.Biped)
+        {
+            _world.Hud.NoteMelee(weapon);
         }
 
         PlayOver(ref biped, tag, AnimationAction.Melee);
         return true;
+    }
+
+    /// <summary>Puts the rounds of a finished reload in the magazine. Actors never run out, or a long fight would end with everyone standing around.</summary>
+    private static void FinishReload(ref WeaponData weapon, WeaponTag tag, bool isActor)
+    {
+        int missing = tag.Magazine - weapon.Rounds;
+        int loaded = isActor ? missing : Math.Min(missing, weapon.SpareRounds);
+        weapon.Rounds += loaded;
+        weapon.SpareRounds -= isActor ? 0 : loaded;
+        weapon.ReloadDone = 0;
     }
 
     /// <summary>

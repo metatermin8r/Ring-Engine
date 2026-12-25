@@ -12,9 +12,11 @@ namespace Engine.Core.Simulation;
 /// <param name="Encounter">The encounter it is placed by: an index into <see cref="Level.Encounters"/>, or -1.</param>
 /// <param name="Squad">Its squad: an index into the encounter's squads.</param>
 /// <param name="Member">Which of its squad it is, counting from 0. Easier difficulties place only the first few.</param>
+/// <param name="MajorDefinition">What to create if it is placed as the next rank up, or -1 if its rank has none.</param>
+/// <param name="MajorActor">Who controls it then.</param>
 public readonly record struct Placement(
     TagStruct Source, int Definition, string Name, Vector3 Position, Quaternion Rotation, int Actor = -1,
-    int Encounter = -1, int Squad = 0, int Member = 0);
+    int Encounter = -1, int Squad = 0, int Member = 0, int MajorDefinition = -1, int MajorActor = -1);
 
 /// <param name="Members">The placements of its actors, in the order of their starting locations: as many as the hardest difficulty places.</param>
 public sealed record SquadInfo(Squad Source, ImmutableArray<int> Members);
@@ -164,9 +166,13 @@ public sealed class Level
                     // Once every location has someone on it, they are used again, a step further to the side each time.
                     Quaternion facing = Angles.ToQuaternion(new Vector3(start.Facing, 0, 0));
                     Vector3 aside = Vector3.Transform(Vector3.UnitX, facing) * (StepAside * (i / squad.StartingLocations.Count));
+                    // Its rank may name the next one up, which some of the squad may be placed as.
+                    (int majorBody, int major) = ((ActorVariantTag)slot.Tag).MajorVariant.Slot is { State: TagState.Loaded, Tag: ActorVariantTag { Unit.Slot: TagSlot upgraded } } next
+                        ? (Define(upgraded), FindActor(next))
+                        : (-1, -1);
                     members.Add(placements.Count);
                     placements.Add(new Placement(
-                        start, Define(body), "", start.Position + aside, facing, FindActor(slot), encounter, number, i));
+                        start, Define(body), "", start.Position + aside, facing, FindActor(slot), encounter, number, i, majorBody, major));
                 }
             }
 

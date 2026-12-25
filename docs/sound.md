@@ -93,6 +93,10 @@ Four rules decide who gets to speak:
   `killed_enemy_` line for it: `bullet`, `energy`, `sniper`, `grenade`, `explosion`,
   `melee`, `flame`, `shotgun`, `vehicle` or `mounted_weapon`. A character with no such
   line says its plain one, so none of them has to be written.
+- **Hurting an enemy without killing them** has lines too, as in Halo: `hurt_enemy`,
+  and one for each of the same ten kinds of damage, such as `hurt_enemy_bullet`. A
+  character with no plain `hurt_enemy` line says nothing, and is not kept from saying
+  anything else. Halo's `hurt_enemy_re` and `hurt_enemy_cm` are not here.
 - **The player's warning sounds** are five that `globals` name, as Halo's player has:
   one each time their shield is hit, and one going round while it comes back, while it
   is below a quarter, while it is gone, and while their health is below a quarter.

@@ -356,6 +356,9 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("Done to what a melee with this weapon hits. With none, whoever holds it uses their own.")]
     public TagReference<DamageEffectTag> MeleeDamage { get; private set; }
 
+    [TagField("What a player who swings this weapon is shown as they do: a shake of the view, as a rule. The name is Halo's.")]
+    public TagReference<DamageResponseTag> PlayerMeleeResponse { get; private set; }
+
     [TagField("How wide the space in front of the eyes is that a melee can land in.", Unit = "°", Min = 1, Max = 170)]
     public float DamagePyramidWidth { get; private set; } = 40;
 

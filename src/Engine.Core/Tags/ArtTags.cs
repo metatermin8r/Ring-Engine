@@ -74,8 +74,11 @@ public sealed class ModelTag : Tag
     [TagField("Turns it to face the other way when it is imported. Most programs make characters facing +Z, and here forward is -Z.")]
     public bool TurnAround { get; private set; }
 
-    [TagField("Named places on it, such as the hand that holds a weapon. Importing again keeps the ones here, and adds any new ones.", MaxCount = 32)]
+    [TagField("Named places on it, such as the hand that holds a weapon. Importing again keeps the ones here, and adds any new ones.", MaxCount = MaxMarkers)]
     public TagBlock<ModelMarker> Markers { get; private set; } = TagBlock<ModelMarker>.Empty;
+
+    /// <summary>The most markers a model can have.</summary>
+    public const int MaxMarkers = 32;
 
     /// <summary>The marker on a character that a weapon is held at, unless its animation graph names another. The name is Halo's.</summary>
     public const string HandMarker = "right hand";

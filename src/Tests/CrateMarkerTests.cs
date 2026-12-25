@@ -166,7 +166,12 @@ public sealed class CrateMarkerTests : IDisposable
     }
 
     [Fact]
-    public void AnActorThatVaults_JumpsACrateWhoseMarkersWereGenerated_WhereverItCrossesIt()
+    public void AnActorThatVaults_JumpsACrateWhoseMarkersWereGenerated_WhereverItCrossesIt() => VaultTheBar(hasModel: true);
+
+    [Fact]
+    public void ACrateWithNoModel_HasTheMarkersItsShapeWouldBeGiven_WithoutAnyoneGeneratingThem() => VaultTheBar(hasModel: false);
+
+    private void VaultTheBar(bool hasModel)
     {
         _level.Write("trooper.biped", """{ "tag": "biped", "version": 1 }""");
         _level.Write("vaulter.actor", """
@@ -175,9 +180,19 @@ public sealed class CrateMarkerTests : IDisposable
         _level.Write("vaulter.actor_variant", """
             { "tag": "actor_variant", "version": 1, "actor_definition": "vaulter.actor", "unit": "trooper.biped", "flags": ["cannot_use_ranged_weapons"] }
             """);
-        AddBar();
+        if (hasModel)
+        {
+            AddBar();
+            _level.GenerateCrateMarkers();
+        }
+        else
+        {
+            _level.Write("bar.crate", """{ "tag": "crate", "version": 1, "size": [0.6, 0.8, 6], "mass": 90000 }""");
+            _level.AddFloor();
+            _level.Place("crates", "bar.crate", new Vector3(0, 0.4f, 0), "bar");
+        }
+
         _level.Place("actors", "vaulter.actor_variant", new Vector3(-6, 0.97f, 1.9f), "walker");
-        _level.GenerateCrateMarkers();
         Assert.Empty(_level.GeneratePathfinding());
         World world = _level.Start();
         for (int i = 0; i < 20; i++)

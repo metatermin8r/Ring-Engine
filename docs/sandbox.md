@@ -316,7 +316,10 @@ hand if the biped has its own.
   looking. A biped flagged `not_instantly_killed_by_melee` is only hurt.
 - It lands on no part in particular, like an explosion, so it is never a headshot.
 - While the hands are busy nothing else can be done with them: no firing, reloading,
-  throwing, swapping or picking up. Starting one stops a reload.
+  throwing, swapping or picking up. Starting one ends a reload: one more than half done
+  goes through, and one that is not is lost.
+- A weapon's `player_melee_response`, Halo's name, is a damage response shown to a
+  player who swings it: a shake of the view, as a rule. Actors swinging show nothing.
 
 [Actors](actors.md) melee too, with the same blow, and some leap into it.
 
@@ -390,7 +393,11 @@ not ground, and nothing lands on it.
   `falling_damage`. The shield takes it first.
 - **Falling too far:** anyone falling as fast as a fall from `maximum_falling_distance`
   takes `distance_damage` every tick, and dies in the air.
-- A biped flagged `immune_to_falling_damage` takes neither.
+- A biped flagged `immune_to_falling_damage` takes neither. A script can do the same
+  to one biped with `(unit_falling_damage_disable <biped> true)`, which is Halo 3's.
+- A fall within five seconds of being hurt by someone is their doing, as in Halo: they
+  get the kill, and a player who does it to a friend has [betrayed](actors.md) them.
+  Any other fall is nobody's. The five seconds are ours.
 
 The heights become speeds when the level loads, from its gravity. The game's own
 `globals` starts to hurt from 6 m, does all it can from 14 m, and kills from 40 m.
@@ -419,12 +426,14 @@ itself, as in Halo.
 | `friend_damage` and the same three | The same for actors on the player's side |
 | `rate_of_fire` | How often an enemy taps the trigger |
 | `projectile_error` | How far its shots stray |
+| `burst_error` | How far to one side of its target each burst starts. Halo names the row and does not say what it scales, so this is our reading |
 | `new_target_delay` | How long it waits before its first burst at someone new |
 | `burst_separation` | How long it waits between bursts |
 | `target_tracking`, `target_leading` | Added to how closely its bursts follow someone who moves, and how well it aims ahead |
 | `melee_delay_base`, `melee_delay_scale` | How long it waits between one try at a [melee](actors.md) and the next: its own tag's time, times the scale, plus the base in seconds |
 | `grenade_chance_scale` | Its chance of throwing a grenade |
 | `grenade_timer_scale` | How long an encounter waits after one of its actors throws |
+| `major_upgrade`, `major_upgrade1`, `major_upgrade2` | The chance that an actor is placed as [the next rank up](encounters.md): for a squad's usual share, for one set to few, and for one set to many |
 | `forgiveness_time` | How long friends take to [forgive](actors.md) a player, for each friend killed, in seconds |
 
 Each is written with the difficulty in front, such as `hard_rate_of_fire`. A row is

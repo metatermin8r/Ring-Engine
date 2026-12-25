@@ -103,7 +103,8 @@ until its enemy is within its leap range, then leaves the ground at its leap vel
 aimed at where the enemy is now. It swings as it comes within reach, and a blow thrown
 after half a second in the air is the hardest there is. If it comes down short it runs
 the rest of the way. It leaps at most once each time it sets off, and a flyer never
-does. There is no clip for it yet: it is seen as falling.
+does. If its character has a `leap` [clip](animation.md) for the weapon it holds, that
+is laid over as it leaves the ground. With none it is seen as falling.
 
 **Crouching.** An actor crouches to be a smaller target when its `defensive_crouch_type`
 says: `danger` for a few seconds after it is hurt, `low_shields` while its shield is
@@ -254,7 +255,12 @@ to kill a player who stands still, and 12 to 17 against one who keeps moving.
 sizes of crate it ignores, knocks aside and jumps onto. With `vault_crouch` it jumps
 over crates that are marked for it, and with `mount_crouch`, `hoist_crouch` and
 `hoist_stand` it gets up onto them when it is stuck. With `knock_obstacle` it shoves a
-crate over, and with `destroy_obstacle` it strikes one until it is gone. An actor too big for the level's walkable area keeps
+crate over, and with `destroy_obstacle` it strikes one until it is gone. With
+`knock_onto_target` it shoves a loose crate at an enemy it can see, when one is at arm's
+length on the line between them and the enemy is within 8 m: the crate goes as hard as
+the actor's weight makes it, hurts whoever it hits as any thrown crate does, and the
+actor waits two seconds before doing it again. Halo 2's design names this and says no
+more, so the rule is ours. An actor too big for the level's walkable area keeps
 out of gaps it does not fit, and only picks firing positions it has a way to. See
 [big characters](navigation.md#big-characters) and [vaulting](navigation.md#vaulting).
 

@@ -357,8 +357,9 @@ how high it can jump.
   were placed in Lifeworker, and leaves every other marker alone.
 - A model whose source file has markers of these kinds is left alone: its artist has
   spoken, as in Halo 2.
-- A crate with no model has nowhere to keep markers, and a crate that is not a box has
-  no flat top. It says so for each.
+- A crate with no model has nowhere to keep markers, so it is given the ones for its
+  shape each time a level starts, and nobody has to generate them. To choose them by
+  hand, give the crate a model. A crate that is not a box has no flat top, and gets none.
 
 This is ours. In Halo 2 an artist places every one of these by hand. The crate that
 comes with the game has the markers this gives it.

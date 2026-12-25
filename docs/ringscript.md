@@ -147,6 +147,10 @@ checkpoint.
 | `(activate_nav_point_flag default (list_get (players) 0) door 1)` | Shows that player a marker on a cutscene flag, 1 m above it |
 | `(activate_nav_point_object default (list_get (players) 0) crate 1)` | The same on an object. It goes when the object does |
 | `(deactivate_nav_point_flag (list_get (players) 0) door)`, `deactivate_nav_point_object` | Takes a marker off |
+| `(activate_team_nav_point_flag default player door 1)`, `activate_team_nav_point_object`, `deactivate_team_nav_point_flag`, `deactivate_team_nav_point_object` | The same for a side. Only the player's side has anyone to show a marker to, so one for any other side does nothing |
+| `(hud_set_timer_position 40 30 bottom_left)` | Puts the timer that far across and down from a corner: `top_left`, `top_right`, `bottom_left`, `bottom_right` or `center` |
+| `(enable_hud_help_flash true)`, `(hud_help_flash_restart)` | Sets the help text flashing, half a second lit and half dark, or stops it. Restarting begins again from lit |
+| `(hud_clear_messages)` | Takes away what is only shown for a while, which is the objective |
 
 **Messages** are named lines of text that belong to the level. Write them in a file
 beside the script with the same name, ending in `.messages`, one to a line:
@@ -179,6 +183,8 @@ which is how a level teaches them:
 | `(player_action_test_reset)` | Clears them all |
 
 Looking is measured from where the player was looking when the tests were last cleared.
+
+Halo's tests for accept, back and zoom are not here: the game has no such buttons yet.
 
 ```
 (script startup lesson

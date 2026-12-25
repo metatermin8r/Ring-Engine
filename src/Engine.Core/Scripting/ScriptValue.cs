@@ -50,6 +50,8 @@ public enum ScriptType
     Recording,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
+    /// <summary>A corner of the screen: top_left, top_right, bottom_left, bottom_right or center, written as a bare word. Halo's hud_corner.</summary>
+    HudCorner,
 }
 
 /// <summary>

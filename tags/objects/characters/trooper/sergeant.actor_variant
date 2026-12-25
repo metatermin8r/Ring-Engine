@@ -2,6 +2,7 @@
   "tag": "actor_variant",
   "version": 1,
   "actor_definition": "objects/characters/trooper/sergeant.actor",
+  "major_variant": null,
   "unit": "objects/characters/trooper/sergeant.biped",
   "flags": [],
   "weapon": null,

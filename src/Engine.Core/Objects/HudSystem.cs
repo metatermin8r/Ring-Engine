@@ -99,6 +99,19 @@ public struct HudData
     public int ResponseTick;
     public int ResponseIsShielded;
 
+    /// <summary>
+    /// Where a script has put the timer: how far across and down from a corner, and 1 if
+    /// it has put it anywhere. Otherwise it is drawn where it always was.
+    /// </summary>
+    public int TimerX;
+    public int TimerY;
+    public HudCorner TimerCorner;
+    public int HasTimerPlace;
+
+    /// <summary>1 while a script has the help text flashing, and the tick the flashing started from.</summary>
+    public int IsHelpFlashing;
+    public int HelpFlashStart;
+
     public const int GetOut = -1;
     public const int TurnOver = -2;
 }
@@ -111,6 +124,16 @@ public enum HurtEdge
     Back,
     Left,
     Right,
+}
+
+/// <summary>Where on the screen something is measured from. The names are Halo's.</summary>
+public enum HudCorner
+{
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+    Center,
 }
 
 public struct NavpointData
@@ -243,6 +266,14 @@ public sealed class HudSystem
         DamageResponseTag? tag = isFriendly && globals.FriendlyFireDamageResponse.Tag is DamageResponseTag friendly
             ? friendly
             : hit.Effect?.DamageResponse.Tag ?? globals.DefaultDamageResponse.Tag;
+        Show(tag, isShielded);
+    }
+
+    /// <summary>Notes what the player is shown for swinging a weapon, if its tag names anything: Halo's player melee response.</summary>
+    internal void NoteMelee(WeaponTag weapon) => Show(weapon.PlayerMeleeResponse.Tag, isShielded: false);
+
+    private void Show(DamageResponseTag? tag, bool isShielded)
+    {
         int index = _world.Level.FindDamageResponse(tag);
         if (index < 0 || tag!.Find(isShielded) is not { Duration: > 0 } next)
         {
@@ -263,6 +294,17 @@ public sealed class HudSystem
 
     /// <summary>The help text to show now, or null.</summary>
     public string? HelpText => Data.IsHelpShown != 0 ? FindText(Data.HelpText) : null;
+
+    /// <summary>How long the help text is lit, and then dark, while it flashes.</summary>
+    private const float SecondsPerFlash = 0.5f;
+
+    /// <summary>False in the dark half of each flash, while a script has the help text flashing.</summary>
+    public bool IsHelpLit =>
+        Data.IsHelpFlashing == 0 || (_world.Tick - Data.HelpFlashStart) / EngineInfo.ToTicks(SecondsPerFlash) % 2 == 0;
+
+    /// <summary>Where a script has put the timer, measured from a corner of the screen, or null for where it usually is.</summary>
+    public (int X, int Y, HudCorner Corner)? TimerPlace =>
+        Data.HasTimerPlace != 0 ? (Data.TimerX, Data.TimerY, Data.TimerCorner) : null;
 
     /// <summary>The objective, or null if none has been set. It is shown for a while from <see cref="ObjectiveStart"/>.</summary>
     public string? Objective => FindText(Data.Objective);
@@ -369,6 +411,17 @@ public sealed class HudSystem
     internal void SetHelpText(int message) => Data.HelpText = message + 1;
 
     internal void ShowHelpText(bool isShown) => Data.IsHelpShown = isShown ? 1 : 0;
+
+    internal void FlashHelpText(bool isOn) => (Data.IsHelpFlashing, Data.HelpFlashStart) = (isOn ? 1 : 0, _world.Tick);
+
+    /// <summary>Starts the flashing again from lit, if it is flashing.</summary>
+    internal void RestartHelpFlash() => Data.HelpFlashStart = _world.Tick;
+
+    internal void SetTimerPlace(int x, int y, HudCorner corner) =>
+        (Data.TimerX, Data.TimerY, Data.TimerCorner, Data.HasTimerPlace) = (x, y, corner, 1);
+
+    /// <summary>Takes away what is only shown for a while: the objective. What shows the state of things stays.</summary>
+    internal void ClearMessages() => (Data.Objective, Data.ObjectiveStart) = (0, 0);
 
     internal void SetObjective(int message) => (Data.Objective, Data.ObjectiveStart) = (message + 1, _world.Tick);
 

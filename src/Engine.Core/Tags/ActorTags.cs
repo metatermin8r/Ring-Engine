@@ -85,6 +85,12 @@ public enum ActorFlags
     /// something over to create cover.
     /// </summary>
     KnockToMakeCover = 1 << 17,
+
+    /// <summary>
+    /// With a loose crate at arm's length between it and an enemy it can see, it shoves the crate at them. Halo 2's
+    /// design calls this knocking an object onto a target.
+    /// </summary>
+    KnockOntoTarget = 1 << 18,
 }
 
 [Flags]
@@ -327,6 +333,9 @@ public sealed class ActorVariantTag : Tag
 {
     [TagField("How it thinks.")]
     public TagReference<ActorTag> ActorDefinition { get; private set; }
+
+    [TagField("The next rank up. A squad may place some of its actors as this instead, by its own setting and the difficulty. The name is Halo's.")]
+    public TagReference<ActorVariantTag> MajorVariant { get; private set; }
 
     [TagField("Its body, with the weapons and health that come with it.")]
     public TagReference<BipedTag> Unit { get; private set; }

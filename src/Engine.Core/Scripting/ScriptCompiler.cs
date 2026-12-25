@@ -412,6 +412,7 @@ public sealed class ScriptCompiler
         ScriptType.CutsceneTitle => PlaceName(syntax, _titleNames, type, "cutscene title"),
         ScriptType.Conversation => PlaceName(syntax, _conversationNames, type, "conversation"),
         ScriptType.DeviceGroup => PlaceName(syntax, _deviceGroupNames, type, "device group"),
+        ScriptType.HudCorner => CornerName(syntax),
         ScriptType.Recording => PlaceName(syntax, _recordingNames, type, "recording"),
 
         // The empty list needs no list, so it is written straight in.
@@ -432,6 +433,17 @@ public sealed class ScriptCompiler
             && syntax.Text == team.ToString().ToLowerInvariant()
             ? Literal(new ScriptValue((int)team, ScriptType.Team), syntax.Line)
             : throw new ScriptErrorException(syntax.Line, "Expected a side: player, ally, enemy, outsider or guardian.");
+
+    /// <summary>A corner is only a corner where one is expected, like a side.</summary>
+    private int CornerName(Syntax syntax) => (syntax.Kind == SyntaxKind.Symbol ? syntax.Text : "") switch
+    {
+        "top_left" => Literal(new ScriptValue((int)Objects.HudCorner.TopLeft, ScriptType.HudCorner), syntax.Line),
+        "top_right" => Literal(new ScriptValue((int)Objects.HudCorner.TopRight, ScriptType.HudCorner), syntax.Line),
+        "bottom_left" => Literal(new ScriptValue((int)Objects.HudCorner.BottomLeft, ScriptType.HudCorner), syntax.Line),
+        "bottom_right" => Literal(new ScriptValue((int)Objects.HudCorner.BottomRight, ScriptType.HudCorner), syntax.Line),
+        "center" => Literal(new ScriptValue((int)Objects.HudCorner.Center, ScriptType.HudCorner), syntax.Line),
+        _ => throw new ScriptErrorException(syntax.Line, "Expected a corner of the screen: top_left, top_right, bottom_left, bottom_right or center."),
+    };
 
     private static bool IsNone(Syntax syntax) => syntax is { Kind: SyntaxKind.Symbol, Text: "none" };
 
@@ -825,6 +837,7 @@ public sealed class ScriptCompiler
         ScriptType.CutsceneTitle => "a cutscene title",
         ScriptType.Conversation => "a conversation",
         ScriptType.DeviceGroup => "a device group",
+        ScriptType.HudCorner => "a corner of the screen",
         ScriptType.Recording => "a recording",
         ScriptType.LoopingSound => "a looping sound",
         _ => $"a {type.ToString().ToLowerInvariant()}",

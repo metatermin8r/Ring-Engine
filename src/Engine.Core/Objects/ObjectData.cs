@@ -107,6 +107,14 @@ public struct BipedData
     /// <summary>The last tick it lost any shield or health.</summary>
     public int LastHurt;
 
+    /// <summary>
+    /// Whoever last hurt it, the side they were on, and the tick they did, or none and 0. A fall soon after is
+    /// theirs, as in Halo.
+    /// </summary>
+    public DatumHandle LastAttacker;
+    public Team LastAttackerTeam;
+    public int LastAttack;
+
     /// <summary>The last tick a hit held up its shield's return.</summary>
     public int LastShieldHit;
 
@@ -235,6 +243,9 @@ public enum BipedOrders
 
     /// <summary>It can be hurt, but only a script can kill it.</summary>
     CannotDie = 1 << 3,
+
+    /// <summary>However far it falls, landing does it no harm. The same as its tag's flag, but set by a script.</summary>
+    NoFallingDamage = 1 << 4,
 }
 
 /// <summary>How a clip that a script started is played.</summary>

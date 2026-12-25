@@ -388,6 +388,18 @@ public sealed class GlobalsTag : Tag
     [TagField("The same on impossible.", Min = 0, Max = Most)]
     public float ImpossibleProjectileError { get; private set; } = 1;
 
+    [TagField("How far to one side of its target an enemy actor's burst starts is multiplied by this on easy. The name is Halo's, which does not say what it scales: this is our reading.", Min = 0, Max = Most)]
+    public float EasyBurstError { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalBurstError { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardBurstError { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleBurstError { get; private set; } = 1;
+
     [TagField("How long an enemy actor waits before its first burst at someone new is multiplied by this on easy.", Min = 0, Max = Most)]
     public float EasyNewTargetDelay { get; private set; } = 1;
 
@@ -483,6 +495,42 @@ public sealed class GlobalsTag : Tag
 
     [TagField("The same on impossible.", Min = 0, Max = Most)]
     public float ImpossibleGrenadeTimerScale { get; private set; } = 1;
+
+    [TagField("The chance that an actor is placed as the next rank up, where its rank has one: a squad's usual share, on easy. The names of these twelve are Halo's.", Min = 0, Max = 1)]
+    public float EasyMajorUpgrade { get; private set; }
+
+    [TagField("The same on normal.", Min = 0, Max = 1)]
+    public float NormalMajorUpgrade { get; private set; }
+
+    [TagField("The same on hard.", Min = 0, Max = 1)]
+    public float HardMajorUpgrade { get; private set; }
+
+    [TagField("The same on impossible.", Min = 0, Max = 1)]
+    public float ImpossibleMajorUpgrade { get; private set; }
+
+    [TagField("The chance that an actor is placed as the next rank up, where its rank has one: the share of a squad set to few, on easy. The names of these twelve are Halo's.", Min = 0, Max = 1)]
+    public float EasyMajorUpgrade1 { get; private set; }
+
+    [TagField("The same on normal.", Min = 0, Max = 1)]
+    public float NormalMajorUpgrade1 { get; private set; }
+
+    [TagField("The same on hard.", Min = 0, Max = 1)]
+    public float HardMajorUpgrade1 { get; private set; }
+
+    [TagField("The same on impossible.", Min = 0, Max = 1)]
+    public float ImpossibleMajorUpgrade1 { get; private set; }
+
+    [TagField("The chance that an actor is placed as the next rank up, where its rank has one: the share of a squad set to many, on easy. The names of these twelve are Halo's.", Min = 0, Max = 1)]
+    public float EasyMajorUpgrade2 { get; private set; }
+
+    [TagField("The same on normal.", Min = 0, Max = 1)]
+    public float NormalMajorUpgrade2 { get; private set; }
+
+    [TagField("The same on hard.", Min = 0, Max = 1)]
+    public float HardMajorUpgrade2 { get; private set; }
+
+    [TagField("The same on impossible.", Min = 0, Max = 1)]
+    public float ImpossibleMajorUpgrade2 { get; private set; }
 
     [TagField("How long friends take to forgive a player for each friend that player has killed, on easy.", Unit = "s", Min = 0, Max = 3600)]
     public float EasyForgivenessTime { get; private set; } = 40;
@@ -633,6 +681,9 @@ public sealed class GlobalsTag : Tag
     public float FindNewTargetDelay(Difficulty difficulty) =>
         Pick(difficulty, EasyNewTargetDelay, NormalNewTargetDelay, HardNewTargetDelay, ImpossibleNewTargetDelay);
 
+    public float FindBurstError(Difficulty difficulty) =>
+        Pick(difficulty, EasyBurstError, NormalBurstError, HardBurstError, ImpossibleBurstError);
+
     public float FindBurstSeparation(Difficulty difficulty) =>
         Pick(difficulty, EasyBurstSeparation, NormalBurstSeparation, HardBurstSeparation, ImpossibleBurstSeparation);
 
@@ -649,6 +700,16 @@ public sealed class GlobalsTag : Tag
 
     public float FindGrenadeChanceScale(Difficulty difficulty) =>
         Pick(difficulty, EasyGrenadeChanceScale, NormalGrenadeChanceScale, HardGrenadeChanceScale, ImpossibleGrenadeChanceScale);
+
+    /// <summary>The chance that an actor of a squad is placed as the next rank up.</summary>
+    public float FindMajorUpgrade(Difficulty difficulty, MajorUpgrade setting) => setting switch
+    {
+        MajorUpgrade.None => 0,
+        MajorUpgrade.All => 1,
+        MajorUpgrade.Few => Pick(difficulty, EasyMajorUpgrade1, NormalMajorUpgrade1, HardMajorUpgrade1, ImpossibleMajorUpgrade1),
+        MajorUpgrade.Many => Pick(difficulty, EasyMajorUpgrade2, NormalMajorUpgrade2, HardMajorUpgrade2, ImpossibleMajorUpgrade2),
+        _ => Pick(difficulty, EasyMajorUpgrade, NormalMajorUpgrade, HardMajorUpgrade, ImpossibleMajorUpgrade),
+    };
 
     public float FindGrenadeTimerScale(Difficulty difficulty) =>
         Pick(difficulty, EasyGrenadeTimerScale, NormalGrenadeTimerScale, HardGrenadeTimerScale, ImpossibleGrenadeTimerScale);

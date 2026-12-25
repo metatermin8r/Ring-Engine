@@ -153,6 +153,13 @@ internal static class AllyVerbs
                 context.World.Bipeds.SetOrder(context.GetObject(arguments[0]), BipedOrders.CannotDie, arguments[1].AsBoolean);
                 return ScriptValue.Void;
             }),
+        new("unit_falling_damage_disable", ScriptType.Void, [ScriptType.Object, ScriptType.Boolean],
+            "Stops falls hurting a biped, or lets them again. From Halo 3.",
+            (context, arguments) =>
+            {
+                context.World.Bipeds.SetOrder(context.GetObject(arguments[0]), BipedOrders.NoFallingDamage, arguments[1].AsBoolean);
+                return ScriptValue.Void;
+            }),
         new("ai_cannot_die", ScriptType.Void, [ScriptType.Ai, ScriptType.Boolean],
             "The same for the actors of an encounter or squad who are there now. From Halo 2.",
             (context, arguments) =>

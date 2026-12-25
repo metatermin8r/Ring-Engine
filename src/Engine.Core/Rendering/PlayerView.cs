@@ -611,8 +611,19 @@ public sealed class PlayerView(WorldClock clock)
         if (hud.IsTimerShown)
         {
             int timer = (hud.TimerTicks + EngineInfo.TicksPerSecond - 1) / EngineInfo.TicksPerSecond;
+            // Where a script has put it, measured in from a corner as in Halo, or the top right as usual.
+            (Vector2 place, int side) = hud.TimerPlace is var (x, y, from)
+                ? from switch
+                {
+                    HudCorner.TopLeft => (new Vector2(Ui.Size(x), Ui.Size(y)), -1),
+                    HudCorner.TopRight => (new Vector2(size.X - Ui.Size(x), Ui.Size(y)), 1),
+                    HudCorner.BottomLeft => (new Vector2(Ui.Size(x), size.Y - Ui.Size(y)), -1),
+                    HudCorner.BottomRight => (new Vector2(size.X - Ui.Size(x), size.Y - Ui.Size(y)), 1),
+                    _ => (size / 2 + new Vector2(Ui.Size(x), Ui.Size(y)), 0),
+                }
+                : (new Vector2(size.X - Ui.Size(24), Ui.Size(18)), 1);
             Write(lines, string.Create(CultureInfo.InvariantCulture, $"{timer / 60}:{timer % 60:00}"),
-                position + new Vector2(size.X - Ui.Size(24), Ui.Size(18)), 1, hud.IsTimerLow ? 0xFF4040FF : White, 1.6f);
+                position + place, side, hud.IsTimerLow ? 0xFF4040FF : White, 1.6f);
         }
 
         // What the pick-up button would do, worked out by the level itself so that the two always agree.
@@ -958,7 +969,7 @@ public sealed class PlayerView(WorldClock clock)
             Write(lines, objective, left + Ui.Size(0, 26), -1, Fade(0xFF80E0FF, SecondsOfObjective - sinceObjective), 1.3f);
         }
 
-        if (hud.HelpText is string help)
+        if (hud.HelpText is string help && hud.IsHelpLit)
         {
             Write(lines, help, position + new Vector2(size.X / 2, size.Y * 0.72f), 0, White, 1.2f);
         }

@@ -137,6 +137,59 @@ internal sealed class Combat
         return true;
     }
 
+    /// <summary>How near a crate has to be to be shoved at someone, how near they have to be, and how long before the next shove.</summary>
+    private const float ShoveReach = 1.2f;
+    private const float ShoveRange = 8;
+    private const float SecondsBetweenShoves = 2;
+
+    /// <summary>How fast a shove would send something as heavy as whoever gives it, and how fast upwards as well.</summary>
+    private const float ShoveSpeed = 6;
+    private const float ShoveLift = 1.5f;
+
+    /// <summary>
+    /// Shoves a loose crate at an enemy an actor can see, if there is one at arm's
+    /// length on the line between them and the actor does that. A crate that hits
+    /// someone hard enough hurts them, as any crate does. It is as hard as the actor's
+    /// own weight makes it, so one too heavy goes nowhere. This is ours: Halo 2's
+    /// design names knocking an object onto a target and says no more.
+    /// </summary>
+    internal void KnockOntoTarget(ref ActorData actor, in BipedData biped, BipedTag body, ActorTag tag, Vector3 enemy)
+    {
+        if ((tag.Flags & ActorFlags.KnockOntoTarget) == 0 || _world.Tick < actor.NextMelee || biped.IsSeated || biped.IsOnGround == 0)
+        {
+            return;
+        }
+
+        Vector3 middle = _world.Objects.Get(biped.Object).Position;
+        Vector3 to = enemy - middle;
+        to.Y = 0;
+        float distance = to.Length();
+        if (distance < ShoveReach || distance > ShoveRange)
+        {
+            return;
+        }
+
+        to /= distance;
+        foreach (DatumHandle handle in _world.Objects)
+        {
+            ObjectData crate = _world.Objects.Get(handle);
+            Vector3 toCrate = crate.Position - middle;
+            float height = toCrate.Y;
+            toCrate.Y = 0;
+            float along = Vector3.Dot(toCrate, to);
+            if (crate.Type != ObjectType.Crate || along <= 0 || toCrate.Length() > ShoveReach + body.Radius || along < toCrate.Length() * 0.8f
+                || MathF.Abs(height) > body.Size.Y / 2 || _world.Objects.GetDefinition(handle) is not CrateTag { AiSize: not AiSize.Immobile })
+            {
+                continue;
+            }
+
+            _world.Physics.Push(handle, (to * ShoveSpeed + new Vector3(0, ShoveLift, 0)) * body.Mass, crate.Position);
+            _world.Bipeds.PlayOver(biped.Object, AnimationAction.Knock);
+            actor.NextMelee = _world.Tick + EngineInfo.ToTicks(SecondsBetweenShoves);
+            return;
+        }
+    }
+
     /// <summary>Holds the trigger down, or taps it if that is how this weapon or this actor fires.</summary>
     private void PullTrigger(ref AttackData attack, ref BipedData biped, WeaponTag weapon, float rate)
     {
@@ -157,7 +210,7 @@ internal sealed class Combat
         ref SimulationRandom random = ref _world.State.Random;
         float side = random.NextUnit() < 0.5f ? -1 : 1;
         float angle = (random.NextUnit() * 2 - 1) * variant.BurstOriginAngle * RadiansPerDegree;
-        attack.Origin = new Vector2(MathF.Cos(angle) * side, MathF.Sin(angle)) * variant.BurstOriginRadius;
+        attack.Origin = new Vector2(MathF.Cos(angle) * side, MathF.Sin(angle)) * (variant.BurstOriginRadius * hardness.BurstError);
 
         // Straight back to the target, unless that would be steeper than it is allowed to go.
         float steepest = variant.BurstReturnAngle * RadiansPerDegree;
@@ -180,7 +233,7 @@ internal sealed class Combat
     /// </summary>
     private readonly record struct Hardness(
         float RateOfFire, float ProjectileError, float NewTargetDelay, float BurstSeparation, float TargetTracking,
-        float TargetLeading, float GrenadeChance, float GrenadeTimer);
+        float TargetLeading, float GrenadeChance, float GrenadeTimer, float BurstError = 1);
 
     private Hardness FindHardness(in BipedData biped)
     {
@@ -194,7 +247,7 @@ internal sealed class Combat
         return new Hardness(
             globals.FindRateOfFire(difficulty), globals.FindProjectileError(difficulty), globals.FindNewTargetDelay(difficulty),
             globals.FindBurstSeparation(difficulty), globals.FindTargetTracking(difficulty), globals.FindTargetLeading(difficulty),
-            globals.FindGrenadeChanceScale(difficulty), globals.FindGrenadeTimerScale(difficulty));
+            globals.FindGrenadeChanceScale(difficulty), globals.FindGrenadeTimerScale(difficulty), globals.FindBurstError(difficulty));
     }
 
     /// <summary>Where a burst is pointing now.</summary>
@@ -566,6 +619,7 @@ internal sealed class Combat
             Vector3 along = new Vector3(enemy.X - place.X, 0, enemy.Z - place.Z) / across;
             _world.Navigation.Halt(biped.Object);
             _world.Bipeds.Launch(biped.Object, along * tag.MeleeLeapVelocity + new Vector3(0, Math.Max(up, 0), 0));
+            _world.Bipeds.PlayOver(biped.Object, AnimationAction.Leap);
             actor.MeleeLeap = MeleeLeap.InAir;
             return true;
         }

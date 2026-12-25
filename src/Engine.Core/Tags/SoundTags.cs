@@ -213,6 +213,19 @@ public enum DialogueSlot
     KilledEnemyShotgun,
     KilledEnemyVehicle,
     KilledEnemyMountedWeapon,
+
+    /// <summary>On hurting an enemy without killing them. Halo's name, as the ones after it are, each for one kind of damage.</summary>
+    HurtEnemy,
+    HurtEnemyBullet,
+    HurtEnemyEnergy,
+    HurtEnemySniper,
+    HurtEnemyGrenade,
+    HurtEnemyExplosion,
+    HurtEnemyMelee,
+    HurtEnemyFlame,
+    HurtEnemyShotgun,
+    HurtEnemyVehicle,
+    HurtEnemyMountedWeapon,
 }
 
 /// <summary>What a character says in each situation. A biped names the one it speaks with.</summary>
@@ -345,6 +358,39 @@ public sealed class DialogueTag : Tag
     [TagField("With a vehicle's gun.")]
     public TagReference<SoundTag> KilledEnemyMountedWeapon { get; private set; }
 
+    [TagField("On hurting an enemy without killing them. The ones after this are said instead for one kind of damage, if the character has one for it.")]
+    public TagReference<SoundTag> HurtEnemy { get; private set; }
+
+    [TagField("With a bullet.")]
+    public TagReference<SoundTag> HurtEnemyBullet { get; private set; }
+
+    [TagField("With an energy weapon.")]
+    public TagReference<SoundTag> HurtEnemyEnergy { get; private set; }
+
+    [TagField("With a sniper's shot.")]
+    public TagReference<SoundTag> HurtEnemySniper { get; private set; }
+
+    [TagField("With a grenade.")]
+    public TagReference<SoundTag> HurtEnemyGrenade { get; private set; }
+
+    [TagField("With an explosion of another kind.")]
+    public TagReference<SoundTag> HurtEnemyExplosion { get; private set; }
+
+    [TagField("With a blow.")]
+    public TagReference<SoundTag> HurtEnemyMelee { get; private set; }
+
+    [TagField("With fire.")]
+    public TagReference<SoundTag> HurtEnemyFlame { get; private set; }
+
+    [TagField("With a shotgun.")]
+    public TagReference<SoundTag> HurtEnemyShotgun { get; private set; }
+
+    [TagField("By running into them.")]
+    public TagReference<SoundTag> HurtEnemyVehicle { get; private set; }
+
+    [TagField("With a vehicle's gun.")]
+    public TagReference<SoundTag> HurtEnemyMountedWeapon { get; private set; }
+
     /// <summary>The sound for a situation, or null if it has no line for it.</summary>
     public SoundTag? Find(DialogueSlot slot) => slot switch
     {
@@ -390,6 +436,17 @@ public sealed class DialogueTag : Tag
         DialogueSlot.KilledEnemyShotgun => KilledEnemyShotgun.Tag,
         DialogueSlot.KilledEnemyVehicle => KilledEnemyVehicle.Tag,
         DialogueSlot.KilledEnemyMountedWeapon => KilledEnemyMountedWeapon.Tag,
+        DialogueSlot.HurtEnemy => HurtEnemy.Tag,
+        DialogueSlot.HurtEnemyBullet => HurtEnemyBullet.Tag,
+        DialogueSlot.HurtEnemyEnergy => HurtEnemyEnergy.Tag,
+        DialogueSlot.HurtEnemySniper => HurtEnemySniper.Tag,
+        DialogueSlot.HurtEnemyGrenade => HurtEnemyGrenade.Tag,
+        DialogueSlot.HurtEnemyExplosion => HurtEnemyExplosion.Tag,
+        DialogueSlot.HurtEnemyMelee => HurtEnemyMelee.Tag,
+        DialogueSlot.HurtEnemyFlame => HurtEnemyFlame.Tag,
+        DialogueSlot.HurtEnemyShotgun => HurtEnemyShotgun.Tag,
+        DialogueSlot.HurtEnemyVehicle => HurtEnemyVehicle.Tag,
+        DialogueSlot.HurtEnemyMountedWeapon => HurtEnemyMountedWeapon.Tag,
         _ => null,
     };
 }
