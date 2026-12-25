@@ -70,10 +70,13 @@ public class BuilderWindow : EditorWindow
             return;
         }
 
-        GraphicsDevice.Viewport = new Viewport(area);
-        GraphicsDevice.Clear(LevelRenderer.SkyColor);
+        // Shadows first: getting them ready wipes the whole window, so what was behind the panels is put back.
         PlayerView? player = Interface.Player;
         Matrix view = player?.FindViewMatrix() ?? Interface.Camera.View;
+        _renderer!.Prepare(clock, view, player);
+        GraphicsDevice.Clear(Background);
+        GraphicsDevice.Viewport = new Viewport(area);
+        GraphicsDevice.Clear(LevelRenderer.SkyColor);
         Matrix projection = FlyCamera.GetProjection(size.X / size.Y, player?.FieldOfView ?? FlyCamera.FieldOfView);
 
         // What is said is heard from wherever the level is being looked at from.

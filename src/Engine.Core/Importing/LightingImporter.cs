@@ -86,7 +86,8 @@ public sealed partial class Importer
         foreach (SceneryPlacement placement in scenario.Scenery)
         {
             if ((uint)placement.Palette >= (uint)scenario.SceneryPalette.Count
-                || scenario.SceneryPalette[placement.Palette].Scenery is not { Slot.State: TagState.Loaded, Tag: SceneryTag scenery })
+                || scenario.SceneryPalette[placement.Palette].Scenery is not { Slot.State: TagState.Loaded, Tag: SceneryTag scenery }
+                || (scenery.Flags & SceneryFlags.NoShadow) != 0)
             {
                 continue;
             }

@@ -158,6 +158,46 @@ internal sealed class TriangleTree
         return light;
     }
 
+    /// <summary>Adds every triangle that might reach into a box: those whose own boxes do. Counted as they were given.</summary>
+    public void FindInBox(Vector3 low, Vector3 high, List<int> found)
+    {
+        if (_tree.Length == 0)
+        {
+            return;
+        }
+
+        Span<int> stack = stackalloc int[64];
+        int depth = 0;
+        stack[depth++] = 0;
+        while (depth > 0)
+        {
+            ref readonly Node node = ref _tree[stack[--depth]];
+            if (node.Low.X > high.X || node.Low.Y > high.Y || node.Low.Z > high.Z
+                || node.High.X < low.X || node.High.Y < low.Y || node.High.Z < low.Z)
+            {
+                continue;
+            }
+
+            if (node.Count == 0)
+            {
+                stack[depth++] = node.Left;
+                stack[depth++] = node.Right;
+                continue;
+            }
+
+            for (int i = node.First; i < node.First + node.Count; i++)
+            {
+                (Vector3 a, Vector3 b, Vector3 c) = (_corner[i], _corner[i] + _edge1[i], _corner[i] + _edge2[i]);
+                Vector3 least = Vector3.Min(a, Vector3.Min(b, c));
+                Vector3 most = Vector3.Max(a, Vector3.Max(b, c));
+                if (least.X <= high.X && least.Y <= high.Y && least.Z <= high.Z && most.X >= low.X && most.Y >= low.Y && most.Z >= low.Z)
+                {
+                    found.Add(_original[i]);
+                }
+            }
+        }
+    }
+
     /// <summary>The first solid triangle along a line. Ones that let light through are not counted.</summary>
     /// <param name="direction">One meter long.</param>
     public bool TryFindFirst(Vector3 from, Vector3 direction, float distance, out TreeHit hit)

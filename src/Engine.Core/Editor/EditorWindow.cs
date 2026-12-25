@@ -20,6 +20,9 @@ public abstract class EditorWindow : Game
     /// <summary>Runs before the first window exists, which is the only time Windows can be told about scaling.</summary>
     static EditorWindow() => Display.HandleScaling();
 
+    /// <summary>What shows behind the panels, where nothing else is drawn.</summary>
+    protected static readonly Color Background = new(24, 24, 27);
+
     protected EditorWindow(string title)
     {
         // The window is 1280 by 800 on a display at 100%, and looks the same size on any other.
@@ -111,7 +114,7 @@ public abstract class EditorWindow : Game
 
     protected override void Draw(GameTime gameTime)
     {
-        GraphicsDevice.Clear(new Color(24, 24, 27));
+        GraphicsDevice.Clear(Background);
         ImGuiIOPtr io = ImGui.GetIO();
         io.DisplaySize = new System.Numerics.Vector2(GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
         io.DeltaTime = Math.Max((float)gameTime.ElapsedGameTime.TotalSeconds, 0.0001f);

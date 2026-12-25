@@ -11,7 +11,7 @@ namespace Engine.Core.Rendering;
 /// Draws a running world, lit by one sun. It only ever reads, so it cannot affect
 /// the simulation. It can also draw models by themselves, for an editor to show one.
 /// </summary>
-public sealed class LevelRenderer : IDisposable
+public sealed partial class LevelRenderer : IDisposable
 {
     public static readonly Color SkyColor = new(120, 160, 200);
 
@@ -178,7 +178,6 @@ public sealed class LevelRenderer : IDisposable
     public void Begin(Matrix view, Matrix projection)
     {
         SetUp(view, projection);
-        _used.Clear();
         UseSky(null, () => null);
     }
 
@@ -223,7 +222,6 @@ public sealed class LevelRenderer : IDisposable
     public void Draw(WorldClock clock, Matrix view, Matrix projection, PlayerView? player = null)
     {
         SetUp(view, projection);
-        _used.Clear();
         World world = clock.World;
 
         // From a camera that a script has put somewhere, or from behind a vehicle, the player is seen like anyone else.
@@ -231,26 +229,7 @@ public sealed class LevelRenderer : IDisposable
         player = player is not null && player.FindScriptedView() is null && !player.IsSeenFromOutside ? player : null;
         DatumHandle self = player?.Biped ?? DatumHandle.None;
         BipedData? body = self.IsNone ? null : world.Bipeds.Get(self);
-        // The level's walls and floors never move, so they are drawn once, where they were made.
-        ModelTag? level = world.Level.Scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag { Model: { Slot.State: TagState.Loaded, Tag: ModelTag walls } } }
-            ? walls : null;
-        LightmapTag? baked = level is null ? null : ((StructureTag)world.Level.Scenario.Structure.Tag!).FindLightmap(level);
-
-        // A level with a sky, or with baked light, lights what moves in it to match. Any other is lit as it always was.
-        if (world.Level.Scenario.Sky is { Slot.State: TagState.Loaded, Tag: SkyTag sky })
-        {
-            UseSky(sky, () => SkySettings.From(sky));
-        }
-        else
-        {
-            UseSky(baked is null ? null : SkySettings.Daylight, () => baked is null ? null : SkySettings.Daylight);
-        }
-
-        if (!ReferenceEquals(baked, _probeOf))
-        {
-            (_probe, _probeOf) = (baked is null ? null : new LightProbe(level!, baked), baked);
-        }
-
+        UseLevel(world, out ModelTag? level, out LightmapTag? baked);
         if (level is not null)
         {
             // Its breakable pieces are left out here, and drawn after everything else, so that what is behind them shows through.
@@ -322,6 +301,9 @@ public sealed class LevelRenderer : IDisposable
             SetLights(_skinned, _sky);
         }
 
+        // Over the level and under whatever is see-through. They were made ready by Prepare, and are used once.
+        DrawShadows();
+        _casterCount = 0;
         if (level is not null && world.Level.Structure is StructureGrid grid)
         {
             DrawBreakables(world, grid, level);
@@ -336,6 +318,31 @@ public sealed class LevelRenderer : IDisposable
         }
 
         End();
+    }
+
+    /// <summary>Finds a level's walls and floors and their baked light, and sets the light for what moves in it.</summary>
+    private void UseLevel(World world, out ModelTag? level, out LightmapTag? baked)
+    {
+        // The level's walls and floors never move, so they are drawn once, where they were made.
+        level = world.Level.Scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag { Model: { Slot.State: TagState.Loaded, Tag: ModelTag walls } } }
+            ? walls : null;
+        baked = level is null ? null : ((StructureTag)world.Level.Scenario.Structure.Tag!).FindLightmap(level);
+
+        // A level with a sky, or with baked light, lights what moves in it to match. Any other is lit as it always was.
+        if (world.Level.Scenario.Sky is { Slot.State: TagState.Loaded, Tag: SkyTag sky })
+        {
+            UseSky(sky, () => SkySettings.From(sky));
+        }
+        else
+        {
+            LightmapTag? light = baked;
+            UseSky(light is null ? null : SkySettings.Daylight, () => light is null ? null : SkySettings.Daylight);
+        }
+
+        if (!ReferenceEquals(baked, _probeOf))
+        {
+            (_probe, _probeOf) = (baked is null ? null : new LightProbe(level!, baked), baked);
+        }
     }
 
     /// <summary>
@@ -407,6 +414,8 @@ public sealed class LevelRenderer : IDisposable
 
         _effect.Dispose();
         _lit.Dispose();
+        _shadowEffect?.Dispose();
+        _shadows?.Dispose();
         _skinned.Dispose();
         _white.Dispose();
         _particles.Dispose();
@@ -942,8 +951,9 @@ public sealed class LevelRenderer : IDisposable
     /// <param name="glow">Not null to add this color to what is already drawn, tinted by the image if there is one, and unlit.</param>
     private void DrawTriangles(Mesh mesh, int first, int count, Color color, BitmapTag? bitmap, Color? glow)
     {
-        if (count == 0)
+        if (count == 0 || (_isDrawingOutlines && glow is not null))
         {
+            // An outline for a shadow is the shape alone.
             return;
         }
 
@@ -1076,6 +1086,9 @@ public sealed class LevelRenderer : IDisposable
                 page.Dispose();
             }
         }
+
+        // What is used is counted from here to the next time, so that getting shadows ready counts too.
+        _used.Clear();
     }
 
     /// <summary>A level's baked light as the graphics card holds it, and which triangles are drawn with which image of it.</summary>

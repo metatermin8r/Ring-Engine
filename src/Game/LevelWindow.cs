@@ -109,6 +109,8 @@ public class LevelWindow : EditorWindow
 
     protected override void DrawScene()
     {
+        // Shadows first: getting them ready wipes the screen.
+        _renderer!.Prepare(_clock, Player.IsActive ? Player.FindViewMatrix() : Camera.View, Player.IsActive ? Player : null);
         GraphicsDevice.Clear(LevelRenderer.SkyColor);
         Matrix projection = FlyCamera.GetProjection(
             GraphicsDevice.Viewport.AspectRatio, Player.IsActive ? Player.FieldOfView : FlyCamera.FieldOfView);

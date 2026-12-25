@@ -1673,8 +1673,8 @@ constitution if it needs it, then delete the entry here.
   - *A material gained `lightmap_detail`,* Halo's shader field: high, medium, low, and
     lowest where Halo says turd. The scales are ours: all, a half, a quarter and an
     eighth of the bake's pixels a meter. Every model tag gained the field.
-  - *Triangles that are nearly in a plane share a patch.* One may lean 20° from the one
-    it touches and 35° from the first of its patch, and must not land on another when
+  - *Triangles that are nearly in a plane share a patch.* One may lean 20Â° from the one
+    it touches and 35Â° from the first of its patch, and must not land on another when
     the patch is laid flat. The angles are ours. Flat faces are grouped exactly as
     before, so the room still has 63.
   - *Up to four images.* A final bake's are 2,048 pixels square, so 16 million pixels
@@ -1688,6 +1688,32 @@ constitution if it needs it, then delete the entry here.
     which is a piece of work of its own.
   - *Nothing in the simulation changed.* Models and lightmaps are art, so no level's
     fingerprint changed, and the state block is still version 53.
+
+- **Review of shadows cast by things that move.** Made on 2026-12-25, at the developer's
+  word. How it was done was chosen without them.
+  - *Halo's way, as far as it is published:* the object's own model, seen from the
+    light, along the direction the lightmap stored under it. Ours does that.
+  - *No depths are compared.* MonoGame's own effects cannot, and a shader of our own
+    needs a compiler that is not a sanctioned dependency. So each outline is laid on
+    every surface in a box that starts just before the caster's middle and runs away
+    from the light. It can show on a wall between the caster and the light, and on
+    the far side of a thin floor. With a shader compiler this would be done properly.
+  - *How dark, how far and how many are ours:* as dark as the share of light from one
+    side, never more than four fifths of it. Full to two radii past the middle and
+    gone by five. The nearest 32, each in a square 256 pixels wide, fading from 40 m
+    to 60 m from the eye. Light is never taken to come from lower than 17Â°.
+  - *Halo has a flag, "does not cast shadow", on every object.* Not added: it would be
+    a new field on five tag types, which is the developer's to decide. Everything
+    casts but projectiles, effects and weapons in hand.
+  - *Scenery casts a moving-thing shadow only in a level with no baked light,* and not
+    if it is wider than 24 m. Halo's remaster has a flag that does the like. The
+    `no_shadow` flag on scenery, which did nothing before, now stops both kinds.
+  - *The player casts a shadow in first person,* though their body is not drawn.
+  - *Nothing that moves takes a shadow.* Someone on a lift, or on the deck of a giant,
+    has none under them.
+  - *Game and Builder call `Prepare` before they clear the screen.* The outlines are
+    drawn to an image first, and going back to the screen wipes it.
+  - *Nothing in the simulation changed,* and no tag gained a field.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

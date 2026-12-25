@@ -121,9 +121,28 @@ a room with no sky is lit: by its lamps. Light that lands on a surface lights th
 surfaces round it in turn, tinted by its color, once in a draft bake and twice in a final
 one.
 
-**What casts shadows.** The level's walls and floors, and its scenery, since scenery
-never moves. Crates, machines, vehicles and characters do not, and nothing casts a shadow
-as it moves. Glass lets through as much light as its `opacity` leaves.
+**What casts shadows in the bake.** The level's walls and floors, and its scenery, since
+scenery never moves. Scenery with `no_shadow` among its flags casts none. Glass lets
+through as much light as its `opacity` leaves.
+
+**What casts shadows as it moves.** Characters, vehicles, crates, machines and weapons
+lying about. As in Halo, each shadow is the outline of the thing's own model, seen from
+where its light comes from, laid over the level's walls and floors and its scenery. The
+direction is the one the bake stored for the ground under it, so the shadow leans the way
+the baked shadows round it do. It is as dark as the share of the light there that comes
+from one side: dark in the sun, faint in the shade.
+
+- A shadow is at full strength for about a body's length past its caster and gone by two
+  and a half, so someone who jumps keeps theirs and a ship high up has none.
+- Only the 32 things nearest the eye cast one, and shadows fade out between 40 m and 60 m
+  away.
+- A level with no baked light is lit the plain way, and its shadows fall from that
+  light. Its scenery casts them too, as nothing else would: all but pieces wider than
+  24 m, which are the ground.
+- Shadows do not fall on things that move: not on a lift, a vehicle or the deck of a
+  [giant](sandbox.md#giants). A weapon in someone's hands is left out of their shadow.
+  A shadow can show on a wall that stands between its caster and the light, if the wall
+  is within the caster's own reach.
 
 **What moves is lit to match.** The bake keeps, beside the light at each spot, which way
 most of it came from. In a level with baked light, characters and objects are lit by the
@@ -138,8 +157,8 @@ never looked at, and there is more room for the rest.
 
 **How the image is shared out.** Triangles that touch and lie in one plane share a patch
 of the image, with no seam between them. So do triangles that are nearly in one plane,
-such as rolling ground or the side of something round: each may lean up to 20° from the
-one beside it and 35° from the first of its patch. A sharper fold is an edge and gets a
+such as rolling ground or the side of something round: each may lean up to 20Â° from the
+one beside it and 35Â° from the first of its patch. A sharper fold is an edge and gets a
 seam.
 
 **A big level** gets up to four images, 2,048 pixels square in a final bake and 1,024 in
@@ -243,8 +262,8 @@ Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
   `docs/open-questions.md`.
 - **Groups that move.** They are left out of the import.
 - **Portals, fog and weather.**
-- **Shadows cast by things that move.** Halo draws them along the stored direction of
-  the light. Ours keeps that direction and does not draw them yet.
+- **Shadows on things that move,** such as the deck of a giant, and a flag on an object
+  to stop it casting one, as Halo has.
 - **Surfaces that hurt, slow or slide.** A surface's [material](sandbox.md#materials)
   only picks effects so far.
 
@@ -268,3 +287,6 @@ Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
 - Halo lights an object by the lightmap under it and by the direction its light came
   from, which it stores at each corner of the level. Ours does the same, and stores the
   direction at each pixel, since our floors are a few big triangles with corners far apart.
+- Halo casts an object's shadow along that direction, as a picture of its model taken
+  from the light. So does ours. Halo's compares depths, so its shadows stop at the first
+  surface. Ours is laid on every surface in a box behind the caster.
