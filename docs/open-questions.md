@@ -1710,7 +1710,7 @@ constitution if it needs it, then delete the entry here.
     `no_shadow` flag on scenery, which did nothing before, now stops both kinds.
   - *The player casts a shadow in first person,* though their body is not drawn.
   - *Nothing that moves takes a shadow.* Someone on a lift, or on the deck of a giant,
-    has none under them.
+    has none under them. Since built: see the review of shadows on things that move.
   - *Game and Builder call `Prepare` before they clear the screen.* The outlines are
     drawn to an image first, and going back to the screen wipes it.
   - *Nothing in the simulation changed,* and no tag gained a field.
@@ -1729,6 +1729,35 @@ constitution if it needs it, then delete the entry here.
   - *The room's and the walker level's checksums changed,* since different weapons are
     carried from the first tick and clips now play where none did. The demo's and the
     yard's did not. No code changed, and the state block is still version 53.
+
+- **Review of shadows on things that move.** Made on 2026-12-25, at the developer's
+  word. How it was done was chosen without them.
+  - *Halo's first game lays object shadows on the level only:* its published limit
+    counts the level's surfaces under each shadow. Later Halo games shade everything
+    with shadow maps. Ours now shades machines, vehicles and crates too, but by its
+    own means, since it still cannot compare depths.
+  - *How:* each model's surfaces are kept as the model was made, sorted by the bone
+    that carries them. Each frame the shadow's box is taken back to where a bone's
+    surfaces were made, the ones inside it are found, and they are put where the
+    bone now is and cut as the level's are. So a deck that walks and turns, a hatch
+    that opens and a wheel all take shadows where they are drawn.
+  - *A triangle shared between bones goes with the bone that has most of it.* That
+    suits machines and vehicles, which are made of stiff parts. It is why characters
+    take no shadows: they bend.
+  - *Nothing takes its own shadow.* A walker's legs do not shade its deck, and a
+    ship's wing does not shade its hull. Without comparing depths, a thing's own
+    outline would darken every face of it that is turned to the light.
+  - *A rider's shadow shows twice:* on the deck, and on the ground under the deck,
+    inside the deck's own shadow. The same fault as a shadow showing on a wall in
+    front of its caster, and mended the same way, by a shader that compares depths.
+    Not hidden by a rule of our own, because any such rule cuts off a shadow that
+    should run past the deck's edge.
+  - *Parts of a model marked see-through take none,* as the level's glass takes none.
+  - *The 24 moving things nearest a shadow take one in a frame.* Ours.
+  - *Seen only as still frames:* riders on the walker's deck at rest and while it
+    walks, and a gunner on a buggy that is driving. Not seen on a lift or a door,
+    in a ship's cabin, in first person, or in Builder's window.
+  - *Nothing in the simulation changed,* and no tag gained a field.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

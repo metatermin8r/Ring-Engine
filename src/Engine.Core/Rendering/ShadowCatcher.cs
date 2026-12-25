@@ -1,4 +1,5 @@
 using System.Numerics;
+using Engine.Core.Tags;
 
 namespace Engine.Core.Rendering;
 
@@ -9,10 +10,11 @@ namespace Engine.Core.Rendering;
 internal readonly record struct ShadowCorner(Vector3 Position, Vector2 Place, float Strength);
 
 /// <summary>
-/// The surfaces a shadow can fall on: a level's walls and floors, and its scenery. It
-/// finds the ones behind something, seen from its light, and cuts them to the shape of
-/// the box its shadow is cast in. It is only for drawing. Made once for a level and
-/// never changed.
+/// Surfaces a shadow can fall on. One holds a level's walls and floors and its scenery.
+/// Others each hold the part of a moving thing's model that one bone carries, as the
+/// model was made, and are told where that bone is each time. It finds the surfaces
+/// behind something, seen from its light, and cuts them to the shape of the box its
+/// shadow is cast in. It is only for drawing, and is never changed once made.
 /// </summary>
 internal sealed class ShadowCatcher
 {
@@ -50,7 +52,87 @@ internal sealed class ShadowCatcher
         _tree = new TriangleTree(_corners, new float[_normals.Length]);
     }
 
+    /// <summary>Surfaces that all belong to the one thing.</summary>
+    /// <param name="corners">Three for each triangle.</param>
+    public ShadowCatcher(List<Vector3> corners)
+        : this(corners, [.. Enumerable.Repeat(-1, corners.Count / 3)])
+    {
+    }
+
     public bool IsEmpty => _normals.Length == 0;
+
+    /// <summary>
+    /// The surfaces of a model that shadows fall on, by the bone that carries each: one
+    /// list for a model with no bones. A triangle shared between bones goes with the one
+    /// that has most of it, which suits machines and vehicles: they are made of stiff
+    /// parts. Anything see-through is left out. A bone that carries nothing has null.
+    /// </summary>
+    public static ShadowCatcher?[] ForModel(ModelTag model)
+    {
+        var lists = new List<Vector3>?[model.HasSkeleton ? model.Nodes.Count : 1];
+        ReadOnlySpan<ModelVertex> vertices = model.Vertices;
+        ReadOnlySpan<int> indices = model.Indices;
+        ReadOnlySpan<ModelSkin> skin = model.HasSkeleton ? model.Skin : default;
+        Span<int> shares = stackalloc int[lists.Length];
+        foreach (ModelPart part in model.Parts)
+        {
+            if ((uint)part.Material < (uint)model.Materials.Count && model.Materials[part.Material] is { Breakable: true } or { SeeThrough: true })
+            {
+                continue;
+            }
+
+            for (int triangle = part.FirstTriangle; triangle < part.FirstTriangle + part.TriangleCount; triangle++)
+            {
+                int bone = 0;
+                if (!skin.IsEmpty)
+                {
+                    shares.Clear();
+                    for (int i = 0; i < 3; i++)
+                    {
+                        ModelSkin one = skin[indices[triangle * 3 + i]];
+                        Share(shares, one.Bone0, one.Weight0);
+                        Share(shares, one.Bone1, one.Weight1);
+                        Share(shares, one.Bone2, one.Weight2);
+                        Share(shares, one.Bone3, one.Weight3);
+                    }
+
+                    for (int i = 1; i < shares.Length; i++)
+                    {
+                        bone = shares[i] > shares[bone] ? i : bone;
+                    }
+                }
+
+                List<Vector3> list = lists[bone] ??= [];
+                for (int i = 0; i < 3; i++)
+                {
+                    list.Add(vertices[indices[triangle * 3 + i]].Position);
+                }
+            }
+        }
+
+        return [.. lists.Select(list => list is null ? null : new ShadowCatcher(list))];
+
+        static void Share(Span<int> shares, int bone, int weight)
+        {
+            if (bone < shares.Length)
+            {
+                shares[bone] += weight;
+            }
+        }
+    }
+
+    /// <summary>The same, for something drawn as a plain shape.</summary>
+    public static ShadowCatcher?[] ForShape(ObjectShape shape, Vector3 size)
+    {
+        (ModelVertex[] vertices, int[] indices) = ShapeGeometry.Create(shape, size);
+        var corners = new List<Vector3>(indices.Length);
+        foreach (int index in indices)
+        {
+            corners.Add(vertices[index].Position);
+        }
+
+        return [new ShadowCatcher(corners)];
+    }
 
     /// <summary>
     /// Finds where one thing's shadow falls, and adds three corners for each triangle of it.
@@ -68,14 +150,39 @@ internal sealed class ShadowCatcher
     /// <param name="owner">The number of the thing that casts it, if it is one of the surfaces here: nothing shades itself. Otherwise -1.</param>
     public void Catch(
         Vector3 center, Vector3 across, Vector3 up, Vector3 toward, float half, float near, float full, float far, float strength, int owner,
-        List<ShadowCorner> corners)
+        List<ShadowCorner> corners) =>
+        Catch(isMoved: false, Matrix4x4.Identity, center, across, up, toward, half, near, full, far, strength, owner, corners);
+
+    /// <summary>
+    /// The same, for surfaces that have been carried somewhere: those of a moving thing, kept as its model was made.
+    /// </summary>
+    /// <param name="place">What takes the surfaces from where they were made to where they are now.</param>
+    public void CatchMoved(
+        in Matrix4x4 place, Vector3 center, Vector3 across, Vector3 up, Vector3 toward, float half, float near, float full, float far, float strength,
+        List<ShadowCorner> corners) =>
+        Catch(isMoved: true, place, center, across, up, toward, half, near, full, far, strength, owner: -1, corners);
+
+    private void Catch(
+        bool isMoved, in Matrix4x4 place, Vector3 center, Vector3 across, Vector3 up, Vector3 toward, float half, float near, float full, float far,
+        float strength, int owner, List<ShadowCorner> corners)
     {
-        // A box round the box, square to the level.
+        // Surfaces that were carried are looked for where they were made, so the box is taken back there.
+        Matrix4x4 back = Matrix4x4.Identity;
+        if (isMoved && !Matrix4x4.Invert(place, out back))
+        {
+            return;
+        }
+
+        // A bone that mirrors what it carries turns each triangle to face the other way.
+        bool isMirrored = isMoved && place.GetDeterminant() < 0;
+
+        // A box round the box, square to the level, or to the model.
         var low = new Vector3(float.MaxValue);
         var high = new Vector3(float.MinValue);
         for (int i = 0; i < 8; i++)
         {
             Vector3 corner = center + across * ((i & 1) == 0 ? -half : half) + up * ((i & 2) == 0 ? -half : half) - toward * ((i & 4) == 0 ? near : far);
+            corner = isMoved ? Vector3.Transform(corner, back) : corner;
             (low, high) = (Vector3.Min(low, corner), Vector3.Max(high, corner));
         }
 
@@ -84,17 +191,31 @@ internal sealed class ShadowCatcher
         Span<Piece> first = stackalloc Piece[16];
         Span<Piece> second = stackalloc Piece[16];
         Span<Piece> third = stackalloc Piece[16];
+        Span<Vector3> now = stackalloc Vector3[3];
         foreach (int triangle in _found)
         {
-            if (Vector3.Dot(_normals[triangle], toward) < LeastFacing || (owner >= 0 && _owners[triangle] == owner))
+            Vector3 normal = _normals[triangle];
+            _corners.AsSpan(triangle * 3, 3).CopyTo(now);
+            if (isMoved)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    now[i] = Vector3.Transform(now[i], place);
+                }
+
+                Vector3 cross = Vector3.Cross(now[1] - now[0], now[2] - now[0]) * (isMirrored ? -1 : 1);
+                normal = cross.LengthSquared() > 1e-12f ? Vector3.Normalize(cross) : Vector3.Zero;
+            }
+
+            if (Vector3.Dot(normal, toward) < LeastFacing || (owner >= 0 && _owners[triangle] == owner))
             {
                 continue;
             }
 
             for (int i = 0; i < 3; i++)
             {
-                Vector3 offset = _corners[triangle * 3 + i] - center;
-                first[i] = new Piece { Position = _corners[triangle * 3 + i], Light = new Vector3(Vector3.Dot(offset, across), Vector3.Dot(offset, up), -Vector3.Dot(offset, toward)) };
+                Vector3 offset = now[i] - center;
+                first[i] = new Piece { Position = now[i], Light = new Vector3(Vector3.Dot(offset, across), Vector3.Dot(offset, up), -Vector3.Dot(offset, toward)) };
             }
 
             // Cut to the sides of the box, then to its ends.

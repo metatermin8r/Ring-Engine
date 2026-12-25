@@ -303,7 +303,7 @@ public sealed partial class LevelRenderer : IDisposable
 
         // Over the level and under whatever is see-through. They were made ready by Prepare, and are used once.
         DrawShadows();
-        _casterCount = 0;
+        (_casterCount, _takerCount) = (0, 0);
         if (level is not null && world.Level.Structure is StructureGrid grid)
         {
             DrawBreakables(world, grid, level);
@@ -1070,6 +1070,17 @@ public sealed partial class LevelRenderer : IDisposable
         {
             _meshes.Remove(from, out Mesh? mesh);
             mesh!.Dispose();
+        }
+
+        // What was worked out from a model goes when its mesh does.
+        foreach (object from in _takerSurfaces.Keys.Where(from => !_meshes.ContainsKey(from)).ToList())
+        {
+            _takerSurfaces.Remove(from);
+        }
+
+        foreach (object from in _reaches.Keys.Where(from => !_meshes.ContainsKey(from)).ToList())
+        {
+            _reaches.Remove(from);
         }
 
         foreach (BitmapTag tag in _textures.Keys.Where(tag => !_used.Contains(tag)).ToList())

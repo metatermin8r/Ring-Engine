@@ -127,7 +127,8 @@ through as much light as its `opacity` leaves.
 
 **What casts shadows as it moves.** Characters, vehicles, crates, machines and weapons
 lying about. As in Halo, each shadow is the outline of the thing's own model, seen from
-where its light comes from, laid over the level's walls and floors and its scenery. The
+where its light comes from, laid over whatever is behind it: the level's walls and
+floors, its scenery, and machines, vehicles and crates wherever they have got to. The
 direction is the one the bake stored for the ground under it, so the shadow leans the way
 the baked shadows round it do. It is as dark as the share of the light there that comes
 from one side: dark in the sun, faint in the shade.
@@ -139,10 +140,19 @@ from one side: dark in the sun, faint in the shade.
 - A level with no baked light is lit the plain way, and its shadows fall from that
   light. Its scenery casts them too, as nothing else would: all but pieces wider than
   24 m, which are the ground.
-- Shadows do not fall on things that move: not on a lift, a vehicle or the deck of a
-  [giant](sandbox.md#giants). A weapon in someone's hands is left out of their shadow.
-  A shadow can show on a wall that stands between its caster and the light, if the wall
-  is within the caster's own reach.
+- Someone on a lift, in a vehicle or on the deck of a [giant](sandbox.md#giants) has
+  their shadow on it, and it stays put under them as the thing moves and turns. Each
+  part of a machine or vehicle takes shadows where its bone has carried it: a door's
+  leaf, a ship's hatch, a walker's leg. Halo's first game lays shadows only on the
+  level; later ones lay them on everything, as this does.
+- Nothing takes its own shadow, so a walker's legs do not shade its deck. Characters
+  take none at all, and neither do weapons. Only the 24 moving things nearest a shadow
+  take one in a frame.
+- A weapon in someone's hands is left out of their shadow.
+- No depths are compared, so a shadow lies on every surface behind its caster within
+  its reach. It can show on a wall that stands between its caster and the light. And
+  someone on a deck has their shadow on the deck and again on the ground under it,
+  inside the deck's own.
 
 **What moves is lit to match.** The bake keeps, beside the light at each spot, which way
 most of it came from. In a level with baked light, characters and objects are lit by the
@@ -263,8 +273,8 @@ Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
   `docs/open-questions.md`.
 - **Groups that move.** They are left out of the import.
 - **Portals, fog and weather.**
-- **Shadows on things that move,** such as the deck of a giant, and a flag on an object
-  to stop it casting one, as Halo has.
+- **Shadows on characters,** a thing's shadow on itself, and a flag on an object to stop
+  it casting one, as Halo has.
 - **Surfaces that hurt, slow or slide.** A surface's [material](sandbox.md#materials)
   only picks effects so far.
 

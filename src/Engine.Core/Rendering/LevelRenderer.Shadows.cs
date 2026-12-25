@@ -8,7 +8,8 @@ namespace Engine.Core.Rendering;
 
 // Shadows cast by things that move. As in Halo, each is the outline of the thing's own model, seen from where
 // its light comes from, and that is the direction the baked light under it stored. The outlines are drawn into
-// one image, a square each, before the level is drawn. Then each is laid over the surfaces behind its thing.
+// one image, a square each, before the level is drawn. Then each is laid over the surfaces behind its thing:
+// the level's, its scenery's, and those of machines, vehicles and crates wherever they have got to.
 public sealed partial class LevelRenderer
 {
     /// <summary>Pixels along each side of one thing's outline.</summary>
@@ -42,6 +43,15 @@ public sealed partial class LevelRenderer
     /// <summary>Scenery wider than this casts no shadow as things that move do. It is the ground, or as good as.</summary>
     private const float MostSceneryReach = 12;
 
+    // A shadow is cast from a little before its caster's middle, at full strength to a body's length past it,
+    // and is gone by two and a half. Each is so many times the caster's reach.
+    private const float ShadowNear = -0.2f;
+    private const float ShadowFull = 2;
+    private const float ShadowFar = 5;
+
+    /// <summary>No more than this many moving things take shadows in one frame.</summary>
+    private const int MostTakers = 24;
+
     /// <summary>A line toward the plain light that a level with no sky is lit by.</summary>
     private static readonly System.Numerics.Vector3 PlainToward = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(0.5f, 1, 0.35f));
 
@@ -72,8 +82,27 @@ public sealed partial class LevelRenderer
         public int Owner;
     }
 
+    /// <summary>Something that moves, and that a shadow may fall on this frame.</summary>
+    private struct Taker
+    {
+        public DatumHandle Handle;
+        public System.Numerics.Vector3 Center;
+        public float Radius;
+
+        /// <summary>Its surfaces as its model was made, by the bone that carries each.</summary>
+        public ShadowCatcher?[] Surfaces;
+    }
+
     private readonly Caster[] _casters = new Caster[MostShadows];
     private int _casterCount;
+    private readonly Taker[] _takers = new Taker[MostTakers];
+    private int _takerCount;
+
+    // Where each bone of each taker has carried its surfaces, a model's worth of bones for each taker.
+    private readonly System.Numerics.Matrix4x4[] _takerPlaces = new System.Numerics.Matrix4x4[MostTakers * ModelTag.MaxNodes];
+
+    // The surfaces of each model or plain shape that takes shadows, kept for as long as its mesh is.
+    private readonly Dictionary<object, ShadowCatcher?[]> _takerSurfaces = [];
     private RenderTarget2D? _shadows;
     private BasicEffect? _shadowEffect;
     private bool _isDrawingOutlines;
@@ -97,7 +126,7 @@ public sealed partial class LevelRenderer
     /// <param name="player">Whoever's eyes this is seen through, or null for a free camera.</param>
     public void Prepare(WorldClock clock, Matrix view, PlayerView? player = null)
     {
-        _casterCount = 0;
+        (_casterCount, _takerCount) = (0, 0);
         World world = clock.World;
         UseLevel(world, out ModelTag? level, out LightmapTag? baked);
         System.Numerics.Vector3 eye = Matrix.Invert(view).Translation.ToNumerics();
@@ -147,11 +176,6 @@ public sealed partial class LevelRenderer
         }
 
         UseCatcher(clock, level, scenery.ToHashCode());
-        if (_catcher is not { IsEmpty: false })
-        {
-            _casterCount = 0;
-            return;
-        }
 
         // Where each one's light comes from, and how much of its light that is.
         int kept = 0;
@@ -175,8 +199,98 @@ public sealed partial class LevelRenderer
         _casterCount = kept;
         if (kept > 0)
         {
+            FindTakers(clock);
+        }
+
+        if (_takerCount == 0 && _catcher is not { IsEmpty: false })
+        {
+            // Nothing for a shadow to fall on.
+            _casterCount = 0;
+        }
+
+        if (_casterCount > 0)
+        {
             DrawOutlines(clock);
         }
+    }
+
+    /// <summary>
+    /// Finds the machines, vehicles and crates that some shadow might fall on, and where each of their bones
+    /// is. Halo's first game lays shadows only on the level. Later ones lay them on everything, and so does this.
+    /// Nothing takes its own shadow, and characters take none: they bend, and their surfaces are kept stiff.
+    /// </summary>
+    private void FindTakers(WorldClock clock)
+    {
+        World world = clock.World;
+        foreach (DatumHandle handle in world.Objects)
+        {
+            if (_takerCount == MostTakers)
+            {
+                return;
+            }
+
+            if (world.Objects.Get(handle).Type is not (ObjectType.DeviceMachine or ObjectType.Vehicle or ObjectType.Crate)
+                || FindCaster(world, handle, hasBakedLight: false) is not var (tag, look))
+            {
+                continue;
+            }
+
+            (System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) = clock.GetTransform(handle);
+            FindReach(tag, look, position, rotation, out System.Numerics.Vector3 center, out float radius);
+            bool isReached = false;
+            for (int i = 0; i < _casterCount && !isReached; i++)
+            {
+                isReached = _casters[i].Handle != handle && Reaches(_casters[i], center, radius);
+            }
+
+            if (!isReached)
+            {
+                continue;
+            }
+
+            // As it is drawn: by its model if that loaded, and otherwise as its plain shape.
+            ModelTag? model = look.Model is { Slot.State: TagState.Loaded, Tag: ModelTag loaded } && loaded.FindDataProblem() is null && loaded.VertexCount > 0
+                ? loaded : null;
+            object key = model is null ? tag : model.Geometry.Bytes.IsEmpty ? model : model.Geometry;
+            if (!_takerSurfaces.TryGetValue(key, out ShadowCatcher?[]? surfaces))
+            {
+                surfaces = model is null ? ShadowCatcher.ForShape(look.Shape, look.Size) : ShadowCatcher.ForModel(model);
+                _takerSurfaces.Add(key, surfaces);
+            }
+
+            Span<System.Numerics.Matrix4x4> places = _takerPlaces.AsSpan(_takerCount * ModelTag.MaxNodes, surfaces.Length);
+            _effect.World = Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
+            if (model is { HasSkeleton: true })
+            {
+                System.Numerics.Matrix4x4 origin = Pose(clock, handle, tag, model).ToNumerics();
+                for (int i = 0; i < places.Length; i++)
+                {
+                    places[i] = _bones[i] * origin;
+                }
+            }
+            else
+            {
+                places[0] = _effect.World.ToNumerics();
+            }
+
+            _takers[_takerCount++] = new Taker
+            {
+                Handle = handle,
+                Center = center,
+                Radius = radius,
+                Surfaces = surfaces,
+            };
+        }
+    }
+
+    /// <summary>True if a caster's shadow might fall on something this big in this place: if it is near the line the shadow is cast along.</summary>
+    private static bool Reaches(in Caster caster, System.Numerics.Vector3 center, float radius)
+    {
+        System.Numerics.Vector3 start = caster.Center - caster.Toward * (ShadowNear * caster.Radius);
+        float length = (ShadowFar - ShadowNear) * caster.Radius;
+        float along = Math.Clamp(System.Numerics.Vector3.Dot(center - start, -caster.Toward), 0, length);
+        float reach = radius + caster.Radius * 1.42f;
+        return System.Numerics.Vector3.DistanceSquared(center, start - caster.Toward * along) <= reach * reach;
     }
 
     /// <summary>What an object looks like, if it is one that casts a shadow as it moves.</summary>
@@ -396,7 +510,7 @@ public sealed partial class LevelRenderer
     /// <summary>Lays each outline over the surfaces behind its caster, darkening them.</summary>
     private void DrawShadows()
     {
-        if (_casterCount == 0 || _catcher is null || _shadows is null)
+        if (_casterCount == 0 || _shadows is null)
         {
             return;
         }
@@ -407,10 +521,28 @@ public sealed partial class LevelRenderer
             Caster caster = _casters[i];
             _shadowCorners.Clear();
 
-            // From a little before its middle, at full strength to a body's length past it, and gone by two and a half.
-            _catcher.Catch(
-                caster.Center, caster.Across, caster.Up, caster.Toward, caster.Radius, near: -0.2f * caster.Radius, full: 2 * caster.Radius,
-                far: 5 * caster.Radius, caster.Strength, caster.Owner, _shadowCorners);
+            (float near, float full, float far) = (ShadowNear * caster.Radius, ShadowFull * caster.Radius, ShadowFar * caster.Radius);
+            if (_catcher is { IsEmpty: false })
+            {
+                _catcher.Catch(
+                    caster.Center, caster.Across, caster.Up, caster.Toward, caster.Radius, near, full, far, caster.Strength, caster.Owner, _shadowCorners);
+            }
+
+            for (int taker = 0; taker < _takerCount; taker++)
+            {
+                Taker onto = _takers[taker];
+                if (onto.Handle == caster.Handle || !Reaches(caster, onto.Center, onto.Radius))
+                {
+                    continue;
+                }
+
+                for (int bone = 0; bone < onto.Surfaces.Length; bone++)
+                {
+                    onto.Surfaces[bone]?.CatchMoved(
+                        _takerPlaces[taker * ModelTag.MaxNodes + bone], caster.Center, caster.Across, caster.Up, caster.Toward, caster.Radius, near, full, far,
+                        caster.Strength, _shadowCorners);
+                }
+            }
             if (count + _shadowCorners.Count > _shadowVertices.Length)
             {
                 Array.Resize(ref _shadowVertices, Math.Max(_shadowVertices.Length * 2, count + _shadowCorners.Count));
