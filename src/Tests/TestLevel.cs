@@ -345,6 +345,9 @@ internal sealed class TestLevel : IDisposable
         return warnings;
     }
 
+    /// <summary>Marks where each kind of crate in the level can be vaulted, mounted and hoisted onto, on its model.</summary>
+    public ImportResult GenerateCrateMarkers() => Importer.GenerateCrateMarkers(_workspace.Library, "level");
+
     /// <summary>Makes the level ready to run, after checking that nothing is wrong with it.</summary>
     public Level Load()
     {

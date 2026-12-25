@@ -135,6 +135,33 @@ internal static class ImportCommand
         }
     }
 
+    public static int GenerateCrateMarkers(string[] arguments)
+    {
+        if (arguments is not [string path] || !path.EndsWith(".scenario", StringComparison.Ordinal)
+            || TagLibrary.FindDefaultFolder() is not string tags)
+        {
+            Console.Error.WriteLine("Expected a level, such as levels/demo.scenario.");
+            return 1;
+        }
+
+        try
+        {
+            ImportResult result = Importer.GenerateCrateMarkers(new TagLibrary(tags, TagTypes.Engine), Path.ChangeExtension(path, null));
+            Report(result);
+            if (result.Tags.Count == 0)
+            {
+                Console.WriteLine("Nothing changed.");
+            }
+
+            return 0;
+        }
+        catch (ImportException exception)
+        {
+            Console.Error.WriteLine($"error: {exception.Message}");
+            return 1;
+        }
+    }
+
     private static void Report(ImportResult result)
     {
         foreach (string warning in result.Warnings)

@@ -533,6 +533,11 @@ public sealed class BuilderInterface
                 GeneratePathfinding();
             }
 
+            if (ImGui.MenuItem("Generate Crate Markers"))
+            {
+                GenerateCrateMarkers();
+            }
+
             DrawRecordingsMenu();
 
             ImGui.EndMenu();
@@ -1433,9 +1438,10 @@ public sealed class BuilderInterface
             {
                 (uint color, string letter) = model.Markers[i].Name switch
                 {
+                    // Often all at one place, so each letter is written a little further along than the last.
                     ModelTag.VaultMarker => (0xFF40E040, "V"),
-                    ModelTag.MountMarker => (0xFF30A0FF, "M"),
-                    ModelTag.HoistCrouchMarker or ModelTag.HoistStandMarker => (0xFFFF8040, "H"),
+                    ModelTag.MountMarker => (0xFF30A0FF, "   M"),
+                    ModelTag.HoistCrouchMarker or ModelTag.HoistStandMarker => (0xFFFF8040, "      H"),
                     _ => (0u, ""),
                 };
                 if (letter.Length > 0)
@@ -2245,6 +2251,31 @@ public sealed class BuilderInterface
     {
         _placing = what;
         _jumpStart = null;
+    }
+
+    /// <summary>
+    /// Marks where each kind of crate in the level can be vaulted, mounted and hoisted
+    /// onto. The markers go on the crates' models, which are saved at once: they are
+    /// not part of the level. The level picks them up as it does any tag that changes.
+    /// </summary>
+    private void GenerateCrateMarkers()
+    {
+        try
+        {
+            ImportResult result = Importer.GenerateCrateMarkers(_workspace.Library, Path.ChangeExtension(_editor!.Document.Path, null));
+            foreach (string warning in result.Warnings)
+            {
+                _log.Add(warning);
+            }
+
+            _log.Add(result.Tags.Count == 0 ? "No crate's markers changed." : $"Put markers on {string.Join(", ", result.Tags)}, and saved them.");
+            _editor.UseChangedTags();
+            _log.Show(DebugOverlays.Paths, true);
+        }
+        catch (ImportException exception)
+        {
+            _log.Add(exception.Message, isError: true);
+        }
     }
 
     private void GeneratePathfinding()

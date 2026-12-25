@@ -1126,7 +1126,7 @@ constitution if it needs it, then delete the entry here.
   - *A big actor finds the way to a firing position before choosing it,* for the best
     three at most. That is up to three path searches at once, each time such an actor
     picks a position. Nobody of the usual size pays for it.
-  - *Not built:* a vault marker on any crate in the game.
+  - *Not built:* nothing of this is left.
   - *No state was added.* The state block and every level's checksum are unchanged.
 - **Review of mounting, hoisting and knocking people aside.** Asked for on 2026-12-24
   as the rest of what was not built. Made without asking:
@@ -1149,10 +1149,32 @@ constitution if it needs it, then delete the entry here.
     as Halo 2's trample may? Should it spare friends?
   - *Builder draws the markers* with Halo 2's letters and colors while *Paths* is
     shown. There is no test for it: it is drawing only.
-  - *Not built:* destroying and knocking over what is in the way, the bunker and corner
-    markers, and a marker on any crate in the game.
+  - *Not built:* destroying and knocking over what is in the way, and the bunker and
+    corner markers.
   - *The state block is unchanged.* `globals` gained two fields, which no level in the
     game acts on, so every level's checksum is unchanged.
+- **Review of generating crate markers.** Asked for on 2026-12-24: a way to make the
+  points for vaulting and getting onto objects, not place them by hand. Halo has none:
+  its artists place object markers, and its designers draw the hints on a level. Made
+  without asking:
+  - *It works from the crate's box, not its model.* Width, height and depth decide
+    which markers it gets, and they go across its top a meter apart. A crate with a
+    model of an odd shape inside a box gets markers for the box.
+  - *The numbers are ours:* 0.3 m is too low to need any, 0.6 m each way is room to
+    stand, 1.2 m is the deepest crate that gets a vault marker. The heights for hoists
+    are the globals' two ranges.
+  - *It is run by hand,* from Builder's Scenario menu or Tool, for one level at a time.
+    It could run whenever a crate's model is imported. Would that be better?
+  - *It replaces hint markers placed in Lifeworker,* and leaves alone a model whose
+    source file has any. So markers placed by hand are only safe in the source file.
+    Should it leave hand-placed ones alone too?
+  - *The models are saved at once,* not with the level, since a model belongs to every
+    level that uses it.
+  - *The game's own crate now has markers:* one each of vault, mount and hoist crouch,
+    in the middle of its top. No actor in the game has a flag for them, so nothing
+    behaves differently, and every level's checksum is unchanged.
+  - *Not built:* markers for crates with no model, hints on the level itself, which
+    Ring places by hand as jumps, and the same button in Lifeworker.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

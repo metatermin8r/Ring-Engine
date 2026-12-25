@@ -270,6 +270,41 @@ unless its leap sizes rule the crate out, as before.
 In Builder, with *Paths* shown, each marker on a crate is drawn with Halo 2's letter and
 color: a green V, an orange M and a blue H.
 
+### Generating the markers
+
+Nobody has to place these on a plain box. In Builder, choose **Scenario > Generate Crate
+Markers**. Tool does the same thing:
+
+```
+dotnet run --project src/Tool -- generate-crate-markers levels/demo.scenario
+```
+
+It goes through every kind of crate in the level, works out from the crate's shape what
+can be done at it, and puts the markers on the crate's model. The models are saved at
+once: they are not part of the level, and every level that uses the crate gets them.
+
+| A box gets | If it is |
+|---|---|
+| `hint_vault_crouch` | at least 0.3 m tall, lower than the top of the globals' `hoist_crouch` range, and no more than 1.2 m deep the short way across |
+| `hint_mount_crouch` | of that height, with a top at least 0.6 m each way to stand on |
+| `hint_hoist_crouch` | within the `hoist_crouch` range, with room to stand |
+| `hint_hoist_stand` | within the `hoist_stand` range, with room to stand |
+
+The markers go across its top a meter apart, so that any line over the crate passes
+within reach of one. A model holds 32 markers, so a very big crate gets them further
+apart. Whether a particular biped can make the jump is still decided as it walks, from
+how high it can jump.
+
+- Running it again replaces the markers of these four kinds that it made before, or that
+  were placed in Lifeworker, and leaves every other marker alone.
+- A model whose source file has markers of these kinds is left alone: its artist has
+  spoken, as in Halo 2.
+- A crate with no model has nowhere to keep markers, and a crate that is not a box has
+  no flat top. It says so for each.
+
+This is ours. In Halo 2 an artist places every one of these by hand. The crate that
+comes with the game has the markers this gives it.
+
 A model's markers were only for drawing until now. A crate's vault markers are read by
 the simulation when a level starts, so importing a crate's model again with its markers
 moved changes what happens in the level, as changing any tag does.

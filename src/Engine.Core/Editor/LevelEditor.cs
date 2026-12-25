@@ -1447,6 +1447,16 @@ public sealed class LevelEditor
         return null;
     }
 
+    /// <summary>
+    /// Takes in tags that one of the editor's own tools has just changed and saved, as it
+    /// does ones that another program saved: between one tick and the next (Law 1).
+    /// </summary>
+    public void UseChangedTags()
+    {
+        _tagsWereReloaded = true;
+        ApplyEdits();
+    }
+
     private void ApplyEdits()
     {
         if ((_applied, _appliedNavmesh) == FindTags() && !_tagsWereReloaded)
