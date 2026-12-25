@@ -170,6 +170,16 @@ public sealed class ObjectSystem
         foreach (DatumHandle handle in this)
         {
             ObjectData data = Pool.Get(handle);
+            if (data.Type == ObjectType.Crate && GetDefinition(handle) is CrateTag { Health: > 0 } crate
+                && _world.State.CrateDamage.Items[handle.Index] >= crate.Health)
+            {
+                // A crate that has taken all it can goes, with whatever its tag makes where it was.
+                _world.Effects.Create(crate.DestroyedEffect.Slot, data.Position, Vector3.UnitY);
+                _world.State.CrateDamage.Items[handle.Index] = 0;
+                Destroy(handle);
+                continue;
+            }
+
             if (data.Position.Y >= _world.Level.Bottom)
             {
                 continue;
@@ -310,6 +320,7 @@ public sealed class ObjectSystem
         }
 
         _world.Physics.Add(handle);
+        _world.State.CrateDamage.Items[handle.Index] = 0;
         if (type == ObjectType.Biped)
         {
             Placement? source = placement < 0 ? null : _world.Level.Placements[placement];

@@ -93,6 +93,12 @@ public sealed class CrateTag : Tag, IAppearance
     [TagField("How big it is to anyone on foot who finds it in their way. Their actor says which sizes they ignore, knock aside and jump. The name is Halo 2's.")]
     public AiSize AiSize { get; private set; }
 
+    [TagField("How much damage destroys it. 0 for one that cannot be destroyed.", Min = 0, Max = 1_000_000)]
+    public float Health { get; private set; }
+
+    [TagField("Made where it was when it is destroyed.")]
+    public TagReference<EffectTag> DestroyedEffect { get; private set; }
+
     [TagField("Whether it hurts whoever it runs into when it is thrown or shoved fast enough.")]
     public bool CausesCollisionDamage { get; private set; } = true;
 

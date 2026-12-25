@@ -61,6 +61,21 @@ public enum ActorFlags
 
     /// <summary>The same, onto a tall crate.</summary>
     HoistStand = 1 << 12,
+
+    /// <summary>
+    /// After hiding behind a crate it stays and fights from there: up from a bunker to fire and down again, and out
+    /// from a corner and back. The name is Halo 3's.
+    /// </summary>
+    CoverPeek = 1 << 13,
+
+    /// <summary>
+    /// With nowhere else to go, it shoves over a crate that is in its way. Halo 2's design calls this a knock, and
+    /// says it takes far more effort than smashing.
+    /// </summary>
+    KnockObstacle = 1 << 14,
+
+    /// <summary>With nowhere else to go, it strikes a crate in its way that can be destroyed, until it is gone. The name is Halo's.</summary>
+    DestroyObstacle = 1 << 15,
 }
 
 [Flags]

@@ -1628,6 +1628,9 @@ public sealed class BipedSystem
         biped.Weapon.IsNone ? null : (WeaponTag)_world.Objects.GetDefinition(biped.Weapon);
 
     /// <summary>What a biped's melee does: its weapon's, or its own if it has no weapon or the weapon has none.</summary>
+    /// <summary>The least a biped's melee does, which is what a blow from standing still does. 0 for one that has none.</summary>
+    internal float FindLeastMeleeDamage(in BipedData biped, BipedTag tag) => FindMeleeDamage(biped, tag)?.DamageLowerBound ?? 0;
+
     private DamageEffectTag? FindMeleeDamage(in BipedData biped, BipedTag tag) =>
         FindWeaponTag(biped)?.MeleeDamage.Tag ?? tag.MeleeDamage.Tag;
 

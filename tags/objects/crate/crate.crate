@@ -7,6 +7,8 @@
   "color": [0.6, 0.6, 0.6],
   "mass": 50,
   "ai_size": "default",
+  "health": 0,
+  "destroyed_effect": null,
   "causes_collision_damage": true,
   "collision_damage": null
 }

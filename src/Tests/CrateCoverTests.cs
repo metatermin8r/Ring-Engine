@@ -214,6 +214,104 @@ public sealed class CrateCoverTests : IDisposable
         Assert.Contains(guards, guard => IsBehindTheBarrier(world, guard));
     }
 
+    // ---- Fighting from behind it ----
+
+    /// <summary>Gives the guards Halo 3's "cover peek" habit. Call before starting.</summary>
+    private void MakeThemPeek() => _level.Write("guard.actor", """
+        {
+          "tag": "actor", "version": 1, "non_combat_perception_time": 0.1, "surprise_distance": 0, "idle_facing_range": 0,
+          "dive_from_grenade_chance": 0, "combat_position_time": [100, 100], "guard_position_time": [1, 1],
+          "hide_behind_cover_time": [4, 4], "dive_into_cover_chance": 1, "emerge_from_cover_chance": 1, "flags": ["cover_peek"]
+        }
+        """);
+
+    /// <summary>Hurts the one guard, and runs until it has hidden behind the barrier and come out of hiding.</summary>
+    /// <param name="post">Where the guard starts, at a firing position in plain view of the player.</param>
+    private (World World, DatumHandle Guard) StartPeeking(float height, float post = -5)
+    {
+        MakeThemPeek();
+        AddBarrier(height);
+        _level.AddFiringPosition("yard", new Vector3(post, 0, -2));
+        World world = Start(new Vector3(post, 0, -2));
+        DatumHandle guard = Guards(world)[0];
+        Hurt(world, guard);
+        Run(world, 160);
+        Assert.True(IsBehindTheBarrier(world, guard), $"It is at {Feet(world, guard)}.");
+        for (int i = 0; i < 900 && Mind(world, guard).Action == ActorAction.Cover; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Equal(ActorAction.Fight, Mind(world, guard).Action);
+        return (world, guard);
+    }
+
+    [Fact]
+    public void WithCoverPeek_ItFightsFromTheBunkerItHidAt_UpToFireAndDownAgain()
+    {
+        (World world, DatumHandle guard) = StartPeeking(1.4f);
+        (int up, int down, int seen, int unseen) = (0, 0, 0, 0);
+        (float nearest, float furthest) = (float.MaxValue, float.MinValue);
+        for (int i = 0; i < 900; i++)
+        {
+            world.Update();
+            (nearest, furthest) = (Math.Min(nearest, Feet(world, guard).Z), Math.Max(furthest, Feet(world, guard).Z));
+            float crouch = world.Bipeds.Get(guard).Crouch;
+            (up, down) = (up + (crouch < 0.1f ? 1 : 0), down + (crouch > 0.9f ? 1 : 0));
+            bool isVisible = Mind(world, guard).Props[0].IsVisible != 0;
+            (seen, unseen) = (seen + (isVisible ? 1 : 0), unseen + (isVisible ? 0 : 1));
+        }
+
+        _report.WriteLine($"Up for {up} ticks and down for {down}. It saw its enemy for {seen} and not for {unseen}. Its z went from {nearest:F2} to {furthest:F2}.");
+
+        // It stays put behind the crate, whose near side is at z = -5.7.
+        Assert.True(nearest > -5.6f && furthest < -4.4f, $"Its z went from {nearest} to {furthest}.");
+        Assert.Equal((ActorAction.Fight, 0), (Mind(world, guard).Action, Mind(world, guard).Position));
+        Assert.True(up > 150 && down > 150, $"It was up for {up} ticks and down for {down}.");
+        Assert.True(seen > 100 && unseen > 100, $"It saw its enemy for {seen} ticks and not for {unseen}.");
+    }
+
+    [Fact]
+    public void WithCoverPeek_AtACorner_ItStepsOutPastTheEndOfTheCrate_AndBack()
+    {
+        // The crate is taller than the guard here, so it starts off to one side, where the player can see it.
+        (World world, DatumHandle guard) = StartPeeking(2.2f, post: -9);
+        (float least, float most, int seen, int unseen) = (float.MaxValue, float.MinValue, 0, 0);
+        for (int i = 0; i < 900; i++)
+        {
+            world.Update();
+            Vector3 feet = Feet(world, guard);
+            Assert.True(MathF.Abs(feet.Z + 5.2f) < 0.6f, $"It went to {feet}.");
+            (least, most) = (Math.Min(least, feet.X), Math.Max(most, feet.X));
+            bool isVisible = Mind(world, guard).Props[0].IsVisible != 0;
+            (seen, unseen) = (seen + (isVisible ? 1 : 0), unseen + (isVisible ? 0 : 1));
+            Assert.True(world.Bipeds.Get(guard).Crouch < 0.1f, "Nobody crouches at a corner.");
+        }
+
+        _report.WriteLine($"It went from x = {least:F2} to {most:F2}. It saw its enemy for {seen} ticks and not for {unseen}.");
+        Assert.Equal((ActorAction.Fight, 0), (Mind(world, guard).Action, Mind(world, guard).Position));
+        Assert.True(most - least > 0.7f, $"It only moved {most - least} m.");
+
+        // One end of its walk is behind the crate, which runs from x = -6.5 to -3.5, and the other is past its end.
+        Assert.True(least < -6.6f || most > -3.4f, $"It never got past the end of the crate: {least} to {most}.");
+        Assert.True(seen > 100 && unseen > 100, $"It saw its enemy for {seen} ticks and not for {unseen}.");
+    }
+
+    [Fact]
+    public void OnceItHasBeenUpAndNotSeenItsEnemy_ItStopsFightingFromCover_AndGoesToLook()
+    {
+        _level.Place("scenery", "screen.scenery", new Vector3(40, 2, 38));
+        (World world, DatumHandle guard) = StartPeeking(1.4f);
+        Run(world, 300);
+        Assert.Equal(ActorAction.Fight, Mind(world, guard).Action);
+
+        // The player is gone behind a screen a long way off.
+        world.Objects.SetTransform(world.Player.Biped, new Vector3(40, 0.97f, 40), Quaternion.Identity);
+        Run(world, 600);
+        Assert.Contains(Mind(world, guard).Action, (ActorAction[])[ActorAction.Alert, ActorAction.Search, ActorAction.Wait, ActorAction.Return]);
+        Assert.True(world.Bipeds.Get(guard).Crouch < 0.1f);
+    }
+
     [Fact]
     public void HidingBehindACrate_GoesTheSameWayFromASnapshot_AndCostsNoMemory()
     {

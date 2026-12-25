@@ -142,6 +142,11 @@ is a slow projectile with `detonation_damage` and an explosion.
   marked see-through, though it stops their shots. See [levels](levels.md).
 - Nothing can hit whoever fired it, until it has bounced.
 - Explosions fade with distance and are stopped by solid scenery, but not by crates.
+- A crate with a `health` can be destroyed, as Halo 2's can. Shots, explosions and melee
+  each add what they do to what it has taken, with no modifiers, and it never mends.
+  Once that reaches its `health` it is gone at the end of that tick, and its
+  `destroyed_effect` is made where it was. A crate with a `health` of 0, as every crate
+  starts, cannot be destroyed.
 - Standing by a loose weapon shows what E would do: pick it up, or swap the one in
   hand for it. The level works that out, so the words and the button always agree.
 - A new checkpoint shows as a line on the screen for a few seconds.

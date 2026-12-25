@@ -300,11 +300,15 @@ public sealed class ActorSystem
                 }
 
                 // For a flyer the crouch button is the way down, so it never crouches.
-                if (actor.IsActive && variant.Unit.Tag?.Flies != true
-                    && (_combat.ShouldCrouch(actor, biped, tag)
-                        || (variant.Unit.Tag is BipedTag body && Positions.IsHidingAtBunker(actor, biped, body))))
+                if (actor.IsActive && variant.Unit.Tag?.Flies != true)
                 {
-                    biped.Buttons |= PlayerButtons.Crouch;
+                    // One that is fighting from behind a crate is up or down as that says, whatever else it would do.
+                    bool? peeks = variant.Unit.Tag is BipedTag body ? Positions.PeekFromCover(actor, biped, body, variant, tag) : null;
+                    if (peeks ?? (_combat.ShouldCrouch(actor, biped, tag)
+                        || (variant.Unit.Tag is BipedTag hides && Positions.IsHidingAtBunker(actor, biped, hides))))
+                    {
+                        biped.Buttons |= PlayerButtons.Crouch;
+                    }
                 }
 
                 Speech.Idle(ref actor, biped, tag, details.Index);
@@ -456,6 +460,14 @@ public sealed class ActorSystem
                 _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, prop, isMoving, isBlind: false);
             }
 
+            return;
+        }
+
+        // One that is fighting from behind a crate has only ducked, or stepped back. It takes it that they are still
+        // there until it has been up and not seen them.
+        if (actor.Action == ActorAction.Fight && _world.Tick - Math.Max(prop.LastSensed, actor.CoverEnd) < Positions.FindPeekPatience(variant)
+            && Positions.IsFightingFromCover(actor, biped, bodyTag, tag))
+        {
             return;
         }
 

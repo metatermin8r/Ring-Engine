@@ -51,6 +51,11 @@ internal static class Damage
         else
         {
             world.Physics.Push(target, hit.Push, hit.Point);
+            if (world.Objects.GetDefinition(target) is CrateTag { Health: > 0 })
+            {
+                // A crate that can be destroyed. It is taken away at the end of the tick, not in the middle of whatever hit it.
+                world.State.CrateDamage.Items[target.Index] += Math.Max(hit.Amount, 0);
+            }
         }
     }
 

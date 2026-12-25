@@ -298,6 +298,22 @@ a clip that pulls the character up.
 An actor with none of these flags still jumps onto any crate it can when it is stuck,
 unless its leap sizes rule the crate out, as before.
 
+**Knocking over and destroying** are Halo 2's other two last resorts. They come after
+the ones above, in this order, each time someone has been stuck for half a second:
+
+| Flag on the actor | The crate | What happens |
+|---|---|---|
+| `knock_obstacle` | any that is not `immobile` | It is shoved at its top, away from them, as hard as their own weight would go at 3 m/s. A light crate goes over or flies. One much heavier than they are hardly moves. Its `knock` clip is laid over |
+| `destroy_obstacle` | one with a `health`: see [the sandbox](sandbox.md) | They turn to it and melee it, with the melee button, again and again until it is gone |
+
+Neither needs a marker. Someone breaking their way through does not give up for getting
+nowhere, as long as their melee does some damage from standing still, which is its
+`damage_lower_bound`. If it does none, they give up after 8 seconds like anyone.
+
+`destroy_obstacle` is Halo's name. Halo 2's design calls the other a knock, and says it
+takes far more effort than smashing. How hard the shove is, and striking with a melee
+and not a weapon, are ours.
+
 In Builder, with *Paths* shown, each marker on a crate is drawn with Halo 2's letter and
 color: a green V, an orange M and a blue H. Places to hide are a pale B for a bunker
 and C for a corner, which are our letters.
@@ -400,7 +416,6 @@ the doorway can still plan a way out.
   or nothing.
 - Walkable areas on things that move, such as a big lift's deck or a dropship's. A lift
   is only ridden from one end to the other.
-- Halo 2's other last resorts: destroying what is in the way, and knocking it over.
 - Trampling that hurts what is stepped on.
 - Jumps are not generated across a level's moving parts, or onto crates.
 - Two troopers that meet head-on at the same jump can block each other until both give up.

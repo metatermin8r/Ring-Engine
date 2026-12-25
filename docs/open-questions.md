@@ -1207,8 +1207,37 @@ constitution if it needs it, then delete the entry here.
     those two levels play out differently, and their checksums changed. The yard's did
     not, and nor did the recorded replay that the tests check. Taking the four
     `hint_bunker` markers off `objects/crate/crate.model` puts both levels back.
-  - *Not built:* leaning out round a corner, popping up from a bunker to fire, knocking
-    a crate over to make cover, and destroying cover.
+  - *Not built:* knocking a crate over to make cover, and destroying cover.
+- **Review of fighting from cover, knocking over and destroying.** Asked for on
+  2026-12-24. Made without asking:
+  - *`cover_peek` is Halo 3's name for a behaviour its notes describe in one line:*
+    cover stances that let an actor peek round cover to fire. Everything about how is
+    ours: it stays at the crate for its `combat_position_time`, and is up or out for a
+    burst and down or back for the gap between bursts.
+  - *No clips were needed after all.* I had said leaning and popping up needed clips.
+    Standing up, crouching and stepping sideways are things a biped already does.
+  - *No state was added for it.* While an actor fights from a crate, its timer for
+    hiding holds the tick it came out, which the ups and downs are counted from.
+  - *A ducked actor stays in the fight* until it has been up and down once, and a
+    second more, without seeing its enemy. Before, losing sight for a moment sent it
+    looking.
+  - *Knocking over is Halo 2's word and our rule.* `knock_obstacle` on `actor`. The
+    shove is the actor's mass times 3 m/s, at the top of the crate. In the test a 90 kg
+    trooper sends a 40 kg crate ten meters. Too hard?
+  - *Crates can now be destroyed,* which destroying an obstacle needs. Two new fields
+    on `crate`: `health`, with 0 for cannot be destroyed, and `destroyed_effect`. Halo
+    2's crates have health. Damage to a crate has no modifiers and no material.
+  - *One new piece of state:* how much damage each crate has taken, 8 KB. The state
+    block is 1,205 KB and its version is 46. Every level's checksum changed, and the
+    recorded replay was recorded again.
+  - *A destroyed crate goes at the end of the tick,* not in the middle of whatever hit
+    it, and leaves nothing but its effect. No pieces, and nothing is thrown.
+  - *`destroy_obstacle` strikes with a melee,* not a weapon. Halo's actors may shoot.
+    A melee from standing still does its `damage_lower_bound`, so an actor whose melee
+    has none of that never breaks through, and gives up.
+  - *The order of last resorts is ours:* mount or hoist, jump on, knock over, destroy.
+  - *Not built:* knocking a crate over to make cover, destroying cover an enemy hides
+    behind, shooting an obstacle, and pieces left by a destroyed crate.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

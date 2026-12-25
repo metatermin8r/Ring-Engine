@@ -95,8 +95,11 @@ public sealed class NavigationSystem
     /// <summary>A marker on a crate that says someone can hide behind it there.</summary>
     /// <param name="Position">Where on the crate it is, measured from the crate's middle.</param>
     /// <param name="Outward">The way out of the crate from there, to where they stand.</param>
-    /// <param name="IsBunker">True for one to crouch at. False for a corner, which is stood at.</param>
-    internal readonly record struct CoverHint(Vector3 Position, Vector3 Outward, bool IsBunker);
+    /// <param name="Side">0 for a bunker, which is crouched at. For a corner, which is stood at: 1 if the open ground is to the left of someone facing the crate there, and -1 if it is to their right.</param>
+    internal readonly record struct CoverHint(Vector3 Position, Vector3 Outward, int Side)
+    {
+        public bool IsBunker => Side == 0;
+    }
 
     /// <summary>What can be done at a kind of crate, or null if its model has no markers for any of it. Only kinds in the level's crate palette have any.</summary>
     internal CrateHints? FindCrateHints(Tag crate) => _crateHints.GetValueOrDefault(crate);
@@ -711,6 +714,24 @@ public sealed class NavigationSystem
                 biped.Buttons |= PlayerButtons.Jump;
                 walk.IsStuck = 0;
             }
+            else if (Knock(ref biped, tag, feet, Flat(to) / distance, habits.Flags))
+            {
+                walk.IsStuck = 0;
+            }
+            else if (Strike(ref biped, tag, feet, Flat(to) / distance, habits.Flags))
+            {
+                // Getting nowhere is no reason to give up while it is breaking its way through. That only holds for
+                // a blow that does something from standing still, or it would stand there striking for ever.
+                walk.IsStuck = 0;
+                walk.LastProgress = _world.Bipeds.FindLeastMeleeDamage(biped, tag) > 0 ? _world.Tick : walk.LastProgress;
+            }
+        }
+
+        // A blow at a crate lands a moment after it starts, so it keeps looking at the crate until then.
+        if ((habits.Flags & ActorFlags.DestroyObstacle) != 0 && _world.Tick < biped.MeleeEnd
+            && FindCrateToDestroy(tag, feet, Flat(to) / distance, out Vector3 crate))
+        {
+            Actors.ActorSystem.Face(ref biped, tag, feet + new Vector3(0, Math.Min(tag.EyeHeight, tag.Size.Y), 0), crate);
         }
     }
 
@@ -1013,7 +1034,8 @@ public sealed class NavigationSystem
                 {
                     Matrix4x4 place = Rendering.Poser.FindRestMarker(model, i);
                     cover.Add(new CoverHint(
-                        place.Translation, Vector3.TransformNormal(Vector3.UnitZ, place), model.Markers[i].Name == ModelTag.BunkerMarker));
+                        place.Translation, Vector3.TransformNormal(Vector3.UnitZ, place),
+                        model.Markers[i].Name switch { ModelTag.BunkerMarker => 0, ModelTag.CornerLeftMarker => 1, _ => -1 }));
                 }
             }
 
@@ -1086,6 +1108,78 @@ public sealed class NavigationSystem
 
     /// <summary>How near a crate someone has to be, front to side, to get up onto it.</summary>
     private const float ClimbReach = 0.3f;
+
+    /// <summary>How fast a shove would send something as heavy as whoever gives it. A heavier crate goes slower, and one heavy enough hardly moves.</summary>
+    private const float KnockSpeed = 3;
+
+    /// <summary>
+    /// Shoves over the crate that someone is stuck against, if their actor does that.
+    /// This is Halo 2's knock, a last resort that takes more effort than smashing: it
+    /// comes only after half a second of getting nowhere, and again each half second.
+    /// The shove is at the top of the crate, so it tips, and is as hard as their own
+    /// weight makes it. How hard is ours.
+    /// </summary>
+    /// <returns>True if something was shoved.</returns>
+    private bool Knock(ref BipedData biped, BipedTag tag, Vector3 feet, Vector3 wanted, ActorFlags flags)
+    {
+        if ((flags & ActorFlags.KnockObstacle) == 0)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _obstacleCount; i++)
+        {
+            ref readonly Obstacle other = ref _obstacles[i];
+            if (other.IsCrate && other.Size != AiSize.Immobile && FindCrateAhead(other, tag, feet, wanted, out float gap, out float top)
+                && gap <= ClimbReach && top > tag.StepHeight && MathF.Abs(Vector3.Dot(Flat(other.Position - feet), new Vector3(-wanted.Z, 0, wanted.X))) < other.Radius + tag.Radius)
+            {
+                Vector3 high = other.Position + new Vector3(0, other.HalfHeight * 0.8f, 0);
+                _world.Physics.Push(other.Handle, wanted * (tag.Mass * KnockSpeed), high);
+                _world.Bipeds.PlayOver(biped.Object, AnimationAction.Knock);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Strikes the crate that someone is stuck against, if it can be destroyed and
+    /// their actor does that: Halo's "destroy obstacle", its very last resort. It is
+    /// an ordinary melee, made with the melee button, and does what theirs does.
+    /// </summary>
+    /// <returns>True if a blow was started.</returns>
+    private bool Strike(ref BipedData biped, BipedTag tag, Vector3 feet, Vector3 wanted, ActorFlags flags)
+    {
+        if ((flags & ActorFlags.DestroyObstacle) == 0 || _world.Tick < biped.MeleeEnd || !FindCrateToDestroy(tag, feet, wanted, out Vector3 crate))
+        {
+            return false;
+        }
+
+        Actors.ActorSystem.Face(ref biped, tag, feet + new Vector3(0, Math.Min(tag.EyeHeight, tag.Size.Y), 0), crate);
+        biped.Buttons |= PlayerButtons.Melee;
+        return true;
+    }
+
+    /// <summary>Finds a crate right in front of someone that can be destroyed.</summary>
+    /// <param name="crate">Its middle.</param>
+    private bool FindCrateToDestroy(BipedTag tag, Vector3 feet, Vector3 wanted, out Vector3 crate)
+    {
+        for (int i = 0; i < _obstacleCount; i++)
+        {
+            ref readonly Obstacle other = ref _obstacles[i];
+            if (other.IsCrate && _world.Objects.Exists(other.Handle) && _world.Objects.GetDefinition(other.Handle) is CrateTag { Health: > 0 }
+                && FindCrateAhead(other, tag, feet, wanted, out float gap, out _) && gap <= ClimbReach
+                && MathF.Abs(Vector3.Dot(Flat(other.Position - feet), new Vector3(-wanted.Z, 0, wanted.X))) < other.Radius + tag.Radius)
+            {
+                crate = other.Position;
+                return true;
+            }
+        }
+
+        crate = default;
+        return false;
+    }
 
     /// <summary>How much higher than the crate's top a hoist throws them, and how fast it carries them onto it.</summary>
     private const float HoistClearance = 0.25f;

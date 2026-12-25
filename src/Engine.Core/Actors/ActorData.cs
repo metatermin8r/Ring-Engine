@@ -110,6 +110,7 @@ public struct ActorData
     internal int HasDecidedOnCover;
 
     /// <summary>When it may come out of cover, or 0 while it is on its way there.</summary>
+    /// <remarks>While it fights from behind the crate it hid at, this is when it came out of hiding.</remarks>
     internal int CoverEnd;
 
     /// <summary>How many friends it has seen die.</summary>

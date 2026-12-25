@@ -45,6 +45,9 @@ public enum AnimationAction
     Mount,
     HoistCrouch,
     HoistStand,
+
+    /// <summary>The same, as it shoves over a crate that is in its way.</summary>
+    Knock,
 }
 
 /// <summary>How a hit is answered with a clip. The names are Halo's: s-ping, h-ping, s-kill and h-kill.</summary>

@@ -279,8 +279,13 @@ internal sealed class Positions
                 return true;
             }
 
-            // Out it comes. It picks somewhere to fight from straight away.
-            (actor.Action, actor.CoverEnd, actor.PositionEnd) = (ActorAction.Wait, 0, _world.Tick);
+            // Out it comes. It picks somewhere to fight from straight away, unless it fights from behind the
+            // crate it hid at, which it then does for as long as it would stay at a firing position.
+            bool stays = (tag.Flags & ActorFlags.CoverPeek) != 0 && actor.Position == 0 && TryFindCoverAt(feet, body, out _, out _, out _);
+            // While it fights from there, the timer for hiding holds when it came out, which its ups and downs are counted from.
+            (actor.Action, actor.CoverEnd, actor.PositionEnd) = stays
+                ? (ActorAction.Fight, _world.Tick, _world.Tick + _system.Pick(tag.CombatPositionTime))
+                : (ActorAction.Wait, 0, _world.Tick);
             _system.Speech.Say(biped.Object, DialogueSlot.HidingFinished);
             return false;
         }
@@ -349,18 +354,142 @@ internal sealed class Positions
     /// it is on, by half their width and a little. False if the crate is lying so
     /// that the marker points at the sky or the ground.
     /// </summary>
-    private static bool TryFindCoverSpot(in ObjectData crate, in NavigationSystem.CoverHint hint, BipedTag body, out Vector3 spot)
+    private static bool TryFindCoverSpot(in ObjectData crate, in NavigationSystem.CoverHint hint, BipedTag body, out Vector3 spot) =>
+        TryFindCoverSpot(crate, hint, body, out spot, out _);
+
+    /// <param name="peek">For a corner: where they step out to, past the end of the crate's side, to see round it. For a bunker, the spot itself.</param>
+    private static bool TryFindCoverSpot(in ObjectData crate, in NavigationSystem.CoverHint hint, BipedTag body, out Vector3 spot, out Vector3 peek)
     {
         Vector3 outward = Vector3.Transform(hint.Outward, crate.Rotation);
         outward.Y = 0;
-        spot = crate.Position + Vector3.Transform(hint.Position, crate.Rotation);
+        spot = peek = crate.Position + Vector3.Transform(hint.Position, crate.Rotation);
         if (outward.LengthSquared() < 0.25f)
         {
             return false;
         }
 
-        spot += Vector3.Normalize(outward) * (body.Radius + CoverStandOff);
+        outward = Vector3.Normalize(outward);
+        spot += outward * (body.Radius + CoverStandOff);
+
+        // To the left of someone facing the crate, which is looking back along the way out of it.
+        var left = new Vector3(-outward.Z, 0, outward.X);
+        peek = spot + left * (hint.Side * (PeekStep + body.Radius));
         return true;
+    }
+
+    /// <summary>How far past where it hides at a corner someone steps out to see round it, besides half their own width.</summary>
+    private const float PeekStep = 0.65f;
+
+    /// <summary>How near where it means to be at a corner counts as there.</summary>
+    private const float PeekSlack = 0.3f;
+
+    /// <summary>How long it stays up or out at the least, besides the length of a burst, and how long it stays down or back at the least.</summary>
+    private const float SecondsUp = 0.75f;
+    private const float SecondsDown = 1;
+
+    /// <summary>
+    /// Finds the crate cover that a place is at: where someone hides there, or where
+    /// they step out to at a corner. Worked out afresh from where the crates are now.
+    /// </summary>
+    private bool TryFindCoverAt(Vector3 where, BipedTag body, out Vector3 hide, out Vector3 peek, out bool isBunker)
+    {
+        foreach (DatumHandle handle in _world.Objects)
+        {
+            ObjectData crate = _world.Objects.Get(handle);
+            if (crate.Type != ObjectType.Crate || Vector3.Distance(crate.Position, where) > CrateReach
+                || _world.Navigation.FindCrateHints(_world.Objects.GetDefinition(handle)) is not { Cover.Length: > 0 } hints)
+            {
+                continue;
+            }
+
+            foreach (NavigationSystem.CoverHint hint in hints.Cover)
+            {
+                if (TryFindCoverSpot(crate, hint, body, out hide, out peek) && MathF.Abs(hide.Y - where.Y) < body.Size.Y
+                    && (IsWithin(hide, hint.IsBunker ? AtCover : PeekSlack * 2) || (!hint.IsBunker && IsWithin(peek, PeekSlack * 2))))
+                {
+                    isBunker = hint.IsBunker;
+                    return true;
+                }
+            }
+        }
+
+        (hide, peek, isBunker) = (default, default, false);
+        return false;
+
+        bool IsWithin(Vector3 spot, float reach) => new Vector2(spot.X - where.X, spot.Z - where.Z).Length() <= reach;
+    }
+
+    /// <summary>How long an actor that fights from behind a crate stays up or out, and how long down or back, by its rank's bursts.</summary>
+    private static (int Up, int Down) FindPeekTimes(ActorVariantTag variant) =>
+        (EngineInfo.ToTicks(variant.BurstDuration.Max + SecondsUp), EngineInfo.ToTicks(Math.Max(variant.BurstSeparation.Max, SecondsDown)));
+
+    /// <summary>
+    /// How long an actor that fights from behind a crate can go without seeing its
+    /// enemy and still take it that they are there: once up and down, and a second.
+    /// </summary>
+    internal static int FindPeekPatience(ActorVariantTag variant)
+    {
+        (int up, int down) = FindPeekTimes(variant);
+        return up + down + EngineInfo.TicksPerSecond;
+    }
+
+    /// <summary>
+    /// True for an actor that came out of hiding behind a crate and is fighting from
+    /// there: it has the habit, its time there is not up, and it stands at the crate's
+    /// cover or is on its way between the two places at a corner.
+    /// </summary>
+    internal bool IsFightingFromCover(in ActorData actor, in BipedData biped, BipedTag body, ActorTag tag) =>
+        IsFightingFromCover(actor, biped, body, tag, out _, out _, out _);
+
+    private bool IsFightingFromCover(
+        in ActorData actor, in BipedData biped, BipedTag body, ActorTag tag, out Vector3 hide, out Vector3 peek, out bool isBunker)
+    {
+        (hide, peek, isBunker) = (default, default, false);
+        if ((tag.Flags & ActorFlags.CoverPeek) == 0 || actor.Action != ActorAction.Fight || actor.Position != 0
+            || biped.IsSeated || biped.IsDead || body.Flies || _world.Tick >= actor.PositionEnd)
+        {
+            return false;
+        }
+
+        ref readonly WalkData walk = ref _world.Navigation.Get(biped.Object);
+        Vector3 feet = _world.Objects.Get(biped.Object).Position - new Vector3(0, body.Size.Y / 2, 0);
+        return TryFindCoverAt(walk.State == WalkState.Walking ? _world.At(walk.Goal) : feet, body, out hide, out peek, out isBunker);
+    }
+
+    /// <summary>
+    /// Fights from behind the crate an actor hid at, as Halo 3's "cover peek" lets
+    /// one: at a bunker it stands to fire and ducks again, and at a corner it steps out
+    /// past the end of the crate and back. Its rank's burst times set the pace, counted
+    /// from when it came out of hiding, so it comes up at once. Where it stands says
+    /// what it is doing, and it only ever stands up or walks, so no clip is needed.
+    /// </summary>
+    /// <returns>True if it should be crouched now, false if it should be standing, and null if it is not fighting from behind a crate.</returns>
+    internal bool? PeekFromCover(in ActorData actor, in BipedData biped, BipedTag body, ActorVariantTag variant, ActorTag tag)
+    {
+        if (!IsFightingFromCover(actor, biped, body, tag, out Vector3 hide, out Vector3 peek, out bool isBunker))
+        {
+            return null;
+        }
+
+        bool isWalking = _world.Navigation.Get(biped.Object).State == WalkState.Walking;
+        Vector3 feet = _world.Objects.Get(biped.Object).Position - new Vector3(0, body.Size.Y / 2, 0);
+        (int up, int down) = FindPeekTimes(variant);
+        bool isUp = (_world.Tick - actor.CoverEnd) % (up + down) < up;
+        if (isBunker)
+        {
+            return !isUp && !isWalking && body.CrouchingHeight > 0;
+        }
+
+        // Walking stops a little short of where it is sent, so it is sent a little past where it should stop.
+        Vector3 wanted = isUp ? peek : hide;
+        Vector3 past = Vector3.Normalize(isUp ? peek - hide : hide - peek) * PeekSlack;
+        if (!isWalking && new Vector2(wanted.X - feet.X, wanted.Z - feet.Z).Length() > PeekSlack
+            && _world.Navigation.TryFindPlace(wanted + past, out Vector3 place) && _world.Navigation.Walk(biped.Object, place))
+        {
+            _world.Navigation.SetKeepsFacing(biped.Object, true);
+        }
+
+        return false;
     }
 
     /// <summary>

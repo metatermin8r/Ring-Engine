@@ -167,9 +167,26 @@ model says where, with Halo 2's markers:
 - A squad with no firing positions to fight from does not take cover at all, behind
   crates or anywhere else, as before.
 
-Not built: leaning out round a corner, which is what left and right are for, and
-popping up from a bunker to fire and ducking again. Both need clips. Halo 2 also lets
-actors knock crates over to make cover, and destroy cover an enemy hides behind.
+**Fighting from behind a crate.** With `cover_peek`, Halo 3's name, an actor that has
+hidden behind a crate does not go back to a firing position when it comes out. It
+fights from the crate for as long as it would stay at a firing position, its
+`combat_position_time`.
+
+- **At a bunker** it stands to fire and crouches again.
+- **At a corner** it steps out past the end of the crate's side, to the left or right
+  as the marker says, fires, and steps back behind it.
+- It is up or out for its rank's longest `burst_duration` and three quarters of a
+  second, then down or back for its longest `burst_separation`, a second at least. The
+  count starts when it comes out of hiding, so it comes up at once.
+- Down or back, it cannot see its enemy. It takes it that they are still there until
+  it has been up and down once, and a second more, without seeing them. Then it goes
+  looking, as anyone does.
+- Hurt again, it hides again, at the same crate if that is still the nearest place.
+- It only ever stands, crouches or walks, so it needs no clip. Halo's actors lean out
+  with clips of their own.
+
+Not built: Halo 2 also lets actors knock crates over to make cover, and destroy cover
+an enemy hides behind.
 
 **Nerves.** An actor that panics runs for its `retreat_time`, to firing positions away
 from its enemy if its squad has any. Then it cowers for its `cowering_time`, and then it
@@ -214,7 +231,8 @@ to kill a player who stands still, and 12 to 17 against one who keeps moving.
 **Getting past things.** What an actor does about a crate in its way is on its tag: the
 sizes of crate it ignores, knocks aside and jumps onto. With `vault_crouch` it jumps
 over crates that are marked for it, and with `mount_crouch`, `hoist_crouch` and
-`hoist_stand` it gets up onto them when it is stuck. An actor too big for the level's walkable area keeps
+`hoist_stand` it gets up onto them when it is stuck. With `knock_obstacle` it shoves a
+crate over, and with `destroy_obstacle` it strikes one until it is gone. An actor too big for the level's walkable area keeps
 out of gaps it does not fit, and only picks firing positions it has a way to. See
 [big characters](navigation.md#big-characters) and [vaulting](navigation.md#vaulting).
 

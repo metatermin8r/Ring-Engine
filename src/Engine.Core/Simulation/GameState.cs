@@ -77,7 +77,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 45;
+    private const int CurrentVersion = 46;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -95,7 +95,7 @@ public sealed class GameState
         _sections =
         [
             _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, BrokenSurfaces, ScriptSounds, LoopingSounds, Playbacks, _cinematic, Titles,
-            .. Objects.Sections, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Conversations, DeviceGroups, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            .. Objects.Sections, CrateDamage, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Conversations, DeviceGroups, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Devices.Sections, .. Vehicles.Sections,
             .. Scripts.Sections,
             physics,
@@ -159,6 +159,9 @@ public sealed class GameState
 
     /// <summary>Where each biped is going. The same slots as <see cref="Bipeds"/>.</summary>
     internal StateArray<WalkData> Walks { get; } = new(MaxBipeds);
+
+    /// <summary>How much damage each crate has taken, by its place among the objects. Only a crate that can be destroyed takes any.</summary>
+    internal StateArray<float> CrateDamage { get; } = new(MaxObjects);
 
     /// <summary>The mind of each biped that has one. The same slots as <see cref="Bipeds"/>.</summary>
     internal StateArray<ActorData> Actors { get; } = new(MaxBipeds);
