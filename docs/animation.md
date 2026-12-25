@@ -474,11 +474,14 @@ as the trooper is made. Run it, then import the three files as its first lines s
 
 ## The basic trooper
 
-The repository's own character is made by a script: boxes on sixteen bones, with nineteen
-crude clips worked out from sines and a few hand positions. Four of them are for dying:
-shot from in front, from behind, in the head, and thrown by a hard blow. Four more are
-a flinch and a stagger, each from in front and from behind. It is a stand-in, like the
-weapon sounds, so that a clone has something that moves. It has three markers:
+The repository's own character is made by a script: boxes on sixteen bones, with
+forty-one crude clips worked out from sines and a few hand positions. Four of them are
+for dying: shot from in front, from behind, in the head, and thrown by a hard blow. Four
+more are a flinch and a stagger, each from in front and from behind. Nine are laid over
+whatever else it is doing as it throws itself about: `dive-front`, `dive-left` and
+`dive-right`, `vault`, `mount`, `hoist-crouch`, `hoist-stand`, `knock` and `leap`. It has
+none for a melee or for landing. It is a stand-in, like the weapon sounds, so that a
+clone has something that moves. It has three markers:
 `right hand`, `back` for the rifle and `hip` for the pistol. Its run has a foot frame for
 each foot. One clip, `wave`, is named for no slot: the test room's opening
 [cutscene](levels.md) plays it from a script.

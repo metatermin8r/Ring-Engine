@@ -131,6 +131,43 @@ Dictionary<string, Quaternion> Whole(Dictionary<string, Quaternion> some)
     return (pose, -0.49f);
 }
 
+// Thrown flat through the air: the hips tip the whole body over, forwards or to one side, the arms go
+// out past the head and the legs trail behind. It comes in fast and is held until just before landing.
+(Dictionary<string, Quaternion> Turns, float Lift) Dive(float part, float forward, float side)
+{
+    float flat = Hold01(part, 0.22f);
+    return (new()
+    {
+        ["pelvis"] = Turn(forward * flat, 0, side * flat),
+        ["spine"] = Turn(-8 * flat), ["head"] = Turn(16 * flat),
+        ["r upperarm"] = Turn(side == 0 ? 152 * flat : 0, 0, side == 0 ? 0 : 150 * flat),
+        ["l upperarm"] = Turn(side == 0 ? 152 * flat : 0, 0, side == 0 ? 0 : -150 * flat),
+        ["r forearm"] = Turn(12 * flat), ["l forearm"] = Turn(12 * flat),
+        ["r thigh"] = Turn(-12 * flat), ["l thigh"] = Turn(-4 * flat), ["r calf"] = Turn(-22 * flat), ["l calf"] = Turn(-34 * flat),
+    }, 0);
+}
+
+// Pulling itself up: both hands go up to the top of something in front, then come down past the hips as
+// the body rises over them, and one knee comes up onto it.
+(Dictionary<string, Quaternion> Turns, float Lift) Hoist(float part, float reach)
+{
+    float up = Math.Clamp(part / 0.3f, 0, 1);
+    float pull = Math.Clamp((part - 0.3f) / 0.5f, 0, 1);
+    float back = Math.Clamp((part - 0.8f) / 0.2f, 0, 1);
+    float height = 1.3f + (reach - 1.3f) * up - (reach - 1.02f) * pull;
+    var arms = Reach(height, 0.34f, 0.2f);
+    var hold = Hold();
+    float share = up * (1 - back);
+    float knee = Swell(Math.Clamp((part - 0.35f) / 0.65f, 0, 1));
+    return (new()
+    {
+        ["spine"] = Turn(-16 * pull * (1 - back)),
+        ["r upperarm"] = Quaternion.Slerp(hold["r upperarm"], arms["r upperarm"], share), ["r forearm"] = Quaternion.Slerp(hold["r forearm"], arms["r forearm"], share),
+        ["l upperarm"] = Quaternion.Slerp(hold["l upperarm"], arms["l upperarm"], share), ["l forearm"] = Quaternion.Slerp(hold["l forearm"], arms["l forearm"], share),
+        ["r thigh"] = Turn(70 * knee), ["r calf"] = Turn(-88 * knee),
+    }, 0);
+}
+
 // Both hands out in front on something: a wheel, or the grips of a gun.
 Dictionary<string, Quaternion> Reach(float height, float forward, float apart)
 {
@@ -141,6 +178,13 @@ Dictionary<string, Quaternion> Reach(float height, float forward, float apart)
 
 static float Wave(float part) => MathF.Sin(part * MathF.Tau);
 static float Swell(float part) => MathF.Sin(part * MathF.PI);
+
+// Up to 1 over the first part of a clip, held there, and down again over the same at the end.
+static float Hold01(float part, float edge)
+{
+    float up = Math.Clamp(MathF.Min(part, 1 - part) / edge, 0, 1);
+    return up * up * (3 - 2 * up);
+}
 static Vector3 Mix(Vector3 a, Vector3 b, float share) => Vector3.Lerp(a, b, Math.Clamp(share, 0, 1));
 
 // ---- The clips. Each gives a pose for a part of the way through, from 0 to 1. ----
@@ -211,6 +255,67 @@ var clips = new List<(string Name, int Frames, Func<float, (Dictionary<string, Q
     ("stand rifle surprise-front", 19, part => (new() { ["spine"] = Turn(14 * Swell(part)), ["head"] = Turn(9 * Swell(part)) }, 0)),
     ("stand rifle berserk", 37, part => (new() { ["spine"] = Turn(-14 * Swell(part)), ["head"] = Turn(0, 26 * Wave(part * 3) * Swell(part)) }, 0)),
     ("stand rifle panic", 31, part => (new() { ["spine"] = Turn(-10 * Swell(part)), ["head"] = Turn(0, 32 * Wave(part * 2) * Swell(part)) }, 0)),
+
+    // Throwing itself out of the way: ahead, or to one side. Each is laid over whatever else is playing while
+    // the trooper is in the air, and moves nearly all of it: the body goes over flat, the arms go out past the
+    // head and the legs trail. The names are Halo's.
+    ("stand rifle dive-front", 20, part => Dive(part, forward: -72, side: 0)),
+    ("stand rifle dive-left", 20, part => Dive(part, forward: -18, side: 64)),
+    ("stand rifle dive-right", 20, part => Dive(part, forward: -18, side: -64)),
+
+    // Getting over and onto things. Over a low crate, one hand goes down on it and the knees come up.
+    ("stand rifle vault", 18, part =>
+    {
+        float over = Hold01(part, 0.3f);
+        var arm = Hold(Mix(leftHand, new(-0.3f, 0.92f, -0.34f), over), Mix(leftElbow, new(-0.36f, 1.2f, -0.12f), over));
+        return (new()
+        {
+            ["spine"] = Turn(-20 * over), ["l upperarm"] = arm["l upperarm"], ["l forearm"] = arm["l forearm"],
+            ["r thigh"] = Turn(62 * over), ["l thigh"] = Turn(40 * over), ["r calf"] = Turn(-84 * over), ["l calf"] = Turn(-66 * over),
+        }, 0);
+    }),
+
+    // Onto one: the knees come up under it as it lands on top.
+    ("stand rifle mount", 16, part =>
+    {
+        float up = Swell(part);
+        return (new()
+        {
+            ["spine"] = Turn(-12 * up),
+            ["r thigh"] = Turn(74 * up), ["l thigh"] = Turn(38 * up), ["r calf"] = Turn(-92 * up), ["l calf"] = Turn(-58 * up),
+        }, 0);
+    }),
+
+    // Pulling itself up a ledge: both hands go up onto it, then push down as the body comes over. Higher for a tall one.
+    ("stand rifle hoist-crouch", 22, part => Hoist(part, reach: 1.62f)),
+    ("stand rifle hoist-stand", 26, part => Hoist(part, reach: 2.05f)),
+
+    // Shoving a crate over: both hands out in front, and the back behind them.
+    ("stand rifle knock", 18, part =>
+    {
+        float push = Swell(part);
+        var arms = Reach(1.26f, 0.3f + 0.34f * push, 0.2f);
+        var hold = Hold();
+        return (new()
+        {
+            ["spine"] = Turn(-14 * push),
+            ["r upperarm"] = Quaternion.Slerp(hold["r upperarm"], arms["r upperarm"], push), ["r forearm"] = Quaternion.Slerp(hold["r forearm"], arms["r forearm"], push),
+            ["l upperarm"] = Quaternion.Slerp(hold["l upperarm"], arms["l upperarm"], push), ["l forearm"] = Quaternion.Slerp(hold["l forearm"], arms["l forearm"], push),
+        }, 0);
+    }),
+
+    // Leaping at someone to hit them: the rifle goes up and back, one knee leads, and the back arches.
+    ("stand rifle leap", 20, part =>
+    {
+        float up = Hold01(part, 0.3f);
+        var hold = Hold();
+        return (new()
+        {
+            ["spine"] = Turn(12 * up), ["head"] = Turn(-10 * up),
+            ["r upperarm"] = Quaternion.Concatenate(hold["r upperarm"], Turn(48 * up)), ["l upperarm"] = Quaternion.Concatenate(hold["l upperarm"], Turn(48 * up)),
+            ["r thigh"] = Turn(46 * up), ["r calf"] = Turn(-70 * up), ["l thigh"] = Turn(-24 * up), ["l calf"] = Turn(-30 * up),
+        }, 0);
+    }),
 
     // Being hit and living. A flinch is laid over whatever else is playing, so it turns only the back and the
     // head. A stagger is the whole body, and stops the trooper while it plays. Hit from in front it goes back.
@@ -338,16 +443,16 @@ for (int paint = 0; paint < paints.Length; paint++)
     var corners = new List<ushort>();
     foreach ((string bone, Vector3 middle, Vector3 size, _) in boxes.Where(box => box.Paint == paint))
     {
-        foreach (Vector3 out_ in (Vector3[])[Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ])
+        foreach (Vector3 reach in (Vector3[])[Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ])
         {
             // Two directions along the side, chosen so that its corners go round counter-clockwise from outside.
-            Vector3 across = MathF.Abs(out_.Y) > 0.5f ? Vector3.UnitZ * out_.Y : Vector3.UnitY;
-            Vector3 along = Vector3.Cross(across, out_);
+            Vector3 across = MathF.Abs(reach.Y) > 0.5f ? Vector3.UnitZ * reach.Y : Vector3.UnitY;
+            Vector3 along = Vector3.Cross(across, reach);
             ushort first = (ushort)places.Count;
             foreach ((int a, int b) in ((int, int)[])[(-1, -1), (1, -1), (1, 1), (-1, 1)])
             {
-                places.Add(middle + (out_ + along * a + across * b) * size / 2);
-                normals.Add(out_);
+                places.Add(middle + (reach + along * a + across * b) * size / 2);
+                normals.Add(reach);
                 carried.AddRange([(byte)Bone(bone), 0, 0, 0]);
                 shares.AddRange([1, 0, 0, 0]);
             }

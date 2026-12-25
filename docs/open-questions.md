@@ -1715,6 +1715,21 @@ constitution if it needs it, then delete the entry here.
     drawn to an image first, and going back to the screen wipes it.
   - *Nothing in the simulation changed,* and no tag gained a field.
 
+- **Review of the trooper's new clips and who carries the seeker.** Made on 2026-12-25,
+  when the developer asked for the content left on the list. The choices were made
+  without them.
+  - *The trooper gained nine clips,* not only the three dives that were listed: the
+    engine also played nothing for a vault, a mount, either hoist, a shove or a leap,
+    since the trooper had no clip for any. All are stand-ins made by recipe.
+  - *It still has no clip for a melee or for landing.* Those were left alone because a
+    melee's timing comes from its clip, so adding one changes how fights go.
+  - *Two enemies in the test room and two in the walker level carry the seeker,* by
+    their starting locations' `initial_weapon`, as one of the yard's raiders does. The
+    demo level was left as it is.
+  - *The room's and the walker level's checksums changed,* since different weapons are
+    carried from the first tick and clips now play where none did. The demo's and the
+    yard's did not. No code changed, and the state block is still version 53.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

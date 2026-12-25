@@ -248,8 +248,9 @@ that, the level's own script has yet to run and will undo them.
 six meters wide and nine long that walks on four legs. You start on its deck with two
 friends. After two seconds it sets off: 24 m ahead, a quarter turn to its right, and
 14 m on, in a minute and a quarter. Then it rests for five seconds and walks ten meters
-further by its second clip. Six enemies wait on the ground along the way, and
-your friends fight them from the deck.
+further by its second clip. Six enemies wait on the ground along the way, two of them
+with the [seeker](sandbox.md), whose bolts curve up at the deck, and your friends fight
+them from the deck.
 
 Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
 `objects/machines/walker/walker.device_machine`, and its script is

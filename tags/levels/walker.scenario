@@ -202,7 +202,7 @@
               "position": [7, 1, 2],
               "facing": 90,
               "actor_type": -1,
-              "initial_weapon": -1,
+              "initial_weapon": 0,
               "grenade_type": "default"
             },
             {
@@ -285,7 +285,7 @@
               "position": [22, 1, -26],
               "facing": 270,
               "actor_type": -1,
-              "initial_weapon": -1,
+              "initial_weapon": 0,
               "grenade_type": "default"
             },
             {
@@ -329,7 +329,11 @@
       "flight_entries": []
     }
   ],
-  "weapon_palette": [],
+  "weapon_palette": [
+    {
+      "weapon": "objects/weapons/coil/seeker.weapon"
+    }
+  ],
   "weapons": [],
   "machine_palette": [
     {

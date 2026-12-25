@@ -126,7 +126,8 @@ is a slow projectile with `detonation_damage` and an explosion.
   - Against a player, the rate is multiplied by the difficulty's `guidance_vs_player`.
 
   The seeker, a purple box beside the coil gun in the yard, fires slow bolts that home.
-  One of the yard's raiders carries one too.
+  One of the yard's raiders carries one too, and so do two enemies in the test room and
+  two on the ground in the walker level, by their starting locations' `initial_weapon`.
 - **A hit can stun**, as in Halo. A damage effect's `stun` is added by each hit, up to
   its `maximum_stun`, and each hit adds `stun_time`, up to `maximum_stun_time` in
   `globals`. Someone stunned runs, jumps and, if an actor, turns slower, by the three
