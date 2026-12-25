@@ -516,6 +516,8 @@ public sealed class SaveTests : IDisposable
     {
         public SoundSettings? Sound => null;
 
+        public Engine.Core.Rendering.ControlSettings? Controls => null;
+
         public void Print(string text)
         {
         }

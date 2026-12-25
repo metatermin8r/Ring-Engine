@@ -31,18 +31,6 @@ public sealed class PlayerView(WorldClock clock)
     private const float LookSpeed = 0.0022f;
     private const float HighestLook = MathF.PI / 2 - 0.01f;
 
-    private static readonly (ImGuiKey Key, PlayerButtons Button)[] Keys =
-    [
-        (ImGuiKey.Space, PlayerButtons.Jump),
-        (ImGuiKey.R, PlayerButtons.Reload),
-        (ImGuiKey.G, PlayerButtons.Grenade),
-        (ImGuiKey.Q, PlayerButtons.SwapWeapon),
-        (ImGuiKey.E, PlayerButtons.PickUp),
-        (ImGuiKey.F, PlayerButtons.Melee),
-        (ImGuiKey.LeftCtrl, PlayerButtons.Crouch),
-        (ImGuiKey.C, PlayerButtons.Crouch),
-        (ImGuiKey.V, PlayerButtons.Flashlight),
-    ];
 
     private DatumHandle _biped;
     private float _yaw;
@@ -108,7 +96,61 @@ public sealed class PlayerView(WorldClock clock)
     {
         IsActive = false;
         _held = _tapped = PlayerButtons.None;
-        _move = Vector2.Zero;
+        (_move, _stick) = (Vector2.Zero, Vector2.Zero);
+        Shake(0, 0);
+    }
+
+    /// <summary>True while the player's last input came from a controller and not the keyboard and mouse.</summary>
+    public bool UsesController { get; private set; }
+
+    /// <summary>How the player likes their controls. A program that keeps them in a file gives its own here.</summary>
+    public ControlSettings Controls { get; set; } = new();
+
+    private Vector2 _stick;
+    private (float Low, float High) _shaking;
+
+    /// <summary>Reads the first controller. One that is not there reads as let go.</summary>
+    private static PadState ReadPad()
+    {
+        Microsoft.Xna.Framework.Input.GamePadState pad =
+            Microsoft.Xna.Framework.Input.GamePad.GetState(Microsoft.Xna.Framework.PlayerIndex.One);
+        if (!pad.IsConnected)
+        {
+            return default;
+        }
+
+        const float Pulled = 0.5f;
+        PadControls down = PadControls.None;
+        down |= Is(pad.Buttons.A) ? PadControls.A : 0;
+        down |= Is(pad.Buttons.B) ? PadControls.B : 0;
+        down |= Is(pad.Buttons.X) ? PadControls.X : 0;
+        down |= Is(pad.Buttons.Y) ? PadControls.Y : 0;
+        down |= Is(pad.Buttons.LeftStick) ? PadControls.LeftStick : 0;
+        down |= Is(pad.Buttons.RightStick) ? PadControls.RightStick : 0;
+        down |= Is(pad.Buttons.LeftShoulder) ? PadControls.LeftShoulder : 0;
+        down |= Is(pad.Buttons.RightShoulder) ? PadControls.RightShoulder : 0;
+        down |= pad.Triggers.Left >= Pulled ? PadControls.LeftTrigger : 0;
+        down |= pad.Triggers.Right >= Pulled ? PadControls.RightTrigger : 0;
+        down |= Is(pad.DPad.Up) ? PadControls.DpadUp : 0;
+        down |= Is(pad.DPad.Down) ? PadControls.DpadDown : 0;
+        down |= Is(pad.DPad.Left) ? PadControls.DpadLeft : 0;
+        down |= Is(pad.DPad.Right) ? PadControls.DpadRight : 0;
+        down |= Is(pad.Buttons.Start) ? PadControls.Start : 0;
+        down |= Is(pad.Buttons.Back) ? PadControls.Back : 0;
+        return new PadState(
+            true, new Vector2(pad.ThumbSticks.Left.X, pad.ThumbSticks.Left.Y), new Vector2(pad.ThumbSticks.Right.X, pad.ThumbSticks.Right.Y), down);
+
+        static bool Is(Microsoft.Xna.Framework.Input.ButtonState state) => state == Microsoft.Xna.Framework.Input.ButtonState.Pressed;
+    }
+
+    /// <summary>Sets the controller's motors, if that is a change. This only ever goes out: nothing in the level reads it (Law 3).</summary>
+    private void Shake(float low, float high)
+    {
+        if ((low, high) != _shaking)
+        {
+            _shaking = (low, high);
+            Microsoft.Xna.Framework.Input.GamePad.SetVibration(Microsoft.Xna.Framework.PlayerIndex.One, low, high);
+        }
     }
 
     /// <summary>Reads the controls. Call once per frame, before running any ticks.</summary>
@@ -135,28 +177,64 @@ public sealed class PlayerView(WorldClock clock)
             (_yaw, _pitch, look) = (data.Yaw - kickYaw, data.Pitch - kickPitch, Vector2.Zero);
         }
 
-        _yaw -= look.X * LookSpeed;
-        _pitch = Math.Clamp(_pitch - look.Y * LookSpeed, -HighestLook, HighestLook);
-        _move = new Vector2(Axis(ImGuiKey.D, ImGuiKey.A), Axis(ImGuiKey.W, ImGuiKey.S));
-        PlayerButtons now = PlayerButtons.None;
-        foreach ((ImGuiKey key, PlayerButtons button) in Keys)
+        // Which key and button does what is the player's to say.
+        HudSystem hud = clock.World.Hud;
+        bool hasAction = !hud.ActionWeapon.IsNone || !hud.ActionVehicle.IsNone || !hud.ActionDevice.IsNone;
+        ActionSet held = default;
+        foreach ((ImGuiKey key, ControlAction action) in Controls.Keys)
         {
-            now |= ImGui.IsKeyDown(key) ? button : PlayerButtons.None;
+            if (ImGui.IsKeyDown(key))
+            {
+                held.Add(action);
+            }
         }
 
-        now |= ImGui.IsMouseDown(ImGuiMouseButton.Left) ? PlayerButtons.Fire : PlayerButtons.None;
-        now |= ImGui.IsMouseDown(ImGuiMouseButton.Right) ? PlayerButtons.Grenade : PlayerButtons.None;
-        _tapped |= now | (ImGui.GetIO().MouseWheel != 0 ? PlayerButtons.SwapWeapon : PlayerButtons.None);
-        _held = now;
+        for (int button = 0; button < 3; button++)
+        {
+            if (ImGui.IsMouseDown((ImGuiMouseButton)button))
+            {
+                held.Add(Controls.FindMouse(button));
+            }
+        }
 
-        static float Axis(ImGuiKey positive, ImGuiKey negative) =>
-            (ImGui.IsKeyDown(positive) ? 1 : 0) - (ImGui.IsKeyDown(negative) ? 1 : 0);
+        (Vector2 keys, PlayerButtons now) = held.ToInput(hasAction);
+        keys = keys.LengthSquared() > 1 ? Vector2.Normalize(keys) : keys;
+        bool wheel = ImGui.GetIO().MouseWheel != 0;
+        ActionSet turned = default;
+        turned.Add(wheel ? Controls.FindMouse(3) : ControlAction.None);
+        PlayerButtons wheelDoes = turned.ToInput(hasAction).Buttons;
+
+        // Whichever of the two was touched last is the one in use, and says how looking is read.
+        (Vector2 padMove, Vector2 padLook, PlayerButtons padButtons, bool padUsed) = Controls.ReadPad(ReadPad(), hasAction);
+        UsesController = padUsed || (UsesController && look == Vector2.Zero && keys == Vector2.Zero && now == PlayerButtons.None && !wheel);
+        if (UsesController)
+        {
+            // The level turns the view by the stick, so that it can be slowed and drawn along near a target. The
+            // view follows where that has left it.
+            (_yaw, _pitch) = clock.World.Player.Look;
+            (_move, _stick, now) = (padMove, padLook, padButtons);
+            (float low, float high) = hud.FindRumble(clock.Blend);
+            Shake(low, high);
+        }
+        else
+        {
+            Vector2 speed = Controls.MouseSpeed * LookSpeed;
+            _yaw -= look.X * speed.X;
+            _pitch = Math.Clamp(_pitch - look.Y * speed.Y * (Controls.IsMouseInverted ? -1 : 1), -HighestLook, HighestLook);
+            (_move, _stick) = (keys, Vector2.Zero);
+            Shake(0, 0);
+        }
+
+        _tapped |= now | wheelDoes;
+        _held = now;
     }
 
     /// <summary>What the player is doing this tick. Pass this to <see cref="WorldClock.Advance"/>.</summary>
     public PlayerInput TakeInput()
     {
-        PlayerInput input = PlayerInput.From(_move, _yaw, _pitch, _held | _tapped);
+        PlayerInput input = UsesController
+            ? PlayerInput.FromController(_move, _stick, _held | _tapped, 0, Controls.StickSpeed.X, Controls.StickSpeed.Y)
+            : PlayerInput.From(_move, _yaw, _pitch, _held | _tapped);
         _tapped = PlayerButtons.None;
         return input;
     }
@@ -270,12 +348,18 @@ public sealed class PlayerView(WorldClock clock)
     internal Matrix4x4 FindShake()
     {
         World world = clock.World;
-        if (!IsActive || world.Hud.FindResponse() is not var (response, tick) || response.CameraShakeDuration <= 0)
+        return IsActive ? FindShake(world.Hud.FindResponse()) * FindShake(world.Hud.FindFiring()) : Matrix4x4.Identity;
+    }
+
+    /// <summary>The shake of one response: the last hit, or the player's own last shot.</summary>
+    private Matrix4x4 FindShake((DamageResponse Response, int Tick)? shown)
+    {
+        if (shown is not var (response, tick) || response.CameraShakeDuration <= 0)
         {
             return Matrix4x4.Identity;
         }
 
-        float now = world.Tick + clock.Blend;
+        float now = clock.World.Tick + clock.Blend;
         float left = 1 - (now - tick) / Math.Max(EngineInfo.ToTicks(response.CameraShakeDuration), 1);
         if (left <= 0 || now < tick)
         {
@@ -476,12 +560,17 @@ public sealed class PlayerView(WorldClock clock)
         int lastArrow = DrawHurtArrows(lines, position, size, now);
 
         // The flash of the damage response the level noted for the last hit, fading away.
-        if (world.Hud.FindResponse() is var (response, hitTick) && response.ScreenFlashMaximumIntensity > 0)
+        // Then the same for the player's own last shot, should its response have one.
+        ReadOnlySpan<(DamageResponse Response, int Tick)?> flashes = [world.Hud.FindResponse(), world.Hud.FindFiring()];
+        foreach ((DamageResponse Response, int Tick)? flash in flashes)
         {
-            float flashLeft = 1 - (now - hitTick) / Math.Max(EngineInfo.ToTicks(response.ScreenFlashDuration), 1);
-            if (flashLeft > 0 && now >= hitTick)
+            if (flash is var (response, hitTick) && response.ScreenFlashMaximumIntensity > 0)
             {
-                lines.AddRectFilled(position, position + size, ToColor(response.ScreenFlashColor, response.ScreenFlashMaximumIntensity * flashLeft));
+                float flashLeft = 1 - (now - hitTick) / Math.Max(EngineInfo.ToTicks(response.ScreenFlashDuration), 1);
+                if (flashLeft > 0 && now >= hitTick)
+                {
+                    lines.AddRectFilled(position, position + size, ToColor(response.ScreenFlashColor, response.ScreenFlashMaximumIntensity * flashLeft));
+                }
             }
         }
         float hurt = biped.LastHurt == 0 || biped.LastHurt <= lastArrow ? 0 : Math.Clamp(1 - (now - biped.LastHurt) / 25, 0, 1);
@@ -503,9 +592,11 @@ public sealed class PlayerView(WorldClock clock)
         DrawNavpoints(lines, position, size);
         if (hud.IsCrosshairShown)
         {
+            // Red while it is on an enemy closely enough for a shot to be helped all the way, as in Halo.
+            uint cross = world.Player.IsAimFull ? 0xFF4040FF : White;
             lines.AddCircle(middle, Ui.Size(14), Shadow, 32, Ui.Size(3));
-            lines.AddCircle(middle, Ui.Size(14), White, 32, Ui.Size(1.5f));
-            lines.AddCircleFilled(middle, Ui.Size(2), White);
+            lines.AddCircle(middle, Ui.Size(14), cross, 32, Ui.Size(1.5f));
+            lines.AddCircleFilled(middle, Ui.Size(2), cross);
         }
 
         var bar = new Vector2(Math.Min(Ui.Size(260), size.X * 0.5f), Ui.Size(12));

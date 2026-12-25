@@ -384,6 +384,27 @@ public struct PlayerData
 
     /// <summary>The first tick on which walking into someone may take them over again.</summary>
     public int BumpAgain;
+
+    /// <summary>
+    /// Where the controls have the view pointing, in radians, before any jolt is added. A mouse sets it outright.
+    /// A controller's stick turns it, which is why it is kept here and not in the view.
+    /// </summary>
+    public float LookYaw;
+    public float LookPitch;
+
+    /// <summary>How many ticks running a controller's stick has been at full tilt, which is what speeds its turning up.</summary>
+    public int LookPegged;
+
+    /// <summary>What this tick's input was made with: 0 for a mouse, 1 for a controller.</summary>
+    public int Device;
+
+    /// <summary>
+    /// The enemy that the player's aim is being helped towards, or none. Then how strongly shots bend towards
+    /// it, and how strongly the view is held by it, each from 0 to 1. Chosen afresh every tick.
+    /// </summary>
+    public DatumHandle AimTarget;
+    public float AutoaimStrength;
+    public float MagnetismStrength;
 }
 
 /// <summary>The rest of a vehicle. All times are ticks.</summary>

@@ -1,0 +1,659 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using System.Text.Json;
+using Engine.Core.Simulation;
+using Hexa.NET.ImGui;
+
+namespace Engine.Core.Rendering;
+
+/// <summary>The buttons of a controller, by where they are on one. A trigger counts as a button once it is pulled half way.</summary>
+[Flags]
+public enum PadControls
+{
+    None = 0,
+    A = 1 << 0,
+    B = 1 << 1,
+    X = 1 << 2,
+    Y = 1 << 3,
+    LeftStick = 1 << 4,
+    RightStick = 1 << 5,
+    LeftShoulder = 1 << 6,
+    RightShoulder = 1 << 7,
+    LeftTrigger = 1 << 8,
+    RightTrigger = 1 << 9,
+    DpadUp = 1 << 10,
+    DpadDown = 1 << 11,
+    DpadLeft = 1 << 12,
+    DpadRight = 1 << 13,
+    Start = 1 << 14,
+    Back = 1 << 15,
+}
+
+/// <summary>What a controller is doing right now, read by whichever program has the window.</summary>
+/// <param name="LeftStick">Right and up, each from -1 to 1.</param>
+/// <param name="Down">The buttons held, and the triggers pulled.</param>
+public readonly record struct PadState(bool IsConnected, Vector2 LeftStick, Vector2 RightStick, PadControls Down);
+
+/// <summary>What a button or a key can be made to do.</summary>
+public enum ControlAction
+{
+    None,
+    Fire,
+    Grenade,
+    Jump,
+    Melee,
+
+    /// <summary>Pick up, get in or use if there is something to. Otherwise reload. This is what X does on Halo's controller.</summary>
+    Action,
+    Reload,
+    PickUp,
+    SwapWeapon,
+    Crouch,
+    Flashlight,
+    MoveForward,
+    MoveBack,
+    MoveLeft,
+    MoveRight,
+}
+
+/// <summary>The actions whose buttons are held right now.</summary>
+public struct ActionSet
+{
+    private int _held;
+
+    public void Add(ControlAction action) => _held |= 1 << (int)action;
+
+    public readonly bool Has(ControlAction action) => (_held & (1 << (int)action)) != 0;
+
+    /// <summary>Turns the actions into what the player's biped is told.</summary>
+    /// <param name="hasAction">True if there is something here to pick up, get in or use.</param>
+    /// <returns>Moving, right and forward, from keys held, and the buttons.</returns>
+    public readonly (Vector2 Move, PlayerButtons Buttons) ToInput(bool hasAction)
+    {
+        PlayerButtons buttons = PlayerButtons.None;
+        buttons |= Has(ControlAction.Fire) ? PlayerButtons.Fire : PlayerButtons.None;
+        buttons |= Has(ControlAction.Grenade) ? PlayerButtons.Grenade : PlayerButtons.None;
+        buttons |= Has(ControlAction.Jump) ? PlayerButtons.Jump : PlayerButtons.None;
+        buttons |= Has(ControlAction.Melee) ? PlayerButtons.Melee : PlayerButtons.None;
+        buttons |= Has(ControlAction.Action) ? hasAction ? PlayerButtons.PickUp : PlayerButtons.Reload : PlayerButtons.None;
+        buttons |= Has(ControlAction.Reload) ? PlayerButtons.Reload : PlayerButtons.None;
+        buttons |= Has(ControlAction.PickUp) ? PlayerButtons.PickUp : PlayerButtons.None;
+        buttons |= Has(ControlAction.SwapWeapon) ? PlayerButtons.SwapWeapon : PlayerButtons.None;
+        buttons |= Has(ControlAction.Crouch) ? PlayerButtons.Crouch : PlayerButtons.None;
+        buttons |= Has(ControlAction.Flashlight) ? PlayerButtons.Flashlight : PlayerButtons.None;
+        var move = new Vector2(
+            (Has(ControlAction.MoveRight) ? 1 : 0) - (Has(ControlAction.MoveLeft) ? 1 : 0),
+            (Has(ControlAction.MoveForward) ? 1 : 0) - (Has(ControlAction.MoveBack) ? 1 : 0));
+        return (move, buttons);
+    }
+}
+
+/// <summary>
+/// How the player likes their controls: how fast the mouse and the stick turn the
+/// view, whether up is down, and which button, key and mouse button does what. It is
+/// kept in a file of the player's own, not in a tag, since it is theirs and not the
+/// game's. Halo keeps the same things in a player's profile.
+///
+/// None of it is in the simulation. Everything here only changes the input that is
+/// made, and that input is what a replay plays. The stick's sensitivity is the one
+/// thing the simulation needs, so it travels with each tick's input.
+/// </summary>
+public sealed class ControlSettings
+{
+    /// <summary>Sensitivity goes from 1 to 10, as Halo's does, and starts at 3, as Halo's does.</summary>
+    public const float LeastSensitivity = 1;
+    public const float MostSensitivity = 10;
+    public const float UsualSensitivity = 3;
+
+    private const int FileVersion = 1;
+
+    /// <summary>A stick this far over shows that the controller is what the player is using.</summary>
+    private const float InUse = 0.25f;
+
+    private static readonly string[] PadNames =
+    [
+        "a", "b", "x", "y", "left_stick", "right_stick", "left_shoulder", "right_shoulder",
+        "left_trigger", "right_trigger", "dpad_up", "dpad_down", "dpad_left", "dpad_right", "start", "back",
+    ];
+
+    private static readonly string[] MouseNames = ["left", "right", "middle", "wheel"];
+
+    private readonly ControlAction[] _pad = new ControlAction[PadNames.Length];
+    private readonly ControlAction[] _mouse = new ControlAction[MouseNames.Length];
+    private readonly List<(ImGuiKey Key, ControlAction Action)> _keys = [];
+    private string? _path;
+    private DateTime _fileTime;
+    private long _checkedAt;
+
+    /// <summary>How often the file is looked at for changes, in milliseconds.</summary>
+    internal int CheckEvery { get; set; } = 1000;
+
+    public ControlSettings() => Reset();
+
+    /// <summary>How sensitive the mouse is to either side, and up and down, each from 1 to 10.</summary>
+    public Vector2 MouseSensitivity { get; private set; }
+
+    /// <summary>The same for a controller's stick.</summary>
+    public Vector2 StickSensitivity { get; private set; }
+
+    /// <summary>True if pushing the mouse away looks down.</summary>
+    public bool IsMouseInverted { get; private set; }
+
+    /// <summary>True if pushing the stick up looks down.</summary>
+    public bool IsStickInverted { get; private set; }
+
+    /// <summary>True if the right stick moves and the left one looks: Halo's southpaw sticks.</summary>
+    public bool SwapsSticks { get; private set; }
+
+    /// <summary>True if something has changed that the file does not have yet.</summary>
+    public bool IsUnsaved { get; private set; }
+
+    /// <summary>The keys that do something.</summary>
+    public IReadOnlyList<(ImGuiKey Key, ControlAction Action)> Keys => _keys;
+
+    /// <summary>What a mouse button does: 0 is the left, 1 the right, 2 the middle and 3 the wheel.</summary>
+    public ControlAction FindMouse(int button) => _mouse[button];
+
+    /// <summary>
+    /// How many times as fast a sensitivity turns the view: 3 leaves it as it is, 1 is
+    /// half as fast and 10 is nearly three times as fast. The steps are Ring's own.
+    /// </summary>
+    public static float ToSpeed(float sensitivity) =>
+        0.25f + 0.25f * Math.Clamp(sensitivity, LeastSensitivity, MostSensitivity);
+
+    /// <summary>How many times as fast the mouse turns the view, to either side and up and down.</summary>
+    public Vector2 MouseSpeed => new(ToSpeed(MouseSensitivity.X), ToSpeed(MouseSensitivity.Y));
+
+    /// <summary>The same for the stick. This goes into each tick's input, for the simulation to turn the view by.</summary>
+    public Vector2 StickSpeed => new(ToSpeed(StickSensitivity.X), ToSpeed(StickSensitivity.Y));
+
+    /// <summary>Puts everything back as it starts: a layout close to Halo: Combat Evolved's.</summary>
+    public void Reset()
+    {
+        (MouseSensitivity, StickSensitivity) = (new Vector2(UsualSensitivity), new Vector2(UsualSensitivity));
+        (IsMouseInverted, IsStickInverted, SwapsSticks) = (false, false, false);
+        Array.Clear(_pad);
+        Array.Clear(_mouse);
+        _keys.Clear();
+        Set(PadControls.A, ControlAction.Jump);
+        Set(PadControls.B, ControlAction.Melee);
+        Set(PadControls.X, ControlAction.Action);
+        Set(PadControls.Y, ControlAction.SwapWeapon);
+        Set(PadControls.LeftStick, ControlAction.Crouch);
+        Set(PadControls.RightShoulder, ControlAction.Flashlight);
+        Set(PadControls.RightTrigger, ControlAction.Fire);
+        Set(PadControls.LeftTrigger, ControlAction.Grenade);
+        (_mouse[0], _mouse[1], _mouse[3]) = (ControlAction.Fire, ControlAction.Grenade, ControlAction.SwapWeapon);
+        _keys.AddRange(
+        [
+            (ImGuiKey.W, ControlAction.MoveForward), (ImGuiKey.S, ControlAction.MoveBack),
+            (ImGuiKey.A, ControlAction.MoveLeft), (ImGuiKey.D, ControlAction.MoveRight),
+            (ImGuiKey.Space, ControlAction.Jump), (ImGuiKey.R, ControlAction.Reload),
+            (ImGuiKey.G, ControlAction.Grenade), (ImGuiKey.Q, ControlAction.SwapWeapon),
+            (ImGuiKey.E, ControlAction.PickUp), (ImGuiKey.F, ControlAction.Melee),
+            (ImGuiKey.LeftCtrl, ControlAction.Crouch), (ImGuiKey.C, ControlAction.Crouch),
+            (ImGuiKey.V, ControlAction.Flashlight),
+        ]);
+        IsUnsaved = true;
+
+        void Set(PadControls control, ControlAction action) => _pad[BitOperations.TrailingZeroCount((int)control)] = action;
+    }
+
+    // ---- Changing them ----
+
+    /// <summary>
+    /// Makes a button or a key do something, in place of whatever it did. The same
+    /// thing may be on several buttons. This is Halo's <c>bind</c>.
+    /// </summary>
+    /// <param name="device"><c>controller</c>, <c>keyboard</c> or <c>mouse</c>.</param>
+    /// <param name="button">Such as <c>a</c>, <c>left_trigger</c>, <c>Space</c> or <c>wheel</c>.</param>
+    /// <param name="action">Such as <c>jump</c>. <c>none</c> makes it do nothing.</param>
+    /// <returns>What is wrong with it, or null if it is done.</returns>
+    public string? Bind(string device, string button, string action)
+    {
+        if (!TryFindAction(action, out ControlAction what))
+        {
+            return $"There is no control called '{action}'. They are: {string.Join(", ", ActionNames())}.";
+        }
+
+        switch (Simplify(device))
+        {
+            case "controller":
+                int pad = Find(PadNames, button);
+                if (pad < 0)
+                {
+                    return $"A controller has no '{button}'. It has: {string.Join(", ", PadNames)}.";
+                }
+
+                _pad[pad] = what;
+                break;
+            case "mouse":
+                int mouse = Find(MouseNames, button);
+                if (mouse < 0)
+                {
+                    return $"A mouse has no '{button}'. It has: {string.Join(", ", MouseNames)}.";
+                }
+
+                if (what is >= ControlAction.MoveForward && mouse == 3)
+                {
+                    return "The wheel cannot be held, so it cannot move you.";
+                }
+
+                _mouse[mouse] = what;
+                break;
+            case "keyboard":
+                if (!TryFindKey(button, out ImGuiKey key))
+                {
+                    return $"There is no key called '{button}'. Keys are named as in W, Space, LeftCtrl, F1, Keypad0 and UpArrow.";
+                }
+
+                _keys.RemoveAll(bound => bound.Key == key);
+                if (what != ControlAction.None)
+                {
+                    _keys.Add((key, what));
+                }
+
+                break;
+            default:
+                return $"There is no device called '{device}'. They are: controller, keyboard, mouse.";
+        }
+
+        IsUnsaved = true;
+        return null;
+    }
+
+    /// <summary>Makes a button or a key do nothing. This is Halo's <c>unbind</c>.</summary>
+    public string? Unbind(string device, string button) => Bind(device, button, "none");
+
+    /// <summary>Sets how sensitive the mouse or the stick is, each way from 1 to 10.</summary>
+    /// <param name="device"><c>controller</c> or <c>mouse</c>.</param>
+    public string? SetSensitivity(string device, float horizontal, float vertical)
+    {
+        var both = new Vector2(
+            Math.Clamp(horizontal, LeastSensitivity, MostSensitivity), Math.Clamp(vertical, LeastSensitivity, MostSensitivity));
+        if (!float.IsFinite(horizontal) || !float.IsFinite(vertical))
+        {
+            return "A sensitivity is a number from 1 to 10.";
+        }
+
+        switch (Simplify(device))
+        {
+            case "controller":
+                StickSensitivity = both;
+                break;
+            case "mouse":
+                MouseSensitivity = both;
+                break;
+            default:
+                return $"'{device}' has no sensitivity. Give controller or mouse.";
+        }
+
+        IsUnsaved = true;
+        return null;
+    }
+
+    /// <summary>Makes up look down, or not, for the mouse and the stick alike, as Halo's one setting does.</summary>
+    public void SetInverted(bool isInverted)
+    {
+        (IsMouseInverted, IsStickInverted, IsUnsaved) = (isInverted, isInverted, true);
+    }
+
+    /// <summary>One line for each thing a button or key does, and the rest of the settings: what Halo's <c>print_binds</c> shows.</summary>
+    public IEnumerable<string> Describe()
+    {
+        yield return string.Create(CultureInfo.InvariantCulture, $"mouse: sensitivity {MouseSensitivity.X:0.##} across and {MouseSensitivity.Y:0.##} up and down{(IsMouseInverted ? ", inverted" : "")}");
+        yield return string.Create(CultureInfo.InvariantCulture, $"controller: sensitivity {StickSensitivity.X:0.##} across and {StickSensitivity.Y:0.##} up and down{(IsStickInverted ? ", inverted" : "")}{(SwapsSticks ? ", sticks swapped" : "")}");
+        for (int i = 0; i < _pad.Length; i++)
+        {
+            if (_pad[i] != ControlAction.None)
+            {
+                yield return $"controller {PadNames[i]}: {ToName(_pad[i])}";
+            }
+        }
+
+        for (int i = 0; i < _mouse.Length; i++)
+        {
+            if (_mouse[i] != ControlAction.None)
+            {
+                yield return $"mouse {MouseNames[i]}: {ToName(_mouse[i])}";
+            }
+        }
+
+        foreach ((ImGuiKey key, ControlAction action) in _keys)
+        {
+            yield return $"keyboard {key}: {ToName(action)}";
+        }
+    }
+
+    // ---- Reading a controller ----
+
+    /// <summary>Turns what a controller is doing into what the player is doing, by these settings.</summary>
+    /// <param name="hasAction">True if there is something here to pick up, get in or use.</param>
+    /// <returns>Moving and looking, each right and up from -1 to 1, the buttons, and whether the controller is in use at all.</returns>
+    public (Vector2 Move, Vector2 Look, PlayerButtons Buttons, bool IsUsed) ReadPad(in PadState pad, bool hasAction)
+    {
+        if (!pad.IsConnected)
+        {
+            return (Vector2.Zero, Vector2.Zero, PlayerButtons.None, false);
+        }
+
+        ActionSet held = default;
+        for (int i = 0; i < _pad.Length; i++)
+        {
+            if (((int)pad.Down & (1 << i)) != 0)
+            {
+                held.Add(_pad[i]);
+            }
+        }
+
+        (Vector2 pressed, PlayerButtons buttons) = held.ToInput(hasAction);
+        (Vector2 move, Vector2 look) = SwapsSticks ? (pad.RightStick, pad.LeftStick) : (pad.LeftStick, pad.RightStick);
+        look = IsStickInverted ? look with { Y = -look.Y } : look;
+        bool isUsed = pad.LeftStick.Length() > InUse || pad.RightStick.Length() > InUse || pad.Down != PadControls.None;
+        return (Clamp(move + pressed), Clamp(look), buttons, isUsed);
+
+        static Vector2 Clamp(Vector2 stick) => stick.LengthSquared() > 1 ? Vector2.Normalize(stick) : stick;
+    }
+
+    // ---- The file ----
+
+    /// <summary>The file the player's controls are kept in, or null if there is nowhere to keep one. Game and Builder share it.</summary>
+    public static string? FindFile()
+    {
+        string folder = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return folder.Length == 0 ? null : Path.Combine(folder, EngineInfo.Name, "controls.json");
+    }
+
+    /// <summary>
+    /// Reads the player's controls from a file, and remembers the file so that
+    /// <see cref="Keep"/> can write changes back and pick up edits. A file that is not
+    /// there is made, with the usual controls, so that there is something to edit.
+    /// </summary>
+    /// <param name="path">The file, or null to keep nothing.</param>
+    /// <param name="report">Told about anything in the file that made no sense.</param>
+    public static ControlSettings Open(string? path, Action<string>? report = null)
+    {
+        var settings = new ControlSettings { _path = path };
+        settings.IsUnsaved = !settings.Load(report);
+        settings.Keep(report);
+        return settings;
+    }
+
+    /// <summary>
+    /// Call once a frame. Writes the file if something has changed here, and reads it
+    /// again if it has changed on disk, which it looks for once a second. So the file
+    /// can be edited while the game runs.
+    /// </summary>
+    public void Keep(Action<string>? report = null)
+    {
+        if (_path is null)
+        {
+            IsUnsaved = false;
+            return;
+        }
+
+        try
+        {
+            if (IsUnsaved)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                File.WriteAllText(_path, Write());
+                (_fileTime, IsUnsaved) = (File.GetLastWriteTimeUtc(_path), false);
+            }
+            else if (Environment.TickCount64 - _checkedAt >= CheckEvery)
+            {
+                _checkedAt = Environment.TickCount64;
+                if (File.Exists(_path) && File.GetLastWriteTimeUtc(_path) != _fileTime && Load(report))
+                {
+                    report?.Invoke("Read the controls again from " + _path);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Nowhere to keep them. They still work until the program closes.
+            IsUnsaved = false;
+        }
+    }
+
+    /// <returns>True if the file was there and was read.</returns>
+    private bool Load(Action<string>? report)
+    {
+        try
+        {
+            if (_path is null || !File.Exists(_path))
+            {
+                return false;
+            }
+
+            _fileTime = File.GetLastWriteTimeUtc(_path);
+            foreach (string problem in Read(File.ReadAllText(_path)))
+            {
+                report?.Invoke($"{_path}: {problem}");
+            }
+
+            IsUnsaved = false;
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Takes settings as <see cref="Write"/> writes them. What a file leaves out stays
+    /// as it starts, except that a device's list of buttons is taken whole: a button
+    /// left out of it does nothing. Whatever makes no sense is skipped and reported,
+    /// and a file that cannot be read at all changes nothing.
+    /// </summary>
+    /// <returns>What was wrong with it, if anything.</returns>
+    public IReadOnlyList<string> Read(string json)
+    {
+        var problems = new List<string>();
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        }
+        catch (JsonException exception)
+        {
+            return [$"It is not a file of settings, so the controls stay as they were. {exception.Message}"];
+        }
+
+        using (document)
+        {
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return ["It is not a file of settings, so the controls stay as they were."];
+            }
+
+            Reset();
+            if (Section(root, "mouse") is JsonElement mouse)
+            {
+                MouseSensitivity = new Vector2(Number(mouse, "horizontal_sensitivity"), Number(mouse, "vertical_sensitivity"));
+                IsMouseInverted = Flag(mouse, "invert_look");
+                Buttons(mouse, "buttons", "mouse", () => Array.Clear(_mouse));
+            }
+
+            if (Section(root, "controller") is JsonElement controller)
+            {
+                StickSensitivity = new Vector2(Number(controller, "horizontal_sensitivity"), Number(controller, "vertical_sensitivity"));
+                IsStickInverted = Flag(controller, "invert_look");
+                SwapsSticks = Flag(controller, "swap_sticks");
+                Buttons(controller, "buttons", "controller", () => Array.Clear(_pad));
+            }
+
+            Buttons(root, "keyboard", "keyboard", _keys.Clear);
+        }
+
+        return problems;
+
+        JsonElement? Section(JsonElement parent, string name) =>
+            parent.TryGetProperty(name, out JsonElement found) && found.ValueKind == JsonValueKind.Object ? found : null;
+
+        float Number(JsonElement parent, string name)
+        {
+            if (!parent.TryGetProperty(name, out JsonElement found))
+            {
+                return UsualSensitivity;
+            }
+
+            if (found.ValueKind == JsonValueKind.Number && found.TryGetSingle(out float value) && value is >= LeastSensitivity and <= MostSensitivity)
+            {
+                return value;
+            }
+
+            problems.Add($"'{name}' should be a number from 1 to 10. It is left at {UsualSensitivity}.");
+            return UsualSensitivity;
+        }
+
+        bool Flag(JsonElement parent, string name)
+        {
+            if (!parent.TryGetProperty(name, out JsonElement found) || found.ValueKind == JsonValueKind.False)
+            {
+                return false;
+            }
+
+            if (found.ValueKind != JsonValueKind.True)
+            {
+                problems.Add($"'{name}' should be true or false. It is left at false.");
+            }
+
+            return found.ValueKind == JsonValueKind.True;
+        }
+
+        void Buttons(JsonElement parent, string name, string device, Action clear)
+        {
+            if (Section(parent, name) is not JsonElement list)
+            {
+                return;
+            }
+
+            clear();
+            foreach (JsonProperty button in list.EnumerateObject())
+            {
+                string? problem = button.Value.ValueKind == JsonValueKind.String
+                    ? Bind(device, button.Name, button.Value.GetString()!)
+                    : $"What '{button.Name}' does should be a name in quotes.";
+                if (problem is not null)
+                {
+                    problems.Add(problem);
+                }
+            }
+        }
+    }
+
+    /// <summary>Writes the settings as a file for <see cref="Read"/>.</summary>
+    public string Write()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("version", FileVersion);
+            writer.WriteStartObject("mouse");
+            writer.WriteNumber("horizontal_sensitivity", MouseSensitivity.X);
+            writer.WriteNumber("vertical_sensitivity", MouseSensitivity.Y);
+            writer.WriteBoolean("invert_look", IsMouseInverted);
+            writer.WriteStartObject("buttons");
+            for (int i = 0; i < _mouse.Length; i++)
+            {
+                if (_mouse[i] != ControlAction.None)
+                {
+                    writer.WriteString(MouseNames[i], ToName(_mouse[i]));
+                }
+            }
+
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+            writer.WriteStartObject("controller");
+            writer.WriteNumber("horizontal_sensitivity", StickSensitivity.X);
+            writer.WriteNumber("vertical_sensitivity", StickSensitivity.Y);
+            writer.WriteBoolean("invert_look", IsStickInverted);
+            writer.WriteBoolean("swap_sticks", SwapsSticks);
+            writer.WriteStartObject("buttons");
+            for (int i = 0; i < _pad.Length; i++)
+            {
+                if (_pad[i] != ControlAction.None)
+                {
+                    writer.WriteString(PadNames[i], ToName(_pad[i]));
+                }
+            }
+
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+            writer.WriteStartObject("keyboard");
+            foreach ((ImGuiKey key, ControlAction action) in _keys)
+            {
+                writer.WriteString(key.ToString(), ToName(action));
+            }
+
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray()) + Environment.NewLine;
+    }
+
+    // ---- Names ----
+
+    /// <summary>Lower case with nothing between the words, so that <c>left_ctrl</c>, <c>LeftCtrl</c> and <c>leftctrl</c> are one name.</summary>
+    private static string Simplify(string name) => name.Replace("_", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant();
+
+    private static int Find(string[] names, string name)
+    {
+        string simple = Simplify(name);
+        return Array.FindIndex(names, candidate => Simplify(candidate) == simple);
+    }
+
+    private static IEnumerable<string> ActionNames() => Enum.GetValues<ControlAction>().Select(ToName);
+
+    /// <summary>An action's name as it is written: <c>swap_weapon</c>.</summary>
+    public static string ToName(ControlAction action)
+    {
+        var name = new StringBuilder();
+        foreach (char letter in action.ToString())
+        {
+            name.Append(char.IsUpper(letter) && name.Length > 0 ? "_" : "").Append(char.ToLowerInvariant(letter));
+        }
+
+        return name.ToString();
+    }
+
+    private static bool TryFindAction(string name, out ControlAction action)
+    {
+        string simple = Simplify(name);
+        foreach (ControlAction candidate in Enum.GetValues<ControlAction>())
+        {
+            if (Simplify(candidate.ToString()) == simple)
+            {
+                action = candidate;
+                return true;
+            }
+        }
+
+        action = ControlAction.None;
+        return false;
+    }
+
+    /// <summary>A key by its name. Only real keys count: the same list also names mouse buttons and a controller's, which have their own devices here.</summary>
+    private static bool TryFindKey(string name, out ImGuiKey key)
+    {
+        string simple = Simplify(name);
+        foreach (ImGuiKey candidate in Enum.GetValues<ImGuiKey>())
+        {
+            string known = candidate.ToString();
+            if (candidate is >= ImGuiKey.Tab and <= ImGuiKey.KeypadEqual && Simplify(known) == simple)
+            {
+                key = candidate;
+                return true;
+            }
+        }
+
+        key = ImGuiKey.None;
+        return false;
+    }
+}

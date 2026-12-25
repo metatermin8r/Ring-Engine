@@ -3,6 +3,7 @@ using Engine.Core.Actors;
 using Engine.Core.Audio;
 using Engine.Core.Navigation;
 using Engine.Core.Objects;
+using Engine.Core.Rendering;
 using Engine.Core.Simulation;
 
 namespace Engine.Core.Scripting;
@@ -93,6 +94,9 @@ public interface IScriptOutput
 
     /// <summary>What a script has asked of the sound. Null where nothing plays sound.</summary>
     SoundSettings? Sound { get; }
+
+    /// <summary>The player's controls, for the console to change. Null where nobody is at them.</summary>
+    ControlSettings? Controls { get; }
 }
 
 /// <summary>
@@ -125,6 +129,19 @@ public sealed class ScriptVerbs
 
     public ImmutableArray<ScriptVerb> All { get; }
 
+    private const string NoControls = "Nobody is at the controls here.";
+
+    /// <summary>Tells the console what went wrong with a change to the controls, if anything did.</summary>
+    private static ScriptValue Say(ScriptContext context, string? problem)
+    {
+        if (problem is not null)
+        {
+            context.Output.Print(problem);
+        }
+
+        return ScriptValue.Void;
+    }
+
     /// <summary>Verbs that need no engine system beyond the scripts themselves.</summary>
     public static ImmutableArray<ScriptVerb> Core { get; } =
     [
@@ -142,6 +159,38 @@ public sealed class ScriptVerbs
                 context.Output.Sound?.Gain = Math.Clamp(arguments[0].AsReal, 0, 1);
                 return ScriptValue.Void;
             }),
+        new("bind", ScriptType.Void, [ScriptType.String, ScriptType.String, ScriptType.String],
+            "Makes a button or key do something: a device (controller, keyboard or mouse), a button and a control, as in (bind \"controller\" \"b\" \"jump\"). It only changes the player's settings, so it changes nothing in the level.",
+            (context, arguments) => Say(context, context.Output.Controls is ControlSettings controls
+                ? controls.Bind(context.GetString(arguments[0]), context.GetString(arguments[1]), context.GetString(arguments[2]))
+                : NoControls)),
+        new("unbind", ScriptType.Void, [ScriptType.String, ScriptType.String],
+            "Makes a button or key do nothing: a device and a button. It only changes the player's settings.",
+            (context, arguments) => Say(context, context.Output.Controls is ControlSettings controls
+                ? controls.Unbind(context.GetString(arguments[0]), context.GetString(arguments[1]))
+                : NoControls)),
+        new("print_binds", ScriptType.Void, [], "Writes what every button and key does, and how sensitive looking is, to the console.",
+            (context, arguments) =>
+            {
+                foreach (string line in context.Output.Controls?.Describe() ?? [NoControls])
+                {
+                    context.Output.Print(line);
+                }
+
+                return ScriptValue.Void;
+            }),
+        new("player0_look_invert_pitch", ScriptType.Void, [ScriptType.Boolean],
+            "Makes pushing up look down, or not, for the mouse and the controller. It only changes the player's settings.",
+            (context, arguments) =>
+            {
+                context.Output.Controls?.SetInverted(arguments[0].AsBoolean);
+                return Say(context, context.Output.Controls is null ? NoControls : null);
+            }),
+        new("look_sensitivity", ScriptType.Void, [ScriptType.String, ScriptType.Real, ScriptType.Real],
+            "Sets how fast a device turns the view, across and then up and down, each from 1 to 10 with 3 as usual: (look_sensitivity \"controller\" 5 4). The device is controller or mouse. It only changes the player's settings.",
+            (context, arguments) => Say(context, context.Output.Controls is ControlSettings controls
+                ? controls.SetSensitivity(context.GetString(arguments[0]), arguments[1].AsReal, arguments[2].AsReal)
+                : NoControls)),
         new("print", ScriptType.Void, [ScriptType.String], "Writes a message to the console.",
             (context, arguments) =>
             {

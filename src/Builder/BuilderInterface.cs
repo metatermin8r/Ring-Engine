@@ -90,6 +90,9 @@ public sealed class BuilderInterface
     private readonly TagWorkspace _workspace;
     private readonly TagPropertyGrid _grid;
     private readonly ConsoleLog _log = new();
+
+    /// <summary>The player's own controls, kept in a file that Game shares. The console can change them.</summary>
+    private ControlSettings? _controls;
     private readonly PanelLayout _layout;
 
     private LevelEditor? _editor;
@@ -199,6 +202,7 @@ public sealed class BuilderInterface
 
         // Tab means play here, and Space means jump, so neither may also move around the panels.
         ImGui.GetIO().ConfigFlags &= ~ImGuiConfigFlags.NavEnableKeyboard;
+        _controls?.Keep(message => _log.Add(message));
         Player?.ReadControls(look);
         _editor?.Update(seconds, Player is null ? null : Player.TakeInput);
         ImGuizmo.BeginFrame();
@@ -2332,7 +2336,9 @@ public sealed class BuilderInterface
         Camera.Position = new(6, 4, 9);
         Camera.LookAt(new(0, 1, 0));
         _editor = new LevelEditor(document, _log);
-        _player = new PlayerView(_editor.Clock);
+        _controls ??= ControlSettings.Open(ControlSettings.FindFile(), problem => _log.Add(problem));
+        _log.Controls = _controls;
+        _player = new PlayerView(_editor.Clock) { Controls = _controls };
         _log.World = _editor.World;
         _log.Add($"Opened {document.Path}. Press F5 to run it.");
     }

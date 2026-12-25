@@ -1561,7 +1561,9 @@ public sealed class BipedSystem
         ref BipedData shooter = ref Pool.Get(_world.Objects.Get(biped.Object).Details);
         shooter.Camo = Math.Max(shooter.Camo - weaponTag.ActiveCamoDing, Math.Min(shooter.Camo, LeastCamouflageAfterAShot));
 
+        // A player with a controller is helped towards whoever they are aiming at.
         Vector3 eye = from;
+        aim = isHeld && mind is null ? _world.Player.BendShot(biped.Object, weaponTag, eye, aim) : aim;
         TagBounds error = weaponTag.ErrorAngle;
         float spread = mind?.ProjectileError > 0
             ? _world.Actors.Get(biped.Object).Attack.Error
@@ -1570,6 +1572,11 @@ public sealed class BipedSystem
         for (int i = 0; i < weaponTag.ProjectilesPerShot; i++)
         {
             _world.Projectiles.Fire(projectile, biped.Object, eye, Vector3.Transform(Scatter(spread), aim), damageScale: scale);
+        }
+
+        if (biped.Object == _world.State.Player.Biped)
+        {
+            _world.Hud.NoteFiring(weaponTag);
         }
 
         _world.Actors.MakeNoise(weaponTag.FiringNoise, eye, biped.Object, isAtSource: true);
@@ -1996,7 +2003,7 @@ public sealed class BipedSystem
         }
     }
 
-    private Vector3 FindEye(in BipedData biped, BipedTag tag) =>
+    internal Vector3 FindEye(in BipedData biped, BipedTag tag) =>
         _world.Objects.Get(biped.Object).Position + new Vector3(0, FindEyeOffset(biped, tag), 0);
 
     /// <summary>True only on the tick a button goes down.</summary>

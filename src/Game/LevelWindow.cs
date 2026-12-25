@@ -45,12 +45,17 @@ public class LevelWindow : EditorWindow
         output.World = _world;
         _clock = new WorldClock(_world);
         _checkpoint = new byte[_world.SnapshotSize];
-        Player = new PlayerView(_clock);
+        // The player's own controls, kept in a file that Builder shares. The console can change them.
+        _controls = ControlSettings.Open(ControlSettings.FindFile(), Console.Out.WriteLine);
+        output.Controls = _controls;
+        Player = new PlayerView(_clock) { Controls = _controls };
         Camera.LookAt(new Vector3(0, 1, 0));
 
         // Levels with no player can still be flown around.
         Player.Enter();
     }
+
+    private readonly ControlSettings _controls;
 
     protected PlayerView Player { get; }
 
@@ -77,6 +82,7 @@ public class LevelWindow : EditorWindow
     protected override void DrawInterface()
     {
         HandleKeys();
+        _controls.Keep(Console.Out.WriteLine);
         if (!Player.IsActive)
         {
             Fly();

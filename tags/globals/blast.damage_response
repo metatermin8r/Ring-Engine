@@ -10,7 +10,11 @@
       "screen_flash_priority": "high",
       "camera_shake_duration": 0.7,
       "camera_shake_random_translation": 0.06,
-      "camera_shake_random_rotation": 3
+      "camera_shake_random_rotation": 3,
+      "low_frequency_vibrate_frequency": 0.9,
+      "low_frequency_vibrate_duration": 0.7,
+      "high_frequency_vibrate_frequency": 0.6,
+      "high_frequency_vibrate_duration": 0.7
     }
   ]
 }

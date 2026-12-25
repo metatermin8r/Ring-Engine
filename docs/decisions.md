@@ -181,13 +181,14 @@ immunity flag and soft and hard landings are in. What is left:
 
 - Nothing. A recent attacker getting the kill and the script flag are **built**.
 
-**Aim assist.** Goes in [sandbox](sandbox.md).
+**Aim assist.** **Built**, with controller support and rumble: see
+[sandbox](sandbox.md#controllers). What was decided:
 
 - A mouse gets none. A controller gets Halo: Combat Evolved's: shots bend toward a
   target chosen when they are fired, and the view is slowed and pulled near a target.
 - The input record says which device made it, so a replay helps the same way.
 - With a mouse the target is still chosen, for homing shots and the red crosshair; only
-  the bending is skipped.
+  the bending is skipped. No shot homes yet, so for now it only turns the crosshair red.
 - Where full strength ends is disputed: at half the weapon's angle and range, or at the
   whole of it. A weapon tag field sets it, at half to start, until play settles it.
 - Pulling the view needs controller input given as turning speed, with the simulation
@@ -268,7 +269,8 @@ Evolved's order without its two quirks are in. What is left:
 - Screen flashes and shaking, in a separate damage response tag, as in Halo 3, with one
   for shielded and one for unshielded hits. `globals` names a default and one for
   friendly fire, as Reach does. **Built**: see [sandbox](sandbox.md), as is the jolt to
-  aim from a big hit, which stays on the damage effect. Rumble waits for controllers.
+  aim from a big hit, which stays on the damage effect. Rumble is **built** too, under
+  Halo: Combat Evolved's field names.
 - The category choosing what characters say as they die, and what whoever killed them
   says. **Built**: see [sound](sound.md).
 - Halo 2's shared table of damage types can come later, as an option.

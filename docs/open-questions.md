@@ -1311,6 +1311,70 @@ constitution if it needs it, then delete the entry here.
       round, needs a way to send someone to a place that is not on the walkable area.
     - *Halo's tests for accept, back and zoom.* There are no such buttons.
 
+- **Review of controller support, aim assist and rumble.** Made without the developer,
+  on 2026-12-24. Nothing here has been tried with a controller in the hand.
+  - *The layout to start with is close to Halo: Combat Evolved's.*
+    See [sandbox](sandbox.md#controllers). The flashlight is on the right shoulder
+    button, since Halo's white button has no match. The d-pad, the left shoulder, Start
+    and Back do nothing until they are bound. Only the first controller is read.
+  - *The player's own controls are in a file, not a tag and not the state block:*
+    `%LOCALAPPDATA%\Ring Engine\controls.json`, beside Builder's window layout, shared
+    by Game and Builder. It holds sensitivity, inverted look, swapped sticks, and what
+    each button, key and mouse button does. See
+    [sandbox](sandbox.md#your-own-controls). There is no menu for it.
+  - *It is changed by editing the file or from the console.* `bind`, `unbind` and
+    `print_binds` are Halo's console commands and `player0_look_invert_pitch` is its
+    script function. `look_sensitivity` is Ring's own: Halo has no such command. These
+    reach the settings the way the sound verbs reach the sound. A mission script could
+    call them too, and would change the player's own file.
+  - *Halo's `player0_look_pitch_is_inverted` and `player0_joystick_set_is_normal` are
+    not built.* They would have a script read something outside the state block.
+  - *Sensitivity is 1 to 10 starting at 3, as Halo's.* What each step does is ours: 3
+    is the speeds in the globals, 1 is half and 10 is 2.75 times. The same steps scale
+    the mouse.
+  - *The stick's sensitivity is part of each tick's input,* two bytes, because the
+    simulation turns the view by the stick. Everything else in the settings only
+    changes what input is made.
+  - *One setting inverts both mouse and stick from the console,* as Halo's one
+    function does. The file can set them apart.
+  - *Not built:* Halo's named button and stick layouts beyond swapped sticks, a dead
+    zone setting, a trigger threshold, and remapping Builder's own keys (Tab, F5, F9).
+  - *Whichever of mouse and controller was touched last is in use.* There is no setting.
+  - *Aim assist follows a community specification of Halo: Combat Evolved* that we
+    have not checked against the game. The field names are Halo's. Every number is
+    Ring's own, and a guess: the rifle bends shots within 3 degrees and 60 m, the
+    pistol 2 and 90, the coil 3.5 and 45. Each holds the view at about twice its angle.
+  - *Full strength ends at half of each angle and range,* the weapon field
+    `aim_assist_full_strength`. Halo's own figure is disputed. Play should settle it.
+  - *The target's aim point is on the upper part of the body's middle line,* not from
+    pelvis to head as in Halo. A biped's shape is known here and its bones may not be.
+  - *The view follows a target only while the player moves or turns.* Standing still
+    with the sticks let go, it stays put. This is how we read Halo. It may be wrong.
+  - *The fastest a target is followed across the view is our own figure:* 160 degrees
+    a second to the side and 80 up or down.
+  - *No help while riding in a vehicle.* Vehicle guns have no aim assist fields set.
+  - *The look speeds are in `globals` under Halo's names,* with our numbers: 140 and 70
+    degrees a second, 2.5 times that after a second at full tilt. The dead zone, a tenth,
+    is fixed in code.
+  - *With a controller the view turns 60 times a second,* in step with the simulation,
+    since the simulation owns where it points. On a faster display that may look less
+    smooth than a mouse does. Smoothing it in the view would be presentation only.
+  - *Rumble uses Halo: Combat Evolved's four fields, on the damage response* and not
+    the damage effect, since that is where Ring keeps what the player is shown. Halo's
+    fade function is left out: each motor fades in a straight line.
+  - *Firing has its own response,* `player_firing_response` on the weapon, which is
+    Halo's firing damage. Its flash and shake are shown as well as its rumble, and it
+    does not wipe the flash of being hit. The three shipped weapons each have one with
+    rumble only.
+  - *Halo's `player_effect_set_max_vibrate` script functions are not built.*
+  - *A recording made with a controller is stored as mouse input.* It keeps where the
+    view ended each tick, not the stick. The format's version did not change: old
+    recordings read as before.
+  - *The state block grew a little.* The player keeps where the controls have the view,
+    the device, and the aim target with its two strengths. The display keeps the last
+    shot's response. Its version is 48. Every level's checksum changed and the recorded
+    replay was recorded again. Choosing an aim target costs one ray a tick.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

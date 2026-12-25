@@ -65,6 +65,17 @@ public sealed class PlayerSystem
         Release(Biped);
         Data.Biped = biped;
         Data.Return = 0;
+        FollowLook();
+    }
+
+    /// <summary>Starts the controls' idea of where the view points from where the biped is looking, as when it is new to the player.</summary>
+    private void FollowLook()
+    {
+        if (_world.Objects.Exists(Data.Biped))
+        {
+            BipedData biped = _world.Bipeds.Get(Data.Biped);
+            (Data.LookYaw, Data.LookPitch, Data.LookPegged) = (biped.Yaw - Data.KickYaw, biped.Pitch - Data.KickPitch, 0);
+        }
     }
 
     /// <summary>Creates the player's biped at one of the level's starts, if it has any.</summary>
@@ -84,6 +95,7 @@ public sealed class PlayerSystem
         if (!Data.Biped.IsNone)
         {
             _world.State.Bipeds.Get(_world.Objects.Get(Data.Biped).Details).Team = Team.Player;
+            FollowLook();
         }
 
         return Data.Biped;
@@ -106,11 +118,27 @@ public sealed class PlayerSystem
 
         ref BipedData biped = ref _world.State.Bipeds.Get(_world.Objects.Get(Biped).Details);
         CinematicSystem cinematics = _world.Cinematics;
-        if (cinematics.IsLookOn)
+        var body = (BipedTag)_world.Objects.GetDefinition(Biped);
+        Data.Device = (int)now.Device;
+        if (!cinematics.IsLookOn)
         {
+            // A script has the view. The controls take it up again from wherever that leaves it.
+            FollowLook();
+        }
+        else if (now.Device == PlayerDevice.Controller)
+        {
+            TurnByStick(biped, body, now);
+            biped.Yaw = Data.LookYaw + Data.KickYaw;
+            biped.Pitch = Math.Clamp(Data.LookPitch + Data.KickPitch, -HighestLook, HighestLook);
+        }
+        else
+        {
+            (Data.LookYaw, Data.LookPitch, Data.LookPegged) = (now.YawRadians, now.PitchRadians, 0);
             biped.Yaw = now.YawRadians + Data.KickYaw;
             biped.Pitch = Math.Clamp(now.PitchRadians + Data.KickPitch, -HighestLook, HighestLook);
         }
+
+        ChooseAimTarget(biped, body);
 
         if (!cinematics.IsInputOn)
         {
@@ -132,6 +160,241 @@ public sealed class PlayerSystem
             Possess(bumped);
             Data.BumpAgain = _world.Tick + EngineInfo.ToTicks(SecondsBetweenBumps);
         }
+    }
+
+    // ---- Looking with a controller, and help with aiming ----
+
+    /// <summary>A stick this near its middle counts as let go.</summary>
+    private const float DeadZone = 0.1f;
+
+    /// <summary>The fastest a target can cross the view and still be followed, in radians a second: to the side, and up or down.</summary>
+    private const float FastestFollowedYaw = 160 * (MathF.PI / 180);
+    private const float FastestFollowedPitch = 80 * (MathF.PI / 180);
+
+    /// <summary>How many candidates are tried for a clear line to them before giving up on helping at all.</summary>
+    private const int AimTries = 4;
+
+    /// <summary>The enemy the player's aim is being helped towards, or none.</summary>
+    public DatumHandle AimTarget => _world.Bipeds.IsAlive(Data.AimTarget) ? Data.AimTarget : DatumHandle.None;
+
+    /// <summary>True while the player's aim is on an enemy closely enough for shots to bend at full strength: Halo's red crosshair.</summary>
+    public bool IsAimFull => !AimTarget.IsNone && Data.AutoaimStrength >= 1;
+
+    /// <summary>What the last tick's input was made with.</summary>
+    public PlayerDevice Device => (PlayerDevice)Data.Device;
+
+    /// <summary>Where the controls have the view pointing, in radians, before any jolt. A view that follows a controller reads this.</summary>
+    public (float Yaw, float Pitch) Look => (Data.LookYaw, Data.LookPitch);
+
+    /// <summary>
+    /// A tick made with a controller, as a mouse would have made it: looking where
+    /// that tick left the view. Call it after the tick. A recording keeps this, since
+    /// it is played back on whoever it is given to, and nothing helps them aim.
+    /// </summary>
+    public PlayerInput AsRecorded(PlayerInput input) =>
+        input.Device == PlayerDevice.Controller ? input.AsMouse(Data.LookYaw, Data.LookPitch) : input;
+
+    /// <summary>
+    /// Turns the view by a controller's stick, at the rates in the globals: faster
+    /// the further over it is, and faster still the longer it is held at full tilt, as
+    /// in Halo. Then magnetism, which only a controller gets: near a target the stick
+    /// turns the view less, and the view follows the target across by itself. The
+    /// player's own sensitivity comes with the input and scales the stick's turning.
+    /// </summary>
+    private void TurnByStick(in BipedData biped, BipedTag body, PlayerInput now)
+    {
+        GlobalsTag globals = _world.Level.Globals;
+        Vector2 stick = now.Look;
+        stick = new Vector2(MathF.Abs(stick.X) < DeadZone ? 0 : stick.X, MathF.Abs(stick.Y) < DeadZone ? 0 : stick.Y);
+        Data.LookPegged = stick.Length() >= globals.LookPegThreshold ? Data.LookPegged + 1 : 0;
+        int ticksToFull = EngineInfo.ToTicks(globals.LookAccelerationTime);
+        float boost = 1 + (globals.LookAccelerationScale - 1) * (ticksToFull > 0 ? Math.Clamp((float)Data.LookPegged / ticksToFull, 0, 1) : 1);
+        const float RadiansPerDegree = MathF.PI / 180;
+        float seconds = EngineInfo.SecondsPerTick;
+
+        // Stick right turns the view right, which is a smaller yaw.
+        Vector2 speed = now.LookSpeed;
+        var turn = new Vector2(
+            -stick.X * globals.LookYawRate * speed.X * RadiansPerDegree * boost * seconds,
+            stick.Y * globals.LookPitchRate * speed.Y * RadiansPerDegree * boost * seconds);
+        float held = Data.MagnetismStrength;
+        if (held > 0 && !AimTarget.IsNone && (stick != Vector2.Zero || now.Move != Vector2.Zero))
+        {
+            // How far the target moves across the view this tick, seen from the player's eyes as both move.
+            Vector3 eye = _world.Bipeds.FindEye(biped, body);
+            Vector3 to = FindAimPoint(AimTarget, eye, BipedSystem.AimRotation(biped)) - eye;
+            Vector3 next = to + (_world.Bipeds.Get(AimTarget).Velocity - biped.Velocity) * seconds;
+            float acrossYaw = MathF.IEEERemainder(MathF.Atan2(-next.X, -next.Z) - MathF.Atan2(-to.X, -to.Z), MathF.Tau);
+            float acrossPitch = MathF.Atan2(next.Y, new Vector2(next.X, next.Z).Length()) - MathF.Atan2(to.Y, new Vector2(to.X, to.Z).Length());
+            var follow = new Vector2(
+                Math.Clamp(acrossYaw, -FastestFollowedYaw * seconds, FastestFollowedYaw * seconds),
+                Math.Clamp(acrossPitch, -FastestFollowedPitch * seconds, FastestFollowedPitch * seconds));
+            turn = follow * (held * globals.MagnetismAdhesion) + turn * (1 - held * globals.MagnetismFriction);
+        }
+
+        Data.LookYaw += turn.X;
+        Data.LookPitch = Math.Clamp(Data.LookPitch + turn.Y, -HighestLook, HighestLook);
+    }
+
+    /// <summary>
+    /// 1 out to a share of a limit, falling in a straight line to 0 at the limit, and 0
+    /// beyond. This is the falloff a community specification gives Halo's aim assist,
+    /// with the share made a field, since where Halo's full strength ends is disputed.
+    /// </summary>
+    private static float FindStrength(float value, float limit, float share)
+    {
+        float full = limit * Math.Clamp(share, 0, 1);
+        return limit <= 0 || value >= limit ? 0 : value <= full ? 1 : (limit - value) / (limit - full);
+    }
+
+    /// <summary>
+    /// Where on an enemy a shot is helped towards: the point on the line up its middle
+    /// that is nearest to where the player is aiming, moved towards the aim by its
+    /// tag's autoaim width, or as far as the aim if that is nearer. Halo uses the line
+    /// from the pelvis to the head. A biped here has no such bones, so it is the upper
+    /// part of the body.
+    /// </summary>
+    private Vector3 FindAimPoint(DatumHandle target, Vector3 eye, Quaternion aim)
+    {
+        var tag = (BipedTag)_world.Objects.GetDefinition(target);
+        Vector3 middle = _world.Objects.Get(target).Position;
+        Vector3 forward = Vector3.Transform(-Vector3.UnitZ, aim);
+        float half = tag.Size.Y / 2;
+        Vector3 low = middle - new Vector3(0, half * 0.1f, 0);
+        Vector3 high = middle + new Vector3(0, Math.Max(half - tag.Radius, half * 0.1f), 0);
+
+        // The nearest point on that line to the line of aim: try a few places along it, which is plenty for a line so short.
+        (Vector3 best, float nearest) = (low, float.MaxValue);
+        for (int i = 0; i <= 8; i++)
+        {
+            Vector3 point = Vector3.Lerp(low, high, i / 8f);
+            Vector3 toPoint = point - eye;
+            Vector3 onAim = eye + forward * Math.Max(Vector3.Dot(toPoint, forward), 0);
+            float off = Vector3.Distance(point, onAim);
+            if (off < nearest)
+            {
+                (best, nearest) = (point, off);
+            }
+        }
+
+        Vector3 nearestOnAim = eye + forward * Math.Max(Vector3.Dot(best - eye, forward), 0);
+        Vector3 towardAim = nearestOnAim - best;
+        return towardAim.LengthSquared() < 1e-8f ? best : best + Vector3.Normalize(towardAim) * Math.Min(tag.AutoaimWidth, nearest);
+    }
+
+    /// <summary>
+    /// Chooses who the player's aim is helped towards this tick, by Halo: Combat
+    /// Evolved's rules as a community specification gives them. Only a living enemy on
+    /// foot or in a seat counts, and not one that is fully camouflaged or flagged to be
+    /// ignored. Candidates are ranked by how strongly shots would bend to them, then how
+    /// strongly the view would be held, then nearness, then how close to the aim, then
+    /// their place among the bipeds, and the first with a clear line to it wins. This
+    /// runs for a mouse too, which turns the crosshair red and bends nothing.
+    /// </summary>
+    private void ChooseAimTarget(in BipedData biped, BipedTag body)
+    {
+        (Data.AimTarget, Data.AutoaimStrength, Data.MagnetismStrength) = (DatumHandle.None, 0, 0);
+        if (biped.IsSeated || biped.Weapon.IsNone || _world.Objects.GetDefinition(biped.Weapon) is not WeaponTag weapon
+            || (weapon.AutoaimAngle <= 0 && weapon.MagnetismAngle <= 0))
+        {
+            return;
+        }
+
+        const float DegreesPerRadian = 180 / MathF.PI;
+        Vector3 eye = _world.Bipeds.FindEye(biped, body);
+        Quaternion aim = BipedSystem.AimRotation(biped);
+        Vector3 forward = Vector3.Transform(-Vector3.UnitZ, aim);
+        float reach = Math.Max(weapon.AutoaimRange, weapon.MagnetismRange);
+        Span<DatumHandle> tried = stackalloc DatumHandle[AimTries];
+        for (int attempt = 0; attempt < AimTries; attempt++)
+        {
+            (DatumHandle best, float bestAuto, float bestMagnet, float bestDistance, float bestAngle, Vector3 bestPoint) =
+                (DatumHandle.None, 0f, 0f, 0f, 0f, default(Vector3));
+            foreach (DatumHandle details in _world.State.Bipeds)
+            {
+                ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
+                if (other.Object == biped.Object || other.IsDead || other.Camo >= 1 || tried[..attempt].Contains(other.Object)
+                    || !_world.Actors.Allegiances.AreEnemies(biped.Team, other.Team)
+                    || (((BipedTag)_world.Objects.GetDefinition(other.Object)).Flags & BipedFlags.IgnoredByAutoaiming) != 0
+                    || Vector3.Distance(_world.Objects.Get(other.Object).Position, eye) > reach + 3)
+                {
+                    continue;
+                }
+
+                Vector3 point = FindAimPoint(other.Object, eye, aim);
+                Vector3 to = point - eye;
+                float distance = to.Length();
+                if (distance < 0.01f)
+                {
+                    continue;
+                }
+
+                float angle = MathF.Acos(Math.Clamp(Vector3.Dot(to / distance, forward), -1, 1)) * DegreesPerRadian;
+                float auto = FindStrength(distance, weapon.AutoaimRange, weapon.AimAssistFullStrength)
+                    * FindStrength(angle, weapon.AutoaimAngle, weapon.AimAssistFullStrength);
+                float magnet = FindStrength(distance, weapon.MagnetismRange, weapon.AimAssistFullStrength)
+                    * FindStrength(angle, weapon.MagnetismAngle, weapon.AimAssistFullStrength);
+                if (auto <= 0 && magnet <= 0)
+                {
+                    continue;
+                }
+
+                // The bipeds are gone through in order of their places, so on a tie in everything the lower place stays.
+                bool isBetter = best.IsNone || auto > bestAuto || (auto == bestAuto && (magnet > bestMagnet
+                    || (magnet == bestMagnet && (distance < bestDistance || (distance == bestDistance && angle < bestAngle)))));
+                if (isBetter)
+                {
+                    (best, bestAuto, bestMagnet, bestDistance, bestAngle, bestPoint) = (other.Object, auto, magnet, distance, angle, point);
+                }
+            }
+
+            if (best.IsNone)
+            {
+                return;
+            }
+
+            Vector3 line = bestPoint - eye;
+            if (RayCaster.Cast(_world, eye, line / bestDistance, bestDistance, RayTarget.Sight, 0, biped.Object) is null)
+            {
+                (Data.AimTarget, Data.AutoaimStrength, Data.MagnetismStrength) = (best, bestAuto, bestMagnet);
+                return;
+            }
+
+            tried[attempt] = best;
+        }
+    }
+
+    /// <summary>
+    /// Bends a shot towards the enemy the player's aim is being helped to, if this is
+    /// the player firing with a controller. The shot turns towards the point on them by
+    /// as much as the help is strong, and never further from where it was aimed than
+    /// the weapon's deviation angle, or its autoaim angle if that is more, as in Halo.
+    /// A mouse's shots are never bent: that was decided, and is not Halo's way.
+    /// </summary>
+    /// <returns>Which way the shot goes.</returns>
+    internal Quaternion BendShot(DatumHandle shooter, WeaponTag weapon, Vector3 eye, Quaternion aim)
+    {
+        if (shooter != Data.Biped || Data.Device != (int)PlayerDevice.Controller || AimTarget.IsNone || Data.AutoaimStrength <= 0)
+        {
+            return aim;
+        }
+
+        Vector3 forward = Vector3.Transform(-Vector3.UnitZ, aim);
+        Vector3 to = FindAimPoint(AimTarget, eye, aim) - eye;
+        if (to.LengthSquared() < 1e-6f)
+        {
+            return aim;
+        }
+
+        Vector3 bent = Vector3.Normalize(Vector3.Lerp(forward, Vector3.Normalize(to), Data.AutoaimStrength));
+        float most = Math.Max(weapon.DeviationAngle, weapon.AutoaimAngle) * (MathF.PI / 180);
+        float off = MathF.Acos(Math.Clamp(Vector3.Dot(bent, forward), -1, 1));
+        if (off > most && off > 1e-5f)
+        {
+            bent = Vector3.Normalize(Vector3.Lerp(forward, bent, most / off));
+        }
+
+        return Quaternion.CreateFromYawPitchRoll(MathF.Atan2(-bent.X, -bent.Z), MathF.Asin(Math.Clamp(bent.Y, -1, 1)), 0);
     }
 
     /// <summary>

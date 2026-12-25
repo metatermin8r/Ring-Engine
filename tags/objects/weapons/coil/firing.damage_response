@@ -1,0 +1,20 @@
+{
+  "tag": "damage_response",
+  "version": 1,
+  "responses": [
+    {
+      "response_type": "all",
+      "screen_flash_color": [1, 1, 1],
+      "screen_flash_maximum_intensity": 0,
+      "screen_flash_duration": 0.3,
+      "screen_flash_priority": "low",
+      "camera_shake_duration": 0,
+      "camera_shake_random_translation": 0,
+      "camera_shake_random_rotation": 0,
+      "low_frequency_vibrate_frequency": 0.2,
+      "low_frequency_vibrate_duration": 0.1,
+      "high_frequency_vibrate_frequency": 0.35,
+      "high_frequency_vibrate_duration": 0.12
+    }
+  ]
+}

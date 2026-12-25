@@ -591,6 +591,137 @@ and drawn whichever way it is thrown. Characters use one for two things only: to
 In the [yard](levels.md), the gate behind where the player starts is worked by the
 switch beside it.
 
+## Controllers
+
+Plug a controller in and touch it: the game and Builder's play mode take it up at once.
+Touch the mouse or a key and they go back. Whichever was touched last is in use.
+
+This is the layout to start with. [Your own controls](#your-own-controls) says how to
+change it.
+
+| Control | Does |
+|---|---|
+| Left stick | Move |
+| Right stick | Look |
+| Right trigger | Fire |
+| Left trigger | Throw a grenade |
+| A | Jump |
+| B | Melee |
+| X | Pick up, get in or use if there is something to. Otherwise reload |
+| Y | Swap weapon |
+| Click the left stick | Crouch |
+| Right shoulder | Flashlight |
+
+**Looking.** A mouse says where to look. A stick says how fast to turn, and the
+simulation keeps where that leaves the view. The `globals` tag sets the speeds, under
+Halo's names: `look_yaw_rate` and `look_pitch_rate` at full tilt, and held at full tilt
+(past `look_peg_threshold`) the turn speeds up to `look_acceleration_scale` times as fast
+over `look_acceleration_time`. A stick within a tenth of its middle counts as let go.
+The player's own sensitivity scales those speeds.
+
+**Aim assist** is for a controller only. A mouse gets none: that was decided, and is
+not Halo's way. It follows Halo: Combat Evolved, as a community specification describes
+it, with Ring's own numbers.
+
+- *Who.* Every tick the nearest living enemy to the crosshair is chosen, if one is
+  within the weapon's angles and ranges with nothing in the way. Friends, the dead, the
+  fully camouflaged and any biped flagged `ignored_by_autoaiming` are never chosen. Nor
+  is anyone while you ride in a vehicle.
+- *Where on them.* The point up the middle of their body nearest to your aim, moved
+  toward your aim by their `autoaim_width`.
+- *Shots bend* toward that point, inside the weapon's `autoaim_angle` and
+  `autoaim_range`, and never further from where you aimed than `deviation_angle`, or
+  the autoaim angle if that is more.
+- *The view is held* inside `magnetism_angle` and `magnetism_range`. The stick turns
+  the view less near a target, by the globals' `magnetism_friction`, and while you move
+  or turn, the view follows the target across by the globals' `magnetism_adhesion`.
+- *How strongly.* At full strength out to `aim_assist_full_strength` of each angle and
+  range, half to start, fading to nothing at the whole of it.
+- *The crosshair turns red* when a shot would be bent at full strength. That shows
+  with a mouse too, though nothing is bent.
+
+A weapon with every angle at 0 gets no help, which is right for a vehicle's gun.
+
+**Rumble.** A `damage_response` has four fields under Halo's names:
+`low_frequency_vibrate_frequency` and `low_frequency_vibrate_duration` for the heavy
+motor, and the same with `high` for the light one. Each fades over its own time. Being
+hit shakes the controller by the response shown for the hit. Firing shakes it by the
+weapon's `player_firing_response`, which is Halo's firing damage. Rumble only goes
+out to the controller. Nothing in the simulation reads it.
+
+**Recordings** made with a controller are kept as a mouse would have made them: each
+tick holds where the view ended up. So a recording plays back the same on whoever it is
+given to, and nothing helps them aim.
+
+### Your own controls
+
+How sensitive looking is, whether up is down, and what each button and key does are the
+player's own settings. Halo keeps them in a player's profile. Here they are in one
+file, which the game and Builder share:
+
+```
+%LOCALAPPDATA%\Ring Engine\controls.json
+```
+
+It is made the first time either program runs. There is no menu for it yet. Change it
+in one of two ways.
+
+**Edit the file.** It is read again within a second of being saved, while the game
+runs. Anything in it that makes no sense is skipped and reported, in Builder's console
+or the game's terminal.
+
+```json
+{
+  "version": 1,
+  "mouse": {
+    "horizontal_sensitivity": 3,
+    "vertical_sensitivity": 3,
+    "invert_look": false,
+    "buttons": { "left": "fire", "right": "grenade", "wheel": "swap_weapon" }
+  },
+  "controller": {
+    "horizontal_sensitivity": 3,
+    "vertical_sensitivity": 3,
+    "invert_look": false,
+    "swap_sticks": false,
+    "buttons": { "a": "jump", "b": "melee", "x": "action", "right_trigger": "fire" }
+  },
+  "keyboard": { "W": "move_forward", "Space": "jump", "LeftCtrl": "crouch" }
+}
+```
+
+**Or type in the console.** The first three are Halo's own console commands, and the
+fourth is its script function. A change is written to the file straight away.
+
+| Function | What it does |
+|---|---|
+| `(bind "controller" "b" "jump")` | Makes a button or key do something, in place of what it did |
+| `(unbind "controller" "b")` | Makes it do nothing |
+| `(print_binds)` | Lists what everything does, and the sensitivities |
+| `(player0_look_invert_pitch true)` | Makes pushing up look down, for the mouse and the stick |
+| `(look_sensitivity "controller" 5 4)` | Sets how fast a device turns the view, across and then up and down |
+
+- **Sensitivity** goes from 1 to 10 and starts at 3, as Halo's does. 3 turns at the
+  speeds in the globals, 1 at half of them and 10 at nearly three times.
+- **Devices** are `controller`, `keyboard` and `mouse`.
+- **A controller's buttons** are `a`, `b`, `x`, `y`, `left_stick`, `right_stick`,
+  `left_shoulder`, `right_shoulder`, `left_trigger`, `right_trigger`, `dpad_up`,
+  `dpad_down`, `dpad_left`, `dpad_right`, `start` and `back`.
+- **A mouse's** are `left`, `right`, `middle` and `wheel`.
+- **Keys** are named as in `W`, `Space`, `LeftCtrl`, `F1`, `Keypad0` and `UpArrow`.
+- **What they can do:** `fire`, `grenade`, `jump`, `melee`, `action`, `reload`,
+  `pick_up`, `swap_weapon`, `crouch`, `flashlight`, `move_forward`, `move_back`,
+  `move_left`, `move_right`, and `none`. `action` picks up, gets in or uses if there is
+  something to, and reloads otherwise.
+- A button does one thing. The same thing may be on several buttons.
+- In the file, a device's list of buttons is taken whole: a button left out of it does
+  nothing. Leave the whole list out to keep the usual ones.
+- `swap_sticks` moves with the right stick and looks with the left.
+
+None of this is in the simulation or in a tag. It only changes the input that is made,
+and the input is what a replay plays. The stick's sensitivity is the one thing the
+simulation needs, to turn the view, so it travels with each tick's input.
+
 ## How it works
 
 | Class | Job |
@@ -605,7 +736,8 @@ switch beside it.
 | `RecordingSystem` | Plays recordings back: reads the next tick of each and hands it to its unit |
 | `RecordingStream` | How a recording is written down |
 | `RecordingCheck` | Plays a recording again from its start, for Builder and for Tool |
-| `PlayerView` | Mouse and keyboard, first-person view, everything drawn over it, and which clips the player's arms play. Shared by Game and Builder. |
+| `PlayerView` | Mouse, keyboard and controller, first-person view, everything drawn over it, and which clips the player's arms play. Shared by Game and Builder. |
+| `ControlSettings` | The player's own controls: sensitivity, and which button and key does what. Reads and writes their file. |
 
 **A biped does whatever its controls say,** whoever set them. [Navigation](navigation.md)
 fills in the same controls that the player does, and the rest of AI will too.
@@ -614,6 +746,9 @@ fills in the same controls that the player does, and the rest of AI will too.
 Recording those and the console commands is enough to replay a whole game. Besides
 moving right and forward, it has an up axis for vehicles that rise and sink straight,
 such as dropships. Bipeds ignore it, and nothing sets it from the keyboard yet.
+It also says what made it, a mouse or a controller, and for a controller how hard the
+stick is turning the view and how sensitive the player has it. So a replay turns the
+view and helps the aim exactly as the game did.
 
 **Particles are never stored.** Where each one is follows from the effect's seed and
 age, so an explosion looks the same in a replay or after going back to a checkpoint.

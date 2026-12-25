@@ -27,6 +27,9 @@ public static class RecordingStream
     private const byte Pitch = 1 << 4;
     private const byte Buttons = 1 << 5;
 
+    /// <summary>The stick's turning, the device and the player's sensitivity, five bytes. No recording made before controllers has this, so those read as they always did.</summary>
+    private const byte Look = 1 << 6;
+
     /// <summary>Writes down a run of ticks.</summary>
     public static byte[] Write(ReadOnlySpan<PlayerInput> ticks)
     {
@@ -50,7 +53,9 @@ public static class RecordingStream
             PlayerInput now = ticks[i++];
             byte changed = (byte)((now.MoveRight != last.MoveRight ? Right : 0) | (now.MoveForward != last.MoveForward ? Forward : 0)
                 | (now.MoveUp != last.MoveUp ? Up : 0) | (now.Yaw != last.Yaw ? Yaw : 0) | (now.Pitch != last.Pitch ? Pitch : 0)
-                | (now.Buttons != last.Buttons ? Buttons : 0));
+                | (now.Buttons != last.Buttons ? Buttons : 0)
+                | (now.LookRight != last.LookRight || now.LookUp != last.LookUp || now.Device != last.Device
+                    || now.YawSpeed != last.YawSpeed || now.PitchSpeed != last.PitchSpeed ? Look : 0));
             bytes.Add(changed);
             if ((changed & Right) != 0)
             {
@@ -83,6 +88,15 @@ public static class RecordingStream
             {
                 bytes.Add((byte)now.Buttons);
                 bytes.Add((byte)((ushort)now.Buttons >> 8));
+            }
+
+            if ((changed & Look) != 0)
+            {
+                bytes.Add((byte)now.LookRight);
+                bytes.Add((byte)now.LookUp);
+                bytes.Add((byte)now.Device);
+                bytes.Add(now.YawSpeed);
+                bytes.Add(now.PitchSpeed);
             }
 
             last = now;
@@ -119,7 +133,8 @@ public static class RecordingStream
         }
 
         int size = 1 + ((entry & Right) != 0 ? 1 : 0) + ((entry & Forward) != 0 ? 1 : 0) + ((entry & Up) != 0 ? 1 : 0)
-            + ((entry & Yaw) != 0 ? 2 : 0) + ((entry & Pitch) != 0 ? 2 : 0) + ((entry & Buttons) != 0 ? 2 : 0);
+            + ((entry & Yaw) != 0 ? 2 : 0) + ((entry & Pitch) != 0 ? 2 : 0) + ((entry & Buttons) != 0 ? 2 : 0)
+            + ((entry & Look) != 0 ? 5 : 0);
         if (offset + size > stream.Length)
         {
             return false;
@@ -150,7 +165,16 @@ public static class RecordingStream
             at += 2;
         }
 
-        (offset, input) = (at, new PlayerInput(right, forward, up, yaw, pitch, buttons));
+        (sbyte lookRight, sbyte lookUp, PlayerDevice device) = (input.LookRight, input.LookUp, input.Device);
+        (byte yawSpeed, byte pitchSpeed) = (input.YawSpeed, input.PitchSpeed);
+        if ((entry & Look) != 0)
+        {
+            (lookRight, lookUp, device) = ((sbyte)stream[at], (sbyte)stream[at + 1], stream[at + 2] == 0 ? PlayerDevice.Mouse : PlayerDevice.Controller);
+            (yawSpeed, pitchSpeed) = (stream[at + 3], stream[at + 4]);
+            at += 5;
+        }
+
+        (offset, input) = (at, new PlayerInput(right, forward, up, yaw, pitch, buttons, lookRight, lookUp, device, yawSpeed, pitchSpeed));
         return true;
     }
 

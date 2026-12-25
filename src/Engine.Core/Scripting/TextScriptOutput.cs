@@ -1,5 +1,6 @@
 using System.Globalization;
 using Engine.Core.Audio;
+using Engine.Core.Rendering;
 using Engine.Core.Simulation;
 
 namespace Engine.Core.Scripting;
@@ -29,6 +30,9 @@ public sealed class TextScriptOutput(TextWriter writer) : IScriptOutput
     public void Show(DebugOverlays overlays, bool isOn) => Write("Nothing is drawn here. Overlays are for Builder.");
 
     public SoundSettings Sound { get; } = new();
+
+    /// <summary>The player's controls, where a player is at them.</summary>
+    public ControlSettings? Controls { get; set; }
 
     private void Write(string text)
     {

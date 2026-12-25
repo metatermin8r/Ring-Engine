@@ -1,6 +1,7 @@
 using System.Globalization;
 using Engine.Core;
 using Engine.Core.Audio;
+using Engine.Core.Rendering;
 using Engine.Core.Scripting;
 using Engine.Core.Simulation;
 
@@ -30,6 +31,9 @@ internal sealed class ConsoleLog : IScriptOutput
     public void Show(DebugOverlays overlays, bool isOn) => Overlays = isOn ? Overlays | overlays : Overlays & ~overlays;
 
     public SoundSettings Sound { get; } = new();
+
+    /// <summary>The player's controls, which the console can change.</summary>
+    public ControlSettings? Controls { get; set; }
 
     public void Print(string text) => AddTimed(text, false);
 

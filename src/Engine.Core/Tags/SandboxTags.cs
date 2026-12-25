@@ -18,6 +18,8 @@ public enum BipedFlags
     CannotUseSwitches = 1 << 4,
     /// <summary>It flies, by its flying settings. It has no weight while it lives, and goes straight to where it is going. The name is Halo's.</summary>
     Flying = 1 << 5,
+    /// <summary>Nothing helps anyone aim at it: no shot bends towards it and no view is drawn to it. The name is Halo's.</summary>
+    IgnoredByAutoaiming = 1 << 6,
 }
 
 /// <summary>Something that walks: the player, and later everyone else.</summary>
@@ -38,6 +40,9 @@ public sealed class BipedTag : Tag, IAppearance
 
     [TagField("How big it is to anyone on foot who finds it in their way. One that is large or huge is also left out when the level's walkable area is sized, so it does not shut everyone else out of narrow places. The name is Halo 2's.")]
     public AiSize AiSize { get; private set; }
+
+    [TagField("How far a shot that is helped towards it may land from its middle line: the width of what Halo calls its autoaim pill.", Unit = "m", Min = 0, Max = 5)]
+    public float AutoaimWidth { get; private set; } = 0.2f;
 
     [TagField("Whose side it is on. A player's biped is always on the player's side.")]
     public Team DefaultTeam { get; private set; }
@@ -358,6 +363,27 @@ public sealed class WeaponTag : Tag, IAppearance
 
     [TagField("What a player who swings this weapon is shown as they do: a shake of the view, as a rule. The name is Halo's.")]
     public TagReference<DamageResponseTag> PlayerMeleeResponse { get; private set; }
+
+    [TagField("What a player who fires this weapon is shown and feels with each shot: a shake of the controller, as a rule. Halo's weapons name a damage effect for this, their firing damage.")]
+    public TagReference<DamageResponseTag> PlayerFiringResponse { get; private set; }
+
+    [TagField("A player's shots bend towards an enemy this close to where they aim, and the crosshair turns red. Only a controller's shots bend. 0 for none. The names of these five are Halo's.", Unit = "°", Min = 0, Max = 90)]
+    public float AutoaimAngle { get; private set; }
+
+    [TagField("And this near.", Unit = "m", Min = 0, Max = 1_000)]
+    public float AutoaimRange { get; private set; }
+
+    [TagField("With a controller, the view is slowed and drawn along by an enemy this close to where it points. 0 for none.", Unit = "°", Min = 0, Max = 90)]
+    public float MagnetismAngle { get; private set; }
+
+    [TagField("And this near.", Unit = "m", Min = 0, Max = 1_000)]
+    public float MagnetismRange { get; private set; }
+
+    [TagField("A shot never bends further than this from where it was aimed, or than the autoaim angle if that is more.", Unit = "°", Min = 0, Max = 90)]
+    public float DeviationAngle { get; private set; }
+
+    [TagField("The help is at full strength out to this share of each angle and range, and fades to nothing at the whole of it. Halo's own share is disputed: half, or all.", Min = 0, Max = 1)]
+    public float AimAssistFullStrength { get; private set; } = 0.5f;
 
     [TagField("How wide the space in front of the eyes is that a melee can land in.", Unit = "°", Min = 1, Max = 170)]
     public float DamagePyramidWidth { get; private set; } = 40;

@@ -100,6 +100,14 @@ public struct HudData
     public int ResponseIsShielded;
 
     /// <summary>
+    /// The response the player is being shown for firing their weapon, kept the same
+    /// way, and the tick of the shot. It is apart from the one above so that firing
+    /// does not wipe away the flash of being hit.
+    /// </summary>
+    public int Firing;
+    public int FiringTick;
+
+    /// <summary>
     /// Where a script has put the timer: how far across and down from a corner, and 1 if
     /// it has put it anywhere. Otherwise it is drawn where it always was.
     /// </summary>
@@ -269,6 +277,26 @@ public sealed class HudSystem
         Show(tag, isShielded);
     }
 
+    /// <summary>The response the player is being shown for firing, and the tick of the shot, or null.</summary>
+    public (DamageResponse Response, int Tick)? FindFiring()
+    {
+        HudData hud = Data;
+        return (uint)(hud.Firing - 1) < (uint)_world.Level.DamageResponses.Length
+            && _world.Level.DamageResponses[hud.Firing - 1].Find(isShielded: false) is DamageResponse response
+            ? (response, hud.FiringTick)
+            : null;
+    }
+
+    /// <summary>Notes what the player is shown for firing a weapon, if its tag names anything: Halo's firing damage.</summary>
+    internal void NoteFiring(WeaponTag weapon)
+    {
+        int index = _world.Level.FindDamageResponse(weapon.PlayerFiringResponse.Tag);
+        if (index >= 0)
+        {
+            (Data.Firing, Data.FiringTick) = (index + 1, _world.Tick);
+        }
+    }
+
     /// <summary>Notes what the player is shown for swinging a weapon, if its tag names anything: Halo's player melee response.</summary>
     internal void NoteMelee(WeaponTag weapon) => Show(weapon.PlayerMeleeResponse.Tag, isShielded: false);
 
@@ -294,6 +322,30 @@ public sealed class HudSystem
 
     /// <summary>The help text to show now, or null.</summary>
     public string? HelpText => Data.IsHelpShown != 0 ? FindText(Data.HelpText) : null;
+
+    /// <summary>
+    /// How hard a controller should be shaking now, for what the player was last hit
+    /// by and for their own last shot, whichever is the stronger: its heavy motor and
+    /// its light one, each from 0 to 1, fading over the times in the responses. This is
+    /// only ever read to work the controller, never by the level (Law 3).
+    /// </summary>
+    /// <param name="blend">How far the picture is between this tick and the next, from 0 to 1.</param>
+    public (float Low, float High) FindRumble(float blend)
+    {
+        (float low, float high) = (0, 0);
+        if (FindResponse() is var (hit, hitTick))
+        {
+            (low, high) = hit.FindVibration((_world.Tick + blend - hitTick) * EngineInfo.SecondsPerTick);
+        }
+
+        if (FindFiring() is var (shot, shotTick))
+        {
+            (float shotLow, float shotHigh) = shot.FindVibration((_world.Tick + blend - shotTick) * EngineInfo.SecondsPerTick);
+            (low, high) = (Math.Max(low, shotLow), Math.Max(high, shotHigh));
+        }
+
+        return (low, high);
+    }
 
     /// <summary>How long the help text is lit, and then dark, while it flashes.</summary>
     private const float SecondsPerFlash = 0.5f;

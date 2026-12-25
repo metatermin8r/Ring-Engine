@@ -6,6 +6,7 @@
   "height": 1.9,
   "radius": 0.35,
   "ai_size": "default",
+  "autoaim_width": 0.2,
   "default_team": "enemy",
   "flags": [],
   "constant_sound_volume": "quiet",

@@ -312,6 +312,9 @@ public sealed class LevelEditor
         {
             Clock.Advance(seconds, () =>
             {
+                // A tick made with a controller is kept as a mouse would have made it, looking where that tick
+                // left the view, which is only known once the tick has run: so the one before this is put right now.
+                KeepLastAsRecorded();
                 PlayerInput input = readInput();
                 if (_recorded.Count < RecordingStream.MaxTicks)
                 {
@@ -330,6 +333,15 @@ public sealed class LevelEditor
     // ---- Recording ----
 
     private List<PlayerInput>? _recorded;
+
+    /// <summary>Puts right the last tick of the take, if a controller made it. See where the take is added to.</summary>
+    private void KeepLastAsRecorded()
+    {
+        if (_recorded is { Count: > 0 })
+        {
+            _recorded[^1] = World.Player.AsRecorded(_recorded[^1]);
+        }
+    }
     private bool _recordingEnded;
     private DatumHandle _recordedUnit;
     private string _recordedName = "";
@@ -344,6 +356,7 @@ public sealed class LevelEditor
     {
         if (!_recordingEnded)
         {
+            KeepLastAsRecorded();
             _recordingEnded = true;
             _recordedEnd = World.Objects.Exists(_recordedUnit) ? RecordingCheck.FindTransform(World, _recordedUnit) : _recordedStart;
             RestoreBumping();

@@ -22,6 +22,8 @@ internal sealed class ScriptLog : IScriptOutput
 
     public SoundSettings Sound { get; } = new();
 
+    public Engine.Core.Rendering.ControlSettings? Controls { get; set; }
+
     public static string Format(ScriptValue value) => FormattableString.Invariant(value.Type switch
     {
         ScriptType.Boolean => $"{value.AsBoolean}",
@@ -481,6 +483,8 @@ public class ScriptTests
         }
 
         public SoundSettings? Sound => null;
+
+        public Engine.Core.Rendering.ControlSettings? Controls => null;
     }
 
     // ---- Shipped scripts ----

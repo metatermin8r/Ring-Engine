@@ -10,7 +10,11 @@
       "screen_flash_priority": "low",
       "camera_shake_duration": 0.15,
       "camera_shake_random_translation": 0.006,
-      "camera_shake_random_rotation": 0.35
+      "camera_shake_random_rotation": 0.35,
+      "low_frequency_vibrate_frequency": 0.15,
+      "low_frequency_vibrate_duration": 0.15,
+      "high_frequency_vibrate_frequency": 0.35,
+      "high_frequency_vibrate_duration": 0.15
     },
     {
       "response_type": "unshielded",
@@ -20,7 +24,11 @@
       "screen_flash_priority": "medium",
       "camera_shake_duration": 0.25,
       "camera_shake_random_translation": 0.015,
-      "camera_shake_random_rotation": 0.8
+      "camera_shake_random_rotation": 0.8,
+      "low_frequency_vibrate_frequency": 0.45,
+      "low_frequency_vibrate_duration": 0.25,
+      "high_frequency_vibrate_frequency": 0.3,
+      "high_frequency_vibrate_duration": 0.25
     }
   ]
 }

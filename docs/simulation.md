@@ -27,7 +27,7 @@ dotnet run --project src/Game -- levels/demo.scenario
 `World.Update` runs the systems in this order:
 
 1. Scripts
-2. The player's input is passed to their biped
+2. The player's input is passed to their biped. A controller's stick turns their view, and who their aim is helped toward is chosen
 3. The display's timer counts down, and what the player did with the controls is noted
 4. Actors look, listen and decide what to do
 5. Navigation works the controls of bipeds that are going somewhere

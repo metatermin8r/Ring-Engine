@@ -189,8 +189,29 @@ public sealed class DamageResponse : TagStruct
     [TagField("How far the shake turns the view at its start.", Unit = "°", Min = 0, Max = 90)]
     public float CameraShakeRandomRotation { get; private set; }
 
+    [TagField("How hard a controller's heavy motor shakes at the start, from 0 to 1, fading away. The names of these four are Halo's, which keeps them on its damage effect.", Min = 0, Max = 1)]
+    public float LowFrequencyVibrateFrequency { get; private set; }
+
+    [TagField("How long the heavy motor shakes.", Unit = "s", Min = 0, Max = 10)]
+    public float LowFrequencyVibrateDuration { get; private set; }
+
+    [TagField("The same for its light motor.", Min = 0, Max = 1)]
+    public float HighFrequencyVibrateFrequency { get; private set; }
+
+    [TagField("How long the light motor shakes.", Unit = "s", Min = 0, Max = 10)]
+    public float HighFrequencyVibrateDuration { get; private set; }
+
     /// <summary>How long any of it lasts.</summary>
-    public float Duration => Math.Max(ScreenFlashMaximumIntensity > 0 ? ScreenFlashDuration : 0, CameraShakeDuration);
+    public float Duration => Math.Max(
+        Math.Max(ScreenFlashMaximumIntensity > 0 ? ScreenFlashDuration : 0, CameraShakeDuration),
+        Math.Max(
+            LowFrequencyVibrateFrequency > 0 ? LowFrequencyVibrateDuration : 0,
+            HighFrequencyVibrateFrequency > 0 ? HighFrequencyVibrateDuration : 0));
+
+    /// <summary>How hard each of a controller's motors shakes this long after it began: the heavy one and the light one, each from 0 to 1.</summary>
+    public (float Low, float High) FindVibration(float seconds) => seconds < 0 ? (0, 0) : (
+        LowFrequencyVibrateDuration > 0 ? LowFrequencyVibrateFrequency * Math.Max(1 - seconds / LowFrequencyVibrateDuration, 0) : 0,
+        HighFrequencyVibrateDuration > 0 ? HighFrequencyVibrateFrequency * Math.Max(1 - seconds / HighFrequencyVibrateDuration, 0) : 0);
 }
 
 /// <summary>
@@ -558,6 +579,27 @@ public sealed class GlobalsTag : Tag
 
     [TagField("The same, for a tall crate.", Unit = "m", Min = 0, Max = 100)]
     public TagBounds HoistStand { get; private set; } = new(1.5f, 2.4f);
+
+    [TagField("How fast a controller's stick turns the view to either side at full tilt. Halo keeps these five in its globals too.", Unit = "°/s", Min = 0, Max = 1_000)]
+    public float LookYawRate { get; private set; } = 140;
+
+    [TagField("And up or down.", Unit = "°/s", Min = 0, Max = 1_000)]
+    public float LookPitchRate { get; private set; } = 70;
+
+    [TagField("Held at full tilt, the stick turns the view faster and faster, up to this many times as fast.", Min = 1, Max = 10)]
+    public float LookAccelerationScale { get; private set; } = 2.5f;
+
+    [TagField("How long it takes to get that fast.", Unit = "s", Min = 0, Max = 10)]
+    public float LookAccelerationTime { get; private set; } = 1;
+
+    [TagField("How far over the stick has to be, from 0 to 1, to count as full tilt.", Min = 0, Max = 1)]
+    public float LookPegThreshold { get; private set; } = 0.95f;
+
+    [TagField("With a controller, how much a target near the crosshair slows the stick's turning, at most. 0 for not at all. The names of these two are Halo's.", Min = 0, Max = 1)]
+    public float MagnetismFriction { get; private set; } = 0.5f;
+
+    [TagField("And how much of that target's movement across the view the view follows by itself, at most.", Min = 0, Max = 1)]
+    public float MagnetismAdhesion { get; private set; } = 0.6f;
 
     [TagField("A fall onto the ground from the first of these heights starts to hurt, and from the second hurts as much as it can. 0 and 0 for falls that never hurt.", Unit = "m", Min = 0, Max = 10_000)]
     public TagBounds HarmfulFallingDistance { get; private set; }
