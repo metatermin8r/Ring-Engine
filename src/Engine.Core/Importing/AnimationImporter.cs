@@ -124,20 +124,24 @@ public sealed partial class Importer
             ("device_power", FindClip(AnimationGraphTag.DevicePowerName)),
             ("vehicle_landing", FindClip(AnimationGraphTag.VehicleLandingName)),
             ("device_path", travelled.EmptyBlock!.With(FindDevicePath(FindClip(AnimationGraphTag.DevicePositionName), clips, frames, shared!.Joints.Count)
-                .Select(offset => Set(travelled.Element!, travelled.Element!.Create(), ("offset", offset))))),
+                .Select(point => Set(travelled.Element!, travelled.Element!.Create(), ("offset", point.Offset), ("rotation", point.Rotation))))),
             ("frames", new TagData([.. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(frames)), .. masks]))));
     }
 
     /// <summary>
-    /// Where a machine's first bone goes over its device position clip, from where it
-    /// starts. The simulation moves a platform along this, so that it never has to
-    /// read the clip itself. Nothing if there is no such clip or the bone stays put.
+    /// Where a machine goes over its device position clip, and how it turns, as its
+    /// first bone takes it: from where it starts. The simulation moves a platform
+    /// along this, so that it never has to read the clip itself. Nothing if there is
+    /// no such clip or the bone stays put.
+    ///
+    /// The machine is carried by the bone as one solid thing. So if the bone turns
+    /// about a point that is not the machine's middle, the middle swings round it.
     /// </summary>
-    private static List<Vector3> FindDevicePath(
+    private static List<(Vector3 Offset, Vector3 Rotation)> FindDevicePath(
         int clip, List<(string Name, int FrameCount, float FramesPerSecond)> clips, List<NodePose> frames, int boneCount)
     {
         const float Still = 0.001f;
-        var offsets = new List<Vector3>();
+        var offsets = new List<(Vector3 Offset, Vector3 Rotation)>();
         if (clip < 0 || clips[clip].FrameCount < 2)
         {
             return offsets;
@@ -149,10 +153,14 @@ public sealed partial class Importer
         {
             // A clip with more frames than the path holds is thinned evenly, keeping its first and last.
             int frame = (int)MathF.Round(i * (clips[clip].FrameCount - 1f) / (count - 1));
-            offsets.Add(frames[first + frame * boneCount].Translation - frames[first].Translation);
+            NodePose now = frames[first + frame * boneCount];
+            Quaternion turned = Quaternion.Normalize(now.Rotation * Quaternion.Conjugate(frames[first].Rotation));
+            Vector3 angles = Engine.Core.Simulation.Angles.FromQuaternion(turned);
+            angles = MathF.Abs(angles.X) + MathF.Abs(angles.Y) + MathF.Abs(angles.Z) < 0.01f ? Vector3.Zero : angles;
+            offsets.Add((now.Translation - Vector3.Transform(frames[first].Translation, turned), angles));
         }
 
-        return offsets.Exists(offset => offset.Length() > Still) ? offsets : [];
+        return offsets.Exists(point => point.Offset.Length() > Still || point.Rotation != Vector3.Zero) ? offsets : [];
     }
 
     /// <summary>Gives a clip the frames its feet come down on, if the graph had a clip of that name before. They are set by hand.</summary>

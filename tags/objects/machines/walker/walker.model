@@ -1,0 +1,85 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "objects/machines/walker/walker.glb",
+  "materials": [
+    {
+      "name": "hull_metal",
+      "color": [0.23, 0.208, 0.295],
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "material_type": "thick_metal",
+      "opacity": 1
+    },
+    {
+      "name": "deck_metal",
+      "color": [0.4, 0.38, 0.483],
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "material_type": "thick_metal",
+      "opacity": 1
+    },
+    {
+      "name": "stripe",
+      "color": [0.755, 0.295, 0.854],
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "material_type": "stone",
+      "opacity": 1
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 72
+    },
+    {
+      "material": 1,
+      "first_triangle": 72,
+      "triangle_count": 12
+    },
+    {
+      "material": 2,
+      "first_triangle": 84,
+      "triangle_count": 48
+    }
+  ],
+  "size": [6, 4.51, 9],
+  "vertex_count": 264,
+  "triangle_count": 132,
+  "nodes": [
+    {
+      "name": "hull",
+      "parent": -1
+    },
+    {
+      "name": "leg_front_left",
+      "parent": 0
+    },
+    {
+      "name": "leg_front_right",
+      "parent": 0
+    },
+    {
+      "name": "leg_back_left",
+      "parent": 0
+    },
+    {
+      "name": "leg_back_right",
+      "parent": 0
+    }
+  ],
+  "turn_around": false,
+  "markers": [],
+  "geometry": { "bytes": 12664, "hash": "9cea7e36ae580a36" }
+}

@@ -72,12 +72,39 @@ public sealed class DeviceSystem
 
         ref DeviceData device = ref Pool.Get(_world.Objects.Get(handle).Details);
         device.DesiredPosition = Math.Clamp(position, 0, 1);
+        (device.PaceTop, device.PaceIn, device.PaceOut) = (0, 0, 0);
         if (isImmediate)
         {
             (device.Position, device.Speed) = (device.DesiredPosition, 0);
             Block(ref device, (DeviceMachineTag)_world.Objects.GetDefinition(handle));
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// Sends a machine to a position over a time that a script gives, in place of its
+    /// tag's: Halo's <c>device_animate_position</c>. The time is for this move, from
+    /// wherever it is now. Part of it is spent getting up to speed and part slowing
+    /// down. This is how a script walks a machine along a path at a pace of its own
+    /// choosing. A machine that takes its position from a device group is moved by
+    /// itself all the same, and the group is left as it was.
+    /// </summary>
+    /// <returns>False if that is not a machine.</returns>
+    internal bool Animate(DatumHandle handle, float position, float time, float accelerate, float decelerate)
+    {
+        if (!IsDevice(handle))
+        {
+            return false;
+        }
+
+        ref DeviceData device = ref Pool.Get(_world.Objects.Get(handle).Details);
+        device.DesiredPosition = Math.Clamp(position, 0, 1);
+        float gap = MathF.Abs(device.DesiredPosition - device.Position);
+        time = Math.Max(time, EngineInfo.SecondsPerTick);
+        float rise = Math.Clamp(accelerate, 0, time / 2);
+        float fall = Math.Clamp(decelerate, 0, time / 2);
+        (device.PaceTop, device.PaceIn, device.PaceOut) = (gap / (time - (rise + fall) / 2), rise, fall);
         return true;
     }
 
@@ -91,8 +118,24 @@ public sealed class DeviceSystem
         tag.ControlType != ControlType.None || tag.MachineType == MachineType.Platform;
 
     /// <summary>Where a machine is for the position it has: at its home, or for a platform, that far along its travel.</summary>
-    internal Vector3 FindPlace(in DeviceData device, DeviceMachineTag tag, Quaternion rotation) =>
-        tag.MachineType == MachineType.Platform ? device.Home + Vector3.Transform(FindOffset(tag, device.Position), rotation) : device.Home;
+    internal Vector3 FindPlace(in DeviceData device, DeviceMachineTag tag) =>
+        tag.MachineType == MachineType.Platform
+            ? device.Home + Vector3.Transform(FindOffset(tag, device.Position), device.HomeRotation)
+            : device.Home;
+
+    /// <summary>
+    /// How far a platform has turned when it is this open, from how it was placed.
+    /// Only one that goes where its clip takes it turns at all, and only if the clip
+    /// turns its first bone: a machine that walks a path, as Halo 2's Scarab does.
+    /// </summary>
+    public static Quaternion FindTurn(DeviceMachineTag tag, float position) =>
+        tag.MachineType == MachineType.Platform && tag.AnimationGraph.Tag is AnimationGraphTag graph
+            ? graph.FindDeviceTurn(position)
+            : Quaternion.Identity;
+
+    /// <summary>How a machine is turned for the position it has: as it was placed, and then as its path has turned it.</summary>
+    internal static Quaternion FindRotation(in DeviceData device, DeviceMachineTag tag) =>
+        Quaternion.Normalize(device.HomeRotation * FindTurn(tag, device.Position));
 
     /// <summary>
     /// How far a platform is from where it was placed when it is this open, in its own
@@ -121,8 +164,9 @@ public sealed class DeviceSystem
     private void Travel(ref DeviceData device, DeviceMachineTag tag, float before)
     {
         ref ObjectData body = ref _world.State.Objects.Get(device.Object);
-        Vector3 place = FindPlace(device, tag, body.Rotation);
-        if (place == body.Position)
+        Vector3 place = FindPlace(device, tag);
+        Quaternion turned = FindRotation(device, tag);
+        if (place == body.Position && turned == body.Rotation)
         {
             // An early mover's body is told every tick where to be, or it would coast on at the speed it last had.
             if ((tag.MachineFlags & MachineFlags.EarlyMover) != 0 && device.IsSolid != 0)
@@ -153,7 +197,7 @@ public sealed class DeviceSystem
         }
 
         Vector3 from = body.Position;
-        body.Position = place;
+        (body.Position, body.Rotation) = (place, turned);
         if ((tag.MachineFlags & MachineFlags.EarlyMover) != 0)
         {
             _world.Physics.MoveVehicle(device.Object);
@@ -599,17 +643,25 @@ public sealed class DeviceSystem
         float time = tag.PositionTransitionTime;
         float ease = Math.Min(tag.PositionAccelerationTime, time / 2);
         float next = device.DesiredPosition;
-        if (time > Step)
+        bool isPaced = device.PaceTop > 0;
+        if (time > Step || isPaced)
         {
-            // The fastest it goes, and the speed from which it can still stop in what is left.
-            float top = 1 / (time - ease);
-            float push = ease > 0 ? top / ease : float.MaxValue;
+            // The fastest it goes, and the speed from which it can still stop in what is left. A script may
+            // have set the pace for this move, with its own times for speeding up and for slowing down.
+            float top = isPaced ? device.PaceTop : 1 / (time - ease);
+            float rise = isPaced ? device.PaceIn : ease;
+            float fall = isPaced ? device.PaceOut : ease;
+            float pushUp = rise > 0 ? top / rise : float.MaxValue;
+            float pushDown = fall > 0 ? top / fall : float.MaxValue;
             // What is left is measured from where this tick will leave it, or it would always brake a tick late.
             float left = Math.Max(MathF.Abs(gap) - MathF.Abs(device.Speed) * Step, 0);
-            float wanted = ease > 0 ? Math.Min(top, MathF.Sqrt(2 * push * left)) : top;
-            float most = ease > 0 ? push * Step : float.MaxValue;
+            float wanted = fall > 0 ? Math.Min(top, MathF.Sqrt(2 * pushDown * left)) : top;
             float before = device.Speed;
-            device.Speed += Math.Clamp(wanted * MathF.Sign(gap) - device.Speed, -most, most);
+            float change = wanted * MathF.Sign(gap) - device.Speed;
+            float most = MathF.Abs(wanted) > MathF.Abs(before) || change * before < 0
+                ? (rise > 0 ? pushUp * Step : float.MaxValue)
+                : (fall > 0 ? pushDown * Step : float.MaxValue);
+            device.Speed += Math.Clamp(change, -most, most);
 
             // It covers the average of the speed it had and the speed it has, which keeps the whole way to the tag's time.
             next = device.Position + (before + device.Speed) / 2 * Step;
@@ -628,6 +680,11 @@ public sealed class DeviceSystem
 
         device.Speed = waits || next == device.DesiredPosition ? 0 : device.Speed;
         device.Position = Math.Clamp(next, 0, 1);
+        if (device.Position == device.DesiredPosition)
+        {
+            // It has arrived. The next move is at its own pace again unless a script says otherwise.
+            (device.PaceTop, device.PaceIn, device.PaceOut) = (0, 0, 0);
+        }
     }
 
     /// <summary>Makes the effect for starting to open, starting to close, or having finished either.</summary>

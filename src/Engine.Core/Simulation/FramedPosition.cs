@@ -103,9 +103,26 @@ public static class Frames
         return false;
     }
 
-    /// <summary>The vehicle that carries people which a place is on or in, or none. See <see cref="FindUnder"/>.</summary>
+    /// <summary>
+    /// What a place is aboard, or none: a vehicle that carries people, or a platform that
+    /// is a deck, such as a walking machine. Whoever stands there fights from the
+    /// positions that ride on it. See <see cref="FindUnder"/>.
+    /// </summary>
     public static DatumHandle FindShip(World world, Vector3 place)
     {
+        foreach (DatumHandle details in world.State.Devices)
+        {
+            DatumHandle handle = world.State.Devices.Get(details).Object;
+            if (world.Objects.GetDefinition(handle) is DeviceMachineTag tag && IsDeck(tag))
+            {
+                ObjectData body = world.Objects.Get(handle);
+                if (IsOn(Vector3.Transform(place - body.Position, Quaternion.Conjugate(body.Rotation)), tag.Size))
+                {
+                    return handle;
+                }
+            }
+        }
+
         foreach (DatumHandle details in world.State.Vehicles)
         {
             DatumHandle handle = world.State.Vehicles.Get(details).Object;
@@ -123,6 +140,10 @@ public static class Frames
 
         return DatumHandle.None;
     }
+
+    /// <summary>True for a platform that carries what stands on it and is somewhere to fight from.</summary>
+    public static bool IsDeck(DeviceMachineTag tag) =>
+        tag.MachineType == MachineType.Platform && (tag.MachineFlags & (MachineFlags.EarlyMover | MachineFlags.Deck)) == (MachineFlags.EarlyMover | MachineFlags.Deck);
 
     /// <summary>True if a point, in a platform's own space, is on the platform: over its top, and not far above or below it.</summary>
     public static bool IsOn(Vector3 local, Vector3 size) =>

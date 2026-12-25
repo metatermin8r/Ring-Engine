@@ -219,7 +219,7 @@ public sealed class NavigationSystem
     {
         DatumHandle ship = walk.Goal.Frame;
         if (!_world.Level.HasShips || biped.IsSeated || walk.Jump != JumpStage.None || walk.Ride != RideStage.None
-            || !_world.Objects.Exists(ship) || _world.Objects.Get(ship).Type != ObjectType.Vehicle)
+            || !_world.Objects.Exists(ship) || _world.Objects.Get(ship).Type is not (ObjectType.Vehicle or ObjectType.DeviceMachine))
         {
             return false;
         }
@@ -1872,8 +1872,7 @@ public sealed class NavigationSystem
         // Whichever end of its travel is nearer is the end this is, and the other is where it is going.
         DeviceData device = _world.Devices.Get(lift);
         var tag = (DeviceMachineTag)_world.Objects.GetDefinition(lift);
-        Quaternion rotation = _world.Objects.Get(lift).Rotation;
-        Vector3 open = device.Home + Vector3.Transform(DeviceSystem.FindOffset(tag, 1), rotation);
+        Vector3 open = device.Home + Vector3.Transform(DeviceSystem.FindOffset(tag, 1), device.HomeRotation);
         bool isAtShutEnd = Vector3.DistanceSquared(feet, device.Home) <= Vector3.DistanceSquared(feet, open);
         (walk.Ride, walk.RideLift, walk.RideStart, walk.RideTo) = (RideStage.Waiting, lift, _world.Tick, isAtShutEnd ? 1 : 0);
         return true;

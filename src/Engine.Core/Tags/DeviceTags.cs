@@ -56,6 +56,13 @@ public enum MachineFlags
     /// Without it the platform moves out from under them.
     /// </summary>
     EarlyMover = 1 << 2,
+
+    /// <summary>
+    /// With the one above: a platform big enough to fight on, such as a walking machine. Whoever stands on it
+    /// fights from the firing positions placed on it and walks straight between them, as on the floor of a vehicle
+    /// that carries people. Nobody takes it as a lift. Halo 2 does this with sectors that move with a machine.
+    /// </summary>
+    Deck = 1 << 3,
 }
 
 /// <summary>

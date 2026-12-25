@@ -27,3 +27,5 @@ jobs:
       - run: dotnet run --project src/Tool --configuration Release --no-build -- check-determinism levels/room/room.scenario
       # And for one with a vehicle resting on its springs.
       - run: dotnet run --project src/Tool --configuration Release --no-build -- check-determinism levels/yard.scenario
+      # And for one with a machine that walks a path, carrying people who fight from it.
+      - run: dotnet run --project src/Tool --configuration Release --no-build -- check-determinism levels/walker.scenario

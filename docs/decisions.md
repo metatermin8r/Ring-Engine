@@ -150,9 +150,11 @@ doors and lifts, as in Halo. There is no separate control type.
   enough jolt can still throw it off. This lets troopers stand on a dropship's deck, or
   the player ride a giant.
 
-**Giants.** A giant such as a walking tank is a `device_machine` on a scripted path, as
-in Halo 2, and characters fight on it through positions tied to it. Making one a vehicle
-with an AI pilot stays possible later, so nothing built for it should rule that out.
+**Giants.** **Built**: see [sandbox](sandbox.md#giants). A giant such as a walking tank
+is a `device_machine` on a scripted path, as in Halo 2, and characters fight on it
+through positions tied to it. Making one a vehicle with an AI pilot stays possible
+later: nothing built for it rules that out, since a vehicle that carries people already
+has a deck of the same kind.
 
 ## Combat
 

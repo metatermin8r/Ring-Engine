@@ -1,0 +1,367 @@
+{
+  "tag": "scenario",
+  "version": 2,
+  "description": "A walker to ride: a machine that walks a path, with friends aboard and enemies on the ground.",
+  "physics": "globals/default.physics_settings",
+  "globals": "globals/globals.globals",
+  "structure": null,
+  "player": "objects/characters/trooper/trooper.biped",
+  "player_starts": [
+    {
+      "position": [-10, 5.6, 27],
+      "rotation": [0, 0, 0]
+    }
+  ],
+  "scenery_palette": [
+    {
+      "scenery": "objects/test_shapes/floor.scenery"
+    },
+    {
+      "scenery": "objects/test_shapes/pillar.scenery"
+    }
+  ],
+  "scenery": [
+    {
+      "name": "floor",
+      "palette": 0,
+      "position": [0, -0.1, 0],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [4, 1.5, 10],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [-22, 1.5, 2],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [6, 1.5, -26],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [22, 1.5, -2],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [-2, 1.5, -16],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "",
+      "palette": 1,
+      "position": [20, 1.5, -24],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    }
+  ],
+  "crate_palette": [],
+  "crates": [],
+  "biped_palette": [],
+  "bipeds": [],
+  "actor_palette": [
+    {
+      "actor": "objects/characters/trooper/trooper.actor_variant"
+    }
+  ],
+  "encounters": [
+    {
+      "name": "crew",
+      "team_index": "ally",
+      "flags": [],
+      "search_behavior": "normal",
+      "squads": [
+        {
+          "name": "pair",
+          "actor_type": 0,
+          "count": 2,
+          "insane_count": -1,
+          "major_upgrade": "normal",
+          "initial_state": "none",
+          "return_state": "none",
+          "flags": [],
+          "squad_delay_time": 0,
+          "platoon": -1,
+          "maneuver_to_squad": -1,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
+          "attacking": ["a"],
+          "attacking_search": ["a"],
+          "attacking_guard": [],
+          "defending": ["a"],
+          "defending_search": ["a"],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [-11.6, 5.6, 22],
+              "facing": 0,
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
+            },
+            {
+              "position": [-8.4, 5.6, 22],
+              "facing": 0,
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
+            }
+          ],
+          "move_positions": []
+        }
+      ],
+      "platoons": [],
+      "firing_positions": [
+        {
+          "position": [-12.2, 4.5, 20.5],
+          "group_index": "a"
+        },
+        {
+          "position": [-7.8, 4.5, 20.5],
+          "group_index": "a"
+        },
+        {
+          "position": [-12.2, 4.5, 24],
+          "group_index": "a"
+        },
+        {
+          "position": [-7.8, 4.5, 24],
+          "group_index": "a"
+        },
+        {
+          "position": [-10, 4.5, 21],
+          "group_index": "a"
+        },
+        {
+          "position": [-12.2, 4.5, 27.5],
+          "group_index": "a"
+        },
+        {
+          "position": [-7.8, 4.5, 27.5],
+          "group_index": "a"
+        }
+      ],
+      "flight_entries": []
+    },
+    {
+      "name": "near",
+      "team_index": "enemy",
+      "flags": [],
+      "search_behavior": "normal",
+      "squads": [
+        {
+          "name": "three",
+          "actor_type": 0,
+          "count": 3,
+          "insane_count": -1,
+          "major_upgrade": "normal",
+          "initial_state": "none",
+          "return_state": "none",
+          "flags": [],
+          "squad_delay_time": 0,
+          "platoon": -1,
+          "maneuver_to_squad": -1,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
+          "attacking": ["a"],
+          "attacking_search": ["a"],
+          "attacking_guard": [],
+          "defending": ["a"],
+          "defending_search": ["a"],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [5, 1, 6],
+              "facing": 90,
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
+            },
+            {
+              "position": [7, 1, 2],
+              "facing": 90,
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
+            },
+            {
+              "position": [3, 1, -2],
+              "facing": 90,
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
+            }
+          ],
+          "move_positions": []
+        }
+      ],
+      "platoons": [],
+      "firing_positions": [
+        {
+          "position": [5, 0, 6],
+          "group_index": "a"
+        },
+        {
+          "position": [7, 0, 2],
+          "group_index": "a"
+        },
+        {
+          "position": [3, 0, -2],
+          "group_index": "a"
+        },
+        {
+          "position": [8, 0, 10],
+          "group_index": "a"
+        },
+        {
+          "position": [2, 0, 10],
+          "group_index": "a"
+        },
+        {
+          "position": [10, 0, -4],
+          "group_index": "a"
+        }
+      ],
+      "flight_entries": []
+    },
+    {
+      "name": "far",
+      "team_index": "enemy",
+      "flags": [],
+      "search_behavior": "normal",
+      "squads": [
+        {
+          "name": "three",
+          "actor_type": 0,
+          "count": 3,
+          "insane_count": -1,
+          "major_upgrade": "normal",
+          "initial_state": "none",
+          "return_state": "none",
+          "flags": [],
+          "squad_delay_time": 0,
+          "platoon": -1,
+          "maneuver_to_squad": -1,
+          "respawn_min_actors": 0,
+          "respawn_max_actors": 0,
+          "respawn_total": 0,
+          "respawn_delay": [0, 0],
+          "attacking": ["a"],
+          "attacking_search": ["a"],
+          "attacking_guard": [],
+          "defending": ["a"],
+          "defending_search": ["a"],
+          "defending_guard": [],
+          "starting_locations": [
+            {
+              "position": [18, 1, -22],
+              "facing": 270,
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
+            },
+            {
+              "position": [22, 1, -26],
+              "facing": 270,
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
+            },
+            {
+              "position": [8, 1, -28],
+              "facing": 0,
+              "actor_type": -1,
+              "initial_weapon": -1,
+              "grenade_type": "default"
+            }
+          ],
+          "move_positions": []
+        }
+      ],
+      "platoons": [],
+      "firing_positions": [
+        {
+          "position": [18, 0, -22],
+          "group_index": "a"
+        },
+        {
+          "position": [22, 0, -26],
+          "group_index": "a"
+        },
+        {
+          "position": [8, 0, -28],
+          "group_index": "a"
+        },
+        {
+          "position": [4, 0, -24],
+          "group_index": "a"
+        },
+        {
+          "position": [24, 0, -20],
+          "group_index": "a"
+        },
+        {
+          "position": [20, 0, -28],
+          "group_index": "a"
+        }
+      ],
+      "flight_entries": []
+    }
+  ],
+  "weapon_palette": [],
+  "weapons": [],
+  "machine_palette": [
+    {
+      "machine": "objects/machines/walker/walker.device_machine"
+    }
+  ],
+  "machines": [
+    {
+      "name": "walker",
+      "palette": 0,
+      "position": [-10, 4, 24],
+      "rotation": [0, 0, 0],
+      "flags": ["does_not_operate_automatically"],
+      "power_group": -1,
+      "position_group": -1,
+      "not_placed": []
+    }
+  ],
+  "vehicle_palette": [],
+  "vehicles": [],
+  "navmesh": "levels/walker.navmesh",
+  "jump_hints": [],
+  "flight_hints": [],
+  "recordings": [],
+  "recording_data": { "bytes": 0, "hash": "9e3779b97f4a7c15" },
+  "trigger_volumes": [],
+  "cutscene_flags": [],
+  "camera_points": [],
+  "cutscene_titles": [],
+  "hud_messages": [],
+  "device_groups": [],
+  "ai_conversations": [],
+  "references": [],
+  "script_source": "levels/walker.rsc",
+  "script": "; Runs the walker level: a machine big enough to fight on, which walks a path.\n; After changing this file, run: Tool import-script data/levels/walker.rsc levels/walker\n\n; You start on its deck with two friends. After a moment it sets off: ahead, round to its\n; right, and on, in a minute and a quarter. Enemies wait on the ground along the way.\n(script startup walk\n  (sleep 120)\n  (device_animate_position walker 1 75 5 5 false))\n"
+}

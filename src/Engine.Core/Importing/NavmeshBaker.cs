@@ -386,8 +386,9 @@ public static class NavmeshBaker
             Quaternion rotation = Angles.ToQuaternion(placed.Rotation);
             Vector3 gone = Vector3.Transform(DeviceSystem.FindOffset(tag, 1), rotation);
             string name = placed.Name.Length > 0 ? $"The lift '{placed.Name}'" : $"Lift {index + 1}";
-            if (gone.Length() < 0.01f)
+            if (gone.Length() < 0.01f || (tag.MachineFlags & MachineFlags.Deck) != 0)
             {
+                // It goes nowhere, or it is something to fight on and not a way from one floor to another.
                 continue;
             }
 

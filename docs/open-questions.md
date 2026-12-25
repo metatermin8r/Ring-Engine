@@ -1523,6 +1523,40 @@ constitution if it needs it, then delete the entry here.
     is not on the baked walkable area. The two difficulty rows left, overcharge and
     special fire, need charged shots or a second way to fire first.
 
+- **Review of giants.** Made without the developer, on 2026-12-25. Nobody has seen
+  the walker walk.
+  - *A giant is a platform, as decided:* a `device_machine` whose clip walks it along a
+    path. No new kind of object, and no pilot.
+  - *The path turns it.* Each point of an animation graph's `device_path` now keeps how
+    far the first bone has turned as well as how far it has gone. The importer reads
+    both from the clip. Halo 2's Scarab is said to have been moved by positions and
+    not by a clip: a clip is what our platforms already went by.
+  - *A machine keeps how it was turned when it was placed,* so that it can be turned
+    from that. The state block is version 51.
+  - *A new machine flag, `deck`,* for a platform that is fought from. Halo 2 does it
+    with walkable sectors that move with a machine. Here those aboard walk straight
+    between the positions on it, with no navmesh, as on a dropship's floor.
+  - *A deck is not a lift.* Pathfinding makes no link for it, and nobody rides it to
+    get somewhere.
+  - *Nothing walks between a deck and the ground.* The crew is placed aboard. This is
+    the walking level of Phase 11.
+  - *One box is solid:* the hull. The legs are drawn and nothing else. So a giant has
+    no legs to shoot, cannot be boarded by its legs, and steps on nobody.
+  - *`device_animate_position` is Halo 2's and Halo 3's.* What its time means is our
+    reading: the time for this move, from wherever the machine is. Its last value is
+    taken and not used, since what Halo does with it is not known to us. Halo's
+    `device_set_position_track` and its two overlay functions are not built.
+  - *A script-set pace on a machine that shares a device group moves that machine
+    alone* and leaves the group as it was.
+  - *Riders are carried round a turn by the platform's own movement,* as on any early
+    mover. Their view does not turn with it.
+  - *Pathfinding takes no notice of a giant.* Ground actors do not keep out from
+    under it, and it does not need them to, since its legs are not solid.
+  - *The walker and its level are new content:* made by `scripts/make-walker.cs`, with
+    a crew of two aboard and six enemies on the ground. The level has a determinism
+    check in CI, which is a new line in the workflow file.
+  - *The lift's animation graph was saved again,* with no turn at any point.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

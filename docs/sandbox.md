@@ -221,7 +221,7 @@ opens by itself: a [switch](#switches-and-device-groups) or a script moves it.
 |---|---|
 | `travel` | Where its open end is, in meters from where it is placed. Not used if its clip moves it: see below. |
 | `return_time` | Seconds it stays fully open before it heads back by itself. 0 for never. |
-| `machine_flags` | `early_mover` makes it carry what stands on it |
+| `machine_flags` | `early_mover` makes it carry what stands on it. With that, `deck` makes it somewhere to fight from: see [Giants](#giants) |
 | `collision_response` | What it does when someone is caught in its way: `pause_until_crushed` or `reverse_directions` |
 | `crush_damage` | A [damage effect](#damage) dealt every tick to whoever a pausing platform has caught |
 
@@ -246,9 +246,10 @@ opens by itself: a [switch](#switches-and-device-groups) or a script moves it.
 - **A platform with a model goes where its clip takes it,** as Halo's machines do. If
   the `device position` clip moves the model's first bone, the platform follows that
   bone from the clip's first frame to its last, and `travel` is not used. The path can
-  bend. The importer leaves the bone's path on the animation graph as `device_path`, so
-  the simulation never reads a clip. Its solid shape is still one box, which does not
-  turn. See [animation](animation.md#doors-and-other-machines).
+  bend, and if the clip turns the bone the platform turns with it, and so does
+  everything on it. The importer leaves the bone's path on the animation graph as
+  `device_path`, so the simulation never reads a clip. Its solid shape is still one
+  box. See [animation](animation.md#doors-and-other-machines).
 - **Doors keep their own rule.** They wait half open and never shut on anyone.
 - **Only bipeds are caught.** A crate in the way is pushed, and a vehicle is passed
   through.
@@ -263,6 +264,34 @@ opens by itself: a [switch](#switches-and-device-groups) or a script moves it.
 In the [yard](levels.md) there is a lift along from the gate, up to a lookout, with a
 switch at its corner and another at the top. Its model and clip are made by
 `scripts/make-lift.cs`: the deck rises four meters and leans two meters over as it goes.
+
+### Giants
+
+A giant is a machine big enough to fight on, which walks a path through a level, as
+Halo 2's Scarab does. It is not a kind of object of its own, and nothing drives it. It
+is a platform with three things set:
+
+- **A path that turns.** Its `device position` clip walks its first bone along the path
+  and turns it to face the way it goes. The platform follows, turn and all.
+- **`early_mover`,** so that it carries whoever stands on it.
+- **`deck`.** Whoever stands on a deck fights from the firing positions placed on it,
+  and walks straight between them, as on the [floor of a
+  dropship](vehicles.md#a-hull-to-stand-in). Those positions ride with it. Nobody on the
+  ground uses them, nobody aboard uses any others, and nobody takes it as a lift.
+  Nothing finds a way on foot between a deck and the ground: place its crew on it, and
+  let a player jump.
+
+A script walks it. `(device_set_position walker 1)` sends it along its whole path in
+its tag's `position_transition_time`. `(device_animate_position walker 1 75 5 5 false)`,
+which is Halo's, sends it there over 75 seconds, with 5 to get going and 5 to stop, in
+place of the tag's time. That is for this move only, and it can be sent part of the
+way: 0.5 is half the path.
+
+Its legs are only drawn. What is solid is one box, its hull, so nothing can be hit
+on its legs and it steps on nobody. Someone it presses against a wall is caught as by
+any platform.
+
+`levels/walker.scenario` has one: see [levels](levels.md#the-walker).
 
 ## Damage
 
@@ -515,6 +544,7 @@ For a door, by the name it has in the level, with Halo's names and meanings:
 |---|---|
 | `(device_set_position door 1)` | Sends it to a position at its own speed. True if that is a machine. |
 | `(device_set_position_immediate door 1)` | Puts it there at once |
+| `(device_animate_position walker 1 75 5 5 false)` | Sends it to a position over a time of the script's own: 75 seconds, with 5 to get going and 5 to stop. For [walking a machine along a path](#giants). The last value is Halo's and is not used |
 | `(device_get_position door)` | How open it is, from 0 to 1 |
 | `(device_set_power door 0)` | Sets its power at once |
 | `(device_get_power door)` | Its power, from 0 to 1 |

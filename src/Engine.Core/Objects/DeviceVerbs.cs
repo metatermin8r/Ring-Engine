@@ -23,6 +23,15 @@ internal static class DeviceVerbs
                 Check(context, "device_set_position_immediate", arguments[0], context.World.Devices.SetPosition(Find(context, arguments[0]), arguments[1].AsReal, isImmediate: true));
                 return ScriptValue.Void;
             }),
+        new("device_animate_position", ScriptType.Void,
+            [ScriptType.ObjectName, ScriptType.Real, ScriptType.Real, ScriptType.Real, ScriptType.Real, ScriptType.Boolean],
+            "Sends a named machine to a position over this many seconds, with this many of them spent speeding up and this many slowing down, in place of its own speed: for walking a machine along its path. The last value is Halo's and is not used here.",
+            (context, arguments) =>
+            {
+                Check(context, "device_animate_position", arguments[0], context.World.Devices.Animate(
+                    Find(context, arguments[0]), arguments[1].AsReal, arguments[2].AsReal, arguments[3].AsReal, arguments[4].AsReal));
+                return ScriptValue.Void;
+            }),
         new("device_group_get", ScriptType.Real, [ScriptType.DeviceGroup], "What a device group is at, from 0 to 1.",
             (context, arguments) => ScriptValue.FromReal(context.World.Devices.GetGroup(arguments[0].Bits))),
         new("device_group_set", ScriptType.Boolean, [ScriptType.DeviceGroup, ScriptType.Real],

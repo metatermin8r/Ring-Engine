@@ -231,6 +231,8 @@ half open, with nothing extra saved.
 - A vehicle has a clip of the same kind, named `landing`, for its legs and its hatch:
   see [vehicles](vehicles.md#legs-and-hatch). The graph keeps which clip it is in
   `vehicle_landing`.
+- If the clip turns the model's first bone as well, the importer notes that too, and a
+  platform turns as it goes: see [giants](sandbox.md#giants).
 - If the clip moves the model's first bone, the importer notes where that bone goes, up
   to 256 points, in the graph's `device_path`. A [platform](sandbox.md#lifts-and-platforms)
   travels along it, as Halo's machines move by their root node. The model is then drawn

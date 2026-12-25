@@ -164,6 +164,18 @@ console send one of them up, down or into the pen. They stop the friends keeping
 first, and `(follow)` starts that again. Type them once the level is running: before
 that, the level's own script has yet to run and will undo them.
 
+## The walker
+
+`levels/walker.scenario` is a floor with a [giant](sandbox.md#giants) on it: a machine
+six meters wide and nine long that walks on four legs. You start on its deck with two
+friends. After two seconds it sets off: 24 m ahead, a quarter turn to its right, and
+14 m on, in a minute and a quarter. Six enemies wait on the ground along the way, and
+your friends fight them from the deck.
+
+Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
+`objects/machines/walker/walker.device_machine`, and its script is
+`data/levels/walker.rsc`. It has its own determinism check.
+
 ## Not yet
 
 - **Marking a face** as drawn but not solid, invisible or stopping only the player.

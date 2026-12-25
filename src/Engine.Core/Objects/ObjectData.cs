@@ -357,6 +357,19 @@ public struct DeviceData
 
     /// <summary>Where a platform is when it is shut. It travels from here.</summary>
     public Vector3 Home;
+
+    /// <summary>How it is turned when it is shut. One whose path turns it is turned from this.</summary>
+    public Quaternion HomeRotation;
+
+    /// <summary>
+    /// The pace a script has set for where it is heading now, in place of its tag's: the
+    /// fastest its position changes, each second, and how many seconds it takes to get
+    /// up to that and to stop from it. A top speed of 0 means its tag decides. It is
+    /// forgotten once it arrives, or is sent somewhere in the ordinary way.
+    /// </summary>
+    public float PaceTop;
+    public float PaceIn;
+    public float PaceOut;
 }
 
 /// <summary>What one of the level's device groups is at.</summary>

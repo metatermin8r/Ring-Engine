@@ -119,8 +119,12 @@ public sealed class ObjectSystem
         else if (data.Type == ObjectType.DeviceMachine)
         {
             // Put somewhere else, that is where it now is at the position it has, so its home moves by as much.
+            // The same goes for how it is turned. A platform part way along a path that bends has turned from how
+            // it was placed, so its home is turned back by as much.
             ref DeviceData device = ref _world.State.Devices.Get(data.Details);
-            device.Home += position - from;
+            var machine = (DeviceMachineTag)GetDefinition(handle);
+            device.HomeRotation = Quaternion.Normalize(rotation * Quaternion.Conjugate(DeviceSystem.FindTurn(machine, device.Position)));
+            device.Home = position - (_world.Devices.FindPlace(device, machine) - device.Home);
         }
         else if (data.Type == ObjectType.Vehicle)
         {
@@ -591,11 +595,14 @@ public sealed class ObjectSystem
                     IsAutomatic = (flags & MachinePlacementFlags.DoesNotOperateAutomatically) != 0 ? 0 : 1,
                     IsSolid = position < DeviceSystem.SolidBelow || DeviceSystem.IsAlwaysSolid((DeviceMachineTag)tag) ? 1 : 0,
                     Home = data.Position,
+                    HomeRotation = data.Rotation,
                 });
                 if (!data.Details.IsNone)
                 {
                     // One that starts open starts at the far end of its travel.
-                    data.Position = _world.Devices.FindPlace(state.Devices.Get(data.Details), (DeviceMachineTag)tag, data.Rotation);
+                    DeviceData made = state.Devices.Get(data.Details);
+                    data.Position = _world.Devices.FindPlace(made, (DeviceMachineTag)tag);
+                    data.Rotation = DeviceSystem.FindRotation(made, (DeviceMachineTag)tag);
                 }
 
                 return !data.Details.IsNone;

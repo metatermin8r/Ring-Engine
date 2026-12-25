@@ -340,6 +340,9 @@ public sealed class Level
                     }
                 }
             }
+
+            // One that is a deck is fought from as the floor of a vehicle is.
+            HasShips |= placement >= 0 && Frames.IsDeck(tag);
         }
 
         // And those inside a vehicle that carries what is in it, where that is placed.
@@ -367,7 +370,7 @@ public sealed class Level
         }
     }
 
-    /// <summary>True if the level places a vehicle that carries whoever stands in it. Most do not, which saves looking.</summary>
+    /// <summary>True if the level places a vehicle that carries whoever stands in it, or a machine with a deck to fight from. Most do not, which saves looking.</summary>
     public bool HasShips { get; private set; }
 
     /// <summary>
@@ -375,7 +378,11 @@ public sealed class Level
     /// position rides in, or -1 for one that is on the ground or on a lift.
     /// </summary>
     public int FindShip(IPlacement position) =>
-        TryFindFrame(position, out int placement, out _) && Placements[placement].Source is VehiclePlacement ? placement : -1;
+        TryFindFrame(position, out int placement, out _)
+        && (Placements[placement].Source is VehiclePlacement
+            || (Placements[placement].Source is MachinePlacement && Definitions[Placements[placement].Definition].Tag is DeviceMachineTag machine && Frames.IsDeck(machine)))
+            ? placement
+            : -1;
 
     /// <summary>Which of <see cref="Placements"/> one of the scenario's machines is, by its place in the scenario's list. -1 if it is not placed.</summary>
     public int FindMachinePlacement(int machine)

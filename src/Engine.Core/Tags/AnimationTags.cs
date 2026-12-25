@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Engine.Core.Simulation;
 
 namespace Engine.Core.Tags;
 
@@ -386,6 +387,28 @@ public sealed class AnimationGraphTag : Tag
     }
 
     /// <summary>
+    /// How far a machine has turned when it is this open, from how it was placed. It
+    /// turns evenly from each point of its path to the next. No turn at all if the
+    /// clip does not move its first bone.
+    /// </summary>
+    /// <param name="position">From 0 for shut to 1 for open.</param>
+    public Quaternion FindDeviceTurn(float position)
+    {
+        if (DevicePath.Count < 2)
+        {
+            return Quaternion.Identity;
+        }
+
+        float along = Math.Clamp(position, 0, 1) * (DevicePath.Count - 1);
+        int before = Math.Min((int)along, DevicePath.Count - 2);
+        Vector3 from = DevicePath[before].Rotation;
+        Vector3 to = DevicePath[before + 1].Rotation;
+        return from == Vector3.Zero && to == Vector3.Zero
+            ? Quaternion.Identity
+            : Quaternion.Slerp(Angles.ToQuaternion(from), Angles.ToQuaternion(to), along - before);
+    }
+
+    /// <summary>
     /// True if a clip that goes round passes one of its frames during one tick. A frame
     /// is passed on the tick the clip reaches it, so frame 0 is passed as the clip starts
     /// and again each time it comes round.
@@ -589,8 +612,11 @@ public sealed class AnimationClip : TagStruct
 
 public sealed class DevicePathPoint : TagStruct
 {
-    [TagField("How far the machine's first bone is from where it started.", Unit = "m", IsImported = true)]
+    [TagField("How far the machine's middle is from where it started.", Unit = "m", IsImported = true)]
     public Vector3 Offset { get; private set; }
+
+    [TagField("How far the machine's first bone has turned from how it started: yaw, pitch and roll. A machine that walks a path turns as it goes.", Unit = "°", IsImported = true)]
+    public Vector3 Rotation { get; private set; }
 }
 
 public sealed class AnimationUnit : TagStruct

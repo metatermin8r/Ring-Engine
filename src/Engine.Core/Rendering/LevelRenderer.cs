@@ -380,11 +380,12 @@ public sealed class LevelRenderer : IDisposable
             playing = Poser.FindDevicePlaying(machine.AnimationGraph.Tag, position);
             if (DeviceSystem.FollowsClip(machine))
             {
-                // The object has gone where the clip takes the model's first bone, and the clip moves that
-                // bone too. So the model is drawn from where the machine was placed, or it would go twice as far.
-                ObjectData body = clock.World.Objects.Get(handle);
-                System.Numerics.Vector3 gone = System.Numerics.Vector3.Transform(DeviceSystem.FindOffset(machine, position), body.Rotation);
-                world *= Matrix.CreateTranslation(-gone.X, -gone.Y, -gone.Z);
+                // The object has gone where the clip takes the model's first bone, and turned as it turns, and the
+                // clip moves that bone too. So the model is drawn from where the machine was placed, as it was
+                // turned then, or it would go twice as far and turn twice as much.
+                System.Numerics.Vector3 home = device.Home;
+                System.Numerics.Quaternion turn = device.HomeRotation;
+                world = Matrix.CreateFromQuaternion(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)) * Matrix.CreateTranslation(home.X, home.Y, home.Z);
             }
         }
 
