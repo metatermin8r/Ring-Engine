@@ -282,6 +282,135 @@ public sealed class StructureTests : IDisposable
         Assert.Equal(2, grid.Cast(new Vector3(0, 1.5f, 6), Vector3.UnitX, 100)!.Value.Distance, 3);
     }
 
+    // ---- Baked light ----
+
+    private (ModelTag Model, LightmapTag Light) FindLight(string level)
+    {
+        var structure = (StructureTag)_library.Load(level + ".structure")!.Tag;
+        var model = (ModelTag)structure.Model.Tag!;
+        LightmapTag? light = structure.FindLightmap(model);
+        Assert.NotNull(light);
+        return (model, light);
+    }
+
+    private static float Brightness(Vector3 light) => light.X * 0.3f + light.Y * 0.6f + light.Z * 0.1f;
+
+    [Fact]
+    public void TheRoomsLight_IsBakedFromItsSky_WithShadowsWhereTheSunIsHidden()
+    {
+        ImportResult result = Importer.GenerateLighting(_library, Room, LightmapQuality.Draft, out _);
+        Assert.Contains("levels/room/room.lightmap", result.Tags);
+        (ModelTag model, LightmapTag light) = FindLight(Room);
+        Assert.Null(light.FindDataProblem());
+        Assert.Equal(model.TriangleCount, light.TriangleCount);
+        Assert.All(light.Vertices.ToArray(), corner => Assert.True(
+            corner.Coordinate.X is >= 0 and <= 1 && corner.Coordinate.Y is >= 0 and <= 1, $"A corner is off the image, at {corner.Coordinate}."));
+
+        // The room's sun is in the south-east, 50 degrees up. The middle of the floor is in it. The floor at
+        // the foot of the south wall is in that wall's shadow, and has only the light of the sky.
+        var probe = new Engine.Core.Rendering.LightProbe(model, light);
+        float open = Brightness(probe.FindLightUnder(new Vector3(0, 0.05f, 0))!.Value);
+        float shaded = Brightness(probe.FindLightUnder(new Vector3(0, 0.05f, 7.3f))!.Value);
+        Assert.True(open > 0.8f, $"The open floor is only {open} bright.");
+        Assert.True(shaded > 0.03f && shaded < open * 0.5f, $"In the wall's shadow it is {shaded}, and in the open {open}.");
+
+        // So is the floor behind the pillar, on the side away from the sun. Off the edge of the level there is no light to read.
+        Assert.True(Brightness(probe.FindLightUnder(new Vector3(-5.2f, 0.05f, -3.9f))!.Value) < open * 0.6f);
+        Assert.Null(probe.FindLightUnder(new Vector3(40, 0.05f, 0)));
+
+        // The same level and sky bake to the same image, every time, though the work is shared between threads.
+        ulong first = light.Data.Hash;
+        Importer.GenerateLighting(_library, Room, LightmapQuality.Draft, out _);
+        Assert.Equal(first, FindLight(Room).Light.Data.Hash);
+
+        // It was baked for these walls, and would not be laid over any others.
+        Assert.False(light.Fits((ModelTag)_library.Load("objects/characters/trooper/trooper.model")!.Tag));
+    }
+
+    [Fact]
+    public void BakedLight_IsBakedAgain_WhenTheLevelIsImportedAgain_AndNeverChangesHowTheLevelPlays()
+    {
+        Importer.GenerateLighting(_library, Room, LightmapQuality.Draft, out _);
+        ulong played = Level.Load(_library.Load("levels/room/quiet.scenario")!).Fingerprint;
+
+        ImportResult again = Importer.ImportLevel(_library, File_, Room, Source);
+        Assert.Contains("levels/room/room.lightmap", again.Tags);
+        Assert.Contains(again.Warnings, warning => warning.Contains("baked again", StringComparison.Ordinal));
+        FindLight(Room);
+
+        // A different sky changes the image, and nothing that the simulation reads.
+        ulong before = FindLight(Room).Light.Data.Hash;
+        string sky = Path.Combine(_folder, "tags", "sky", "afternoon.sky");
+        File.WriteAllText(sky, File.ReadAllText(sky).Replace("\"pitch\": 50", "\"pitch\": 20", StringComparison.Ordinal));
+        var library = new TagLibrary(Path.Combine(_folder, "tags"), TagTypes.Engine);
+        Importer.GenerateLighting(library, Room, LightmapQuality.Draft, out _);
+        var structure = (StructureTag)library.Load(Room + ".structure")!.Tag;
+        Assert.NotEqual(before, structure.FindLightmap((ModelTag)structure.Model.Tag!)!.Data.Hash);
+        Assert.Equal(played, Level.Load(library.Load("levels/room/quiet.scenario")!).Fingerprint);
+    }
+
+    [Fact]
+    public void AGlowingSurface_LightsARoomWithNoSky_AndScenery_CastsAShadow()
+    {
+        // A hut with no windows, and a panel under its ceiling.
+        string file = WriteLevelFile(
+            "lamp",
+            ("floor", [(new Vector3(-12, -0.5f, -12), new Vector3(12, 0, 12), false)]),
+            ("hut", [(new Vector3(2, 0, 2), new Vector3(10, 3.4f, 10), false), (new Vector3(2.4f, 0.2f, 2.4f), new Vector3(9.6f, 3, 9.6f), true)]),
+            ("glass_lamp", [(new Vector3(5, 2.8f, 5), new Vector3(7, 2.9f, 7), false)]));
+        Importer.ImportLevel(_library, file, "levels/lamp/lamp", "levels/lamp.gltf");
+        var inside = new Vector3(6, 0.3f, 6);
+
+        float Bake(float power)
+        {
+            string path = Path.Combine(_folder, "tags", "levels", "lamp", "lamp.model");
+            var tag = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+            System.Text.Json.Nodes.JsonNode lamp = tag["materials"]!.AsArray().Single(material => (string?)material!["name"] == "glass")!;
+            lamp["emission_color"] = new System.Text.Json.Nodes.JsonArray(1, 0.9, 0.7);
+            lamp["emitted_light_power"] = power;
+            File.WriteAllText(path, tag.ToJsonString());
+            var library = new TagLibrary(Path.Combine(_folder, "tags"), TagTypes.Engine);
+            Importer.GenerateLighting(library, "levels/lamp/lamp", LightmapQuality.Draft, out _);
+            var structure = (StructureTag)library.Load("levels/lamp/lamp.structure")!.Tag;
+            var model = (ModelTag)structure.Model.Tag!;
+            return Brightness(new Engine.Core.Rendering.LightProbe(model, structure.FindLightmap(model)!).FindLightUnder(inside)!.Value);
+        }
+
+        // A glow that gives off no light lights nothing: the hut is as dark as anywhere gets. Given some power, it lights the floor under it.
+        float dark = Bake(0);
+        float lit = Bake(30);
+        Assert.True(dark < 0.05f, $"With no lamp the hut's floor is {dark} bright.");
+        Assert.True(lit > dark * 4 && lit > 0.2f, $"With the lamp the hut's floor is {lit} bright, and without it {dark}.");
+
+        // Scenery never moves, so its shadow is baked. A block on the open floor darkens the floor beside it, away from the sun.
+        File.WriteAllText(Path.Combine(_folder, "tags", "levels", "room", "block.scenery"), """
+            { "tag": "scenery", "version": 1, "shape": "box", "size": [1, 1, 1] }
+            """);
+        var spot = new Vector3(-0.75f, 0.05f, -4.6f);
+
+        float BakeRoom(string scenery)
+        {
+            File.WriteAllText(Path.Combine(_folder, "tags", "levels", "room", "shade.scenario"), $$"""
+                {
+                  "tag": "scenario", "version": 2,
+                  "structure": "levels/room/room.structure",
+                  "sky": "sky/afternoon.sky",
+                  "scenery_palette": [ { "scenery": "levels/room/block.scenery" } ],
+                  "scenery": [ {{scenery}} ]
+                }
+                """);
+            var library = new TagLibrary(Path.Combine(_folder, "tags"), TagTypes.Engine);
+            Importer.GenerateLighting(library, "levels/room/shade", LightmapQuality.Draft, out _);
+            var structure = (StructureTag)library.Load(Room + ".structure")!.Tag;
+            var model = (ModelTag)structure.Model.Tag!;
+            return Brightness(new Engine.Core.Rendering.LightProbe(model, structure.FindLightmap(model)!).FindLightUnder(spot)!.Value);
+        }
+
+        float bare = BakeRoom("");
+        float behind = BakeRoom("{ \"palette\": 0, \"position\": [0, 0.5, -4], \"rotation\": [0, 0, 0] }");
+        Assert.True(behind < bare * 0.6f, $"Beside the block the floor is {behind} bright, and with no block {bare}.");
+    }
+
     // ---- Pieces that break ----
 
     /// <summary>

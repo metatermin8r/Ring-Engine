@@ -55,6 +55,13 @@ public sealed class StructureTag : Tag
     [TagField("Its corners, then its triangles, each with which of the model's materials it had, then where each piece begins.", IsImported = true)]
     public TagData Collision { get; private set; } = TagData.Empty;
 
+    [TagField("The level's baked light. Made by Tool's generate-lighting. With none, the level is lit like anything else.", IsImported = true)]
+    public TagReference<LightmapTag> Lightmap { get; private set; }
+
+    /// <summary>The baked light, if there is any and it was baked for the model as it is now.</summary>
+    public LightmapTag? FindLightmap(ModelTag model) =>
+        Lightmap is { Slot.State: TagState.Loaded, Tag: LightmapTag light } && light.Fits(model) ? light : null;
+
     /// <summary>How many corners the triangles share between them.</summary>
     public int VertexCount => Math.Max(Collision.Bytes.Length - TriangleCount * StructureTriangle.SizeInBytes - PieceCount * sizeof(int), 0) / VertexSize;
 

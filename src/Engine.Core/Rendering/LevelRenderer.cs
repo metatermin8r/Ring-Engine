@@ -32,8 +32,27 @@ public sealed class LevelRenderer : IDisposable
         new VertexElement(32, VertexElementFormat.Byte4, VertexElementUsage.BlendIndices, 0),
         new VertexElement(36, VertexElementFormat.Vector4, VertexElementUsage.BlendWeight, 0));
 
+    /// <summary>A corner of a level with baked light: where it is on its own image, and where on the image of the light.</summary>
+    private static readonly VertexDeclaration LitLayout = new(
+        LitVertex.SizeInBytes,
+        new VertexElement(0, VertexElementFormat.Vector3, VertexElementUsage.Position, 0),
+        new VertexElement(12, VertexElementFormat.Vector2, VertexElementUsage.TextureCoordinate, 0),
+        new VertexElement(20, VertexElementFormat.Vector2, VertexElementUsage.TextureCoordinate, 1));
+
     private readonly GraphicsDevice _device;
     private readonly BasicEffect _effect;
+
+    // MonoGame's own effect for a surface with baked light: one image times another, times two.
+    private readonly DualTextureEffect _lit;
+    private readonly Dictionary<LightmapTag, Texture2D> _lightmaps = [];
+
+    // Which sky the lights were last set from, so that they are only worked out when it changes.
+    private object? _skyOf;
+    private SkySettings? _sky;
+
+    // Reads the baked light under whatever moves. Made for one lightmap, and made again when that changes.
+    private LightProbe? _probe;
+    private LightmapTag? _probeOf;
 
     // MonoGame's own effect for models with bones. It always wants an image, so plain colors get a white one.
     private readonly SkinnedEffect _skinned;
@@ -51,16 +70,24 @@ public sealed class LevelRenderer : IDisposable
         _device = device;
         _effect = new BasicEffect(device) { LightingEnabled = true, PreferPerPixelLighting = true, SpecularColor = Vector3.Zero };
         _skinned = new SkinnedEffect(device) { PreferPerPixelLighting = true, SpecularColor = Vector3.Zero, WeightsPerVertex = 4 };
-        SetLights(_effect);
-        SetLights(_skinned);
+        _lit = new DualTextureEffect(device);
+        SetLights(_effect, null);
+        SetLights(_skinned, null);
         _white = new Texture2D(device, 1, 1);
         _white.SetData([Color.White]);
         _particles = new ParticleRenderer(device);
     }
 
     /// <summary>Everything is lit the same way, whichever effect draws it.</summary>
-    private static void SetLights(IEffectLights effect)
+    /// <param name="sky">The level's sky, or null for the plain light that a model is shown in by itself.</param>
+    private static void SetLights(IEffectLights effect, SkySettings? sky)
     {
+        if (sky is not null)
+        {
+            SetLights(effect, sky.Indoor + sky.Outdoor, sky.Colors.Length > 0 ? sky.Colors[0] : System.Numerics.Vector3.Zero, FindSunDirection(sky));
+            return;
+        }
+
         effect.AmbientLightColor = new Vector3(0.38f, 0.4f, 0.45f);
         effect.DirectionalLight0.Enabled = true;
         effect.DirectionalLight0.Direction = Vector3.Normalize(new Vector3(-0.5f, -1, -0.35f));
@@ -75,6 +102,80 @@ public sealed class LevelRenderer : IDisposable
         effect.DirectionalLight2.Enabled = false;
     }
 
+    private static System.Numerics.Vector3 FindSunDirection(SkySettings sky) =>
+        sky.Directions.Length > 0 ? sky.Directions[0] : System.Numerics.Vector3.UnitY;
+
+    /// <summary>
+    /// Lights what moves to match the baked light on a level: as bright as the level where the sun falls
+    /// squarely on it, and as bright as the level's shade on the side turned away.
+    /// </summary>
+    /// <param name="shade">The light that comes from every side.</param>
+    /// <param name="sun">The light that comes from one.</param>
+    /// <param name="toward">A line toward that light.</param>
+    private static void SetLights(IEffectLights effect, System.Numerics.Vector3 shade, System.Numerics.Vector3 sun, System.Numerics.Vector3 toward)
+    {
+        Vector3 shaded = ForScreen(shade);
+        effect.AmbientLightColor = shaded;
+        effect.DirectionalLight0.Enabled = true;
+        effect.DirectionalLight0.Direction = -(Vector3)toward;
+        effect.DirectionalLight0.DiffuseColor = Vector3.Max(ForScreen(shade + sun) - shaded, Vector3.Zero);
+        effect.DirectionalLight0.SpecularColor = Vector3.Zero;
+
+        // A little of the same light from the far side, so that shaded faces keep their shape.
+        effect.DirectionalLight1.Enabled = true;
+        effect.DirectionalLight1.Direction = Vector3.Normalize(new Vector3(toward.X, -0.15f, toward.Z));
+        effect.DirectionalLight1.DiffuseColor = shaded * 0.3f;
+        effect.DirectionalLight1.SpecularColor = Vector3.Zero;
+        effect.DirectionalLight2.Enabled = false;
+    }
+
+    /// <summary>
+    /// Lights the next thing drawn by the baked light on the ground under it, so that someone standing in a
+    /// shadow is in shadow. Whatever of that light is more than the open sky gives is taken to be the sun's.
+    /// </summary>
+    private void LightBy(System.Numerics.Vector3 position)
+    {
+        if (_probe is null || _sky is null)
+        {
+            return;
+        }
+
+        System.Numerics.Vector3 shade = _sky.Indoor + _sky.Outdoor;
+        System.Numerics.Vector3 toward = FindSunDirection(_sky);
+        System.Numerics.Vector3 sun = _sky.Colors.Length > 0 ? _sky.Colors[0] : System.Numerics.Vector3.Zero;
+        if (_probe.FindLightUnder(position) is System.Numerics.Vector3 ground)
+        {
+            System.Numerics.Vector3 onGround = sun * MathF.Max(toward.Y, 0);
+            float most = FindBrightness(onGround);
+            float share = most > 0.01f ? Math.Clamp((FindBrightness(ground) - FindBrightness(shade)) / most, 0, 1) : 0;
+            shade = System.Numerics.Vector3.Max(ground - onGround * share, System.Numerics.Vector3.Zero);
+            sun *= share;
+        }
+
+        SetLights(_effect, shade, sun, toward);
+        SetLights(_skinned, shade, sun, toward);
+    }
+
+    private static float FindBrightness(System.Numerics.Vector3 light) => light.X * 0.3f + light.Y * 0.6f + light.Z * 0.1f;
+
+    /// <summary>An amount of light as a screen shows it.</summary>
+    private static Vector3 ForScreen(System.Numerics.Vector3 light) => new(
+        MathF.Pow(MathF.Max(light.X, 0), 1 / LightmapTag.Gamma), MathF.Pow(MathF.Max(light.Y, 0), 1 / LightmapTag.Gamma),
+        MathF.Pow(MathF.Max(light.Z, 0), 1 / LightmapTag.Gamma));
+
+    /// <summary>Lights whatever moves by a level's sky, or by the plain light if it has none.</summary>
+    /// <param name="from">The sky's tag, or anything else that stays the same while the light does.</param>
+    private void UseSky(object? from, Func<SkySettings?> find)
+    {
+        if (!ReferenceEquals(from, _skyOf))
+        {
+            _sky = find();
+            SetLights(_effect, _sky);
+            SetLights(_skinned, _sky);
+            _skyOf = from;
+        }
+    }
+
     /// <summary>
     /// Gets ready to draw models one at a time with <see cref="DrawModel"/>. Finish with
     /// <see cref="End"/>. Drawing a level does both by itself.
@@ -83,6 +184,7 @@ public sealed class LevelRenderer : IDisposable
     {
         SetUp(view, projection);
         _used.Clear();
+        UseSky(null, () => null);
     }
 
     private void SetUp(Matrix view, Matrix projection)
@@ -96,6 +198,8 @@ public sealed class LevelRenderer : IDisposable
         _device.Textures[0] = null;
         _effect.View = view;
         _effect.Projection = projection;
+        _lit.View = view;
+        _lit.Projection = projection;
         _skinned.View = view;
         _skinned.Projection = projection;
     }
@@ -123,7 +227,8 @@ public sealed class LevelRenderer : IDisposable
     /// <param name="player">Whoever's eyes this is seen through, or null for a free camera.</param>
     public void Draw(WorldClock clock, Matrix view, Matrix projection, PlayerView? player = null)
     {
-        Begin(view, projection);
+        SetUp(view, projection);
+        _used.Clear();
         World world = clock.World;
 
         // From a camera that a script has put somewhere, or from behind a vehicle, the player is seen like anyone else.
@@ -134,11 +239,36 @@ public sealed class LevelRenderer : IDisposable
         // The level's walls and floors never move, so they are drawn once, where they were made.
         ModelTag? level = world.Level.Scenario.Structure is { Slot.State: TagState.Loaded, Tag: StructureTag { Model: { Slot.State: TagState.Loaded, Tag: ModelTag walls } } }
             ? walls : null;
+        LightmapTag? baked = level is null ? null : ((StructureTag)world.Level.Scenario.Structure.Tag!).FindLightmap(level);
+
+        // A level with a sky, or with baked light, lights what moves in it to match. Any other is lit as it always was.
+        if (world.Level.Scenario.Sky is { Slot.State: TagState.Loaded, Tag: SkyTag sky })
+        {
+            UseSky(sky, () => SkySettings.From(sky));
+        }
+        else
+        {
+            UseSky(baked is null ? null : SkySettings.Daylight, () => baked is null ? null : SkySettings.Daylight);
+        }
+
+        if (!ReferenceEquals(baked, _probeOf))
+        {
+            (_probe, _probeOf) = (baked is null ? null : new LightProbe(level!, baked), baked);
+        }
+
         if (level is not null)
         {
             // Its breakable pieces are left out here, and drawn after everything else, so that what is behind them shows through.
             _isDrawingLevel = true;
-            DrawModel(level, _bones, Matrix.Identity);
+            if (baked is not null)
+            {
+                DrawLit(level, baked);
+            }
+            else
+            {
+                DrawModel(level, _bones, Matrix.Identity);
+            }
+
             _isDrawingLevel = false;
         }
 
@@ -186,7 +316,15 @@ public sealed class LevelRenderer : IDisposable
                 _effect.World = onBody;
             }
 
+            LightBy(position);
             DrawObject(clock, handle, definition.Tag, look, isMissing: definition.State != TagState.Loaded);
+        }
+
+        if (_probe is not null)
+        {
+            // Back to the light of the open sky, for whatever is not over any one spot.
+            SetLights(_effect, _sky);
+            SetLights(_skinned, _sky);
         }
 
         if (level is not null && world.Level.Structure is StructureGrid grid)
@@ -197,6 +335,8 @@ public sealed class LevelRenderer : IDisposable
         _particles.Draw(clock, view, projection);
         if (arms is var (hands, playing))
         {
+            // The player's own arms are in whatever light they are standing in.
+            LightBy(clock.GetTransform(self).Position);
             DrawFirstPerson(clock, player!, body!.Value.Weapon, hands, playing, view, projection);
         }
 
@@ -265,12 +405,13 @@ public sealed class LevelRenderer : IDisposable
 
     public void Dispose()
     {
-        foreach (IDisposable resource in _meshes.Values.Concat<IDisposable>(_textures.Values))
+        foreach (IDisposable resource in _meshes.Values.Concat<IDisposable>(_textures.Values).Concat(_lightmaps.Values))
         {
             resource.Dispose();
         }
 
         _effect.Dispose();
+        _lit.Dispose();
         _skinned.Dispose();
         _white.Dispose();
         _particles.Dispose();
@@ -636,6 +777,89 @@ public sealed class LevelRenderer : IDisposable
         _device.DepthStencilState = DepthStencilState.Default;
     }
 
+    /// <summary>
+    /// Draws a level's walls and floors with their baked light: each surface's own image times the image of
+    /// the light. Nothing else lights them, so they look the same from every side.
+    /// </summary>
+    private void DrawLit(ModelTag model, LightmapTag light)
+    {
+        Mesh mesh = GetMesh(light, () => MakeLit(model, light));
+        if (mesh.IsEmpty)
+        {
+            return;
+        }
+
+        if (!_lightmaps.TryGetValue(light, out Texture2D? image))
+        {
+            // Not made smaller for far away, as other images are: its patches would run into each other.
+            image = new Texture2D(_device, light.Width, light.Height, mipmap: false, SurfaceFormat.Color);
+            image.SetData(light.Pixels.ToArray());
+            _lightmaps.Add(light, image);
+        }
+
+        _lit.World = Matrix.Identity;
+        _lit.Alpha = 1;
+        _lit.Texture2 = image;
+        _device.SamplerStates[1] = SamplerState.LinearClamp;
+        foreach (ModelPart part in model.Parts)
+        {
+            ModelMaterial? material = part.Material >= 0 && part.Material < model.Materials.Count ? model.Materials[part.Material] : null;
+            if (material is { Breakable: true } || part.TriangleCount == 0)
+            {
+                continue;
+            }
+
+            Color color = material is null ? Color.White : new Color(material.Color.Red, material.Color.Green, material.Color.Blue);
+            BitmapTag? bitmap = material?.Bitmap.Tag;
+            if (bitmap is not null && (material!.Bitmap.Slot!.State != TagState.Loaded || bitmap.FindDataProblem() is not null))
+            {
+                (color, bitmap) = (MissingColor, null);
+            }
+
+            bool hasImage = bitmap is { Width: > 0, Height: > 0 };
+            _device.SamplerStates[0] = bitmap?.Filter == BitmapFilter.Pixelated ? SamplerState.PointWrap : SamplerState.AnisotropicWrap;
+            _lit.DiffuseColor = color.ToVector3();
+            _lit.Texture = hasImage ? GetTexture(bitmap!) : _white;
+
+            // Creating a texture can quietly replace the one in either slot, so both are set afresh. See SetUp.
+            (_device.Textures[0], _device.Textures[1]) = (null, null);
+            _device.SetVertexBuffer(mesh.Vertices);
+            _device.Indices = mesh.Indices;
+            _lit.CurrentTechnique.Passes[0].Apply();
+            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, part.FirstTriangle * 3, part.TriangleCount);
+        }
+
+        // What glows is added over the top, as on any model.
+        Mesh plain = GetModelMesh(model);
+        _effect.World = Matrix.Identity;
+        foreach (ModelPart part in model.Parts)
+        {
+            if (part.Material >= 0 && part.Material < model.Materials.Count && model.Materials[part.Material] is { Glows: true, Breakable: false } glowing)
+            {
+                BitmapTag? glowImage = glowing.Emission.Tag;
+                if (glowImage is null || (glowing.Emission.Slot!.State == TagState.Loaded && glowImage.FindDataProblem() is null))
+                {
+                    var glow = new Color(glowing.EmissionColor.Red, glowing.EmissionColor.Green, glowing.EmissionColor.Blue);
+                    DrawTriangles(plain, part.FirstTriangle, part.TriangleCount, Color.Black, glowImage, glow);
+                }
+            }
+        }
+    }
+
+    private Mesh MakeLit(ModelTag model, LightmapTag light)
+    {
+        ReadOnlySpan<ModelVertex> from = model.Vertices;
+        ReadOnlySpan<LightmapVertex> corners = light.Vertices;
+        var vertices = new LitVertex[corners.Length];
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            ModelVertex vertex = from[corners[i].Vertex];
+            vertices[i] = new LitVertex(vertex.Position, vertex.TextureCoordinate, corners[i].Coordinate);
+        }
+
+        return new Mesh(_device, vertices, light.Indices.ToArray());
+    }
+
     private void DrawParts(ModelTag model, Mesh mesh)
     {
         foreach (ModelPart part in model.Parts)
@@ -719,7 +943,7 @@ public sealed class LevelRenderer : IDisposable
         }
     }
 
-    private Mesh MakeModel(ModelTag model) => model.FindDataProblem() is not null ? new Mesh(_device, [], [])
+    private Mesh MakeModel(ModelTag model) => model.FindDataProblem() is not null ? new Mesh(_device, Array.Empty<ModelVertex>(), [])
         : model.HasSkeleton ? new Mesh(_device, model.Vertices, model.Skin, model.Indices.ToArray())
         : new Mesh(_device, model.Vertices.ToArray(), model.Indices.ToArray());
 
@@ -802,6 +1026,12 @@ public sealed class LevelRenderer : IDisposable
             _textures.Remove(tag, out Texture2D? texture);
             texture!.Dispose();
         }
+
+        foreach (LightmapTag tag in _lightmaps.Keys.Where(tag => !_used.Contains(tag)).ToList())
+        {
+            _lightmaps.Remove(tag, out Texture2D? texture);
+            texture!.Dispose();
+        }
     }
 
     private sealed class Mesh : IDisposable
@@ -815,6 +1045,22 @@ public sealed class LevelRenderer : IDisposable
             }
 
             Vertices = new VertexBuffer(device, VertexLayout, vertices.Length, BufferUsage.WriteOnly);
+            Vertices.SetData(vertices);
+            Indices = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, indices.Length, BufferUsage.WriteOnly);
+            Indices.SetData(indices);
+        }
+
+        /// <summary>A level with baked light.</summary>
+        public Mesh(GraphicsDevice device, LitVertex[] vertices, int[] indices)
+        {
+            TriangleCount = indices.Length / 3;
+            if (IsEmpty || vertices.Length == 0)
+            {
+                TriangleCount = 0;
+                return;
+            }
+
+            Vertices = new VertexBuffer(device, LitLayout, vertices.Length, BufferUsage.WriteOnly);
             Vertices.SetData(vertices);
             Indices = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, indices.Length, BufferUsage.WriteOnly);
             Indices.SetData(indices);
@@ -860,6 +1106,14 @@ public sealed class LevelRenderer : IDisposable
             Vertices?.Dispose();
             Indices?.Dispose();
         }
+    }
+
+    /// <summary>One corner of a level with baked light, as it is sent to the graphics card.</summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private readonly record struct LitVertex(
+        System.Numerics.Vector3 Position, System.Numerics.Vector2 TextureCoordinate, System.Numerics.Vector2 LightCoordinate)
+    {
+        public const int SizeInBytes = 28;
     }
 
     /// <summary>One corner of a model with bones, as it is sent to the graphics card.</summary>

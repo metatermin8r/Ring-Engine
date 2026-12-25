@@ -26,6 +26,56 @@ public sealed class YardTests
         return result.Value.AsBoolean;
     }
 
+    /// <summary>
+    /// Phase 10's exit: a vehicle is driven, and playing the recorded inputs again gives
+    /// exactly the same drive, tick for tick. The player gets into the buggy, the crew
+    /// climbs in, the raiders come out, and it is driven about the yard for half a minute.
+    /// </summary>
+    [Fact]
+    public void ADrivingSession_PlayedAgainFromItsInputs_IsIdenticalTickForTick()
+    {
+        const int Ticks = 2400;
+        var inputs = new PlayerInput[Ticks];
+        for (int tick = 0; tick < Ticks; tick++)
+        {
+            // In at the first second, then forward with the wheel worked back and forth, braking now and then.
+            PlayerButtons buttons = tick == 60 ? PlayerButtons.PickUp : tick > 200 && tick % 240 < 20 ? PlayerButtons.Jump : PlayerButtons.None;
+            inputs[tick] = PlayerInput.From(new Vector2(0, tick < 120 ? 0 : tick % 600 < 500 ? 1 : -0.6f), MathF.Sin(tick * 0.008f) * 1.4f, 0, buttons);
+        }
+
+        Level level = Level.Load(new TagLibrary(Path.Combine(Repository.Root, "tags"), TagTypes.Engine).Load("levels/yard.scenario")!);
+        ulong[] first = Replay.Run(level, 1, Ticks, [], inputs, new TextScriptOutput(TextWriter.Null));
+        ulong[] second = Replay.Run(level, 1, Ticks, [], inputs, new TextScriptOutput(TextWriter.Null));
+        Assert.Equal(first, second);
+
+        // It really was a drive: ten seconds in, the player is at the wheel and the buggy is a long way from where it
+        // was parked. What happens to them after that, with raiders about, is part of the same recording.
+        using World world = Start();
+        Vector3 parked = default;
+        DatumHandle buggy = DatumHandle.None;
+        for (int tick = 0; tick <= 600; tick++)
+        {
+            world.Update(inputs[tick]);
+            if (tick == 100)
+            {
+                buggy = world.Bipeds.Get(world.Player.Biped).Vehicle;
+                parked = world.Objects.Get(buggy).Position;
+            }
+        }
+
+        Assert.False(buggy.IsNone);
+        Assert.Equal(world.Player.Biped, world.Vehicles.FindDriver(buggy));
+        Assert.True(Vector3.Distance(parked, world.Objects.Get(buggy).Position) > 8, $"The buggy only went {Vector3.Distance(parked, world.Objects.Get(buggy).Position)} m.");
+
+        // A different drive ends differently, so the checksum is watching the drive.
+        for (int tick = 300; tick < 360; tick++)
+        {
+            inputs[tick] = inputs[tick] with { MoveForward = -127 };
+        }
+
+        Assert.NotEqual(first[^1], Replay.Run(level, 1, Ticks, [], inputs, new TextScriptOutput(TextWriter.Null))[^1]);
+    }
+
     [Fact]
     public void OneOfTheRaiders_CarriesTheSeeker_WhoseBoltsHome()
     {

@@ -131,6 +131,7 @@ public sealed partial class Importer
             .. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(starts)),
         ];
         TagDocument structure = OpenOrCreate(tagName + ".structure");
+        bool hadLight = structure.Slot.Tag is StructureTag { Lightmap.IsNone: false };
         TagStructDefinition definition = structure.Slot.Definition.Struct;
         Save(structure, (Tag)Set(definition, structure.Slot.Tag,
             ("source", sourceName),
@@ -170,6 +171,21 @@ public sealed partial class Importer
         catch (ImportException exception)
         {
             Warn($"Pathfinding was not generated. {exception.Message}");
+        }
+
+        // Light that was baked for the old walls would be laid over the wrong ones, so it is baked again. Quickly:
+        // the finished light is asked for by name.
+        if (hadLight)
+        {
+            try
+            {
+                WriteLighting((ScenarioTag)scenario.Slot.Tag, LightmapQuality.Draft);
+                Warn($"The level's light was baked again, at draft quality. For the finished light: Tool generate-lighting {level} final");
+            }
+            catch (ImportException exception)
+            {
+                Warn($"The level's light was not baked again. {exception.Message}");
+            }
         }
 
         int Join(Vector3 corner)

@@ -12,7 +12,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     },
     {
       "name": "leaf",
@@ -23,7 +24,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     },
     {
       "name": "stripe",
@@ -34,7 +36,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     }
   ],
   "parts": [

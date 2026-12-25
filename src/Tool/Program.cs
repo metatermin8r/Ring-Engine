@@ -23,6 +23,8 @@ switch (args)
         return ImportCommand.Run(ImportKind.Dialogue, args.Skip(1));
     case ["generate-pathfinding", ..]:
         return ImportCommand.GeneratePathfinding(args[1..]);
+    case ["generate-lighting", ..]:
+        return ImportCommand.GenerateLighting(args[1..]);
     case ["generate-crate-markers", ..]:
         return ImportCommand.GenerateCrateMarkers(args[1..]);
     case ["generate-jumps", ..]:
@@ -53,6 +55,8 @@ Console.WriteLine($"""
       Tool import-dialogue <folder> [tag folder]
                                           turn a folder of WAV files into sounds, and a dialogue that uses them
       Tool generate-pathfinding <level>   work out where characters can walk in a level
+      Tool generate-lighting <level> [draft|final]
+                                          bake the light on a level's walls and floors, from its sky
       Tool generate-crate-markers <level> mark where each kind of crate in a level can be vaulted, climbed and hidden behind
       Tool generate-jumps <level>         put jumps at a level's ledges and gaps, and work out its pathfinding again
       Tool check-determinism <level> [runs] [ticks]

@@ -261,6 +261,9 @@ public sealed class ModelMaterial : TagStruct
     [TagField("How solid a breakable piece looks, where 1 hides what is behind it. It is drawn in the material's color alone.", Min = 0, Max = 1)]
     public float Opacity { get; private set; } = 1;
 
+    [TagField("In a level's walls: how much light the surface gives off when the level's light is baked, in its emission color. 0 for a glow that lights nothing. Halo's shaders have the same field.", Min = 0, Max = 1000)]
+    public float EmittedLightPower { get; private set; }
+
     /// <summary>True if the surface glows at all.</summary>
     public bool Glows => EmissionColor.Red > 0 || EmissionColor.Green > 0 || EmissionColor.Blue > 0;
 }

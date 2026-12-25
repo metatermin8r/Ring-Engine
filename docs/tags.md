@@ -33,6 +33,8 @@ they use.
 |---|---|
 | `scenario` | A level: its physics, what is placed where, and its script |
 | `structure` | A level's walls and floors, made by `import-level`. See [levels](levels.md). |
+| `sky` | The sun and the light of the sky, which a level's light is baked from. See [levels](levels.md#light). |
+| `lightmap` | A level's baked light, made by `generate-lighting`. Never edited by hand. |
 | `scenery` | Something that is part of a level and never moves |
 | `crate` | A loose object that can be moved around |
 | `biped`, `weapon`, `projectile`, `damage_effect`, `effect`, `device_machine` | See [the sandbox](sandbox.md) |

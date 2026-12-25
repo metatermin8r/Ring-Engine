@@ -24,6 +24,9 @@ public sealed partial class ScenarioTag : Tag
     [TagField("The level's walls and floors, brought in from a level editor with Tool's import-level. With none, the level is only what is placed in it.")]
     public TagReference<StructureTag> Structure { get; private set; }
 
+    [TagField("The sun and the light of the sky. Tool's generate-lighting bakes the level's light from it. With none, a plain daylight is used.")]
+    public TagReference<SkyTag> Sky { get; private set; }
+
     [TagField("Who the player is. With none, there is only a camera.")]
     public TagReference<BipedTag> Player { get; private set; }
 

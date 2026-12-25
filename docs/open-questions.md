@@ -1595,6 +1595,66 @@ constitution if it needs it, then delete the entry here.
   - *Not looked at:* the motion tracker still shows everyone aboard a moving machine
     as moving, since it goes by speed through the level.
 
+- **Review of baked light.** Made on 2026-12-25. The developer chose lightmaps over
+  light at each corner, with Tool making its own lightmap coordinates. Everything else
+  here was chosen without them.
+  - *A new tag type, `sky`,* with the fields of Halo's sky tag that light a level: its
+    lights, each with color, power, direction and diameter, and an indoor and an outdoor
+    ambient light. Halo's flags for which clusters a light reaches, its test distance,
+    its fog, its model and its lens flares are left out.
+  - *A scenario names one sky.* Halo's lists several and picks by cluster.
+  - *Indoor and outdoor ambient light mean something a little different here.* Halo
+    gives one to clusters that see the sky and the other to those that do not. With no
+    clusters, each spot gets the outdoor light by how much of the sky it can see, and
+    the indoor light on top, everywhere.
+  - *A new tag type, `lightmap`,* holds the image and where each corner of the level is
+    on it. In Halo the image is a bitmap and the rest is in the structure. Ours is one
+    tag because a tag here can hold only one block of data, and the structure's is its
+    collision.
+  - *The bake traces lines and is not radiosity.* From each pixel it looks toward each
+    light, over the sky, and at the surfaces round it. Halo's is progressive radiosity
+    with a threshold to stop at. The result is the same kind of thing: sun, soft
+    shadows, sky light and light bounced between surfaces.
+  - *Two qualities, as Halo's Tool has:* draft is 8 pixels a meter with one bounce, and
+    final is 16 with two and softer shadows. The numbers are ours, in code. Halo sets
+    the detail by material; ours is the same everywhere.
+  - *One image, 2,048 pixels square at most.* A level too big for that is baked
+    coarser. Halo uses several pages.
+  - *Each flat face gets its own patch of the image.* So a curved surface, or ground
+    that rolls, gets a patch for every triangle, which is wasteful. Fine for levels
+    built of brushes.
+  - *Scenery casts shadows and is not lit by the bake.* Scenery with no model casts as
+    a box of its size. Crates, machines and vehicles cast none.
+  - *A material gained one field, `emitted_light_power`,* which is Halo's shader field
+    for the same thing. The light's color is the material's emission color. Halo has a
+    separate color for it, and a tint for light passing through glass: ours lets
+    through whatever the glass's opacity leaves, untinted.
+  - *The image is stored for the screen and holds half the light,* so a surface can be
+    drawn up to twice as bright as its colors. MonoGame's own effect for two images
+    does the multiplying, so no shader had to be compiled.
+  - *What moves is lit by the sky's first light and the baked light under it.* Halo
+    stores which way each spot's light came from. Ours does not, so an object under a
+    lamp is lit as if from the sun's side.
+  - *A level with no sky and no baked light looks exactly as before.* Only the room has
+    either, so only the room looks different.
+  - *Nothing in the simulation changed.* The sky and the lightmap are marked as art, so
+    they are left out of a level's fingerprint. The state block is still version 53.
+    Baking adds a reference to the room's structure, and every scenario gained a `sky`
+    field, so levels' fingerprints changed once.
+  - *Importing a level again bakes its light again, at draft quality,* if it had any.
+    This is ours: Halo leaves it to the person to run `lightmaps` again.
+  - *Builder's menu items bake from the level as it is and write to disk at once,* and
+    Builder stops while they work.
+  - *The verb is `generate-lighting`,* to match `generate-pathfinding`. Halo's is
+    `lightmaps`.
+  - *We could look at this one.* A small program outside the repository draws a frame
+    of a level to a picture file. The room was checked that way: its shadows fall the
+    right way and people standing in them go dark. It has not been seen moving.
+  - *Phase 10's exit has a test now:* a drive round the yard, played again from its
+    recorded inputs, gives the same checksum at every hundredth tick.
+  - *Still owed by Phase 10:* sound environments, which wait on how a level is divided
+    up, and portals, which nothing needs yet.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

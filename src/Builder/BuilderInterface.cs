@@ -537,6 +537,16 @@ public sealed class BuilderInterface
                 GeneratePathfinding();
             }
 
+            if (ImGui.MenuItem("Generate Lighting"))
+            {
+                GenerateLighting(LightmapQuality.Draft);
+            }
+
+            if (ImGui.MenuItem("Generate Lighting, Final"))
+            {
+                GenerateLighting(LightmapQuality.Final);
+            }
+
             if (ImGui.MenuItem("Generate Jumps"))
             {
                 GenerateJumps();
@@ -2303,6 +2313,28 @@ public sealed class BuilderInterface
             }
 
             _log.Show(DebugOverlays.Paths, true);
+        }
+        catch (ImportException exception)
+        {
+            _log.Add(exception.Message, isError: true);
+        }
+    }
+
+    /// <summary>
+    /// Bakes the light on the level's walls and floors, from the level as it is now, and writes it to disk
+    /// at once. The level itself is not changed, so there is nothing to save afterwards.
+    /// </summary>
+    private void GenerateLighting(LightmapQuality quality)
+    {
+        try
+        {
+            ImportResult result = Importer.GenerateLighting(
+                _workspace.Library, Path.ChangeExtension(_editor!.Document.Path, null), quality, out string summary);
+            _log.Add((quality == LightmapQuality.Final ? "Baked the level's light. " : "Baked the level's light, at draft quality. ") + summary);
+            foreach (string note in result.Warnings)
+            {
+                _log.Add(note);
+            }
         }
         catch (ImportException exception)
         {

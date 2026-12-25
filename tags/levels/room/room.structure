@@ -6,5 +6,6 @@
   "piece_count": 13,
   "triangle_count": 152,
   "size": [17, 4.5, 21.5],
-  "collision": { "bytes": 3516, "hash": "b24682e06b2fb121" }
+  "collision": { "bytes": 3516, "hash": "b24682e06b2fb121" },
+  "lightmap": "levels/room/room.lightmap"
 }

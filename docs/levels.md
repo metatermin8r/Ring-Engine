@@ -91,11 +91,56 @@ a wall. So each piece is filled in:
 This is why a level editor should keep its pieces apart when it exports. Filled as one
 shape, a room would be solid rock.
 
+## Light
+
+A level's light is worked out once and kept in an image laid over its walls and floors: a
+lightmap, as in Halo. Bake it after the level is imported:
+
+    dotnet run --project src/Tool -c Release -- generate-lighting levels/room/room.scenario final
+
+Leave off `final` for a quick, coarser bake while a level is being built. In Builder it
+is **Scenario > Generate Lighting**, and **Generate Lighting, Final**. The result is a
+`lightmap` tag beside the level's `structure`. Nothing has to be saved afterwards.
+
+**The light comes from the level's sky.** A `sky` tag is named by the scenario's `sky`
+field, and holds what Halo's sky tag holds for lighting:
+
+| Field | What it does |
+|---|---|
+| `lights` | The sun, and any other light in the sky. Each has a color, a power, which way it lies (`yaw`, from north, turning left), how high it stands (`pitch`) and how wide it looks (`diameter`). A wider light gives softer shadows |
+| `outdoor_ambient_color`, `outdoor_ambient_power` | The glow of the sky itself. A spot gets as much of it as it can see of the sky, so it fills in shadows out of doors and fades away under a roof |
+| `indoor_ambient_color`, `indoor_ambient_power` | Light that reaches everywhere. It sets how dark the darkest corner is |
+
+A power of 1 lights a surface that faces the sun squarely to its own colors. A level with
+no sky is baked with a plain daylight, and Tool says so. `tags/sky/afternoon.sky` is the
+test room's.
+
+**What else gives light.** A material of the level's model that glows gives off light in
+the bake if its `emitted_light_power` is more than 0, in its emission color. That is how
+a room with no sky is lit: by its lamps. Light that lands on a surface lights the
+surfaces round it in turn, tinted by its color, once in a draft bake and twice in a final
+one.
+
+**What casts shadows.** The level's walls and floors, and its scenery, since scenery
+never moves. Crates, machines, vehicles and characters do not, and nothing casts a shadow
+as it moves. Glass lets through as much light as its `opacity` leaves.
+
+**What moves is lit to match.** In a level with a sky or with baked light, characters and
+objects are lit by the sky's first light, and by the baked light on the ground under
+them: someone who walks into a wall's shadow goes dark. A level with neither is lit the
+plain way it always was.
+
+**How fine it is.** A final bake is 16 pixels to the meter and a draft 8. If the level is
+too big for one image at that, the whole bake is made coarser until it fits, and Tool
+says what it came to. The same level and sky always bake to the same image.
+
 ## When the file changes
 
 Export it again and run `import-level` again. If Builder is open on the level, it sees
 the new tag within a second and starts the level again, with you standing where you were.
-Builder does not watch the `.glb` file itself yet.
+Builder does not watch the `.glb` file itself yet. A level that had baked light has it
+baked again by the import, at draft quality, since the old light was for the old walls.
+Run `generate-lighting` with `final` when the level is as you want it.
 
 ## The test room
 
@@ -183,7 +228,11 @@ Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
   Apart from glass, every face is drawn and stops everything. See
   `docs/open-questions.md`.
 - **Groups that move.** They are left out of the import.
-- **Lighting, portals, fog and weather.**
+- **Portals, fog and weather.**
+- **More for light.** Shadows cast by things that move. A finer or coarser bake for one
+  material. More than one image, for a big level. A curved surface gets a patch of the
+  image for every flat piece of it, which wastes room. What moves is lit from the sun's
+  side even where the light on it is a lamp's.
 - **Surfaces that hurt, slow or slide.** A surface's [material](sandbox.md#materials)
   only picks effects so far.
 
@@ -196,3 +245,12 @@ Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
 - Halo's one tag holds what is drawn, the collision, and the surfaces AI walk on. Ours
   keeps what is drawn in an ordinary model, and pathfinding in the `navmesh` tag.
 - Halo marks special faces with symbols at the end of material names. Ours has none yet.
+- Halo's Tool bakes light with its `lightmaps` verb, by radiosity, into a bitmap of several
+  pages, and takes a quality and a threshold to stop at. Ours is `generate-lighting`,
+  takes `draft` or `final`, traces lines from each pixel, and makes one image in a
+  `lightmap` tag of its own. Halo's sky has an ambient light for clusters that see the sky
+  and one for those that do not. We have no clusters, so each spot gets the outdoor light
+  by how much sky it can see.
+- Halo lights an object by the lightmap under it and by the direction its light came
+  from, which it stores. Ours reads the lightmap under it and takes the direction to be
+  the sun's.

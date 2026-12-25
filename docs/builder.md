@@ -184,6 +184,13 @@ bottom says so in orange when the level has changed since. Then select a trooper
 **Ctrl+click** to send it somewhere.
 See [navigation](navigation.md).
 
+## Lighting
+
+**Scenario > Generate Lighting** bakes the light on the level's walls and floors, from
+its sky, and writes it to disk at once. **Generate Lighting, Final** takes longer and
+looks better. Builder stops while it works: a second or two for a small level. See
+[levels](levels.md#light).
+
 ## Encounters and squads
 
 Characters that think for themselves are placed in squads, and squads belong to

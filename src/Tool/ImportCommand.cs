@@ -135,6 +135,32 @@ internal static class ImportCommand
         }
     }
 
+    public static int GenerateLighting(string[] arguments)
+    {
+        string quality = arguments.Length > 1 ? arguments[1] : "draft";
+        if (arguments.Length is < 1 or > 2 || !arguments[0].EndsWith(".scenario", StringComparison.Ordinal)
+            || quality is not ("draft" or "final") || TagLibrary.FindDefaultFolder() is not string tags)
+        {
+            Console.Error.WriteLine("Expected a level, such as levels/room/room.scenario, and then draft or final if you like.");
+            return 1;
+        }
+
+        try
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Report(Importer.GenerateLighting(
+                new TagLibrary(tags, TagTypes.Engine), Path.ChangeExtension(arguments[0], null),
+                quality == "final" ? LightmapQuality.Final : LightmapQuality.Draft, out string summary));
+            Console.WriteLine($"{summary} It took {watch.Elapsed.TotalSeconds:0.0} seconds.");
+            return 0;
+        }
+        catch (ImportException exception)
+        {
+            Console.Error.WriteLine($"error: {exception.Message}");
+            return 1;
+        }
+    }
+
     public static int GenerateJumps(string[] arguments)
     {
         if (arguments is not [string path] || !path.EndsWith(".scenario", StringComparison.Ordinal)

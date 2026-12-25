@@ -12,7 +12,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     },
     {
       "name": "deck",
@@ -23,7 +24,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     },
     {
       "name": "stripe",
@@ -34,7 +36,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     },
     {
       "name": "dark",
@@ -45,7 +48,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     },
     {
       "name": "lamp",
@@ -56,7 +60,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     },
     {
       "name": "port light",
@@ -67,7 +72,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     },
     {
       "name": "starboard light",
@@ -78,7 +84,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     }
   ],
   "parts": [

@@ -1,0 +1,17 @@
+{
+  "tag": "sky",
+  "version": 1,
+  "lights": [
+    {
+      "color": [1, 0.95, 0.85],
+      "power": 1.1,
+      "yaw": -125,
+      "pitch": 50,
+      "diameter": 3
+    }
+  ],
+  "indoor_ambient_color": [1, 1, 1],
+  "indoor_ambient_power": 0.03,
+  "outdoor_ambient_color": [0.55, 0.7, 1],
+  "outdoor_ambient_power": 0.35
+}

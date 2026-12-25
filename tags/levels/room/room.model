@@ -12,7 +12,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     },
     {
       "name": "wall_plaster",
@@ -23,7 +24,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "stone",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     },
     {
       "name": "metal_plate",
@@ -34,7 +36,8 @@
       "breakable": false,
       "see_through": false,
       "material_type": "thick_metal",
-      "opacity": 1
+      "opacity": 1,
+      "emitted_light_power": 0
     },
     {
       "name": "glass",
@@ -45,7 +48,8 @@
       "breakable": true,
       "see_through": true,
       "material_type": "glass",
-      "opacity": 0.35
+      "opacity": 0.35,
+      "emitted_light_power": 0
     }
   ],
   "parts": [

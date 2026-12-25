@@ -5,6 +5,7 @@
   "physics": "globals/default.physics_settings",
   "globals": "globals/globals.globals",
   "structure": "levels/room/room.structure",
+  "sky": "sky/afternoon.sky",
   "player": "objects/characters/trooper/trooper.biped",
   "player_starts": [
     {

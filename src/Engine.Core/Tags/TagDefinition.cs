@@ -302,6 +302,8 @@ public sealed class TagTypes
         typeof(ScenarioTag),
         typeof(NavmeshTag),
         typeof(StructureTag),
+        typeof(SkyTag),
+        typeof(LightmapTag),
         typeof(SceneryTag),
         typeof(CrateTag),
         typeof(DeviceMachineTag),

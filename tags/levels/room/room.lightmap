@@ -1,0 +1,10 @@
+{
+  "tag": "lightmap",
+  "version": 1,
+  "width": 1024,
+  "height": 1024,
+  "density": 16,
+  "vertex_count": 306,
+  "triangle_count": 152,
+  "data": { "bytes": 4199800, "hash": "9a983dcb3315218e" }
+}
