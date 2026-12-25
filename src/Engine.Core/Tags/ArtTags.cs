@@ -232,6 +232,22 @@ public sealed class ModelMarker : TagStruct
     public bool FromSource { get; private set; }
 }
 
+/// <summary>How fine the baked light on a surface is. Halo's shaders have the same choice of four.</summary>
+public enum LightmapDetail
+{
+    /// <summary>As fine as the bake goes. What a material gets if it does not say.</summary>
+    High,
+
+    /// <summary>Half as fine.</summary>
+    Medium,
+
+    /// <summary>A quarter as fine.</summary>
+    Low,
+
+    /// <summary>An eighth as fine: for what is far off, or never looked at.</summary>
+    Lowest,
+}
+
 public sealed class ModelMaterial : TagStruct
 {
     [TagField("The material's name in the source file.", IsImported = true)]
@@ -263,6 +279,9 @@ public sealed class ModelMaterial : TagStruct
 
     [TagField("In a level's walls: how much light the surface gives off when the level's light is baked, in its emission color. 0 for a glow that lights nothing. Halo's shaders have the same field.", Min = 0, Max = 1000)]
     public float EmittedLightPower { get; private set; }
+
+    [TagField("In a level's walls: how fine the baked light on the surface is. Lower it where nobody looks closely, to leave room for where they do. Halo's shaders have the same field.")]
+    public LightmapDetail LightmapDetail { get; private set; } = LightmapDetail.High;
 
     /// <summary>True if the surface glows at all.</summary>
     public bool Glows => EmissionColor.Red > 0 || EmissionColor.Green > 0 || EmissionColor.Blue > 0;

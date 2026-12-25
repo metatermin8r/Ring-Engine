@@ -13,7 +13,8 @@
       "see_through": false,
       "material_type": "thick_metal",
       "opacity": 1,
-      "emitted_light_power": 0
+      "emitted_light_power": 0,
+      "lightmap_detail": "high"
     },
     {
       "name": "deck_metal",
@@ -25,7 +26,8 @@
       "see_through": false,
       "material_type": "thick_metal",
       "opacity": 1,
-      "emitted_light_power": 0
+      "emitted_light_power": 0,
+      "lightmap_detail": "high"
     },
     {
       "name": "stripe",
@@ -37,7 +39,8 @@
       "see_through": false,
       "material_type": "stone",
       "opacity": 1,
-      "emitted_light_power": 0
+      "emitted_light_power": 0,
+      "lightmap_detail": "high"
     }
   ],
   "parts": [

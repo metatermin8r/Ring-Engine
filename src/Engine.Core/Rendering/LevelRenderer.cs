@@ -44,7 +44,7 @@ public sealed class LevelRenderer : IDisposable
 
     // MonoGame's own effect for a surface with baked light: one image times another, times two.
     private readonly DualTextureEffect _lit;
-    private readonly Dictionary<LightmapTag, Texture2D> _lightmaps = [];
+    private readonly Dictionary<LightmapTag, LitImages> _lightmaps = [];
 
     // Which sky the lights were last set from, so that they are only worked out when it changes.
     private object? _skyOf;
@@ -130,8 +130,9 @@ public sealed class LevelRenderer : IDisposable
     }
 
     /// <summary>
-    /// Lights the next thing drawn by the baked light on the ground under it, so that someone standing in a
-    /// shadow is in shadow. Whatever of that light is more than the open sky gives is taken to be the sun's.
+    /// Lights the next thing drawn by the baked light on the ground under it, from the side that light came
+    /// from: so someone standing in a shadow is in shadow, and someone under a lamp is lit from above.
+    /// Over no ground at all, it is lit by the open sky.
     /// </summary>
     private void LightBy(System.Numerics.Vector3 position)
     {
@@ -143,20 +144,14 @@ public sealed class LevelRenderer : IDisposable
         System.Numerics.Vector3 shade = _sky.Indoor + _sky.Outdoor;
         System.Numerics.Vector3 toward = FindSunDirection(_sky);
         System.Numerics.Vector3 sun = _sky.Colors.Length > 0 ? _sky.Colors[0] : System.Numerics.Vector3.Zero;
-        if (_probe.FindLightUnder(position) is System.Numerics.Vector3 ground)
+        if (_probe.Find(position) is GroundLight ground)
         {
-            System.Numerics.Vector3 onGround = sun * MathF.Max(toward.Y, 0);
-            float most = FindBrightness(onGround);
-            float share = most > 0.01f ? Math.Clamp((FindBrightness(ground) - FindBrightness(shade)) / most, 0, 1) : 0;
-            shade = System.Numerics.Vector3.Max(ground - onGround * share, System.Numerics.Vector3.Zero);
-            sun *= share;
+            (shade, sun, toward) = (ground.Shade, ground.Lamp, ground.Toward);
         }
 
         SetLights(_effect, shade, sun, toward);
         SetLights(_skinned, shade, sun, toward);
     }
-
-    private static float FindBrightness(System.Numerics.Vector3 light) => light.X * 0.3f + light.Y * 0.6f + light.Z * 0.1f;
 
     /// <summary>An amount of light as a screen shows it.</summary>
     private static Vector3 ForScreen(System.Numerics.Vector3 light) => new(
@@ -405,7 +400,7 @@ public sealed class LevelRenderer : IDisposable
 
     public void Dispose()
     {
-        foreach (IDisposable resource in _meshes.Values.Concat<IDisposable>(_textures.Values).Concat(_lightmaps.Values))
+        foreach (IDisposable resource in _meshes.Values.Concat<IDisposable>(_textures.Values).Concat(_lightmaps.Values.SelectMany(images => images.Pages)))
         {
             resource.Dispose();
         }
@@ -789,25 +784,33 @@ public sealed class LevelRenderer : IDisposable
             return;
         }
 
-        if (!_lightmaps.TryGetValue(light, out Texture2D? image))
+        if (!_lightmaps.TryGetValue(light, out LitImages? images))
         {
             // Not made smaller for far away, as other images are: its patches would run into each other.
-            image = new Texture2D(_device, light.Width, light.Height, mipmap: false, SurfaceFormat.Color);
-            image.SetData(light.Pixels.ToArray());
-            _lightmaps.Add(light, image);
+            var pages = new Texture2D[light.Pages];
+            for (int page = 0; page < pages.Length; page++)
+            {
+                pages[page] = new Texture2D(_device, light.Width, light.Height, mipmap: false, SurfaceFormat.Color);
+                pages[page].SetData(light.GetPixels(page).ToArray());
+            }
+
+            images = new LitImages(pages, FindLitOrder(model, light, out _));
+            _lightmaps.Add(light, images);
         }
 
         _lit.World = Matrix.Identity;
         _lit.Alpha = 1;
-        _lit.Texture2 = image;
         _device.SamplerStates[1] = SamplerState.LinearClamp;
-        foreach (ModelPart part in model.Parts)
+        foreach (LitRange range in images.Ranges)
         {
+            ModelPart part = model.Parts[range.Part];
             ModelMaterial? material = part.Material >= 0 && part.Material < model.Materials.Count ? model.Materials[part.Material] : null;
-            if (material is { Breakable: true } || part.TriangleCount == 0)
+            if (material is { Breakable: true })
             {
                 continue;
             }
+
+            _lit.Texture2 = images.Pages[range.Page];
 
             Color color = material is null ? Color.White : new Color(material.Color.Red, material.Color.Green, material.Color.Blue);
             BitmapTag? bitmap = material?.Bitmap.Tag;
@@ -826,7 +829,7 @@ public sealed class LevelRenderer : IDisposable
             _device.SetVertexBuffer(mesh.Vertices);
             _device.Indices = mesh.Indices;
             _lit.CurrentTechnique.Passes[0].Apply();
-            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, part.FirstTriangle * 3, part.TriangleCount);
+            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, range.FirstTriangle * 3, range.TriangleCount);
         }
 
         // What glows is added over the top, as on any model.
@@ -857,7 +860,45 @@ public sealed class LevelRenderer : IDisposable
             vertices[i] = new LitVertex(vertex.Position, vertex.TextureCoordinate, corners[i].Coordinate);
         }
 
-        return new Mesh(_device, vertices, light.Indices.ToArray());
+        FindLitOrder(model, light, out int[] indices);
+        return new Mesh(_device, vertices, indices);
+    }
+
+    /// <summary>
+    /// Puts a lit level's triangles in the order they are drawn in: a part at a time, and within a part, those
+    /// on one image of the light and then those on the next, since only one such image can be used at a time.
+    /// </summary>
+    /// <param name="indices">Three corners for each triangle, in that order.</param>
+    private static LitRange[] FindLitOrder(ModelTag model, LightmapTag light, out int[] indices)
+    {
+        ReadOnlySpan<LightmapVertex> corners = light.Vertices;
+        ReadOnlySpan<int> from = light.Indices;
+        indices = new int[from.Length];
+        var ranges = new List<LitRange>();
+        int next = 0;
+        for (int part = 0; part < model.Parts.Count; part++)
+        {
+            (int first, int count) = (model.Parts[part].FirstTriangle, model.Parts[part].TriangleCount);
+            for (int page = 0; page < light.Pages; page++)
+            {
+                int start = next;
+                for (int triangle = first; triangle < first + count; triangle++)
+                {
+                    if (corners[from[triangle * 3]].Page == page)
+                    {
+                        from.Slice(triangle * 3, 3).CopyTo(indices.AsSpan(next * 3));
+                        next++;
+                    }
+                }
+
+                if (next > start)
+                {
+                    ranges.Add(new LitRange(part, page, start, next - start));
+                }
+            }
+        }
+
+        return [.. ranges];
     }
 
     private void DrawParts(ModelTag model, Mesh mesh)
@@ -1029,10 +1070,19 @@ public sealed class LevelRenderer : IDisposable
 
         foreach (LightmapTag tag in _lightmaps.Keys.Where(tag => !_used.Contains(tag)).ToList())
         {
-            _lightmaps.Remove(tag, out Texture2D? texture);
-            texture!.Dispose();
+            _lightmaps.Remove(tag, out LitImages? images);
+            foreach (Texture2D page in images!.Pages)
+            {
+                page.Dispose();
+            }
         }
     }
+
+    /// <summary>A level's baked light as the graphics card holds it, and which triangles are drawn with which image of it.</summary>
+    private sealed record LitImages(Texture2D[] Pages, LitRange[] Ranges);
+
+    /// <summary>Triangles of one part of a lit level that share an image of the light. They are counted in the order of <see cref="FindLitOrder"/>.</summary>
+    private readonly record struct LitRange(int Part, int Page, int FirstTriangle, int TriangleCount);
 
     private sealed class Mesh : IDisposable
     {

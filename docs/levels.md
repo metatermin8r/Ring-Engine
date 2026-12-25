@@ -125,14 +125,28 @@ one.
 never moves. Crates, machines, vehicles and characters do not, and nothing casts a shadow
 as it moves. Glass lets through as much light as its `opacity` leaves.
 
-**What moves is lit to match.** In a level with a sky or with baked light, characters and
-objects are lit by the sky's first light, and by the baked light on the ground under
-them: someone who walks into a wall's shadow goes dark. A level with neither is lit the
-plain way it always was.
+**What moves is lit to match.** The bake keeps, beside the light at each spot, which way
+most of it came from. In a level with baked light, characters and objects are lit by the
+light on the ground under them, from that side: someone who walks into a wall's shadow
+goes dark, and someone under a lamp is lit from above. Over no ground at all they are lit
+by the sky. A level with no sky and no baked light is lit the plain way it always was.
 
-**How fine it is.** A final bake is 16 pixels to the meter and a draft 8. If the level is
-too big for one image at that, the whole bake is made coarser until it fits, and Tool
-says what it came to. The same level and sky always bake to the same image.
+**How fine it is.** A final bake is 16 pixels to the meter and a draft 8. A material of
+the level's model can ask for less with its `lightmap_detail`: `high` is all of that,
+`medium` half, `low` a quarter and `lowest` an eighth. Lower it on what is far off or
+never looked at, and there is more room for the rest.
+
+**How the image is shared out.** Triangles that touch and lie in one plane share a patch
+of the image, with no seam between them. So do triangles that are nearly in one plane,
+such as rolling ground or the side of something round: each may lean up to 20° from the
+one beside it and 35° from the first of its patch. A sharper fold is an edge and gets a
+seam.
+
+**A big level** gets up to four images, 2,048 pixels square in a final bake and 1,024 in
+a draft. If that is still not room enough, the whole bake is made coarser until it fits,
+and Tool says what it came to. One face cannot be split between images, so a single
+flat floor wider than 128 m is baked coarser too. The same level and sky always bake to
+the same images.
 
 ## When the file changes
 
@@ -229,10 +243,8 @@ Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
   `docs/open-questions.md`.
 - **Groups that move.** They are left out of the import.
 - **Portals, fog and weather.**
-- **More for light.** Shadows cast by things that move. A finer or coarser bake for one
-  material. More than one image, for a big level. A curved surface gets a patch of the
-  image for every flat piece of it, which wastes room. What moves is lit from the sun's
-  side even where the light on it is a lamp's.
+- **Shadows cast by things that move.** Halo draws them along the stored direction of
+  the light. Ours keeps that direction and does not draw them yet.
 - **Surfaces that hurt, slow or slide.** A surface's [material](sandbox.md#materials)
   only picks effects so far.
 
@@ -247,10 +259,12 @@ Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
 - Halo marks special faces with symbols at the end of material names. Ours has none yet.
 - Halo's Tool bakes light with its `lightmaps` verb, by radiosity, into a bitmap of several
   pages, and takes a quality and a threshold to stop at. Ours is `generate-lighting`,
-  takes `draft` or `final`, traces lines from each pixel, and makes one image in a
-  `lightmap` tag of its own. Halo's sky has an ambient light for clusters that see the sky
+  takes `draft` or `final`, traces lines from each pixel, and makes up to four images in
+  a `lightmap` tag of its own. Halo's sky has an ambient light for clusters that see the sky
   and one for those that do not. We have no clusters, so each spot gets the outdoor light
   by how much sky it can see.
+- Halo's shaders have a detail level of high, medium, low or turd for the baked light on
+  them. Ours is the material's `lightmap_detail`, with the last called `lowest`.
 - Halo lights an object by the lightmap under it and by the direction its light came
-  from, which it stores. Ours reads the lightmap under it and takes the direction to be
-  the sun's.
+  from, which it stores at each corner of the level. Ours does the same, and stores the
+  direction at each pixel, since our floors are a few big triangles with corners far apart.

@@ -1652,8 +1652,42 @@ constitution if it needs it, then delete the entry here.
     right way and people standing in them go dark. It has not been seen moving.
   - *Phase 10's exit has a test now:* a drive round the yard, played again from its
     recorded inputs, gives the same checksum at every hundredth tick.
-  - *Still owed by Phase 10:* sound environments, which wait on how a level is divided
-    up, and portals, which nothing needs yet.
+  - *Still owed by Phase 10:* sound environments, and portals, which nothing needs yet.
+    On 2026-12-25 the developer chose to wait for portals and give each cluster its
+    sound environment, as Halo does, over boxes drawn in Builder. So sound
+    environments, and the ambience that goes with them, wait for Ptah to mark portals.
+
+- **Review of more for baked light.** Made on 2026-12-25, after the developer chose to
+  wait for portals before sound environments. Nobody asked for these by name: they are
+  the list under "More for light" in `docs/levels.md`, less shadows cast by things that
+  move. Each was chosen without the developer.
+  - *The bake stores which way light came from,* as Halo's does, and what moves is lit
+    from that side. Halo stores it at each corner of the level. Ours stores it at each
+    pixel, in a second image the size of the first, because a floor here is two
+    triangles with corners many meters apart. That doubles the data: the room's is
+    213 KB on disk, from 83 KB.
+  - *How the direction is used is ours.* Of the light on the ground, the share that
+    came from one side is turned into a light from that side, and the rest lights
+    evenly. Light that only grazes the ground is taken to be at most about three
+    times as strong as what lands there.
+  - *A material gained `lightmap_detail`,* Halo's shader field: high, medium, low, and
+    lowest where Halo says turd. The scales are ours: all, a half, a quarter and an
+    eighth of the bake's pixels a meter. Every model tag gained the field.
+  - *Triangles that are nearly in a plane share a patch.* One may lean 20° from the one
+    it touches and 35° from the first of its patch, and must not land on another when
+    the patch is laid flat. The angles are ours. Flat faces are grouped exactly as
+    before, so the room still has 63.
+  - *Up to four images.* A final bake's are 2,048 pixels square, so 16 million pixels
+    at most, and a bake that size needs a couple of gigabytes of memory while it
+    runs. Halo uses many small pages. Four is ours, in `LightmapTag.MaxPages`.
+  - *The `lightmap` tag is version 2.* It gained `pages`, and each corner says which
+    image it is on. A lightmap from before fails its check and is not used until the
+    light is generated again. The room's was.
+  - *Shadows cast by things that move are not built.* Halo projects them along the
+    stored direction. Doing that well needs drawing each shadow to an image first,
+    which is a piece of work of its own.
+  - *Nothing in the simulation changed.* Models and lightmaps are art, so no level's
+    fingerprint changed, and the state block is still version 53.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

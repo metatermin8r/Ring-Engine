@@ -318,6 +318,15 @@ public sealed class StructureTests : IDisposable
         Assert.True(Brightness(probe.FindLightUnder(new Vector3(-5.2f, 0.05f, -3.9f))!.Value) < open * 0.6f);
         Assert.Null(probe.FindLightUnder(new Vector3(40, 0.05f, 0)));
 
+        // The bake keeps which way each spot's light came from, so that what moves is lit from the right side.
+        // On the open floor that is the sun's, and most of the light is from there. In the wall's shadow far less comes from any one side.
+        var sky = (SkyTag)_library.Load("sky/afternoon.sky")!.Tag;
+        Engine.Core.Rendering.GroundLight inSun = probe.Find(new Vector3(0, 0.05f, 0))!.Value;
+        Engine.Core.Rendering.GroundLight inShade = probe.Find(new Vector3(0, 0.05f, 7.3f))!.Value;
+        Assert.True(Vector3.Dot(inSun.Toward, sky.Lights[0].Direction) > 0.9f, $"The open floor is lit from {inSun.Toward}, and the sun is at {sky.Lights[0].Direction}.");
+        Assert.True(Brightness(inSun.Lamp) > Brightness(inSun.Shade) * 2, $"In the sun, {inSun.Lamp} comes from one side and {inSun.Shade} from all round.");
+        Assert.True(Brightness(inShade.Lamp) < Brightness(inSun.Lamp) * 0.4f, $"In the shade {inShade.Lamp} comes from one side, and in the sun {inSun.Lamp}.");
+
         // The same level and sky bake to the same image, every time, though the work is shared between threads.
         ulong first = light.Data.Hash;
         Importer.GenerateLighting(_library, Room, LightmapQuality.Draft, out _);
@@ -361,7 +370,7 @@ public sealed class StructureTests : IDisposable
         Importer.ImportLevel(_library, file, "levels/lamp/lamp", "levels/lamp.gltf");
         var inside = new Vector3(6, 0.3f, 6);
 
-        float Bake(float power)
+        Engine.Core.Rendering.GroundLight Bake(float power)
         {
             string path = Path.Combine(_folder, "tags", "levels", "lamp", "lamp.model");
             var tag = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
@@ -373,14 +382,18 @@ public sealed class StructureTests : IDisposable
             Importer.GenerateLighting(library, "levels/lamp/lamp", LightmapQuality.Draft, out _);
             var structure = (StructureTag)library.Load("levels/lamp/lamp.structure")!.Tag;
             var model = (ModelTag)structure.Model.Tag!;
-            return Brightness(new Engine.Core.Rendering.LightProbe(model, structure.FindLightmap(model)!).FindLightUnder(inside)!.Value);
+            return new Engine.Core.Rendering.LightProbe(model, structure.FindLightmap(model)!).Find(inside)!.Value;
         }
 
         // A glow that gives off no light lights nothing: the hut is as dark as anywhere gets. Given some power, it lights the floor under it.
-        float dark = Bake(0);
-        float lit = Bake(30);
+        float dark = Brightness(Bake(0).Ground);
+        Engine.Core.Rendering.GroundLight under = Bake(30);
+        float lit = Brightness(under.Ground);
         Assert.True(dark < 0.05f, $"With no lamp the hut's floor is {dark} bright.");
         Assert.True(lit > dark * 4 && lit > 0.2f, $"With the lamp the hut's floor is {lit} bright, and without it {dark}.");
+
+        // Someone standing under the lamp is lit from above, where it is, and not from where the sun would be.
+        Assert.True(under.Toward.Y > 0.9f && Brightness(under.Lamp) > Brightness(under.Shade), $"Under the lamp the light comes from {under.Toward}.");
 
         // Scenery never moves, so its shadow is baked. A block on the open floor darkens the floor beside it, away from the sun.
         File.WriteAllText(Path.Combine(_folder, "tags", "levels", "room", "block.scenery"), """
@@ -409,6 +422,34 @@ public sealed class StructureTests : IDisposable
         float bare = BakeRoom("");
         float behind = BakeRoom("{ \"palette\": 0, \"position\": [0, 0.5, -4], \"rotation\": [0, 0, 0] }");
         Assert.True(behind < bare * 0.6f, $"Beside the block the floor is {behind} bright, and with no block {bare}.");
+    }
+
+    [Fact]
+    public void AMaterialThatAsksForLessDetail_GetsLessOfTheImage()
+    {
+        Importer.GenerateLighting(_library, Room, LightmapQuality.Draft, out _);
+        LightmapTag fine = FindLight(Room).Light;
+
+        // Every material in the room asks for the least, as Halo's shaders can.
+        string path = Path.Combine(_folder, "tags", "levels", "room", "room.model");
+        var tag = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        foreach (System.Text.Json.Nodes.JsonNode? material in tag["materials"]!.AsArray())
+        {
+            material!["lightmap_detail"] = "lowest";
+        }
+
+        File.WriteAllText(path, tag.ToJsonString());
+        var library = new TagLibrary(Path.Combine(_folder, "tags"), TagTypes.Engine);
+        Importer.GenerateLighting(library, Room, LightmapQuality.Draft, out _);
+        var structure = (StructureTag)library.Load(Room + ".structure")!.Tag;
+        var model = (ModelTag)structure.Model.Tag!;
+        LightmapTag coarse = structure.FindLightmap(model)!;
+
+        // The bake is as fine as it was. These surfaces just get an eighth of it, so the image is far smaller.
+        Assert.Equal(fine.Density, coarse.Density);
+        Assert.True(coarse.Width * coarse.Height * 8 <= fine.Width * fine.Height, $"The image was {fine.Width} by {fine.Height}, and is {coarse.Width} by {coarse.Height}.");
+        float open = Brightness(new Engine.Core.Rendering.LightProbe(model, coarse).FindLightUnder(new Vector3(0, 0.05f, 0))!.Value);
+        Assert.True(open > 0.8f, $"The open floor is only {open} bright.");
     }
 
     // ---- Pieces that break ----

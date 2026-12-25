@@ -55,10 +55,11 @@ public sealed partial class Importer
 
         // It goes beside the walls it lights, as their model does.
         TagDocument light = OpenOrCreate(Path.ChangeExtension(slot.Path, "lightmap"));
-        byte[] data = [.. baked.Pixels, .. MemoryMarshal.AsBytes<LightmapVertex>(baked.Vertices), .. MemoryMarshal.AsBytes<int>(baked.Indices)];
+        byte[] data = [.. baked.Pixels, .. baked.Directions, .. MemoryMarshal.AsBytes<LightmapVertex>(baked.Vertices), .. MemoryMarshal.AsBytes<int>(baked.Indices)];
         Save(light, (Tag)Set(light.Slot.Definition.Struct, light.Slot.Tag,
             ("width", baked.Width),
             ("height", baked.Height),
+            ("pages", baked.Pages),
             ("density", baked.Density),
             ("vertex_count", baked.Vertices.Length),
             ("triangle_count", baked.Indices.Length / 3),
@@ -70,8 +71,11 @@ public sealed partial class Importer
             TagField field = document.Slot.Definition.Struct.Fields.First(field => field.Name == "lightmap");
             Save(document, (Tag)document.Slot.Definition.Struct.With(document.Slot.Tag, field, field.MakeReference(light.Slot)));
         }
-        return $"Lit {baked.FaceCount:N0} faces on an image {baked.Width} by {baked.Height} pixels, at {baked.Density:0.##} pixels a meter.";
+
+        string images = baked.Pages == 1 ? "an image" : $"{baked.Pages} images";
+        return $"Lit {baked.FaceCount:N0} faces on {images} {baked.Width} by {baked.Height} pixels, at {baked.Density:0.##} pixels a meter.";
     }
+
     /// <summary>
     /// The triangles of a level's scenery, where it is placed. Scenery never moves, so it casts shadows
     /// in the bake, as it does in Halo. Crates, machines and everything else that can move do not.

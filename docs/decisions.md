@@ -30,7 +30,8 @@ which is shelved along with saved films until the developer brings them back.
   cutscenes make skipping slow, that comes back to the developer.
 
 **Music around reverts.** **Built**: see [sound](sound.md#looping-sounds-and-music), but
-for ambience, which waits for sound environments.
+for ambience, which waits for sound environments. Those go by cluster, as in Halo, so
+they wait for portals from Ptah (decided 2026-12-25).
 
 - What a script asked for is in the block: which looping sound, from which source,
   playing or stopping, the alternate flag, the volume scale and the tick it started.
