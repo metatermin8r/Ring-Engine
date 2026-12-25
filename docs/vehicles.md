@@ -84,6 +84,26 @@ Every tick, for each mass point:
    or the brakes hold it. With nobody driving it slows at `speed_deceleration`, so a
    parked vehicle stays put on a slope.
 
+**What the ground is made of matters,** as in Halo. The level's `globals` can give a
+[material](sandbox.md#materials) five scales, with Halo's names, that act on any vehicle
+whose mass point is over it:
+
+| In `materials` of the globals | What it scales |
+|---|---|
+| `ground_friction_scale` | The vehicle's `ground_friction`: how much grip its wheels have to push, steer and stop with |
+| `ground_depth_scale` | Its `ground_depth`: more makes its springs softer, so it sits lower and wallows |
+| `ground_damp_fraction_scale` | Its `ground_damp_fraction`: more settles it sooner |
+| `ground_friction_normal_k1_scale`, `ground_friction_normal_k0_scale` | The upper and lower of its `ground_normal_limits`: more means it needs flatter ground for its engine to push |
+
+A material with no entry, or an entry that leaves these at 1, holds a vehicle as it
+always did. Here ice has a fifth of the grip, so a buggy is slow to get going, slides
+wide in a turn and takes four times as far to stop. Sand and snow are soft and grip
+less. Each wheel goes by what is under it, so one side on ice pulls the vehicle round.
+
+The yard has a pale slab of ice by the start and a yellow slab of sand across it.
+
+None of this touches anyone on foot: Halo's globals have no such scales for walking.
+
 The forces are added up, and the body is moved once. Nothing is solved, which is how
 Halo: Combat Evolved did it. If moving would take a mass point through something solid,
 the vehicle loses the speed that took it there and tries again, and if it still cannot

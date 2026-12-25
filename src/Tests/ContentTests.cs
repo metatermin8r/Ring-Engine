@@ -121,6 +121,45 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public void TheYard_HasIceAndSandToDriveOn_AndLavaThatHurts()
+    {
+        // The globals say how ice and sand hold a vehicle, and the yard has a slab of each.
+        var globals = (GlobalsTag)Library.Load("globals/globals.globals")!.Tag;
+        Assert.True(globals.FindMaterial(MaterialType.Ice)!.GroundFrictionScale < 0.5f);
+        Assert.True(globals.FindMaterial(MaterialType.Sand)!.GroundDepthScale > 1);
+        using World world = Start("levels/yard.scenario");
+        world.Update();
+        var slabs = new List<MaterialType>();
+        foreach (DatumHandle handle in world.Objects)
+        {
+            if (world.Objects.GetDefinition(handle) is SceneryTag scenery && scenery.Size.Y < 0.1f)
+            {
+                slabs.Add(scenery.MaterialType);
+            }
+        }
+
+        Assert.Contains(MaterialType.Ice, slabs);
+        Assert.Contains(MaterialType.Sand, slabs);
+
+        // Standing on the lava takes the player's shield down, by the level's script. Standing anywhere else does not.
+        DatumHandle player = world.State.Player.Biped;
+        float whole = world.Bipeds.Get(player).Shield;
+        for (int i = 0; i < 60; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Equal(whole, world.Bipeds.Get(player).Shield);
+        Assert.Null(world.Evaluate("(object_set_position (list_get (players) 0) -5 1 9)").Error);
+        for (int i = 0; i < 60; i++)
+        {
+            world.Update();
+        }
+
+        Assert.True(world.Bipeds.Get(player).Shield < whole - 25);
+    }
+
+    [Fact]
     public void TheTrooper_HasAClipForEachWayItThrowsItselfAbout()
     {
         var graph = (AnimationGraphTag)Library.Load("objects/characters/trooper/trooper.animation_graph")!.Tag;

@@ -89,6 +89,14 @@
 (script static void follow
   (ai_follow_target_players crew))
 
+; The orange ground past the pillars is lava. Nothing about the ground itself hurts: this does, as Halo's
+; scripts do it. Four times a second, whoever and whatever has its middle in the volume over the lava takes
+; the damage effect. The pale ground by the start is ice and the yellow ground across the yard is sand,
+; and those need no script: the globals say how each holds a vehicle.
+(script continuous lava
+  (damage_objects "globals/lava" (volume_return_objects lava))
+  (sleep 15))
+
 ; Type (quiet) in the console to stop the music, which plays its end.
 (script static void quiet
   (sound_looping_stop "sound/music/yard"))

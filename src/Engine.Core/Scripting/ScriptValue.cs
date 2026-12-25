@@ -48,6 +48,8 @@ public enum ScriptType
     LoopingSound,
     /// <summary>One of the level's recordings, as an index. Written as a bare name.</summary>
     Recording,
+    /// <summary>One of the damage effects the level's script names, as an index. Written as its path in quotes.</summary>
+    DamageEffect,
     /// <summary>Verb parameters only: accepts any type except void.</summary>
     Any,
     /// <summary>A corner of the screen: top_left, top_right, bottom_left, bottom_right or center, written as a bare word. Halo's hud_corner.</summary>

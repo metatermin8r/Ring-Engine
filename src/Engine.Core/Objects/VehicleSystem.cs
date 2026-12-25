@@ -615,14 +615,19 @@ public sealed class VehicleSystem
                 continue;
             }
 
-            // The spring. At rest, half way in, it carries its share of the weight.
+            // What the ground is made of there changes how it holds the vehicle up and how it grips, as in Halo.
+            GlobalsMaterial? surface = _world.Level.Globals.FindMaterial(MaterialFinder.Find(_world, ground));
+            float depth = tag.GroundDepth * Math.Clamp(surface?.GroundDepthScale ?? 1, 0.25f, 1.9f);
+            float damp = tag.GroundDampFraction * (surface?.GroundDampFractionScale ?? 1);
+
+            // The spring. At rest, half way in, it carries its share of the weight. A softer one lets it sink further.
             vehicle.Grounded++;
             Vector3 normal = ground.Normal;
             float mass = tag.Mass * point.RelativeMass / shares;
             Vector3 speed = vehicle.Velocity + Vector3.Cross(vehicle.Spin, arm);
             float sinking = Vector3.Dot(speed, normal);
-            float stiffness = mass * gravity / (tag.GroundDepth / 2);
-            float push = stiffness * (reach - ground.Distance) - 2 * MathF.Sqrt(stiffness * mass) * tag.GroundDampFraction * sinking;
+            float stiffness = mass * gravity / (depth / 2);
+            float push = stiffness * (reach - ground.Distance) - 2 * MathF.Sqrt(stiffness * mass) * damp * sinking;
             push = Math.Clamp(push, 0, MostSpringForce * mass * gravity);
             Vector3 pointForce = normal * push;
 
@@ -637,7 +642,7 @@ public sealed class VehicleSystem
                 Vector3 side = Vector3.Cross(normal, roll);
                 float rolling = Vector3.Dot(speed, roll);
                 float sliding = Vector3.Dot(speed, side);
-                float grip = tag.GroundFriction * push;
+                float grip = tag.GroundFriction * (surface?.GroundFrictionScale ?? 1) * push;
                 bool isWheel = point.FrictionType == MassPointFriction.Forward;
 
                 // Sideways it grips: as much as would stop the slide, up to what the ground gives.
@@ -648,7 +653,7 @@ public sealed class VehicleSystem
                 bool isDriven = isWheel && (point.Flags & MassPointFlags.Powered) != 0 && throttle != 0 && !brakes;
                 float wanted = isDriven ? throttle * (throttle > 0 ? tag.MaximumForwardSpeed : tag.MaximumReverseSpeed) : 0;
                 float limit = !isWheel ? grip * point.FrictionParallelScale
-                    : isDriven ? Math.Min(mass * tag.SpeedAcceleration * FindTraction(tag, normal.Y), grip)
+                    : isDriven ? Math.Min(mass * tag.SpeedAcceleration * FindTraction(tag, normal.Y, surface), grip)
                     : Math.Min(mass * tag.SpeedDeceleration * (brakes ? BrakeStrength : 1), grip);
                 pointForce += roll * Math.Clamp(mass * (wanted - rolling) / Tick * GripShare, -limit, limit);
             }
@@ -659,9 +664,16 @@ public sealed class VehicleSystem
     }
 
     /// <summary>How much of its engine's push a wheel gets on ground this steep: all of it on the flat, and none where it is too steep to climb.</summary>
-    private static float FindTraction(VehicleTag tag, float upward)
+    /// <param name="surface">What is different about the ground there, if anything.</param>
+    internal static float FindTraction(VehicleTag tag, float upward, GlobalsMaterial? surface)
     {
         TagBounds limits = tag.GroundNormalLimits;
+        if (surface is not null)
+        {
+            limits = new TagBounds(
+                Math.Min(limits.Min * surface.GroundFrictionNormalK0Scale, 1), Math.Min(limits.Max * surface.GroundFrictionNormalK1Scale, 1));
+        }
+
         return limits.Max <= limits.Min ? upward >= limits.Max ? 1 : 0 : Math.Clamp((upward - limits.Min) / (limits.Max - limits.Min), 0, 1);
     }
 

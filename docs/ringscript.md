@@ -64,8 +64,33 @@ the level places them, and leaves out the dead, who are removed as they die.
 of a list are inside, which means their centers are. All of an empty list is true, so
 test `volume_test_objects` if nobody being left should not count.
 
+`(volume_return_objects pit)` is a list of the characters, vehicles and crates inside,
+in the order they were made. It is Halo 2's.
+
 **A cutscene flag** is a place and a direction. `object_teleport` puts an object's center
 there, and `object_set_facing` turns it the way the flag faces.
+
+**Hurting things.** A script names a `damage_effect` by its path in quotes, as it names a
+sound, and importing the script lists it in the level.
+
+| Verb | What it does |
+|---|---|
+| `(damage_new "globals/lava" spot)` | Does the damage effect at a cutscene flag, to everything within its `radius`, as an explosion there would. An effect with no radius reaches nothing |
+| `(damage_object "globals/lava" box)` | Does it to one object, whatever its radius |
+| `(damage_objects "globals/lava" (ai_actors yard))` | Does it to every object in a list. Halo 2's |
+| `(damage_players "globals/lava")` | Does it to every player. Halo 2's |
+
+This is how Halo makes ground that hurts, such as lava: nothing about the surface does
+it. A script does, to whatever is in a volume laid over it:
+
+```
+(script continuous lava
+  (damage_objects "globals/lava" (volume_return_objects pit))
+  (sleep 15))
+```
+
+The yard's orange slab past the pillars is lava made this way. Actors do not know to
+keep out of it.
 
 ```
 (global object_list squad none)

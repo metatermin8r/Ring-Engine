@@ -1,0 +1,10 @@
+{
+  "tag": "scenery",
+  "version": 1,
+  "model": null,
+  "material_type": "sand",
+  "shape": "box",
+  "size": [10, 0.04, 8],
+  "color": [0.78, 0.7, 0.5],
+  "flags": ["no_shadow"]
+}

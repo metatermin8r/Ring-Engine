@@ -505,6 +505,17 @@ public sealed class ScenarioReference : TagStruct
     [TagField("A looping sound the script starts and stops, such as music.", IsImported = true)]
     public TagReference<SoundLoopingTag> SoundLooping { get; private set; }
 
+    /// <summary>What a damage effect tag's path ends in.</summary>
+    public const string DamageType = ".damage_effect";
+
+    [TagField("A damage effect the script does to something.", IsImported = true)]
+    public TagReference<DamageEffectTag> DamageEffect { get; private set; }
+
+    /// <summary>What the script calls the damage effect, in the same way as a sound. Empty if there is none.</summary>
+    public string DamageName => DamageEffect.Slot?.Path is string path && path.EndsWith(DamageType, StringComparison.Ordinal)
+        ? path[..^DamageType.Length]
+        : "";
+
     /// <summary>What the script calls the looping sound, in the same way as a sound. Empty if there is none.</summary>
     public string LoopingName => SoundLooping.Slot?.Path is string path && path.EndsWith(LoopingType, StringComparison.Ordinal)
         ? path[..^LoopingType.Length]

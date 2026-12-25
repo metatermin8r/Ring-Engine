@@ -116,4 +116,19 @@ public sealed class GlobalsMaterial : TagStruct
 
     [TagField("Appears where a melee lands on this material, in place of the usual one. Halo has a sound here: an effect brings its own.")]
     public TagReference<EffectTag> MeleeHitEffect { get; private set; }
+
+    [TagField("A vehicle's grip on ground of this material is its own ground friction times this. Low for ice. The names of these five are Halo's.", Min = 0, Max = 10)]
+    public float GroundFrictionScale { get; private set; } = 1;
+
+    [TagField("How flat ground of this material must be for a vehicle's engine to push with all it has: the upper of the vehicle's ground normal limits times this.", Min = 0, Max = 10)]
+    public float GroundFrictionNormalK1Scale { get; private set; } = 1;
+
+    [TagField("How flat it must be for the engine to push at all: the lower of those limits times this.", Min = 0, Max = 10)]
+    public float GroundFrictionNormalK0Scale { get; private set; } = 1;
+
+    [TagField("How far a vehicle sinks into ground of this material: its own ground depth times this, which softens its springs. High for sand and snow.", Min = 0.25f, Max = 1.9f)]
+    public float GroundDepthScale { get; private set; } = 1;
+
+    [TagField("How quickly a vehicle's springs settle on ground of this material: its own ground damp fraction times this.", Min = 0, Max = 10)]
+    public float GroundDampFractionScale { get; private set; } = 1;
 }

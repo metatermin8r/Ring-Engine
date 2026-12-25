@@ -665,6 +665,20 @@ public sealed class GlobalsTag : Tag
     [TagField("What is different about some materials, as in Halo's globals. One entry for each that needs one.", MaxCount = 32)]
     public TagBlock<GlobalsMaterial> Materials { get; private set; } = TagBlock<GlobalsMaterial>.Empty;
 
+    /// <summary>What is different about a material, or null if the globals say nothing of it.</summary>
+    public GlobalsMaterial? FindMaterial(MaterialType material)
+    {
+        for (int i = 0; i < Materials.Count; i++)
+        {
+            if (Materials[i].Material == material)
+            {
+                return Materials[i];
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>What appears where a melee lands on a material: its own effect if the globals name one, and the usual one if not.</summary>
     public TagSlot? FindMeleeHitEffect(MaterialType material)
     {

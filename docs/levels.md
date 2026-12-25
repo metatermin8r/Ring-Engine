@@ -275,8 +275,10 @@ Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
 - **Portals, fog and weather.**
 - **Shadows on characters,** a thing's shadow on itself, and a flag on an object to stop
   it casting one, as Halo has.
-- **Surfaces that hurt, slow or slide.** A surface's [material](sandbox.md#materials)
-  only picks effects so far.
+- **Surfaces that slow or slide anyone on foot.** What a surface is made of changes how
+  a [vehicle](vehicles.md#how-it-moves) drives on it, and a script makes ground that
+  [hurts](ringscript.md#objects-lists-volumes-and-flags). Halo has no rule for walking
+  on ice or sand, so there is none here.
 
 ## How this compares with Halo
 

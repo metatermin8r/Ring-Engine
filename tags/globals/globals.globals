@@ -121,19 +121,66 @@
   "materials": [
     {
       "material": "hollow_metal",
-      "melee_hit_effect": "effects/melee_hit_metal.effect"
+      "melee_hit_effect": "effects/melee_hit_metal.effect",
+      "ground_friction_scale": 1,
+      "ground_friction_normal_k1_scale": 1,
+      "ground_friction_normal_k0_scale": 1,
+      "ground_depth_scale": 1,
+      "ground_damp_fraction_scale": 1
     },
     {
       "material": "thin_metal",
-      "melee_hit_effect": "effects/melee_hit_metal.effect"
+      "melee_hit_effect": "effects/melee_hit_metal.effect",
+      "ground_friction_scale": 1,
+      "ground_friction_normal_k1_scale": 1,
+      "ground_friction_normal_k0_scale": 1,
+      "ground_depth_scale": 1,
+      "ground_damp_fraction_scale": 1
     },
     {
       "material": "thick_metal",
-      "melee_hit_effect": "effects/melee_hit_metal.effect"
+      "melee_hit_effect": "effects/melee_hit_metal.effect",
+      "ground_friction_scale": 1,
+      "ground_friction_normal_k1_scale": 1,
+      "ground_friction_normal_k0_scale": 1,
+      "ground_depth_scale": 1,
+      "ground_damp_fraction_scale": 1
     },
     {
       "material": "machine",
-      "melee_hit_effect": "effects/melee_hit_metal.effect"
+      "melee_hit_effect": "effects/melee_hit_metal.effect",
+      "ground_friction_scale": 1,
+      "ground_friction_normal_k1_scale": 1,
+      "ground_friction_normal_k0_scale": 1,
+      "ground_depth_scale": 1,
+      "ground_damp_fraction_scale": 1
+    },
+    {
+      "material": "ice",
+      "melee_hit_effect": null,
+      "ground_friction_scale": 0.2,
+      "ground_friction_normal_k1_scale": 1.25,
+      "ground_friction_normal_k0_scale": 1.25,
+      "ground_depth_scale": 1,
+      "ground_damp_fraction_scale": 1
+    },
+    {
+      "material": "snow",
+      "melee_hit_effect": null,
+      "ground_friction_scale": 0.6,
+      "ground_friction_normal_k1_scale": 1,
+      "ground_friction_normal_k0_scale": 1,
+      "ground_depth_scale": 1.5,
+      "ground_damp_fraction_scale": 1.4
+    },
+    {
+      "material": "sand",
+      "melee_hit_effect": null,
+      "ground_friction_scale": 0.7,
+      "ground_friction_normal_k1_scale": 1,
+      "ground_friction_normal_k0_scale": 1,
+      "ground_depth_scale": 1.6,
+      "ground_damp_fraction_scale": 1.6
     }
   ],
   "shield_hit_sound": "sound/hud/shield_hit.sound",

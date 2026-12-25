@@ -403,6 +403,8 @@ glass, plastic, water, leaves and ice.
 
 Anything that does not say is stone.
 
+What a vehicle drives over changes how it [grips and sits](vehicles.md#how-it-moves).
+
 Three things are chosen by the material that was met:
 
 - **Footsteps.** A biped's `footsteps` names a `material_effects` tag, as in Halo. It

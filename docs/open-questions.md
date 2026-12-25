@@ -1801,6 +1801,41 @@ constitution if it needs it, then delete the entry here.
   - *The state block grew:* five numbers on each weapon and two on each actor.
     Version 54.
 
+- **Review of ground that slides, slows and hurts.** Made on 2026-12-25, at the
+  developer's word. How it was done was chosen without them.
+  - *Asked for as "surfaces that hurt, slow or slide". Built as Halo does each,* which
+    is two different things, and neither is a property of the surface for walking.
+  - *Sliding and slowing are for vehicles only.* Halo's globals give each material
+    five ground scales and nothing for anyone on foot. The five are now on the
+    `materials` entries of our globals, with Halo's names, and act on a vehicle's
+    ground friction, ground depth, ground damp fraction and ground normal limits.
+    **Walking on ice or sand is unchanged.** A rule for that would be ours alone, and
+    the developer's to ask for.
+  - *Which normal limit k1 and k0 scale is our reading:* k1 the upper, where the
+    engine pushes with all it has, and k0 the lower, where it stops. Halo's page
+    names the fields and says no more.
+  - *The depth scale softens the spring, and is held between 0.25 and 1.9.* In our
+    vehicle model a spring reaches below its mass point, so a softer one lets the
+    vehicle sit lower. At 2 the wheel would rest on the ground itself.
+  - *Hurting is by script,* as Halo's lava is: `damage_new` and `damage_object` from
+    Halo: Combat Evolved, and `damage_objects`, `damage_players` and
+    `volume_return_objects` from Halo 2. A script names a damage effect by path, and
+    the level lists it beside the sounds it names. That list gained a field.
+  - *`volume_return_objects` gives characters, vehicles and crates only.* Halo 2's
+    gives every object and has a second verb to pick a kind.
+  - *`damage_object` does the whole of the effect, from nowhere in particular and by
+    nobody,* so nobody is blamed and no part of a body is singled out. Ours.
+  - *Actors do not avoid ground that hurts.* The pathfinding knows nothing of it. A
+    friend who follows the player across the yard's lava is burnt.
+  - *The slabs are marked `no_shadow`.* A slab 4 cm thick cast its shadow on the
+    floor under it, and that showed through the slab from far off: the shadow is
+    drawn a hair nearer than the floor, and from 30 m that is more than 4 cm. Anything
+    thin laid on the ground needs the flag until shadows compare depths.
+  - *Content, all stand-ins:* slabs of ice, sand and lava in the yard, a lava damage
+    effect, and scales for ice, snow and sand in the globals. The yard's pathfinding
+    was baked again for the slabs. Every number is a first guess.
+  - *Nothing was added to the state block.*
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

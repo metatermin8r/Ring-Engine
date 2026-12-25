@@ -77,7 +77,7 @@ public sealed partial class Importer
 
     /// <summary>
     /// Makes the list of tags a script names, after checking that each one exists:
-    /// its sounds in the order it numbered them, then its animation graphs, then its looping sounds.
+    /// its sounds in the order it numbered them, then its animation graphs, its looping sounds and its damage effects.
     /// </summary>
     private ITagBlock ReadReferences(TagStructDefinition scenario, ScriptProgram program)
     {
@@ -86,6 +86,7 @@ public sealed partial class Importer
         Add("sound", "sound", ScenarioReference.SoundType, program.SoundNames, slot => slot.Tag is SoundTag);
         Add("animation_graph", "animation graph", ScenarioReference.GraphType, program.GraphNames, slot => slot.Tag is AnimationGraphTag);
         Add("sound_looping", "looping sound", ScenarioReference.LoopingType, program.LoopingNames, slot => slot.Tag is SoundLoopingTag);
+        Add("damage_effect", "damage effect", ScenarioReference.DamageType, program.DamageNames, slot => slot.Tag is DamageEffectTag);
         return block;
 
         void Add(string fieldName, string kind, string type, IReadOnlyDictionary<string, int> names, Func<TagSlot, bool> isRight)

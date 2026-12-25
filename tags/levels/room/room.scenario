@@ -666,12 +666,14 @@
     {
       "sound": "sound/effects/door_open.sound",
       "animation_graph": null,
-      "sound_looping": null
+      "sound_looping": null,
+      "damage_effect": null
     },
     {
       "sound": null,
       "animation_graph": "objects/characters/trooper/trooper.animation_graph",
-      "sound_looping": null
+      "sound_looping": null,
+      "damage_effect": null
     }
   ],
   "script_source": "levels/room/room.rsc",

@@ -31,6 +31,15 @@
     },
     {
       "scenery": "objects/test_shapes/deck.scenery"
+    },
+    {
+      "scenery": "objects/test_shapes/ice.scenery"
+    },
+    {
+      "scenery": "objects/test_shapes/sand.scenery"
+    },
+    {
+      "scenery": "objects/test_shapes/lava.scenery"
     }
   ],
   "scenery": [
@@ -38,6 +47,27 @@
       "name": "floor",
       "palette": 0,
       "position": [0, -0.1, 0],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "ice",
+      "palette": 6,
+      "position": [11, 0.02, 25.5],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "sand",
+      "palette": 7,
+      "position": [6, 0.02, -6],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "lava",
+      "palette": 8,
+      "position": [-5, 0.02, 9],
       "rotation": [0, 0, 0],
       "not_placed": []
     },
@@ -854,7 +884,14 @@
     }
   ],
   "recording_data": { "bytes": 57, "hash": "9304c698bbdf32ce" },
-  "trigger_volumes": [],
+  "trigger_volumes": [
+    {
+      "name": "lava",
+      "position": [-7.5, 0, 6.5],
+      "size": [5, 2, 5],
+      "rotation": [0, 0, 0]
+    }
+  ],
   "cutscene_flags": [
     {
       "name": "drop_up",
@@ -892,9 +929,16 @@
     {
       "sound": null,
       "animation_graph": null,
-      "sound_looping": "sound/music/yard.sound_looping"
+      "sound_looping": "sound/music/yard.sound_looping",
+      "damage_effect": null
+    },
+    {
+      "sound": null,
+      "animation_graph": null,
+      "sound_looping": null,
+      "damage_effect": "globals/lava.damage_effect"
     }
   ],
   "script_source": "levels/yard.rsc",
-  "script": "; Runs the yard, a level to drive and fight in.\n; After changing this file, run: Tool import-script data/levels/yard.rsc levels/yard\n\n; Your two friends may ride with you: they get in once you are driving, one at the gun and\n; one beside you, and out when you get out. Two more take the second buggy, one to drive\n; the rounds their squad is given and one at its gun.\n; Once you are driving, raiders turn up on the platform across the yard.\n(script startup yard\n  (sound_looping_start \"sound/music/yard\" none 0.5)\n  (ai_follow_target_players crew)\n  (ai_vehicle_enterable_distance buggy 20)\n  (ai_vehicle_enterable_actors buggy crew)\n  (ai_go_to_vehicle patrol patrol_buggy \"driver\")\n  (ai_go_to_vehicle patrol patrol_buggy \"gunner\")\n  (sleep_until (vehicle_test_seat_list buggy \"driver\" (players)) 15)\n  (ai_place raiders))\n\n; The gate behind where you start leads into a walled pen, and is worked by the switch on either side of\n; it: the three share the device group \"gate\". Nobody plans a way through it while it is shut, so a friend\n; who has to get in goes to the switch first. Type (pen) in the console, once the level is running, to\n; send one in. Or go in yourself and shut it behind you: your friends follow.\n; Further along is a lift up to a lookout, worked the same way by the switch at its corner, through the\n; group \"lift\". Stand on the lift to use the switch. It goes back down by itself four seconds after it\n; gets to the top, which is its tag's doing, and there is a second switch up there. Your friends keep up\n; with you, so they come up by the lift when you are on the lookout, and press its switches themselves.\n; Type (up) or (down) in the console, once the level is running, to send one of them.\n; In the far corner from where you start is a dropship. Get in at its nose and fly it: W and S forwards and\n; back, A and D sideways, Space up, Left Ctrl down, and it turns to where you look. R opens and shuts its\n; ramp. Its bay carries whoever stands in it.\n;\n; Under its nose is a gun, worked from a seat inside: get in on the right of its nose to man it.\n;\n; Type (wake drop) in the console, once, to have a pilot fly it in with four troopers: it comes over the\n; yard, lands in the open, lets them out down the ramp, shuts up and goes home. A gunner rides with it and\n; shoots at whatever enemies it can see on the way: type (drones) first to give it some. The pilot goes\n; round another vehicle in its way. Being shot at does not put it off, because the script does not say so:\n; (cs_abort_on_damage pilots true) would.\n(script dormant drop\n  (ai_place pilots)\n  (ai_place gunners)\n  (ai_place reinforcements)\n  (vehicle_load_magic transport \"pilot\" (ai_actors pilots))\n  (vehicle_load_magic transport \"gunner\" (ai_actors gunners))\n  (vehicle_load_magic transport \"passenger\" (ai_actors reinforcements))\n  (cs_fly_by pilots drop_up 6)\n  (cs_fly_to pilots drop_zone 0)\n  (sleep_until (not (cs_running pilots)) 15)\n  (unit_open transport)\n  (sleep 110)\n  (vehicle_unload transport \"passenger\")\n  (sleep 60)\n  (unit_close transport)\n  (cs_fly_by pilots drop_up 6)\n  (cs_fly_to pilots drop_home 0)\n  (sleep_until (not (cs_running pilots)) 15)\n  (vehicle_unload transport \"gunner\")\n  (vehicle_unload transport \"pilot\"))\n\n; Type (wake replay) in the console, once, to see the dropship flown by a recording instead of a pilot:\n; thirteen seconds of someone at its controls, made in Builder with F9. Nobody is in it. It is put\n; where the recording began, does what was done then, and is left hanging where it ends with its ramp\n; down. Type (recording_kill transport) to let it go.\n(script dormant replay\n  (recording_place transport fly_in)\n  (recording_play_and_hover transport fly_in)\n  (sleep_until (= (recording_time transport) 0) 15)\n  (unit_open transport))\n\n; Type (drones) in the console to bring three flying drones in from behind the wall at the far end. They\n; start low, where the wall is between them and everywhere they want to be, so they come over it by the\n; flight hint drawn there, and then fight from firing positions in the air.\n(script static void drones\n  (ai_place drones))\n\n; These three send a friend somewhere. They stop your friends keeping up with you first, or the friend\n; would come straight back. Type (follow) to have them keep up again.\n(script static void pen\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 1) -3 0 27))\n\n(script static void up\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 0) -19 4.3 21))\n\n(script static void down\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 0) -6 0 20))\n\n(script static void follow\n  (ai_follow_target_players crew))\n\n; Type (quiet) in the console to stop the music, which plays its end.\n(script static void quiet\n  (sound_looping_stop \"sound/music/yard\"))\n\n; Type (everyone_out) in the console to empty both buggies.\n(script static void everyone_out\n  (ai_exit_vehicle crew)\n  (ai_exit_vehicle patrol)\n  (vehicle_unload buggy \"\"))\n"
+  "script": "; Runs the yard, a level to drive and fight in.\n; After changing this file, run: Tool import-script data/levels/yard.rsc levels/yard\n\n; Your two friends may ride with you: they get in once you are driving, one at the gun and\n; one beside you, and out when you get out. Two more take the second buggy, one to drive\n; the rounds their squad is given and one at its gun.\n; Once you are driving, raiders turn up on the platform across the yard.\n(script startup yard\n  (sound_looping_start \"sound/music/yard\" none 0.5)\n  (ai_follow_target_players crew)\n  (ai_vehicle_enterable_distance buggy 20)\n  (ai_vehicle_enterable_actors buggy crew)\n  (ai_go_to_vehicle patrol patrol_buggy \"driver\")\n  (ai_go_to_vehicle patrol patrol_buggy \"gunner\")\n  (sleep_until (vehicle_test_seat_list buggy \"driver\" (players)) 15)\n  (ai_place raiders))\n\n; The gate behind where you start leads into a walled pen, and is worked by the switch on either side of\n; it: the three share the device group \"gate\". Nobody plans a way through it while it is shut, so a friend\n; who has to get in goes to the switch first. Type (pen) in the console, once the level is running, to\n; send one in. Or go in yourself and shut it behind you: your friends follow.\n; Further along is a lift up to a lookout, worked the same way by the switch at its corner, through the\n; group \"lift\". Stand on the lift to use the switch. It goes back down by itself four seconds after it\n; gets to the top, which is its tag's doing, and there is a second switch up there. Your friends keep up\n; with you, so they come up by the lift when you are on the lookout, and press its switches themselves.\n; Type (up) or (down) in the console, once the level is running, to send one of them.\n; In the far corner from where you start is a dropship. Get in at its nose and fly it: W and S forwards and\n; back, A and D sideways, Space up, Left Ctrl down, and it turns to where you look. R opens and shuts its\n; ramp. Its bay carries whoever stands in it.\n;\n; Under its nose is a gun, worked from a seat inside: get in on the right of its nose to man it.\n;\n; Type (wake drop) in the console, once, to have a pilot fly it in with four troopers: it comes over the\n; yard, lands in the open, lets them out down the ramp, shuts up and goes home. A gunner rides with it and\n; shoots at whatever enemies it can see on the way: type (drones) first to give it some. The pilot goes\n; round another vehicle in its way. Being shot at does not put it off, because the script does not say so:\n; (cs_abort_on_damage pilots true) would.\n(script dormant drop\n  (ai_place pilots)\n  (ai_place gunners)\n  (ai_place reinforcements)\n  (vehicle_load_magic transport \"pilot\" (ai_actors pilots))\n  (vehicle_load_magic transport \"gunner\" (ai_actors gunners))\n  (vehicle_load_magic transport \"passenger\" (ai_actors reinforcements))\n  (cs_fly_by pilots drop_up 6)\n  (cs_fly_to pilots drop_zone 0)\n  (sleep_until (not (cs_running pilots)) 15)\n  (unit_open transport)\n  (sleep 110)\n  (vehicle_unload transport \"passenger\")\n  (sleep 60)\n  (unit_close transport)\n  (cs_fly_by pilots drop_up 6)\n  (cs_fly_to pilots drop_home 0)\n  (sleep_until (not (cs_running pilots)) 15)\n  (vehicle_unload transport \"gunner\")\n  (vehicle_unload transport \"pilot\"))\n\n; Type (wake replay) in the console, once, to see the dropship flown by a recording instead of a pilot:\n; thirteen seconds of someone at its controls, made in Builder with F9. Nobody is in it. It is put\n; where the recording began, does what was done then, and is left hanging where it ends with its ramp\n; down. Type (recording_kill transport) to let it go.\n(script dormant replay\n  (recording_place transport fly_in)\n  (recording_play_and_hover transport fly_in)\n  (sleep_until (= (recording_time transport) 0) 15)\n  (unit_open transport))\n\n; Type (drones) in the console to bring three flying drones in from behind the wall at the far end. They\n; start low, where the wall is between them and everywhere they want to be, so they come over it by the\n; flight hint drawn there, and then fight from firing positions in the air.\n(script static void drones\n  (ai_place drones))\n\n; These three send a friend somewhere. They stop your friends keeping up with you first, or the friend\n; would come straight back. Type (follow) to have them keep up again.\n(script static void pen\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 1) -3 0 27))\n\n(script static void up\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 0) -19 4.3 21))\n\n(script static void down\n  (ai_follow_target_disable crew)\n  (biped_walk_to (list_get (ai_actors crew) 0) -6 0 20))\n\n(script static void follow\n  (ai_follow_target_players crew))\n\n; The orange ground past the pillars is lava. Nothing about the ground itself hurts: this does, as Halo's\n; scripts do it. Four times a second, whoever and whatever has its middle in the volume over the lava takes\n; the damage effect. The pale ground by the start is ice and the yellow ground across the yard is sand,\n; and those need no script: the globals say how each holds a vehicle.\n(script continuous lava\n  (damage_objects \"globals/lava\" (volume_return_objects lava))\n  (sleep 15))\n\n; Type (quiet) in the console to stop the music, which plays its end.\n(script static void quiet\n  (sound_looping_stop \"sound/music/yard\"))\n\n; Type (everyone_out) in the console to empty both buggies.\n(script static void everyone_out\n  (ai_exit_vehicle crew)\n  (ai_exit_vehicle patrol)\n  (vehicle_unload buggy \"\"))\n"
 }

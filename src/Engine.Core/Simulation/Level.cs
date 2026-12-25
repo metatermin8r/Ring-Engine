@@ -95,6 +95,7 @@ public sealed class Level
             point.FieldOfView > 0 ? point.FieldOfView * (MathF.PI / 180) : CameraView.UsualFieldOfView))];
         ScriptSounds = [.. scenario.References.Select(reference => reference.Sound.Tag)];
         ScriptLoops = [.. scenario.References.Select(reference => reference.SoundLooping.Tag)];
+        ScriptDamage = [.. scenario.References.Select(reference => reference.DamageEffect.Tag)];
         Conversations = [.. scenario.AiConversations.Select((conversation, number) => new ConversationInfo(
             number, conversation, [.. conversation.Participants.Select(FindParticipant)]))];
         ScriptGraphs = [.. scenario.References.Select(reference => reference.AnimationGraph.Tag)];
@@ -282,6 +283,9 @@ public sealed class Level
 
     /// <summary>The looping sounds the script names, in the same order as <see cref="ScriptSounds"/>. Null where the scenario names something else.</summary>
     public ImmutableArray<SoundLoopingTag?> ScriptLoops { get; }
+
+    /// <summary>The damage effects the script names, in the same order as <see cref="ScriptSounds"/>. Null where the scenario names something else.</summary>
+    public ImmutableArray<DamageEffectTag?> ScriptDamage { get; }
 
     /// <summary>The level's conversations, in the scenario's order, with what their participants name looked up.</summary>
     public ImmutableArray<ConversationInfo> Conversations { get; }
@@ -589,6 +593,7 @@ public sealed class Level
         && AreSame(Program.ConversationNames, next.Program.ConversationNames)
         && AreSame(Program.DeviceGroupNames, next.Program.DeviceGroupNames)
         && AreSame(Program.LoopingNames, next.Program.LoopingNames)
+        && AreSame(Program.DamageNames, next.Program.DamageNames)
         && Extends(Program.RecordingNames, next.Program.RecordingNames);
 
     /// <summary>True if every name still stands for what it did, whatever has been added. A new recording changes nothing for a script that is running.</summary>
@@ -629,7 +634,8 @@ public sealed class Level
             Number(scenario.AiConversations.Select(conversation => conversation.Name)),
             Number(scenario.DeviceGroups.Select(group => group.Name)),
             collectsReferences ? null : Number(scenario.References.Select(reference => reference.LoopingName)),
-            Number(scenario.Recordings.Select(recording => recording.Name)));
+            Number(scenario.Recordings.Select(recording => recording.Name)),
+            collectsReferences ? null : Number(scenario.References.Select(reference => reference.DamageName)));
     }
 
     /// <summary>Each name with its place in its block. Of two with one name, the first is the one scripts get.</summary>
