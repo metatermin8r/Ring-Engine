@@ -27,6 +27,27 @@ public sealed class YardTests
     }
 
     [Fact]
+    public void OneOfTheRaiders_CarriesTheSeeker_WhoseBoltsHome()
+    {
+        using World world = Start();
+        Assert.Null(world.Evaluate("(ai_place raiders)").Error);
+        world.Update();
+        var carried = new List<string>();
+        foreach (DatumHandle details in world.State.Bipeds)
+        {
+            BipedData biped = world.State.Bipeds.Get(details);
+            if (biped.Team == Team.Enemy && !biped.Weapon.IsNone)
+            {
+                var weapon = (WeaponTag)world.Objects.GetDefinition(biped.Weapon);
+                carried.Add(weapon.Projectile.Tag!.GuidedAngularVelocity > 0 ? "seeker" : "other");
+            }
+        }
+
+        Assert.Equal(3, Count(world, "(ai_living_count raiders)"));
+        Assert.Single(carried, name => name == "seeker");
+    }
+
+    [Fact]
     public void TheTroopersInTheBuggy_SitByTheirSeatsClips_AndClimbOutByOne()
     {
         using World world = Start();

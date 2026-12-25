@@ -116,7 +116,9 @@ is a slow projectile with `detonation_damage` and an explosion.
   - A player's shot follows whoever their aim was on when it was fired: an enemy
     inside the weapon's `autoaim_angle` and `autoaim_range`. This is the same with a
     mouse or a controller. Aimed at nobody, it flies straight.
-  - An actor's shot follows the actor's target.
+  - An actor's shot follows the enemy it is attacking, but only while it can see them
+    and is firing their way. A burst at where someone was last seen follows nobody, so
+    a shot never finds someone its actor has lost.
   - Each tick it turns toward its target's middle by no more than its rate. A target
     it has gone past is not chased. A target that dies is still followed, until its
     body is gone.
@@ -124,6 +126,7 @@ is a slow projectile with `detonation_damage` and an explosion.
   - Against a player, the rate is multiplied by the difficulty's `guidance_vs_player`.
 
   The seeker, a purple box beside the coil gun in the yard, fires slow bolts that home.
+  One of the yard's raiders carries one too.
 - **A hit can stun**, as in Halo. A damage effect's `stun` is added by each hit, up to
   its `maximum_stun`, and each hit adds `stun_time`, up to `maximum_stun_time` in
   `globals`. Someone stunned runs, jumps and, if an actor, turns slower, by the three

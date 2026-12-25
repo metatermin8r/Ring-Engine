@@ -1609,8 +1609,11 @@ public sealed class BipedSystem
             : Math.Max(error.Min + (error.Max - error.Min) * weapon.Error, weaponTag.MinimumError);
         float scale = mind?.WeaponDamageModifier > 0 ? mind.WeaponDamageModifier : 1;
 
-        // A shot that homes follows whoever it was fired at: an actor's target, or whoever the player's aim was on.
-        DatumHandle target = mind is not null ? _world.Actors.Get(biped.Object).Attack.Target : _world.Player.FindHomingTarget(biped.Object);
+        // A shot that homes follows whoever it was fired at: an actor's target while it can see them, or whoever
+        // the player's aim was on.
+        DatumHandle target = mind is not null
+            ? _world.Actors.FindHomingTarget(biped.Object, eye, Vector3.Transform(-Vector3.UnitZ, aim))
+            : _world.Player.FindHomingTarget(biped.Object);
         for (int i = 0; i < weaponTag.ProjectilesPerShot; i++)
         {
             _world.Projectiles.Fire(projectile, biped.Object, eye, Vector3.Transform(Scatter(spread), aim), damageScale: scale, target: target);

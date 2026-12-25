@@ -133,6 +133,32 @@ public sealed class ActorSystem
         return (variant, variant.ActorDefinition.Tag ?? _world.Level.DefaultActor);
     }
 
+    /// <summary>How far from straight at its target an actor may fire and still have a homing shot follow them: 30 degrees, as a cosine.</summary>
+    private const float HomingCone = 0.866f;
+
+    /// <summary>
+    /// Who a homing shot that an actor fires now should follow: the enemy it is
+    /// attacking, if it can see them at this moment and is firing their way. A burst
+    /// at where someone was last seen follows nobody, and neither does a shot at a
+    /// crate that is in the way, so a shot never finds someone its actor has lost.
+    /// Halo's rule for an actor's homing shots is not known to us. This is ours.
+    /// </summary>
+    /// <param name="from">Where the shot starts.</param>
+    /// <param name="direction">Which way it is fired. Must have a length of 1.</param>
+    internal DatumHandle FindHomingTarget(DatumHandle biped, Vector3 from, Vector3 direction)
+    {
+        ref readonly ActorData actor = ref Get(biped);
+        DatumHandle target = actor.Attack.Target;
+        int known = target.IsNone ? -1 : Senses.FindProp(actor, target);
+        if (known < 0 || actor.Props[known].IsVisible == 0 || !_world.Objects.Exists(target))
+        {
+            return DatumHandle.None;
+        }
+
+        Vector3 to = _world.Objects.Get(target).Position - from;
+        return to.LengthSquared() > 1e-6f && Vector3.Dot(Vector3.Normalize(to), direction) >= HomingCone ? target : DatumHandle.None;
+    }
+
     /// <summary>The rank of the actor that decides what a biped does, or null if a player does, or nobody.</summary>
     internal ActorVariantTag? FindMind(DatumHandle biped)
     {

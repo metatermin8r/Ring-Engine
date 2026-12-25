@@ -187,8 +187,8 @@ public sealed class HomingTests : IDisposable
 
     // ---- An actor's shots ----
 
-    [Fact]
-    public void AnActorsShot_FollowsItsTarget()
+    /// <summary>A guard with a needle gun, fifteen meters north of the player and facing them.</summary>
+    private World StartWithGuard()
     {
         _level.Write("guard.biped", """{ "tag": "biped", "version": 1, "default_team": "enemy", "health": 100000, "weapon": "needle.weapon" }""");
         _level.Write("guard.actor", """
@@ -199,8 +199,15 @@ public sealed class HomingTests : IDisposable
             """);
         _level.Write("guard.actor_variant", """{ "tag": "actor_variant", "version": 1, "actor_definition": "guard.actor", "unit": "guard.biped" }""");
         _level.Place("actors", "guard.actor_variant", new Vector3(0, 0.97f, -15), "guard", new Vector3(180, 0, 0));
+        _level.Place("scenery", "wall.scenery", new Vector3(30, 10, -15), "wall", new Vector3(90, 0, 0));
         _level.GeneratePathfinding();
-        World world = Start("slug.biped");
+        return Start("slug.biped");
+    }
+
+    [Fact]
+    public void AnActorsShot_FollowsItsTarget()
+    {
+        World world = StartWithGuard();
         bool followed = false;
         for (int i = 0; i < 600 && !followed; i++)
         {
@@ -212,6 +219,42 @@ public sealed class HomingTests : IDisposable
         }
 
         Assert.True(followed, "The guard should have fired a needle that follows the player.");
+    }
+
+    [Fact]
+    public void AnActorsShot_FollowsOnlySomeoneItCanSee_AndIsFiringAt()
+    {
+        World world = StartWithGuard();
+        DatumHandle guard = _level.FindHandle(world, "guard");
+        for (int i = 0; i < 300 && world.Actors.Get(guard).Attack.Target != world.Player.Biped; i++)
+        {
+            Run(world, 1);
+        }
+
+        Vector3 eye = world.Objects.Get(guard).Position;
+        Vector3 toPlayer = Vector3.Normalize(world.Objects.Get(world.Player.Biped).Position - eye);
+        Assert.Equal(world.Player.Biped, world.Actors.FindHomingTarget(guard, eye, toPlayer));
+
+        // A shot fired well away from them, as at a crate that is in the way, follows nobody.
+        Assert.True(world.Actors.FindHomingTarget(guard, eye, Vector3.UnitX).IsNone);
+        Assert.True(world.Actors.FindHomingTarget(guard, eye, -toPlayer).IsNone);
+
+        // Put the player behind a wall. The guard still means to kill them, and may fire at where they were, but those shots follow nobody.
+        world.Objects.SetTransform(world.Player.Biped, new Vector3(30, 0.97f, -25), Quaternion.Identity);
+        Run(world, 20);
+        Assert.Equal(world.Player.Biped, world.Actors.Get(guard).Attack.Target);
+        eye = world.Objects.Get(guard).Position;
+        toPlayer = Vector3.Normalize(world.Objects.Get(world.Player.Biped).Position - eye);
+        Assert.True(world.Actors.FindHomingTarget(guard, eye, toPlayer).IsNone);
+        for (int i = 0; i < 240; i++)
+        {
+            Run(world, 1);
+            foreach (DatumHandle details in world.State.Projectiles)
+            {
+                ProjectileData shot = world.State.Projectiles.Get(details);
+                Assert.True(shot.End - world.Tick < 4 * 60 - 20 || shot.Target.IsNone, "A needle fired after the player was lost should follow nobody.");
+            }
+        }
     }
 
     // ---- Cost ----

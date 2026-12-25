@@ -382,7 +382,7 @@
               "position": [14, 1.4, -15],
               "facing": 180,
               "actor_type": -1,
-              "initial_weapon": -1,
+              "initial_weapon": 1,
               "grenade_type": "default"
             },
             {

@@ -466,7 +466,7 @@ public sealed class Senses
         ActorSystem.Alarm(ref actor, Alertness.Guard);
     }
 
-    private static int FindProp(in ActorData actor, DatumHandle unit)
+    internal static int FindProp(in ActorData actor, DatumHandle unit)
     {
         for (int i = 0; i < Props.Count; i++)
         {

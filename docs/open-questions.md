@@ -1459,8 +1459,11 @@ constitution if it needs it, then delete the entry here.
     not only when the crosshair is red. A weapon with no autoaim angle gives its
     shots nobody to follow.
   - *It is the same for a mouse and a controller,* as was decided with aim assist.
-  - *An actor's shot follows the actor's target.* Halo's rule for this is not
-    described in what we have read, so it is ours.
+  - *An actor's shot follows the enemy it is attacking, only while it can see them and
+    is firing within 30 degrees of them.* Halo's rule for this is not described in
+    what we have read, so it is ours. It keeps a shot from finding someone the actor
+    has lost, and from leaving a crate it was fired at. A crate in line with the enemy
+    may still lose the shot to them.
   - *It never turns further than it needs to.* The same specification says Halo always
     turns the whole amount and so wobbles past its target. That is left out, as the
     two quirks of Halo's damage were.
@@ -1474,9 +1477,10 @@ constitution if it needs it, then delete the entry here.
     described in what we have read.
   - *The seeker is new content to try this on:* a copy of the coil gun whose bolt is
     slow, at 28 m a second, and turns 110 degrees a second. It lies beside the coil
-    gun in the yard. Nobody is given one, so no enemy fires homing shots yet.
-  - *Actors do not allow for it.* They lead a homing shot as they would any other,
-    and nobody runs from one.
+    gun in the yard. One of the yard's three raiders is given one, through its starting
+    location's `initial_weapon`, so there is no new kind of character.
+  - *Actors aim a homing shot as they would any other,* leading and all, and nobody
+    runs from one. We know of nothing in Halo that says they should.
   - *The state block grew a little:* a projectile keeps who it follows. Its version is
     49, every level's checksum changed, and the recorded replay was recorded again.
   - *A test that fills tags with extreme values now accepts being told a level is too
