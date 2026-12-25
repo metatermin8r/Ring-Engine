@@ -674,9 +674,29 @@
     },
     {
       "weapon": "objects/weapons/coil/seeker.weapon"
+    },
+    {
+      "weapon": "objects/weapons/coil/coil_pistol.weapon"
+    },
+    {
+      "weapon": "objects/weapons/rifle/grenadier.weapon"
     }
   ],
   "weapons": [
+    {
+      "name": "coil_pistol",
+      "palette": 2,
+      "position": [-4.5, 0.4, 22.5],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "grenadier",
+      "palette": 3,
+      "position": [-3.5, 0.4, 22.5],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
     {
       "name": "coil",
       "palette": 0,

@@ -128,6 +128,38 @@ is a slow projectile with `detonation_damage` and an explosion.
   The seeker, a purple box beside the coil gun in the yard, fires slow bolts that home.
   One of the yard's raiders carries one too, and so do two enemies in the test room and
   two on the ground in the walker level, by their starting locations' `initial_weapon`.
+- **A trigger can need charging**, as in Halo. A weapon's `charging_time` is how long
+  its trigger must be held to be charged. A bar shows how far it has got, and
+  "Charged" once it is ready.
+  - With a second trigger behind it, as Halo's plasma pistol has: let go early, it
+    fires its own shot as the trigger is let go. Let go once charged, it fires the
+    second trigger's shot. So a tap is a bolt and a hold is the big one.
+  - With no second trigger: let go early it fires nothing, and charged it fires its
+    own shot.
+  - Held charged for `charged_time`, it does its `overcharged_action`: `none` stays
+    charged until it is let go, `discharge` fires as if it had been, and `explode`
+    blows the weapon up in its holder's hands. One that has gone off by itself must
+    be let go before it charges again, unless the trigger is automatic.
+  - A charge is lost by anything that takes the hands off the weapon: a reload, a
+    melee, a swap, a dive.
+  - `charging_effect` appears when it starts to charge.
+- **A weapon can have a second trigger**, in its `secondary_trigger`, with a shot,
+  rate, heat, battery use and effects of its own. `rounds_per_shot` is how many
+  rounds each of its shots takes from the magazine, and it will not fire with fewer.
+  Its `secondary_trigger_mode` says how it is pulled:
+  - `normal`: by a first trigger that has been charged, as above. With
+    `secondary_trigger_overrides_grenades`, the grenade button fires it too, and
+    whoever holds the weapon throws no grenades, as in Halo.
+  - `slaved_to_primary`: the fire button pulls both.
+  - `inhibits_primary`: while it is held, the first trigger does nothing.
+
+  A shot from the second trigger makes the first wait its usual time as well.
+
+  Two weapons lie by the start of the yard and of the test room. The coil pistol,
+  small and green, fires a bolt for a tap and a slow heavy bolt that homes for a
+  hold, which leaves it overheated. The grenadier, an olive rifle, fires a round
+  that bursts where it lands when you press the grenade button, for six rounds of
+  its magazine.
 - **A hit can stun**, as in Halo. A damage effect's `stun` is added by each hit, up to
   its `maximum_stun`, and each hit adds `stun_time`, up to `maximum_stun_time` in
   `globals`. Someone stunned runs, jumps and, if an actor, turns slower, by the three

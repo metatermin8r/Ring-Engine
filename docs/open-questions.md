@@ -1759,6 +1759,48 @@ constitution if it needs it, then delete the entry here.
     in a ship's cabin, in first person, or in Builder's window.
   - *Nothing in the simulation changed,* and no tag gained a field.
 
+- **Review of charged shots and the second trigger.** Made on 2026-12-25, at the
+  developer's word. The tag fields, the state and every rule below were chosen
+  without them.
+  - *Halo keeps a weapon's triggers in one list of two. Ours does not.* The weapon
+    tag's own fields were already its first trigger, so the second is a block of one,
+    `secondary_trigger`, with only what a second trigger needs. Moving the first
+    trigger into a list would have touched every weapon tag and everything that
+    reads one. This is a schema choice and the developer's to overturn.
+  - *New fields, all with Halo's names:* on the weapon, `charging_time`,
+    `charged_time`, `overcharged_action`, `charging_effect`,
+    `secondary_trigger_mode` and `secondary_trigger_overrides_grenades`. On the
+    second trigger, its shot, rate, error, `rounds_per_shot`, heat and battery use,
+    the same four charging fields, a firing effect and noise. On the actor variant,
+    `special_fire_mode`, `special_fire_situation`, `special_fire_chance`,
+    `special_fire_delay`, `special_damage_modifier` and `special_projectile_error`.
+  - *What a charge fires follows the knowledge base's account of Halo's plasma
+    pistol,* which is others' published reverse engineering and marked unreviewed
+    there: only the first trigger is on the fire button, letting go early fires its
+    own bolt as it is let go, and a full charge fires the second trigger's bolt.
+  - *Ours, where Halo is silent:* a charging trigger with no second behind it fires
+    nothing if it is let go early. A second trigger that charges does the same. One
+    that has discharged by itself must be let go before it charges again, unless it
+    is automatic. Only what was held a tick ago counts, so a reload, a melee, a swap
+    or a dive loses the charge. A vehicle's weapon set to explode lets fly instead.
+  - *A shot from the second trigger makes the first wait its usual time.* Ours. The
+    view and the motion tracker tell that a weapon has just fired from that wait.
+  - *The grenade button is the second trigger's button,* by Halo's weapon flag. A
+    player has no other. Actors have a button of their own for it that no key sets.
+  - *Left out of Halo's:* the two secondary modes that load ammunition, the trigger
+    flags, `spew_time` and `charged_illumination`, a charged weapon not cooling, and
+    the difficulty table's overcharge chance and special fire delay.
+  - *"Strafing" is read as "while it is on the move".* Halo's page names the
+    situation and says no more.
+  - *The charge bar and the word "Charged" are ours.* Halo's HUD has a charge
+    crosshair.
+  - *Content, all stand-ins:* the coil pistol and its charged bolt, the grenadier
+    and its launcher round, a charging effect that reuses the ready sound, and the
+    skirmisher. Both weapons lie by the start of the yard and the test room, and one
+    of the room's second wave is a skirmisher. Every number is a first guess.
+  - *The state block grew:* five numbers on each weapon and two on each actor.
+    Version 54.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

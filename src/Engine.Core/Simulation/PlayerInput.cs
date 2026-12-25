@@ -19,6 +19,12 @@ public enum PlayerButtons : ushort
 
     /// <summary>Turns the flashlight on, or off.</summary>
     Flashlight = 1 << 8,
+
+    /// <summary>
+    /// Pulls a weapon's second trigger. Only actors set it. A player pulls the second trigger with the
+    /// grenade button, as in Halo, if the weapon says that button is for that.
+    /// </summary>
+    SecondaryTrigger = 1 << 9,
 }
 
 /// <summary>What a tick's input was made with, which decides how looking is read and whether aiming is helped.</summary>

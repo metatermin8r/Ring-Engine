@@ -105,6 +105,33 @@ public enum ActorVariantFlags
     ActiveCamouflage = 1 << 3,
 }
 
+/// <summary>Another way an actor can fire its weapon now and then. The names of this and the next are Halo's.</summary>
+public enum SpecialFireMode
+{
+    None,
+
+    /// <summary>It holds the first trigger down for a whole burst, so a weapon that charges fires charged.</summary>
+    Overcharge,
+
+    /// <summary>It fires the weapon's second trigger.</summary>
+    SecondaryTrigger,
+}
+
+/// <summary>When an actor may use its special fire.</summary>
+public enum SpecialFireSituation
+{
+    Never,
+
+    /// <summary>Only at an enemy it can see.</summary>
+    EnemyVisible,
+
+    /// <summary>Only at an enemy it cannot see: where they went behind something.</summary>
+    EnemyOutOfSight,
+
+    /// <summary>Only while it is on the move.</summary>
+    Strafing,
+}
+
 /// <summary>When an actor crouches to make itself a smaller target. The names are Halo's.</summary>
 public enum DefensiveCrouchType
 {
@@ -387,6 +414,24 @@ public sealed class ActorVariantTag : Tag
 
     [TagField("How far its shots can stray. 0 for the same as anyone else with its weapon.", Unit = "°", Min = 0, Max = 45)]
     public float ProjectileError { get; private set; }
+
+    [TagField("Another way it fires now and then: a charged shot, or its weapon's second trigger. The names of these six are Halo's.")]
+    public SpecialFireMode SpecialFireMode { get; private set; }
+
+    [TagField("When it may.")]
+    public SpecialFireSituation SpecialFireSituation { get; private set; }
+
+    [TagField("How likely each burst is to be fired that way, when it may be.", Min = 0, Max = 1)]
+    public float SpecialFireChance { get; private set; }
+
+    [TagField("How long it waits after one before it may fire another.", Unit = "s", Min = 0, Max = 600)]
+    public float SpecialFireDelay { get; private set; }
+
+    [TagField("Makes its special fire hurt this many times as much, on top of its weapon damage modifier. 0 for no change.", Min = 0, Max = 100)]
+    public float SpecialDamageModifier { get; private set; }
+
+    [TagField("How much further its special fire can stray.", Unit = "°", Min = 0, Max = 45)]
+    public float SpecialProjectileError { get; private set; }
 
     [TagField("How long it waits before its first burst at someone new.", Unit = "s", Min = 0, Max = 60)]
     public TagBounds FirstBurstDelayTime { get; private set; } = new(0.3f, 0.7f);

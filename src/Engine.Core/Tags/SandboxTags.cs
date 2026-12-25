@@ -242,6 +242,97 @@ public sealed class BipedTag : Tag, IAppearance
         IndirectDamageMaterial >= 0 && IndirectDamageMaterial < Materials.Count ? Materials[IndirectDamageMaterial] : null;
 }
 
+/// <summary>What a trigger does once it has been held charged for as long as it can be. The names are Halo's.</summary>
+public enum OverchargedAction
+{
+    /// <summary>Nothing. It stays charged until the trigger is let go.</summary>
+    None,
+
+    /// <summary>The weapon blows up, with its detonation effect and damage.</summary>
+    Explode,
+
+    /// <summary>It fires, as if the trigger had been let go.</summary>
+    Discharge,
+}
+
+/// <summary>How a weapon's second trigger goes with its first. The names are Halo's.</summary>
+public enum SecondaryTriggerMode
+{
+    /// <summary>It is fired by a first trigger that has been charged, or by a button of its own.</summary>
+    Normal,
+
+    /// <summary>The first trigger's button pulls both.</summary>
+    SlavedToPrimary,
+
+    /// <summary>While it is held, the first trigger does nothing.</summary>
+    InhibitsPrimary,
+}
+
+/// <summary>
+/// A weapon's second trigger. Halo keeps both of a weapon's triggers in one list. Here the
+/// first trigger's fields are the weapon's own, and this holds what the second needs.
+/// </summary>
+public sealed class WeaponTrigger : TagStruct
+{
+    [TagField("What it fires.")]
+    public TagReference<ProjectileTag> Projectile { get; private set; }
+
+    [TagField("How many projectiles come out with each shot.", Min = 1, Max = 32)]
+    public int ProjectilesPerShot { get; private set; } = 1;
+
+    [TagField("How fast it can fire.", Unit = "per s", Min = 0.1f, Max = 60)]
+    public float ShotsPerSecond { get; private set; } = 2;
+
+    [TagField("Keeps firing, or charging again, for as long as it is held.")]
+    public bool IsAutomatic { get; private set; }
+
+    [TagField("How far its shots can stray from where it is aimed: at first, and after firing for a while.", Unit = "°", Min = 0, Max = 45)]
+    public TagBounds ErrorAngle { get; private set; } = new(0, 0);
+
+    [TagField("How many shots each one takes from the magazine. It will not fire with fewer left. The name is Halo's.", Min = 1, Max = 1_000)]
+    public int RoundsPerShot { get; private set; } = 1;
+
+    [TagField("How much hotter each shot makes the weapon, where 1 is as hot as it can get.", Min = 0, Max = 1)]
+    public float HeatGeneratedPerRound { get; private set; }
+
+    [TagField("How much of the weapon's battery each shot uses, where 1 is all of it.", Min = 0, Max = 1)]
+    public float AgeGeneratedPerRound { get; private set; }
+
+    [TagField("How long it must be held before it will fire. Let go sooner and nothing comes out. 0 for one that fires as soon as it is pulled.", Unit = "s", Min = 0, Max = 30)]
+    public float ChargingTime { get; private set; }
+
+    [TagField("How long it can then be held charged before the overcharged action happens.", Unit = "s", Min = 0, Max = 60)]
+    public float ChargedTime { get; private set; }
+
+    [TagField("What happens when it has been held charged for that long.")]
+    public OverchargedAction OverchargedAction { get; private set; }
+
+    [TagField("Appears when it starts to charge.")]
+    public TagReference<EffectTag> ChargingEffect { get; private set; }
+
+    [TagField("Appears at the end of the barrel with each shot.")]
+    public TagReference<EffectTag> FiringEffect { get; private set; }
+
+    [TagField("How loud each shot is.")]
+    public NoiseVolume FiringNoise { get; private set; } = NoiseVolume.Loud;
+}
+
+/// <summary>
+/// Everything about one of a weapon's triggers that firing it needs, whichever trigger it is.
+/// Made from the tag each time it is asked for, and never kept.
+/// </summary>
+public readonly record struct TriggerSpec(
+    TagSlot? Projectile, int ProjectilesPerShot, float ShotsPerSecond, bool IsAutomatic, TagBounds ErrorAngle, int RoundsPerShot,
+    float HeatGeneratedPerRound, float AgeGeneratedPerRound, float ChargingTime, float ChargedTime, OverchargedAction OverchargedAction,
+    TagSlot? ChargingEffect, TagSlot? FiringEffect, NoiseVolume FiringNoise)
+{
+    /// <summary>True if it has to be held for a while before it fires.</summary>
+    public bool Charges => ChargingTime > 0;
+
+    /// <summary>How many ticks it must be held to be charged.</summary>
+    public int ChargingTicks => Math.Max(EngineInfo.ToTicks(ChargingTime), 1);
+}
+
 /// <summary>Something that can be held and fired.</summary>
 [Tag("weapon", 3)]
 public sealed class WeaponTag : Tag, IAppearance
@@ -281,6 +372,18 @@ public sealed class WeaponTag : Tag, IAppearance
 
     [TagField("Keeps firing for as long as the trigger is held.")]
     public bool IsAutomatic { get; private set; } = true;
+
+    [TagField("How long the trigger must be held to be charged, as in Halo. Charged and let go, it fires the second trigger's shot if the weapon has one, and its own if not. Let go sooner, it fires its own shot if there is a second trigger, and nothing if not. 0 for a weapon that fires as soon as it is pulled.", Unit = "s", Min = 0, Max = 30)]
+    public float ChargingTime { get; private set; }
+
+    [TagField("How long it can then be held charged before the overcharged action happens.", Unit = "s", Min = 0, Max = 60)]
+    public float ChargedTime { get; private set; }
+
+    [TagField("What happens when it has been held charged for that long.")]
+    public OverchargedAction OverchargedAction { get; private set; }
+
+    [TagField("Appears when it starts to charge.")]
+    public TagReference<EffectTag> ChargingEffect { get; private set; }
 
     [TagField("How far shots can stray from where it is aimed: at first, and after firing for a while.",
         Unit = "°", Min = 0, Max = 45, OldNames = ["spread"])]
@@ -412,7 +515,43 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("Appears when it is taken in hand: swapped to, or picked up.")]
     public TagReference<EffectTag> ReadyEffect { get; private set; }
 
+    [TagField("Its second trigger, if it has one: another way to fire it. It is what a first trigger that charges fires once it is charged.", MaxCount = 1)]
+    public TagBlock<WeaponTrigger> SecondaryTrigger { get; private set; } = TagBlock<WeaponTrigger>.Empty;
+
+    [TagField("How the second trigger goes with the first.")]
+    public SecondaryTriggerMode SecondaryTriggerMode { get; private set; }
+
+    [TagField("The grenade button pulls the second trigger, and whoever holds this weapon throws no grenades. The name is Halo's.")]
+    public bool SecondaryTriggerOverridesGrenades { get; private set; }
+
     public ObjectShape Shape => ObjectShape.Box;
+
+    /// <summary>True if it has a second trigger.</summary>
+    public bool HasSecondaryTrigger => SecondaryTrigger.Count > 0;
+
+    /// <summary>True if either trigger heats it up.</summary>
+    public bool HeatsUp => HeatGeneratedPerRound > 0 || (HasSecondaryTrigger && SecondaryTrigger[0].HeatGeneratedPerRound > 0);
+
+    /// <summary>True if either trigger wears its battery.</summary>
+    public bool HasBattery => AgeGeneratedPerRound > 0 || (HasSecondaryTrigger && SecondaryTrigger[0].AgeGeneratedPerRound > 0);
+
+    /// <summary>What firing one of its triggers needs.</summary>
+    /// <param name="index">0 for the first, 1 for the second. The weapon must have a second to be asked for it.</param>
+    public TriggerSpec GetTrigger(int index)
+    {
+        if (index == 0)
+        {
+            return new TriggerSpec(
+                Projectile.Slot, ProjectilesPerShot, ShotsPerSecond, IsAutomatic, ErrorAngle, 1, HeatGeneratedPerRound, AgeGeneratedPerRound,
+                ChargingTime, ChargedTime, OverchargedAction, ChargingEffect.Slot, FiringEffect.Slot, FiringNoise);
+        }
+
+        WeaponTrigger second = SecondaryTrigger[0];
+        return new TriggerSpec(
+            second.Projectile.Slot, second.ProjectilesPerShot, second.ShotsPerSecond, second.IsAutomatic, second.ErrorAngle, second.RoundsPerShot,
+            second.HeatGeneratedPerRound, second.AgeGeneratedPerRound, second.ChargingTime, second.ChargedTime, second.OverchargedAction,
+            second.ChargingEffect.Slot, second.FiringEffect.Slot, second.FiringNoise);
+    }
 
     /// <summary>
     /// How hot a weapon is now, and whether it is still overheated, given how hot it

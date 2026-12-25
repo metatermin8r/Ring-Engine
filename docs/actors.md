@@ -77,6 +77,28 @@ so enemies miss first and then close in. These settings are on the `actor_varian
 | `target_leading` | How well it aims ahead of them |
 | `new_target_...`, `moving_...` | Multiply some of these against someone new, or on the move |
 
+**Special fire.** As in Halo, a rank can fire its weapon another way now and then.
+Its `special_fire_mode` says which:
+
+- `overcharge`: it holds the first trigger for a whole burst and lets go when the
+  burst ends, so a weapon that [charges](sandbox.md#rules-worth-knowing) fires
+  charged. A burst shorter than the weapon takes to charge fires nothing charged, so
+  give such a rank bursts that are long enough. Something that makes it let go early,
+  such as a dive from a grenade, loses the charge.
+- `secondary_trigger`: it fires the weapon's second trigger for the burst.
+
+`special_fire_situation` says when it may: at an enemy it can see, at one it cannot,
+or while it is on the move. Each burst that may be one is one `special_fire_chance`
+of the time, and after one it waits `special_fire_delay`. `special_damage_modifier`
+and `special_projectile_error` scale and scatter those shots on top of its usual.
+
+An actor that taps the trigger, with a `rate_of_fire` above 0, never charges a
+weapon by its ordinary fire. One that holds it, with 0, lets go at the end of each
+burst, and a weapon that charges fires then.
+
+The skirmisher, a trooper with a coil pistol, overcharges half its bursts at an
+enemy it can see. One comes to the door of the test room with the second wave.
+
 **Grenades.** Every `grenade_check_time` it decides whether to throw one. It does not if
 the target is out of range, a friend is too close, or too few enemies would be hit.
 

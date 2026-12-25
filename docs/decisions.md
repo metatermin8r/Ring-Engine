@@ -163,8 +163,9 @@ has a deck of the same kind.
 in the state block, sixteen rows, squad counts and a way to choose it are in. What is
 left:
 
-- Halo's rows with nothing here to act on yet: overcharge chance and special fire
-  delay. There are no charged shots or second fire modes for them to scale. Guidance
+- Halo's rows not yet in the table: overcharge chance and special fire delay.
+  Charged shots and special fire are **built**, so there is now something for them
+  to scale. Guidance
   against the player, burst error, the three upgrade mixes and the two melee delays
   are **built**.
 - Tuning. The numbers in the game's `globals` are a first guess. Tune at hard first, as

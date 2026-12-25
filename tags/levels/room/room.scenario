@@ -65,6 +65,9 @@
     },
     {
       "actor": "objects/characters/trooper/sergeant.actor_variant"
+    },
+    {
+      "actor": "objects/characters/trooper/skirmisher.actor_variant"
     }
   ],
   "encounters": [
@@ -412,7 +415,7 @@
             {
               "position": [2, 1, -12.3],
               "facing": 180,
-              "actor_type": -1,
+              "actor_type": 2,
               "initial_weapon": -1,
               "grenade_type": "default"
             }
@@ -473,9 +476,30 @@
   "weapon_palette": [
     {
       "weapon": "objects/weapons/coil/seeker.weapon"
+    },
+    {
+      "weapon": "objects/weapons/coil/coil_pistol.weapon"
+    },
+    {
+      "weapon": "objects/weapons/rifle/grenadier.weapon"
     }
   ],
-  "weapons": [],
+  "weapons": [
+    {
+      "name": "coil_pistol",
+      "palette": 1,
+      "position": [1.2, 0.4, 4.6],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "grenadier",
+      "palette": 2,
+      "position": [-1.2, 0.4, 4.6],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    }
+  ],
   "machine_palette": [],
   "machines": [],
   "vehicle_palette": [],

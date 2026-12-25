@@ -251,6 +251,10 @@ internal struct AttackData
     /// <summary>When it may tap the trigger again.</summary>
     public int NextTap;
 
+    /// <summary>1 if the burst it is firing is its special fire, and when it may next fire one.</summary>
+    public int IsSpecial;
+    public int NextSpecial;
+
     /// <summary>Where the target was when the burst started.</summary>
     public FramedPosition Place;
 

@@ -1467,7 +1467,7 @@ public sealed class BipedSystem
 
         ActorVariantTag? mind = _world.Actors.FindMind(biped.Object);
         if ((biped.Buttons & PlayerButtons.Grenade) != 0 && biped.Grenades > 0 && _world.Tick >= biped.NextGrenade
-            && (mind?.GrenadeType.Slot ?? tag.Grenade.Slot) is TagSlot grenade)
+            && !GrenadeButtonFires(biped) && (mind?.GrenadeType.Slot ?? tag.Grenade.Slot) is TagSlot grenade)
         {
             biped.Grenades -= mind is not null && (mind.Flags & ActorVariantFlags.HasUnlimitedGrenades) != 0 ? 0 : 1;
             biped.NextGrenade = _world.Tick + EngineInfo.ToTicks(SecondsBetweenGrenades);
@@ -1504,6 +1504,13 @@ public sealed class BipedSystem
         }
     }
 
+    /// <summary>
+    /// True if the weapon someone is using takes the grenade button for its second trigger, as a weapon can in
+    /// Halo. They throw no grenades while they use it.
+    /// </summary>
+    public bool GrenadeButtonFires(in BipedData biped) =>
+        FindWeaponInUse(biped) is { IsNone: false } weapon && _world.Objects.GetDefinition(weapon) is WeaponTag { HasSecondaryTrigger: true, SecondaryTriggerOverridesGrenades: true };
+
     /// <param name="mind">The rank of the actor using it, or null for a player.</param>
     private void UseHeldWeapon(in BipedData biped, BipedTag tag, ActorVariantTag? mind) =>
         Use(biped, tag, mind, biped.Weapon, FindEye(biped, tag), AimRotation(biped), isHeld: true);
@@ -1525,6 +1532,7 @@ public sealed class BipedSystem
         // One with no magazine needs no ammunition, so it is never empty and never reloads.
         bool isEmpty = weaponTag.Magazine > 0 && weapon.Rounds == 0;
         Vector3 barrel = isHeld ? FindBarrel(weaponTag) : new Vector3(0, 0, -weaponTag.Size.Z / 2);
+        var use = new TriggerUse(biped.Object, mind, handle, from, aim, isHeld, barrel);
 
         // It gets less accurate for as long as it keeps firing, and settles between shots that are far apart.
         // The tick it is ready again still counts, because that is when the next shot of a burst comes.
@@ -1542,14 +1550,27 @@ public sealed class BipedSystem
             FinishReload(ref weapon, weaponTag, isActor: mind is not null);
         }
 
-        bool pullsTrigger = weaponTag.IsAutomatic
-            ? (biped.Buttons & PlayerButtons.Fire) != 0
-            : IsPressed(biped, PlayerButtons.Fire);
+        // Which triggers are held, and which were pulled this tick. The second goes by the first's button if it is
+        // slaved to it, as in Halo, and otherwise by its own: the grenade button, for a weapon that takes that over.
+        bool hasSecond = weaponTag.HasSecondaryTrigger;
+        PlayerButtons second = !hasSecond ? PlayerButtons.None
+            : weaponTag.SecondaryTriggerMode == SecondaryTriggerMode.SlavedToPrimary ? PlayerButtons.Fire
+            : PlayerButtons.SecondaryTrigger | (weaponTag.SecondaryTriggerOverridesGrenades ? PlayerButtons.Grenade : PlayerButtons.None);
+        bool holdsSecond = (biped.Buttons & second) != 0;
+        bool pressesSecond = holdsSecond && (biped.LastButtons & second) == 0;
+        bool holdsFirst = (biped.Buttons & PlayerButtons.Fire) != 0;
+        bool pressesFirst = IsPressed(biped, PlayerButtons.Fire);
+        if (holdsSecond && weaponTag.SecondaryTriggerMode == SecondaryTriggerMode.InhibitsPrimary)
+        {
+            (holdsFirst, pressesFirst) = (false, false);
+        }
+
+        bool pullsTrigger = weaponTag.IsAutomatic || weaponTag.ChargingTime > 0 ? holdsFirst : pressesFirst;
         bool wantsReload = IsPressed(biped, PlayerButtons.Reload) || (pullsTrigger && isEmpty);
         if (wantsReload && weapon.Rounds < weaponTag.Magazine && (weapon.SpareRounds > 0 || mind is not null))
         {
             weapon.ReloadDone = _world.Tick + Math.Max(EngineInfo.ToTicks(weaponTag.ReloadTime), 1);
-            MakeEffect(weaponTag.ReloadingEffect);
+            MakeEffect(weaponTag.ReloadingEffect.Slot);
             if (isHeld)
             {
                 _world.Bipeds.PlayOver(biped.Object, AnimationAction.Reload1);
@@ -1559,110 +1580,248 @@ public sealed class BipedSystem
         }
 
         // A click for each pull of the trigger, however long it is held. A battery that is used up is as good as empty.
-        bool isDrained = weaponTag.AgeGeneratedPerRound > 0 && weapon.Age >= 1;
-        if ((isEmpty || isDrained) && IsPressed(biped, PlayerButtons.Fire))
+        bool isDrained = weaponTag.HasBattery && weapon.Age >= 1;
+        if ((isEmpty || isDrained) && pressesFirst)
         {
-            MakeEffect(weaponTag.EmptyEffect);
+            MakeEffect(weaponTag.EmptyEffect.Slot);
         }
 
-        // One that has overheated will not fire until it has cooled far enough.
-        (float heat, bool isOverheated) = FindHeat(weapon, weaponTag);
-        if (!pullsTrigger || isEmpty || isDrained || isOverheated || _world.Tick < weapon.NextShot
-            || weaponTag.Projectile.Slot is not TagSlot projectile)
+        // The first trigger, then the second. Either may blow the weapon up, and then there is nothing left to fire.
+        if (!Pull(use, ref weapon, weaponTag, 0, holdsFirst, pressesFirst) || !hasSecond)
         {
             return;
         }
 
-        if (weaponTag.HeatGeneratedPerRound > 0)
+        Pull(use, ref weapon, weaponTag, 1, holdsSecond, pressesSecond);
+
+        // One of the weapon's effects, where the weapon is.
+        void MakeEffect(TagSlot? effect) => MakeTriggerEffect(use, effect);
+    }
+
+    /// <summary>Who is using a weapon this tick, and from where.</summary>
+    private readonly record struct TriggerUse(
+        DatumHandle Biped, ActorVariantTag? Mind, DatumHandle Weapon, Vector3 From, Quaternion Aim, bool IsHeld, Vector3 Barrel);
+
+    private void MakeTriggerEffect(in TriggerUse use, TagSlot? effect)
+    {
+        if (effect is not null)
+        {
+            _world.Effects.Create(
+                effect, use.From + Vector3.Transform(use.IsHeld ? HandPosition : Vector3.Zero, use.Aim), Vector3.Transform(-Vector3.UnitZ, use.Aim));
+        }
+    }
+
+    /// <summary>
+    /// Works one trigger of a weapon for a tick. One that fires at once fires when it is pulled, or for as
+    /// long as it is held if it is automatic. One that must be charged charges while it is held and fires
+    /// when it is let go. Held too long, it does what its overcharged action says.
+    /// <para>
+    /// What a charged trigger fires is Halo's plasma pistol's way, as others have worked it out: a first
+    /// trigger with a second behind it fires its own shot if it is let go early, and the second trigger's
+    /// shot once it is charged. Any other fires nothing if it is let go early, and its own shot once charged.
+    /// </para>
+    /// </summary>
+    /// <param name="index">0 for the first trigger, 1 for the second.</param>
+    /// <returns>False if the weapon blew up, and is gone.</returns>
+    private bool Pull(in TriggerUse use, ref WeaponData weapon, WeaponTag tag, int index, bool isHeld, bool isPressed)
+    {
+        TriggerSpec trigger = tag.GetTrigger(index);
+        bool canFire = CanFire(weapon, tag, index, trigger);
+        if (!trigger.Charges)
+        {
+            return !((trigger.IsAutomatic ? isHeld : isPressed) && canFire) || Shoot(use, ref weapon, tag, index, trigger, isCharged: false);
+        }
+
+        ref int charge = ref (index == 0 ? ref weapon.Charge : ref weapon.Charge2);
+        ref int chargeTick = ref (index == 0 ? ref weapon.ChargeTick : ref weapon.ChargeTick2);
+        bool firesSecond = index == 0 && tag.HasSecondaryTrigger && tag.SecondaryTriggerMode == SecondaryTriggerMode.Normal;
+
+        // Only what it had a tick ago counts. A weapon put away while it charged starts again from nothing.
+        int had = chargeTick == _world.Tick - 1 ? charge : 0;
+        if (!isHeld)
+        {
+            // Let go. Nothing more comes of one that had already gone off by itself.
+            (charge, chargeTick) = (0, 0);
+            return had >= trigger.ChargingTicks ? ShootCharged(use, ref weapon, tag, index, firesSecond)
+                : !(had > 0 && firesSecond && canFire) || Shoot(use, ref weapon, tag, index, trigger, isCharged: false);
+        }
+
+        if (had < 0 && !trigger.IsAutomatic)
+        {
+            // It went off by itself. It must be let go before it will charge again.
+            (charge, chargeTick) = (had, _world.Tick);
+            return true;
+        }
+
+        if (!canFire)
+        {
+            (charge, chargeTick) = (0, 0);
+            return true;
+        }
+
+        had = Math.Max(had, 0);
+        if (had == 0)
+        {
+            MakeTriggerEffect(use, trigger.ChargingEffect);
+        }
+
+        (charge, chargeTick) = (had + 1, _world.Tick);
+        if (trigger.OverchargedAction == OverchargedAction.None || charge < trigger.ChargingTicks + EngineInfo.ToTicks(trigger.ChargedTime))
+        {
+            return true;
+        }
+
+        // Held charged for as long as it can be. Only a weapon in someone's hands blows up: a vehicle's lets fly.
+        charge = -1;
+        if (trigger.OverchargedAction == OverchargedAction.Explode && use.IsHeld)
+        {
+            BlowUp(use, tag);
+            return false;
+        }
+
+        return ShootCharged(use, ref weapon, tag, index, firesSecond);
+    }
+
+    /// <summary>True if a trigger could fire this tick: it has the rounds, the battery and the time, and the weapon is not too hot.</summary>
+    private bool CanFire(in WeaponData weapon, WeaponTag tag, int index, in TriggerSpec trigger) =>
+        !(tag.Magazine > 0 && weapon.Rounds < trigger.RoundsPerShot) && !(tag.HasBattery && weapon.Age >= 1) && !FindHeat(weapon, tag).IsOverheated
+        && _world.Tick >= (index == 0 ? weapon.NextShot : weapon.NextShot2) && trigger.Projectile is not null;
+
+    /// <summary>Fires what a charged trigger fires: the second trigger's shot, or its own.</summary>
+    /// <returns>False if the weapon blew up, and is gone.</returns>
+    private bool ShootCharged(in TriggerUse use, ref WeaponData weapon, WeaponTag tag, int index, bool firesSecond)
+    {
+        int from = firesSecond ? 1 : index;
+        TriggerSpec trigger = tag.GetTrigger(from);
+        return !(firesSecond ? CanFire(weapon, tag, 1, trigger) : trigger.Projectile is not null) || Shoot(use, ref weapon, tag, from, trigger, isCharged: true);
+    }
+
+    /// <summary>How far a weapon's trigger is towards being charged, from 0 to 1, or null if it is not charging.</summary>
+    /// <param name="index">0 for the first trigger, 1 for the second.</param>
+    public float? FindCharge(in WeaponData weapon, WeaponTag tag, int index)
+    {
+        if (index == 1 && !tag.HasSecondaryTrigger)
+        {
+            return null;
+        }
+
+        TriggerSpec trigger = tag.GetTrigger(index);
+        (int charge, int tick) = index == 0 ? (weapon.Charge, weapon.ChargeTick) : (weapon.Charge2, weapon.ChargeTick2);
+        return trigger.Charges && charge > 0 && tick >= _world.Tick - 1 ? Math.Min(charge / (float)trigger.ChargingTicks, 1) : null;
+    }
+
+    /// <summary>Fires one shot from a trigger that is ready to.</summary>
+    /// <returns>False if the weapon blew up, and is gone.</returns>
+    /// <param name="isCharged">True for the shot a full charge lets go.</param>
+    private bool Shoot(in TriggerUse use, ref WeaponData weapon, WeaponTag weaponTag, int index, in TriggerSpec trigger, bool isCharged)
+    {
+        ActorVariantTag? mind = use.Mind;
+        (float heat, _) = FindHeat(weapon, weaponTag);
+        if (trigger.HeatGeneratedPerRound > 0)
         {
             // An actor's weapon stops just short of overheating, as in Halo, so it never has to wait for it.
-            heat += weaponTag.HeatGeneratedPerRound;
+            heat += trigger.HeatGeneratedPerRound;
             bool overheats = mind is null && heat >= weaponTag.OverheatedThreshold;
             heat = Math.Min(heat, overheats ? 1 : Math.Max(weaponTag.OverheatedThreshold - 0.001f, 0));
             (weapon.Heat, weapon.HeatTick, weapon.IsOverheated) = (heat, _world.Tick, overheats ? 1 : 0);
             if (overheats)
             {
-                MakeEffect(weaponTag.OverheatedEffect);
+                MakeTriggerEffect(use, weaponTag.OverheatedEffect.Slot);
             }
         }
 
         // The battery wears with each shot, and a worn one fires more slowly. An actor's never wears, as its ammunition never runs out.
-        weapon.Rounds -= weaponTag.Magazine > 0 ? 1 : 0;
-        weapon.Age = mind is null ? Math.Min(weapon.Age + weaponTag.AgeGeneratedPerRound, 1) : weapon.Age;
-        weapon.NextShot = _world.Tick
-            + Math.Max(EngineInfo.ToTicks(1 / weaponTag.ShotsPerSecond * (1 + weaponTag.AgeRateOfFirePenalty * weapon.Age)), 1);
+        weapon.Rounds -= weaponTag.Magazine > 0 ? trigger.RoundsPerShot : 0;
+        weapon.Age = mind is null ? Math.Min(weapon.Age + trigger.AgeGeneratedPerRound, 1) : weapon.Age;
+        float slowed = 1 + weaponTag.AgeRateOfFirePenalty * weapon.Age;
+        int wait = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / weaponTag.ShotsPerSecond * slowed), 1);
+        if (index == 0)
+        {
+            weapon.NextShot = wait;
+        }
+        else
+        {
+            // A shot from the second trigger makes the first wait its usual time too.
+            weapon.NextShot = Math.Max(weapon.NextShot, wait);
+            weapon.NextShot2 = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / trigger.ShotsPerSecond * slowed), 1);
+        }
+
         if (weaponTag.AgeMisfireChance > 0 && weapon.Age > weaponTag.AgeMisfireStart)
         {
             // A misfire has cost its heat and battery already, and nothing comes out.
             float worn = (weapon.Age - weaponTag.AgeMisfireStart) / Math.Max(1 - weaponTag.AgeMisfireStart, 0.0001f);
             if (_world.State.Random.NextUnit() < weaponTag.AgeMisfireChance * worn)
             {
-                MakeEffect(weaponTag.EmptyEffect);
-                return;
+                MakeTriggerEffect(use, weaponTag.EmptyEffect.Slot);
+                return true;
             }
         }
 
         // Firing shows up someone who is camouflaged, though never quite all the way.
-        ref BipedData shooter = ref Pool.Get(_world.Objects.Get(biped.Object).Details);
+        ref BipedData shooter = ref Pool.Get(_world.Objects.Get(use.Biped).Details);
         shooter.Camo = Math.Max(shooter.Camo - weaponTag.ActiveCamoDing, Math.Min(shooter.Camo, LeastCamouflageAfterAShot));
 
         // A player with a controller is helped towards whoever they are aiming at.
-        Vector3 eye = from;
-        aim = isHeld && mind is null ? _world.Player.BendShot(biped.Object, weaponTag, eye, aim) : aim;
-        TagBounds error = weaponTag.ErrorAngle;
+        Vector3 eye = use.From;
+        Quaternion aim = use.IsHeld && mind is null ? _world.Player.BendShot(use.Biped, weaponTag, eye, use.Aim) : use.Aim;
+        TagBounds error = trigger.ErrorAngle;
         float spread = mind?.ProjectileError > 0
-            ? _world.Actors.Get(biped.Object).Attack.Error
+            ? _world.Actors.Get(use.Biped).Attack.Error
             : Math.Max(error.Min + (error.Max - error.Min) * weapon.Error, weaponTag.MinimumError);
         float scale = mind?.WeaponDamageModifier > 0 ? mind.WeaponDamageModifier : 1;
+        if (mind is not null && (index == 1 || isCharged))
+        {
+            // An actor's charged shots and second trigger are its special fire, with a scale and an error of their own, as in Halo.
+            scale *= mind.SpecialDamageModifier > 0 ? mind.SpecialDamageModifier : 1;
+            spread += mind.SpecialProjectileError;
+        }
 
         // A shot that homes follows whoever it was fired at: an actor's target while it can see them, or whoever
         // the player's aim was on.
         DatumHandle target = mind is not null
-            ? _world.Actors.FindHomingTarget(biped.Object, eye, Vector3.Transform(-Vector3.UnitZ, aim))
-            : _world.Player.FindHomingTarget(biped.Object);
-        for (int i = 0; i < weaponTag.ProjectilesPerShot; i++)
+            ? _world.Actors.FindHomingTarget(use.Biped, eye, Vector3.Transform(-Vector3.UnitZ, aim))
+            : _world.Player.FindHomingTarget(use.Biped);
+        for (int i = 0; i < trigger.ProjectilesPerShot; i++)
         {
-            _world.Projectiles.Fire(projectile, biped.Object, eye, Vector3.Transform(Scatter(spread), aim), damageScale: scale, target: target);
+            _world.Projectiles.Fire(trigger.Projectile!, use.Biped, eye, Vector3.Transform(Scatter(spread), aim), damageScale: scale, target: target);
         }
 
-        if (biped.Object == _world.State.Player.Biped)
+        if (use.Biped == _world.State.Player.Biped)
         {
             _world.Hud.NoteFiring(weaponTag);
         }
 
-        _world.Actors.MakeNoise(weaponTag.FiringNoise, eye, biped.Object, isAtSource: true);
-        if (isHeld)
+        _world.Actors.MakeNoise(trigger.FiringNoise, eye, use.Biped, isAtSource: true);
+        if (use.IsHeld)
         {
-            _world.Bipeds.PlayOver(biped.Object, AnimationAction.Fire1);
+            _world.Bipeds.PlayOver(use.Biped, AnimationAction.Fire1);
         }
 
-        _world.Effects.Create(weaponTag.FiringEffect.Slot, eye + Vector3.Transform(barrel, aim), Vector3.Transform(-Vector3.UnitZ, aim));
+        _world.Effects.Create(trigger.FiringEffect, eye + Vector3.Transform(use.Barrel, aim), Vector3.Transform(-Vector3.UnitZ, aim));
 
         // Too hot, a weapon in someone's hands may blow up, as in Halo. An actor's never gets that hot.
-        if (isHeld && weaponTag.HeatDetonationThreshold > 0 && heat >= weaponTag.HeatDetonationThreshold
+        if (use.IsHeld && weaponTag.HeatDetonationThreshold > 0 && heat >= weaponTag.HeatDetonationThreshold
             && _world.State.Random.NextUnit() < weaponTag.HeatDetonationFraction)
         {
-            Vector3 where = from + Vector3.Transform(HandPosition, aim);
-            ref BipedData holder = ref Pool.Get(_world.Objects.Get(biped.Object).Details);
-            (holder.Weapon, holder.SpareWeapon) = holder.Weapon == handle ? (holder.SpareWeapon, DatumHandle.None) : (holder.Weapon, holder.SpareWeapon);
-            _world.Objects.Destroy(handle);
-            _world.Effects.Create(weaponTag.DetonationEffect.Slot, where, Vector3.UnitY);
-            if (weaponTag.DetonationDamageEffect.Tag is DamageEffectTag blast)
-            {
-                // Nobody is spared, least of all whoever was holding it.
-                Damage.Explode(_world, blast, where, 1, DatumHandle.None, Team.None);
-            }
-
-            return;
+            BlowUp(use, weaponTag);
+            return false;
         }
 
-        // One of the weapon's effects, where the weapon is.
-        void MakeEffect(TagReference<EffectTag> effect)
+        return true;
+    }
+
+    /// <summary>Blows a weapon up in its holder's hands. It is gone, and they hold their other one if they have one.</summary>
+    private void BlowUp(in TriggerUse use, WeaponTag weaponTag)
+    {
+        Vector3 where = use.From + Vector3.Transform(HandPosition, use.Aim);
+        ref BipedData holder = ref Pool.Get(_world.Objects.Get(use.Biped).Details);
+        (holder.Weapon, holder.SpareWeapon) = holder.Weapon == use.Weapon ? (holder.SpareWeapon, DatumHandle.None) : (holder.Weapon, holder.SpareWeapon);
+        _world.Objects.Destroy(use.Weapon);
+        _world.Effects.Create(weaponTag.DetonationEffect.Slot, where, Vector3.UnitY);
+        if (weaponTag.DetonationDamageEffect.Tag is DamageEffectTag blast)
         {
-            if (effect.Slot is TagSlot slot)
-            {
-                _world.Effects.Create(slot, from + Vector3.Transform(isHeld ? HandPosition : Vector3.Zero, aim), Vector3.Transform(-Vector3.UnitZ, aim));
-            }
+            // Nobody is spared, least of all whoever was holding it.
+            Damage.Explode(_world, blast, where, 1, DatumHandle.None, Team.None);
         }
     }
 
@@ -1999,7 +2158,7 @@ public sealed class BipedSystem
 
     /// <summary>How hot a weapon is right now, from 0 to 1, and whether it is overheated and so will not fire.</summary>
     public (float Heat, bool IsOverheated) FindHeat(in WeaponData weapon, WeaponTag tag) =>
-        tag.HeatGeneratedPerRound <= 0
+        !tag.HeatsUp
             ? (0, false)
             : tag.FindHeat(weapon.Heat, weapon.IsOverheated != 0, (_world.Tick - weapon.HeatTick) * EngineInfo.SecondsPerTick, weapon.Age);
 

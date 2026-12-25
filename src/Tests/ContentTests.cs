@@ -1,3 +1,4 @@
+using System.Numerics;
 using Engine.Core.Objects;
 using Engine.Core.Simulation;
 using Engine.Core.Tags;
@@ -30,6 +31,93 @@ public sealed class ContentTests
         }
 
         return (seekers, armed);
+    }
+
+    [Fact]
+    public void TheCoilPistol_ChargesOnItsOneButton_AndTheSkirmisherHoldsItLongEnough()
+    {
+        // Set up as Halo's plasma pistol is: the first trigger charges, and charged it fires the second trigger's shot.
+        var pistol = (WeaponTag)Library.Load("objects/weapons/coil/coil_pistol.weapon")!.Tag;
+        Assert.False(pistol.IsAutomatic);
+        Assert.True(pistol.ChargingTime > 0);
+        Assert.Equal(OverchargedAction.None, pistol.OverchargedAction);
+        Assert.Equal(SecondaryTriggerMode.Normal, pistol.SecondaryTriggerMode);
+        Assert.False(pistol.SecondaryTriggerOverridesGrenades);
+        WeaponTrigger charged = Assert.Single(pistol.SecondaryTrigger);
+        Assert.NotNull(charged.Projectile.Tag);
+        Assert.NotSame(pistol.Projectile.Tag, charged.Projectile.Tag);
+
+        // A charged shot leaves it too hot to fire, as a charged shot should.
+        Assert.True(charged.HeatGeneratedPerRound >= pistol.OverheatedThreshold);
+
+        // The enemy that carries it holds the trigger for a whole burst, so its shortest burst must outlast the charge.
+        var skirmisher = (ActorVariantTag)Library.Load("objects/characters/trooper/skirmisher.actor_variant")!.Tag;
+        Assert.Equal("objects/weapons/coil/coil_pistol.weapon", skirmisher.Weapon.Slot!.Path);
+        Assert.Equal(SpecialFireMode.Overcharge, skirmisher.SpecialFireMode);
+        Assert.True(skirmisher.SpecialFireChance > 0);
+        Assert.True(skirmisher.BurstDuration.Min > pistol.ChargingTime);
+    }
+
+    [Fact]
+    public void TheGrenadier_FiresItsLauncherWithTheGrenadeButton()
+    {
+        var rifle = (WeaponTag)Library.Load("objects/weapons/rifle/grenadier.weapon")!.Tag;
+        Assert.True(rifle.SecondaryTriggerOverridesGrenades);
+        Assert.Equal(SecondaryTriggerMode.Normal, rifle.SecondaryTriggerMode);
+        WeaponTrigger launcher = Assert.Single(rifle.SecondaryTrigger);
+        Assert.NotNull(launcher.Projectile.Tag!.DetonationDamage.Tag);
+        Assert.InRange(launcher.RoundsPerShot, 2, rifle.Magazine);
+    }
+
+    [Theory]
+    [InlineData("levels/room/room.scenario")]
+    [InlineData("levels/yard.scenario")]
+    public void BothNewWeapons_LieNearWhereThePlayerStarts(string level)
+    {
+        using World world = Start(level);
+        world.Update();
+        Vector3 player = world.Objects.Get(world.State.Player.Biped).Position;
+        var near = new List<string>();
+        foreach (DatumHandle handle in world.Objects)
+        {
+            ObjectData data = world.Objects.Get(handle);
+            if (data.Type == ObjectType.Weapon && world.State.Weapons.Get(data.Details).Owner.IsNone && Vector3.Distance(data.Position, player) < 4)
+            {
+                near.Add(world.Level.Definitions[data.Definition].Path);
+            }
+        }
+
+        Assert.Contains("objects/weapons/coil/coil_pistol.weapon", near);
+        Assert.Contains("objects/weapons/rifle/grenadier.weapon", near);
+    }
+
+    [Fact]
+    public void TheSkirmisherInTheRoom_FiresChargedShots()
+    {
+        // It comes to the door with the second wave. A charge is lost if it has to dive from a grenade or is shot dead
+        // while it holds the trigger, so one game may see none. Of five games, each half a minute, some must.
+        Level room = Level.Load(Library.Load("levels/room/room.scenario")!);
+        int games = 0;
+        for (ulong seed = 0; seed < 5; seed++)
+        {
+            using var world = new World(room, new ScriptLog(), seed);
+            world.Update();
+            Assert.Null(world.Evaluate("(ai_place backup)").Error);
+            bool charged = false;
+            for (int i = 0; i < 1800 && !charged; i++)
+            {
+                world.Update();
+                foreach (DatumHandle handle in world.Objects)
+                {
+                    ObjectData data = world.Objects.Get(handle);
+                    charged |= data.Type == ObjectType.Projectile && world.Level.Definitions[data.Definition].Path == "objects/weapons/coil/coil_charge.projectile";
+                }
+            }
+
+            games += charged ? 1 : 0;
+        }
+
+        Assert.True(games > 0, "Nobody fired a charged bolt in any of five games.");
     }
 
     [Fact]

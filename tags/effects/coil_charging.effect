@@ -1,0 +1,19 @@
+{
+  "tag": "effect",
+  "version": 1,
+  "flags": [],
+  "bursts": [
+    {
+      "count": 6,
+      "color": [0.5, 0.9, 1],
+      "end_color": [0.2, 0.5, 1],
+      "size": 0.03,
+      "end_size": 0.08,
+      "speed": 0.6,
+      "spread": 180,
+      "gravity": 0,
+      "lifetime": 0.5
+    }
+  ],
+  "sound": "sound/weapons/ready.sound"
+}

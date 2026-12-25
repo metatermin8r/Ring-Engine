@@ -62,6 +62,7 @@ internal sealed class Combat
                 NewTargetEnd = _world.Tick + EngineInfo.ToTicks(variant.NewTargetFiringPatternTime),
                 NextBurst = _world.Tick + Scale(_actors.Pick(variant.FirstBurstDelayTime), hardness.NewTargetDelay),
                 NextGrenadeCheck = attack.NextGrenadeCheck,
+                NextSpecial = attack.NextSpecial,
                 Danger = attack.Danger,
                 IsRunning = attack.IsRunning,
             };
@@ -91,7 +92,11 @@ internal sealed class Combat
             && ((tag.Flags & ActorFlags.AvoidFriendsLineOfFire) == 0 || !IsFriendInTheWay(biped, eye, aim));
         if (isInBurst)
         {
-            if (canShoot)
+            if (canShoot && attack.IsSpecial != 0)
+            {
+                PullSpecial(ref attack, ref biped, weaponTag, variant);
+            }
+            else if (canShoot)
             {
                 PullTrigger(ref attack, ref biped, weaponTag, variant.RateOfFire * pattern.Rate * hardness.RateOfFire);
             }
@@ -107,6 +112,7 @@ internal sealed class Combat
         else if (canShoot && _world.Tick >= attack.NextBurst && IsFacing(biped, eye, _world.At(prop.Position)))
         {
             StartBurst(ref attack, variant, pattern, _world.At(prop.Position), hardness);
+            ChooseSpecial(ref attack, weaponTag, variant, isMoving, isBlind);
             attack.BlindBursts -= isBlind ? 1 : 0;
         }
     }
@@ -190,10 +196,13 @@ internal sealed class Combat
         }
     }
 
-    /// <summary>Holds the trigger down, or taps it if that is how this weapon or this actor fires.</summary>
+    /// <summary>
+    /// Holds the trigger down, or taps it if that is how this weapon or this actor fires. One that holds a
+    /// trigger that must be charged lets go when its burst ends, as in Halo, and it fires then.
+    /// </summary>
     private void PullTrigger(ref AttackData attack, ref BipedData biped, WeaponTag weapon, float rate)
     {
-        if (rate <= 0 && weapon.IsAutomatic)
+        if (rate <= 0 && (weapon.IsAutomatic || weapon.ChargingTime > 0))
         {
             biped.Buttons |= PlayerButtons.Fire;
         }
@@ -202,6 +211,64 @@ internal sealed class Combat
             // It has to let go between one tap and the next.
             biped.Buttons |= PlayerButtons.Fire;
             attack.NextTap = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / (rate > 0 ? rate : weapon.ShotsPerSecond)), 2);
+        }
+    }
+
+    /// <summary>
+    /// Decides whether the burst that has just started is the actor's special fire, as in Halo: a charged
+    /// shot or its weapon's second trigger, in the situation its rank names, as often as its rank says.
+    /// </summary>
+    private void ChooseSpecial(ref AttackData attack, WeaponTag weapon, ActorVariantTag variant, bool isMoving, bool isBlind)
+    {
+        attack.IsSpecial = 0;
+        bool isTime = variant.SpecialFireSituation switch
+        {
+            SpecialFireSituation.EnemyVisible => !isBlind,
+            SpecialFireSituation.EnemyOutOfSight => isBlind,
+            SpecialFireSituation.Strafing => isMoving,
+            _ => false,
+        };
+        bool can = variant.SpecialFireMode switch
+        {
+            SpecialFireMode.Overcharge => weapon.ChargingTime > 0
+                || (weapon.HasSecondaryTrigger && weapon.SecondaryTriggerMode == SecondaryTriggerMode.SlavedToPrimary && weapon.SecondaryTrigger[0].ChargingTime > 0),
+            SpecialFireMode.SecondaryTrigger => weapon.HasSecondaryTrigger && weapon.SecondaryTriggerMode != SecondaryTriggerMode.SlavedToPrimary,
+            _ => false,
+        };
+        if (!isTime || !can || variant.SpecialFireChance <= 0 || _world.Tick < attack.NextSpecial
+            || _world.State.Random.NextUnit() >= variant.SpecialFireChance)
+        {
+            return;
+        }
+
+        attack.IsSpecial = 1;
+        attack.NextSpecial = attack.BurstEnd + EngineInfo.ToTicks(variant.SpecialFireDelay);
+    }
+
+    /// <summary>
+    /// Fires a burst the special way. To overcharge, it holds the first trigger for the whole burst and lets
+    /// go when the burst ends, as Halo's actors do, so a burst shorter than the weapon takes to charge fires
+    /// nothing charged. Otherwise it works the second trigger: held if that charges or is automatic, and
+    /// tapped as fast as it fires if not.
+    /// </summary>
+    private void PullSpecial(ref AttackData attack, ref BipedData biped, WeaponTag weapon, ActorVariantTag variant)
+    {
+        if (variant.SpecialFireMode == SpecialFireMode.Overcharge)
+        {
+            biped.Buttons |= PlayerButtons.Fire;
+            return;
+        }
+
+        WeaponTrigger second = weapon.SecondaryTrigger[0];
+        if (second.IsAutomatic || second.ChargingTime > 0)
+        {
+            biped.Buttons |= PlayerButtons.SecondaryTrigger;
+        }
+        else if (_world.Tick >= attack.NextTap)
+        {
+            // It has to let go between one tap and the next.
+            biped.Buttons |= PlayerButtons.SecondaryTrigger;
+            attack.NextTap = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / second.ShotsPerSecond), 2);
         }
     }
 
@@ -355,7 +422,7 @@ internal sealed class Combat
     {
         ref AttackData attack = ref actor.Attack;
         if (variant.GrenadeStimulus == GrenadeStimulus.Never || biped.Grenades <= 0 || _world.State.AreGrenadesOff != 0
-            || (variant.GrenadeType.Tag ?? body.Grenade.Tag) is not ProjectileTag grenade)
+            || (variant.GrenadeType.Tag ?? body.Grenade.Tag) is not ProjectileTag grenade || _world.Bipeds.GrenadeButtonFires(biped))
         {
             return false;
         }

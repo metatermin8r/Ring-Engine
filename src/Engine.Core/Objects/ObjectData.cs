@@ -291,6 +291,19 @@ public struct WeaponData
 
     public int NextShot;
 
+    /// <summary>When its second trigger may fire again.</summary>
+    public int NextShot2;
+
+    /// <summary>
+    /// For each trigger that has to be charged: how many ticks it has been held, and the last tick that
+    /// grew on. Held on a later tick than the one after, it starts again from nothing. -1 ticks means it
+    /// has gone off by itself and waits to be let go.
+    /// </summary>
+    public int Charge;
+    public int ChargeTick;
+    public int Charge2;
+    public int ChargeTick2;
+
     /// <summary>When it will finish reloading, or 0 if it is not.</summary>
     public int ReloadDone;
 

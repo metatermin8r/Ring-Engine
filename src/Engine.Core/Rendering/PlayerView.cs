@@ -689,7 +689,7 @@ public sealed class PlayerView(WorldClock clock)
         }
 
         // A weapon with a battery shows how much of it is left, and says so when it is gone.
-        if (world.Bipeds.GetWeaponInUse(Biped) is var (worn, wornTag, _) && wornTag.AgeGeneratedPerRound > 0)
+        if (world.Bipeds.GetWeaponInUse(Biped) is var (worn, wornTag, _) && wornTag.HasBattery)
         {
             Write(lines, string.Create(CultureInfo.InvariantCulture, $"{(1 - worn.Age) * 100:0}%"), corner, 1, worn.Age >= 0.9f ? Alert : White);
             if (worn.Age >= 1)
@@ -699,7 +699,7 @@ public sealed class PlayerView(WorldClock clock)
         }
 
         // A weapon that heats up shows how hot it is, and says so while it is too hot to fire.
-        if (world.Bipeds.GetWeaponInUse(Biped) is var (hot, hotTag, _) && hotTag.HeatGeneratedPerRound > 0)
+        if (world.Bipeds.GetWeaponInUse(Biped) is var (hot, hotTag, _) && hotTag.HeatsUp)
         {
             (float heat, bool isOverheated) = world.Bipeds.FindHeat(hot, hotTag);
             var meter = new Vector2(Ui.Size(110), Ui.Size(6));
@@ -708,6 +708,18 @@ public sealed class PlayerView(WorldClock clock)
             if (isOverheated)
             {
                 Write(lines, "Overheated", middle + Ui.Size(0, 44), 0, Fade(Alert, 0.4f + 0.6f * FindFlash(seconds % SecondsOfPulse)));
+            }
+        }
+
+        // A trigger that is charging shows how far it has got, and says when it is ready to let go.
+        if (world.Bipeds.GetWeaponInUse(Biped) is var (held, heldTag, _)
+            && (world.Bipeds.FindCharge(held, heldTag, 0) ?? world.Bipeds.FindCharge(held, heldTag, 1)) is float charge)
+        {
+            var meter = new Vector2(Ui.Size(110), Ui.Size(6));
+            DrawBar(corner - new Vector2(meter.X, Ui.Size(56)), meter, charge, charge >= 1 ? 0xFF60FF90 : White);
+            if (charge >= 1)
+            {
+                Write(lines, "Charged", middle + Ui.Size(0, 44), 0, Fade(0xFF60FF90, 0.4f + 0.6f * FindFlash(seconds % SecondsOfPulse)));
             }
         }
 
