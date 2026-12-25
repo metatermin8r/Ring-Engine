@@ -476,6 +476,9 @@ public sealed class ProjectileTag : Tag, IAppearance
     [TagField("How much gravity pulls on it. 0 flies straight, 1 falls normally.", Min = 0, Max = 10)]
     public float Gravity { get; private set; }
 
+    [TagField("How fast it can turn towards whoever it was fired at, as Halo's needles do. A player's shot follows whoever their aim was on when it was fired, and an actor's follows its target. 0 for a shot that never turns. The name is Halo's.", Unit = "°/s", Min = 0, Max = 3_600)]
+    public float GuidedAngularVelocity { get; private set; }
+
     [TagField("What makes it go off.")]
     public ProjectileFuse Fuse { get; private set; }
 

@@ -499,7 +499,15 @@ public sealed class SandboxTests : IDisposable
 
             if (round % 4 == 0)
             {
-                level.GeneratePathfinding();
+                try
+                {
+                    level.GeneratePathfinding();
+                }
+                catch (Engine.Core.Importing.ImportException)
+                {
+                    // Scenery a kilometer wide makes a level too big to find paths in. Being told so is not a crash,
+                    // and the level then runs without paths, as the other rounds do.
+                }
             }
 
             World world = level.Start();

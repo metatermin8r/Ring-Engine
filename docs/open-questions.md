@@ -1449,6 +1449,40 @@ constitution if it needs it, then delete the entry here.
   - *Every level's checksum may have changed,* since a level now also lists the
     effects its footsteps name, and troopers make different effects on metal.
 
+- **Review of homing shots.** Made without the developer, on 2026-12-25. Nobody has
+  seen one fly.
+  - *One field, Halo: Combat Evolved's `guided_angular_velocity`,* on the projectile.
+    Halo 2's lower and upper rates and Halo 3's rate at rest are left out.
+  - *A player's shot follows whoever their aim was on when it was fired,* as a
+    community specification of Halo says, unchecked against the game. That is the aim
+    target while it is inside the weapon's autoaim angle and range at any strength,
+    not only when the crosshair is red. A weapon with no autoaim angle gives its
+    shots nobody to follow.
+  - *It is the same for a mouse and a controller,* as was decided with aim assist.
+  - *An actor's shot follows the actor's target.* Halo's rule for this is not
+    described in what we have read, so it is ours.
+  - *It never turns further than it needs to.* The same specification says Halo always
+    turns the whole amount and so wobbles past its target. That is left out, as the
+    two quirks of Halo's damage were.
+  - *It aims at the middle of its target.* Halo adds a wander that shrinks as it
+    closes, which is left out.
+  - *A dead target is still followed, and one that is gone is forgotten,* as in Halo.
+    A body lasts a long time here, so a shot may curve into one.
+  - *The difficulty row `guidance_vs_player` is Halo's.* It scales any homing shot
+    that is after a player, whoever fired it. Our values are 0.4, 0.6, 0.8 and 1.
+  - *Halo's weapon flag `tracks_fired_projectile` is not built.* What it does is not
+    described in what we have read.
+  - *The seeker is new content to try this on:* a copy of the coil gun whose bolt is
+    slow, at 28 m a second, and turns 110 degrees a second. It lies beside the coil
+    gun in the yard. Nobody is given one, so no enemy fires homing shots yet.
+  - *Actors do not allow for it.* They lead a homing shot as they would any other,
+    and nobody runs from one.
+  - *The state block grew a little:* a projectile keeps who it follows. Its version is
+    49, every level's checksum changed, and the recorded replay was recorded again.
+  - *A test that fills tags with extreme values now accepts being told a level is too
+    big for pathfinding.* The new field moved its dice, and scenery a kilometer wide
+    is a refusal, not a crash.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

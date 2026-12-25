@@ -312,6 +312,9 @@ public struct ProjectileData
 
     /// <summary>The side of whoever fired it. None if nobody did.</summary>
     public Team Team;
+
+    /// <summary>Who it turns towards as it flies, if its tag lets it turn at all. None for a shot that flies straight.</summary>
+    public DatumHandle Target;
 }
 
 /// <summary>The rest of an effect. Where each particle is follows from these, so particles are never stored.</summary>

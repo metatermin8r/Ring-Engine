@@ -8,6 +8,7 @@
   "radius": 0,
   "speed": 90,
   "gravity": 0,
+  "guided_angular_velocity": 0,
   "fuse": "impact",
   "lifetime": 2,
   "bounciness": 0.4,

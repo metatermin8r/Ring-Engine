@@ -20,7 +20,9 @@ public sealed class ProjectileSystem
     /// <param name="direction">Must have a length of 1.</param>
     /// <param name="speed">How fast, or 0 for what its tag says.</param>
     /// <param name="damageScale">How many times as much it hurts.</param>
-    internal void Fire(TagSlot what, DatumHandle owner, Vector3 from, Vector3 direction, float speed = 0, float damageScale = 1)
+    /// <param name="target">Who it was fired at, for a shot that homes. A shot whose tag cannot turn takes no notice.</param>
+    internal void Fire(
+        TagSlot what, DatumHandle owner, Vector3 from, Vector3 direction, float speed = 0, float damageScale = 1, DatumHandle target = default)
     {
         DatumHandle handle = _world.Objects.Create(_world.Level.FindDefinition(what), from, Pointing(direction));
         if (!handle.IsNone)
@@ -32,7 +34,64 @@ public sealed class ProjectileSystem
             // Who fired it may be gone by the time it lands, so what matters about them is kept with it.
             projectile.DamageScale = damageScale * _world.Bipeds.FindDamageScale(owner);
             projectile.Team = _world.Bipeds.FindTeam(owner);
+            projectile.Target = ((ProjectileTag)what.Tag).GuidedAngularVelocity > 0 ? target : DatumHandle.None;
         }
+    }
+
+    /// <summary>
+    /// Turns a homing shot towards its target, as Halo: Combat Evolved's needles turn:
+    /// by no more than its tag's rate each tick, and only while the target is ahead of
+    /// it. One that has gone past is not chased. A target is followed for as long as it
+    /// is there at all, dead or alive, as in Halo. Against a player the rate is scaled
+    /// by the difficulty's guidance row.
+    /// </summary>
+    private void Steer(ref ProjectileData projectile, ProjectileTag tag)
+    {
+        if (projectile.Target.IsNone || tag.GuidedAngularVelocity <= 0)
+        {
+            return;
+        }
+
+        if (!_world.Objects.Exists(projectile.Target))
+        {
+            projectile.Target = DatumHandle.None;
+            return;
+        }
+
+        Vector3 to = _world.Objects.Get(projectile.Target).Position - _world.Objects.Get(projectile.Object).Position;
+        float speed = projectile.Velocity.Length();
+        if (speed < 0.001f || to.LengthSquared() < 1e-6f)
+        {
+            return;
+        }
+
+        Vector3 heading = projectile.Velocity / speed;
+        Vector3 wanted = Vector3.Normalize(to);
+        float along = Vector3.Dot(heading, wanted);
+        if (along <= 0)
+        {
+            return;
+        }
+
+        float most = tag.GuidedAngularVelocity * (MathF.PI / 180) * EngineInfo.SecondsPerTick;
+        if (projectile.Target == _world.State.Player.Biped)
+        {
+            most *= _world.Level.Globals.FindGuidanceVsPlayer(_world.Difficulty);
+        }
+
+        // Halo always turns the whole amount, and so wobbles past. Here a shot that can face its target does.
+        Vector3 across = wanted - heading * along;
+        float angle = MathF.Acos(Math.Clamp(along, -1, 1));
+        if (angle <= most || across.LengthSquared() < 1e-12f)
+        {
+            heading = wanted;
+        }
+        else
+        {
+            heading = Vector3.Normalize(heading * MathF.Cos(most) + Vector3.Normalize(across) * MathF.Sin(most));
+        }
+
+        projectile.Velocity = heading * speed;
     }
 
     internal void Update()
@@ -59,6 +118,7 @@ public sealed class ProjectileSystem
     private void Fly(ref ProjectileData projectile, ProjectileTag tag)
     {
         DatumHandle handle = projectile.Object;
+        Steer(ref projectile, tag);
         projectile.Velocity.Y -= tag.Gravity * _world.Level.Physics.Gravity * EngineInfo.SecondsPerTick;
         Vector3 position = _world.Objects.Get(handle).Position;
         Vector3 start = position;

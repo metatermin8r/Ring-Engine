@@ -670,6 +670,9 @@
   "weapon_palette": [
     {
       "weapon": "objects/weapons/coil/coil.weapon"
+    },
+    {
+      "weapon": "objects/weapons/coil/seeker.weapon"
     }
   ],
   "weapons": [
@@ -677,6 +680,13 @@
       "name": "coil",
       "palette": 0,
       "position": [-6.5, 0.4, 22.5],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
+    {
+      "name": "seeker",
+      "palette": 1,
+      "position": [-5.5, 0.4, 22.5],
       "rotation": [0, 0, 0],
       "not_placed": []
     }

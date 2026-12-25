@@ -8,6 +8,7 @@
   "radius": 0.08,
   "speed": 15,
   "gravity": 1,
+  "guided_angular_velocity": 0,
   "fuse": "timer",
   "lifetime": 2.2,
   "bounciness": 0.45,

@@ -111,6 +111,19 @@ is a slow projectile with `detonation_damage` and an explosion.
   `heat_detonation_threshold`, each shot has `heat_detonation_fraction` of a chance to,
   doing `detonation_damage_effect` to everything near. An actor's weapon never gets
   that hot. The coil gun near the yard's start has heat, a battery and this.
+- **A shot can home**, as Halo's needles do. A projectile's `guided_angular_velocity`
+  is how fast it can turn, in degrees a second, and 0 means it never turns.
+  - A player's shot follows whoever their aim was on when it was fired: an enemy
+    inside the weapon's `autoaim_angle` and `autoaim_range`. This is the same with a
+    mouse or a controller. Aimed at nobody, it flies straight.
+  - An actor's shot follows the actor's target.
+  - Each tick it turns toward its target's middle by no more than its rate. A target
+    it has gone past is not chased. A target that dies is still followed, until its
+    body is gone.
+  - A slow shot that turns fast curves a long way. A fast one hardly bends.
+  - Against a player, the rate is multiplied by the difficulty's `guidance_vs_player`.
+
+  The seeker, a purple box beside the coil gun in the yard, fires slow bolts that home.
 - **A hit can stun**, as in Halo. A damage effect's `stun` is added by each hit, up to
   its `maximum_stun`, and each hit adds `stun_time`, up to `maximum_stun_time` in
   `globals`. Someone stunned runs, jumps and, if an actor, turns slower, by the three
@@ -463,6 +476,7 @@ itself, as in Halo.
 | `friend_damage` and the same three | The same for actors on the player's side |
 | `rate_of_fire` | How often an enemy taps the trigger |
 | `projectile_error` | How far its shots stray |
+| `guidance_vs_player` | How fast a shot that [homes](#rules-worth-knowing) can turn when it is a player it is after. This one applies to any such shot, whoever fired it |
 | `burst_error` | How far to one side of its target each burst starts. Halo names the row and does not say what it scales, so this is our reading |
 | `new_target_delay` | How long it waits before its first burst at someone new |
 | `burst_separation` | How long it waits between bursts |

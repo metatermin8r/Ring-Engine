@@ -160,10 +160,10 @@ with an AI pilot stays possible later, so nothing built for it should rule that 
 in the state block, sixteen rows, squad counts and a way to choose it are in. What is
 left:
 
-- Halo's rows with nothing here to act on yet: overcharge chance, special fire delay
-  and guidance against the player. There are no charged shots, second fire modes or
-  homing shots for them to scale. Burst error, the three upgrade mixes and the two melee
-  delays are **built**.
+- Halo's rows with nothing here to act on yet: overcharge chance and special fire
+  delay. There are no charged shots or second fire modes for them to scale. Guidance
+  against the player, burst error, the three upgrade mixes and the two melee delays
+  are **built**.
 - Tuning. The numbers in the game's `globals` are a first guess. Tune at hard first, as
   Bungie did at Heroic.
 
@@ -189,7 +189,7 @@ immunity flag and soft and hard landings are in. What is left:
   target chosen when they are fired, and the view is slowed and pulled near a target.
 - The input record says which device made it, so a replay helps the same way.
 - With a mouse the target is still chosen, for homing shots and the red crosshair; only
-  the bending is skipped. No shot homes yet, so for now it only turns the crosshair red.
+  the bending is skipped. Homing shots are **built**: see [sandbox](sandbox.md).
 - Where full strength ends is disputed: at half the weapon's angle and range, or at the
   whole of it. A weapon tag field sets it, at half to start, until play settles it.
 - Pulling the view needs controller input given as turning speed, with the simulation

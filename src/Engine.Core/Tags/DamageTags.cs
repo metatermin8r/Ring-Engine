@@ -443,6 +443,18 @@ public sealed class GlobalsTag : Tag
     [TagField("The same on impossible.", Min = 0, Max = Most)]
     public float ImpossibleBurstError { get; private set; } = 1;
 
+    [TagField("How fast a shot that homes can turn is multiplied by this on easy, when it is a player it is after. The name is Halo's.", Min = 0, Max = Most)]
+    public float EasyGuidanceVsPlayer { get; private set; } = 0.4f;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalGuidanceVsPlayer { get; private set; } = 0.6f;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardGuidanceVsPlayer { get; private set; } = 0.8f;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleGuidanceVsPlayer { get; private set; } = 1;
+
     [TagField("How long an enemy actor waits before its first burst at someone new is multiplied by this on easy.", Min = 0, Max = Most)]
     public float EasyNewTargetDelay { get; private set; } = 1;
 
@@ -764,6 +776,9 @@ public sealed class GlobalsTag : Tag
 
     public float FindBurstError(Difficulty difficulty) =>
         Pick(difficulty, EasyBurstError, NormalBurstError, HardBurstError, ImpossibleBurstError);
+
+    public float FindGuidanceVsPlayer(Difficulty difficulty) =>
+        Pick(difficulty, EasyGuidanceVsPlayer, NormalGuidanceVsPlayer, HardGuidanceVsPlayer, ImpossibleGuidanceVsPlayer);
 
     public float FindBurstSeparation(Difficulty difficulty) =>
         Pick(difficulty, EasyBurstSeparation, NormalBurstSeparation, HardBurstSeparation, ImpossibleBurstSeparation);

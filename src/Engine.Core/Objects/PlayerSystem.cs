@@ -180,6 +180,14 @@ public sealed class PlayerSystem
     /// <summary>True while the player's aim is on an enemy closely enough for shots to bend at full strength: Halo's red crosshair.</summary>
     public bool IsAimFull => !AimTarget.IsNone && Data.AutoaimStrength >= 1;
 
+    /// <summary>
+    /// Who a homing shot that the player fires now would follow: whoever their aim is
+    /// on, if it is near enough for shots to be bent towards them at all, as in Halo.
+    /// It is the same for a mouse and a controller. Aiming at nobody, the shot flies straight.
+    /// </summary>
+    internal DatumHandle FindHomingTarget(DatumHandle shooter) =>
+        shooter == Data.Biped && Data.AutoaimStrength > 0 ? AimTarget : DatumHandle.None;
+
     /// <summary>What the last tick's input was made with.</summary>
     public PlayerDevice Device => (PlayerDevice)Data.Device;
 
