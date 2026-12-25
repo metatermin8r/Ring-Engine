@@ -1173,8 +1173,42 @@ constitution if it needs it, then delete the entry here.
   - *The game's own crate now has markers:* one each of vault, mount and hoist crouch,
     in the middle of its top. No actor in the game has a flag for them, so nothing
     behaves differently, and every level's checksum is unchanged.
-  - *Not built:* markers for crates with no model, hints on the level itself, which
-    Ring places by hand as jumps, and the same button in Lifeworker.
+  - *Not built:* markers for crates with no model, and the same button in Lifeworker.
+- **Review of generated jumps and cover at crates.** Asked for on 2026-12-24. Made
+  without asking:
+  - *Generating jumps is ours.* In Halo a designer draws each one. The rules are in
+    [navigation](navigation.md#generating-the-jumps). The numbers are ours: a try every
+    3 m along an edge, a landing up to 4 m out, and a jump only where walking is at
+    least three times as far and more than 6 m.
+  - *One new field on a jump:* `is_generated`, so that running it again replaces what
+    it made and keeps what was placed by hand.
+  - *A drop is allowed down to where falls start to hurt,* or 5 m with no fall damage.
+    Halo 2 keeps a deepest drop for each class of jump in its globals.
+  - *No level in the game has had jumps generated.* It would change where everyone
+    goes, and with it every checksum. Say the word and I will run it on them.
+  - *Cover at crates follows Halo 2's markers:* `hint_bunker`, `hint_corner_left` and
+    `hint_corner_right`. What an actor does with them is ours, because nothing
+    published says: the nearest hidden place wins, crate or firing position; it
+    crouches at a bunker and stands at a corner; it comes out as it does from any cover.
+  - *A cover marker's +Z points out of the crate.* The actor stands that way from it.
+    Halo's convention is not known.
+  - *Nothing about crate cover is kept in the state block.* Whether an actor is at a
+    bunker is worked out each tick from where it stands. So no state was added.
+  - *The generator's numbers for cover are ours:* a bunker on a box 0.8 to 1.6 m tall,
+    corners on one taller.
+  - *Walking up to a long crate changed.* A crate is walked round as a circle, which
+    kept everyone 1.5 m from the side of a 3 m crate. Someone whose way ends beside a
+    crate, outside the crate itself, now walks up to it. A crate as wide as it is deep
+    is unaffected.
+  - *The game's own crate has four bunker markers now, and troopers use them.* It is
+    1 m tall and a crouched trooper's eyes are at 1.15 m, so alone on level ground it
+    hides nobody from far off. But in the demo and the room, troopers in trouble do
+    find places behind crates where their enemy cannot see them, and hide there. So
+    those two levels play out differently, and their checksums changed. The yard's did
+    not, and nor did the recorded replay that the tests check. Taking the four
+    `hint_bunker` markers off `objects/crate/crate.model` puts both levels back.
+  - *Not built:* leaning out round a corner, popping up from a bunker to fire, knocking
+    a crate over to make cover, and destroying cover.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

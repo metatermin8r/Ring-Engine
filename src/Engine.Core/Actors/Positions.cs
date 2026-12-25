@@ -304,17 +304,181 @@ internal sealed class Positions
         }
 
         int best = FindBest(actor, biped, body, variant, tag, feet, PositionUse.Fight, _world.At(prop.Position), wantsCover: true, 0);
+        TagBlock<FiringPosition> positions = FindPositions(actor);
+
+        // A crate that is marked for hiding behind will do as well as a firing position, if it is nearer.
+        float toBest = best < 0 ? float.MaxValue : Vector3.Distance(feet, _world.At(positions[best]));
+        if (!body.Flies && FindCrateCover(biped, body, tag, feet, _world.At(prop.Position), toBest, out Vector3 behind))
+        {
+            if (actor.Position != 0 && actor.Position <= positions.Count)
+            {
+                actor.OldPosition = _world.Keep(_world.At(positions[actor.Position - 1]));
+            }
+
+            (actor.Position, actor.Action, actor.CoverEnd) = (0, ActorAction.Cover, 0);
+            _system.Speech.Say(biped.Object, DialogueSlot.Cover);
+            Go(ref actor, biped, feet, behind);
+            return true;
+        }
+
         if (best < 0)
         {
             return false;
         }
 
-        TagBlock<FiringPosition> positions = FindPositions(actor);
         Claim(ref actor, positions, best);
         (actor.Action, actor.CoverEnd) = (ActorAction.Cover, 0);
         _system.Speech.Say(biped.Object, DialogueSlot.Cover);
         Go(ref actor, biped, feet, _world.At(positions[best]));
         return true;
+    }
+
+    // ---- Hiding behind crates ----
+
+    /// <summary>How far out from a crate's side someone stands to hide behind it, besides half their own width.</summary>
+    private const float CoverStandOff = 0.15f;
+
+    /// <summary>How near the place to stand at a crate someone has to be to count as hiding there.</summary>
+    private const float AtCover = 0.8f;
+
+    /// <summary>How far off the place to stand the nearest ground may be, and still be the place.</summary>
+    private const float CoverSlack = 0.4f;
+
+    /// <summary>
+    /// Where someone stands to use one of a crate's cover markers: out from the side
+    /// it is on, by half their width and a little. False if the crate is lying so
+    /// that the marker points at the sky or the ground.
+    /// </summary>
+    private static bool TryFindCoverSpot(in ObjectData crate, in NavigationSystem.CoverHint hint, BipedTag body, out Vector3 spot)
+    {
+        Vector3 outward = Vector3.Transform(hint.Outward, crate.Rotation);
+        outward.Y = 0;
+        spot = crate.Position + Vector3.Transform(hint.Position, crate.Rotation);
+        if (outward.LengthSquared() < 0.25f)
+        {
+            return false;
+        }
+
+        spot += Vector3.Normalize(outward) * (body.Radius + CoverStandOff);
+        return true;
+    }
+
+    /// <summary>
+    /// Finds the nearest place behind a crate where an actor's enemy could not see it,
+    /// as in Halo 2: the crate's model says where with bunker markers, to crouch at, and
+    /// corner markers, to stand at. The place has to be ground it can stand on, out of
+    /// danger, with no friend there or headed there. A crate that is knocked away takes
+    /// its places with it: nothing is kept.
+    /// </summary>
+    /// <param name="enemy">Where it thinks the middle of its enemy is.</param>
+    /// <param name="within">Only a place nearer than this will do.</param>
+    private bool FindCrateCover(
+        in BipedData biped, BipedTag body, ActorTag tag, Vector3 feet, Vector3 enemy, float within, out Vector3 place)
+    {
+        place = default;
+        float nearest = Math.Min(within, tag.MaxSeekCoverDistance);
+        bool isWatching = false;
+        int dangerCount = 0;
+        var toHead = new Vector3(0, BipedSystem.EyeOffset(body), 0);
+        foreach (DatumHandle handle in _world.Objects)
+        {
+            ObjectData crate = _world.Objects.Get(handle);
+            if (crate.Type != ObjectType.Crate || Vector3.Distance(crate.Position, feet) > nearest + CrateReach
+                || _world.Navigation.FindCrateHints(_world.Objects.GetDefinition(handle)) is not { Cover.Length: > 0 } hints)
+            {
+                continue;
+            }
+
+            foreach (NavigationSystem.CoverHint hint in hints.Cover)
+            {
+                bool crouches = hint.IsBunker && body.CrouchingHeight > 0;
+                if (!TryFindCoverSpot(crate, hint, body, out Vector3 spot) || !_world.Navigation.TryFindPlace(spot, out Vector3 stand)
+                    || new Vector2(stand.X - spot.X, stand.Z - spot.Z).Length() > CoverSlack || Vector3.Distance(feet, stand) >= nearest)
+                {
+                    continue;
+                }
+
+                if (!isWatching)
+                {
+                    // Only once there is somewhere worth looking from, since this is the slow part.
+                    _senses.WatchPlace(enemy, Vector3.Distance(feet, enemy) + tag.MaxSeekCoverDistance + body.Size.Y + Slack);
+                    dangerCount = FindDangers(biped);
+                    isWatching = true;
+                }
+
+                Vector3 eye = stand + new Vector3(0, crouches ? body.CrouchingEyeHeight : Math.Min(body.EyeHeight, body.Size.Y), 0);
+                if (_senses.CanSeePlace(eye, enemy) || _senses.CanSeePlace(eye, enemy + toHead) || IsInDanger(dangerCount, stand)
+                    || IsAFriendNear(biped, stand, tag.FriendAvoidDist))
+                {
+                    continue;
+                }
+
+                (place, nearest) = (stand, Vector3.Distance(feet, stand));
+            }
+        }
+
+        return nearest < Math.Min(within, tag.MaxSeekCoverDistance);
+    }
+
+    /// <summary>A crate further off than this, beyond how far someone will go for cover, has no place near enough.</summary>
+    private const float CrateReach = 4;
+
+    /// <summary>True if anyone on an actor's side is within a distance of a place, or is walking to somewhere that is.</summary>
+    private bool IsAFriendNear(in BipedData biped, Vector3 place, float distance)
+    {
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
+            if (other.Object == biped.Object || other.IsDead || _world.Actors.Allegiances.AreEnemies(biped.Team, other.Team))
+            {
+                continue;
+            }
+
+            ref readonly WalkData walk = ref _world.Navigation.Get(other.Object);
+            Vector3 feet = _world.Objects.Get(other.Object).Position - new Vector3(0, ((BipedTag)_world.Objects.GetDefinition(other.Object)).Size.Y / 2, 0);
+            if (Vector3.Distance(feet, place) < distance || (walk.State == WalkState.Walking && Vector3.Distance(_world.At(walk.Goal), place) < distance))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True if an actor that is taking cover has got to a bunker marker on a crate,
+    /// which is a place to crouch. Worked out afresh each time, so one whose crate has
+    /// been knocked away stands up.
+    /// </summary>
+    internal bool IsHidingAtBunker(in ActorData actor, in BipedData biped, BipedTag body)
+    {
+        if (actor.Action != ActorAction.Cover || biped.IsSeated || biped.IsDead || body.CrouchingHeight <= 0
+            || _world.Navigation.Get(biped.Object).State == WalkState.Walking)
+        {
+            return false;
+        }
+
+        Vector3 feet = _world.Objects.Get(biped.Object).Position - new Vector3(0, body.Size.Y / 2, 0);
+        foreach (DatumHandle handle in _world.Objects)
+        {
+            ObjectData crate = _world.Objects.Get(handle);
+            if (crate.Type != ObjectType.Crate || Vector3.Distance(crate.Position, feet) > CrateReach
+                || _world.Navigation.FindCrateHints(_world.Objects.GetDefinition(handle)) is not { Cover.Length: > 0 } hints)
+            {
+                continue;
+            }
+
+            foreach (NavigationSystem.CoverHint hint in hints.Cover)
+            {
+                if (hint.IsBunker && TryFindCoverSpot(crate, hint, body, out Vector3 spot)
+                    && new Vector2(spot.X - feet.X, spot.Z - feet.Z).Length() <= AtCover && MathF.Abs(spot.Y - feet.Y) < body.Size.Y)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // ---- Nobody to fight ----

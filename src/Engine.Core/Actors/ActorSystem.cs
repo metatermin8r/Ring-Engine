@@ -300,7 +300,9 @@ public sealed class ActorSystem
                 }
 
                 // For a flyer the crouch button is the way down, so it never crouches.
-                if (actor.IsActive && _combat.ShouldCrouch(actor, biped, tag) && variant.Unit.Tag?.Flies != true)
+                if (actor.IsActive && variant.Unit.Tag?.Flies != true
+                    && (_combat.ShouldCrouch(actor, biped, tag)
+                        || (variant.Unit.Tag is BipedTag body && Positions.IsHidingAtBunker(actor, biped, body))))
                 {
                     biped.Buttons |= PlayerButtons.Crouch;
                 }

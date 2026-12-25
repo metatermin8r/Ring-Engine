@@ -62,6 +62,34 @@
       "position": [0, 0.5, 0],
       "rotation": [0, 0, 0],
       "from_source": false
+    },
+    {
+      "name": "hint_bunker",
+      "node": -1,
+      "position": [0.5, -0.5, 0],
+      "rotation": [90, 0, 0],
+      "from_source": false
+    },
+    {
+      "name": "hint_bunker",
+      "node": -1,
+      "position": [0, -0.5, 0.5],
+      "rotation": [0, 0, 0],
+      "from_source": false
+    },
+    {
+      "name": "hint_bunker",
+      "node": -1,
+      "position": [-0.5, -0.5, 0],
+      "rotation": [-90, 0, 0],
+      "from_source": false
+    },
+    {
+      "name": "hint_bunker",
+      "node": -1,
+      "position": [0, -0.5, -0.5],
+      "rotation": [180, 0, 0],
+      "from_source": false
     }
   ],
   "geometry": { "bytes": 11856, "hash": "1084e39af62db331" }

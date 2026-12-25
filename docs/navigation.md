@@ -34,6 +34,37 @@ only one way if *Is one way* is ticked. Use a one-way jump to let them drop off 
 
 Jumps that are too high or too far are left out, and the console says which.
 
+### Generating the jumps
+
+The obvious ones need not be placed by hand. In Builder, choose **Scenario > Generate
+Jumps**. Tool does the same thing, and saves the level:
+
+```
+dotnet run --project src/Tool -- generate-jumps levels/demo.scenario
+```
+
+It looks out from every edge of the walkable area for somewhere to land, every 3 m
+along the edge and up to 4 m out, and puts a jump there if:
+
+- the least able biped in the level can make it one way or the other,
+- the drop is no deeper than where falls start to hurt, or 5 m in a level with no fall
+  damage,
+- nothing solid is in the way, straight across at the height of the higher end and
+  then straight down, and
+- walking there instead is at least three times as far, and more than 6 m.
+
+So it finds drops off ledges, hops onto platforms, gaps to cross and low walls to jump.
+It then works out the pathfinding again, since jumps are part of it.
+
+- A jump it made has `is_generated` on. Running it again replaces those, and leaves
+  every jump placed by hand alone. Turn `is_generated` off on one to keep it.
+- It does not put a jump within 3 m of another that joins the same two places.
+- Only scenery and the level's own walls count as in the way. A crate in the way does
+  not stop a jump being made.
+
+This is ours. In Halo a designer draws every jump. No level that comes with the game
+has had this run on it: that is for whoever builds the level to choose.
+
 ## Lifts
 
 Characters take a [lift](sandbox.md#lifts-and-platforms) by themselves. Nobody places
@@ -268,7 +299,8 @@ An actor with none of these flags still jumps onto any crate it can when it is s
 unless its leap sizes rule the crate out, as before.
 
 In Builder, with *Paths* shown, each marker on a crate is drawn with Halo 2's letter and
-color: a green V, an orange M and a blue H.
+color: a green V, an orange M and a blue H. Places to hide are a pale B for a bunker
+and C for a corner, which are our letters.
 
 ### Generating the markers
 
@@ -289,13 +321,18 @@ once: they are not part of the level, and every level that uses the crate gets t
 | `hint_mount_crouch` | of that height, with a top at least 0.6 m each way to stand on |
 | `hint_hoist_crouch` | within the `hoist_crouch` range, with room to stand |
 | `hint_hoist_stand` | within the `hoist_stand` range, with room to stand |
+| `hint_bunker` | 0.8 m to 1.6 m tall: low enough to shoot over standing up. One every meter along the foot of each side |
+| `hint_corner_left`, `hint_corner_right` | 1.6 m tall or more: tall enough to hide someone standing. One of each on every side, 0.3 m in from its ends |
 
-The markers go across its top a meter apart, so that any line over the crate passes
+The last two kinds are for [hiding behind the crate](actors.md#how-it-fights).
+They go at the foot of its sides, each turned so that its +Z points out of the crate.
+
+The others go across its top a meter apart, so that any line over the crate passes
 within reach of one. A model holds 32 markers, so a very big crate gets them further
 apart. Whether a particular biped can make the jump is still decided as it walks, from
 how high it can jump.
 
-- Running it again replaces the markers of these four kinds that it made before, or that
+- Running it again replaces the markers of these kinds that it made before, or that
   were placed in Lifeworker, and leaves every other marker alone.
 - A model whose source file has markers of these kinds is left alone: its artist has
   spoken, as in Halo 2.
@@ -315,6 +352,8 @@ moved changes what happens in the level, as changing any tag does.
   biped in the level that is not [marked as big](#big-characters), and only goes where
   the least able one can follow.
 - **Only scenery counts.** Crates can move, so characters walk around them as they go.
+  A crate is walked round as a circle as wide as it is long. Someone whose way ends
+  beside a long crate, inside that circle but outside the crate, walks right up to it.
 - **If there is no way,** they go as near as they can and stop. If something blocks them
   for 8 seconds, they give up.
 - **Actors have minds of their own.** Sending one somewhere gives it a new post. If it is
@@ -363,5 +402,5 @@ the doorway can still plan a way out.
   is only ridden from one end to the other.
 - Halo 2's other last resorts: destroying what is in the way, and knocking it over.
 - Trampling that hurts what is stepped on.
-- The bunker and corner markers, which are for taking cover at a crate.
+- Jumps are not generated across a level's moving parts, or onto crates.
 - Two troopers that meet head-on at the same jump can block each other until both give up.

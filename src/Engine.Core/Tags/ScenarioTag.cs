@@ -1480,4 +1480,7 @@ public sealed class JumpHint : TagStruct
 
     [TagField("Only jump from start to end. Otherwise they also jump back, wherever they are able to.")]
     public bool IsOneWay { get; private set; }
+
+    [TagField("On for a jump that Generate Jumps made, which it replaces when it is run again. Turn it off to keep one as it is.")]
+    public bool IsGenerated { get; private set; }
 }

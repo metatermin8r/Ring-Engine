@@ -345,6 +345,15 @@ internal sealed class TestLevel : IDisposable
         return warnings;
     }
 
+    /// <summary>Puts jumps at the level's ledges and gaps, and works out where characters can walk with them.</summary>
+    /// <returns>How many jumps were made.</returns>
+    public int GenerateJumps()
+    {
+        (TagDocument navmesh, int count, _) = Importer.GenerateJumps(_workspace, _document);
+        navmesh.Save();
+        return count;
+    }
+
     /// <summary>Marks where each kind of crate in the level can be vaulted, mounted and hoisted onto, on its model.</summary>
     public ImportResult GenerateCrateMarkers() => Importer.GenerateCrateMarkers(_workspace.Library, "level");
 

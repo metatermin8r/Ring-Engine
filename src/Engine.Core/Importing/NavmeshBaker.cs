@@ -351,15 +351,18 @@ public static class NavmeshBaker
         bool TrySnap(Vector3 point, out Vector3 place) =>
             finder.TryFindNearest(point, new Vector3(walker.Radius * 2 + 0.3f, 0.5f, walker.Radius * 2 + 0.3f), out _, out place);
 
-        bool CanJump(Vector3 from, Vector3 to)
-        {
-            float up = MathF.Sqrt(2 * gravity * walker.JumpHeight);
-            float time = Jumping.FindAirTime(up, to.Y + SpareHeight - from.Y, gravity);
-            float distance = new Vector2(to.X - from.X, to.Z - from.Z).Length();
+        // The library only joins neighboring tiles.
+        bool CanJump(Vector3 from, Vector3 to) =>
+            new Vector2(to.X - from.X, to.Z - from.Z).Length() <= tileSize && NavmeshBaker.CanJump(walker, gravity, from, to);
+    }
 
-            // The library only joins neighboring tiles.
-            return distance <= tileSize && distance <= time * walker.RunSpeed * UsableSpeed;
-        }
+    /// <summary>True if the least able walker in a level could jump from one place on the ground to another.</summary>
+    internal static bool CanJump(NavmeshWalker walker, float gravity, Vector3 from, Vector3 to)
+    {
+        float up = MathF.Sqrt(2 * gravity * walker.JumpHeight);
+        float time = Jumping.FindAirTime(up, to.Y + SpareHeight - from.Y, gravity);
+        float distance = new Vector2(to.X - from.X, to.Z - from.Z).Length();
+        return distance <= time * walker.RunSpeed * UsableSpeed;
     }
 
     /// <param name="Lift">For a link that is a ride on a lift: the lift's place among the level's machines. -1 for a jump.</param>

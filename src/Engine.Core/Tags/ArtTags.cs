@@ -98,6 +98,18 @@ public sealed class ModelTag : Tag
     /// <summary>The same, for a tall crate.</summary>
     public const string HoistStandMarker = "hint_hoist_stand";
 
+    /// <summary>
+    /// The marker on the side of a crate that says someone can crouch there to hide behind it. Halo 2's name, as the
+    /// next two are. A cover marker's +Z points out of the crate, to where they stand.
+    /// </summary>
+    public const string BunkerMarker = "hint_bunker";
+
+    /// <summary>The marker by a corner of a tall crate that says someone can stand there to hide: with open ground to their left as they face the crate.</summary>
+    public const string CornerLeftMarker = "hint_corner_left";
+
+    /// <summary>The same, with open ground to their right.</summary>
+    public const string CornerRightMarker = "hint_corner_right";
+
     /// <summary>The marker with a name, or -1.</summary>
     public int FindMarker(string name)
     {

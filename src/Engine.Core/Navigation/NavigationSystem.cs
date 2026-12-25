@@ -89,7 +89,17 @@ public sealed class NavigationSystem
     private readonly Dictionary<Tag, CrateHints> _crateHints = [];
 
     /// <summary>The markers on a crate's model that say what someone on foot can do there, each measured from the crate's middle.</summary>
-    private sealed record CrateHints(Vector3[] Vault, Vector3[] Mount, Vector3[] HoistCrouch, Vector3[] HoistStand);
+    /// <param name="Cover">The places to hide at: Halo 2's bunker and corner markers.</param>
+    internal sealed record CrateHints(Vector3[] Vault, Vector3[] Mount, Vector3[] HoistCrouch, Vector3[] HoistStand, CoverHint[] Cover);
+
+    /// <summary>A marker on a crate that says someone can hide behind it there.</summary>
+    /// <param name="Position">Where on the crate it is, measured from the crate's middle.</param>
+    /// <param name="Outward">The way out of the crate from there, to where they stand.</param>
+    /// <param name="IsBunker">True for one to crouch at. False for a corner, which is stood at.</param>
+    internal readonly record struct CoverHint(Vector3 Position, Vector3 Outward, bool IsBunker);
+
+    /// <summary>What can be done at a kind of crate, or null if its model has no markers for any of it. Only kinds in the level's crate palette have any.</summary>
+    internal CrateHints? FindCrateHints(Tag crate) => _crateHints.GetValueOrDefault(crate);
 
     internal NavigationSystem(World world) => _world = world;
 
@@ -685,7 +695,9 @@ public sealed class NavigationSystem
             Vault(ref biped, tag, feet, Flat(to) / distance);
         }
 
-        Vector3 direction = Avoid(finder, biped, tag, feet, Flat(to) / distance, speed, distance, habits, out bool isCrateAhead);
+        Vector3 direction = Avoid(
+            finder, biped, tag, feet, Flat(to) / distance, speed, distance, habits, out bool isCrateAhead,
+            isLast ? _world.At(walk.Corners[walk.NextCorner].Position) : null);
         Steer(ref biped, tag, direction, speed, walk.KeepsFacing != 0);
         if (walk.IsStuck != 0 && biped.IsOnGround != 0)
         {
@@ -994,9 +1006,21 @@ public sealed class NavigationSystem
                 continue;
             }
 
+            var cover = new List<CoverHint>();
+            for (int i = 0; i < model.Markers.Count; i++)
+            {
+                if (model.Markers[i].Name is ModelTag.BunkerMarker or ModelTag.CornerLeftMarker or ModelTag.CornerRightMarker)
+                {
+                    Matrix4x4 place = Rendering.Poser.FindRestMarker(model, i);
+                    cover.Add(new CoverHint(
+                        place.Translation, Vector3.TransformNormal(Vector3.UnitZ, place), model.Markers[i].Name == ModelTag.BunkerMarker));
+                }
+            }
+
             var hints = new CrateHints(
-                Find(ModelTag.VaultMarker), Find(ModelTag.MountMarker), Find(ModelTag.HoistCrouchMarker), Find(ModelTag.HoistStandMarker));
-            if (hints.Vault.Length + hints.Mount.Length + hints.HoistCrouch.Length + hints.HoistStand.Length > 0)
+                Find(ModelTag.VaultMarker), Find(ModelTag.MountMarker), Find(ModelTag.HoistCrouchMarker), Find(ModelTag.HoistStandMarker),
+                [.. cover]);
+            if (hints.Vault.Length + hints.Mount.Length + hints.HoistCrouch.Length + hints.HoistStand.Length + hints.Cover.Length > 0)
             {
                 _crateHints.Add(crate, hints);
             }
@@ -2054,7 +2078,7 @@ public sealed class NavigationSystem
     /// <param name="distance">How far it wants to go that way. Nothing beyond matters.</param>
     private Vector3 Avoid(
         PathFinder finder, in BipedData biped, BipedTag tag, Vector3 feet, Vector3 wanted, float speed, float distance,
-        in Habits habits, out bool isCrateAhead)
+        in Habits habits, out bool isCrateAhead, Vector3? stop = null)
     {
         isCrateAhead = false;
         int count = 0;
@@ -2069,7 +2093,8 @@ public sealed class NavigationSystem
                 && to.Y + other.HalfHeight > tag.StepHeight && to.Y - other.HalfHeight < tag.Size.Y
                 && !AiSizes.IsAtMost(other.Size, habits.Ignore) && !(Smashes(other) && AiSizes.IsAtMost(other.Size, habits.Smash))
                 && !(habits.Vaults && other.Hints is { Vault.Length: > 0 }
-                    && (biped.IsOnGround == 0 || CanVault(other, tag, feet, wanted, out _, out _))))
+                    && (biped.IsOnGround == 0 || CanVault(other, tag, feet, wanted, out _, out _)))
+                && !(stop is Vector3 place && IsBeside(other, place, tag.Radius)))
             {
                 _near[count++] = i;
             }
@@ -2121,6 +2146,28 @@ public sealed class NavigationSystem
         return best;
 
         static float FindCost(float time, float horizon) => time >= horizon ? 0 : 2 * (1 - time / horizon) + 0.2f;
+    }
+
+    /// <summary>
+    /// True if somewhere to stand is beside a crate, inside the circle the crate is
+    /// walked round as but outside the crate itself. A long crate's circle is as wide
+    /// as the crate is long, and takes in ground along its sides that is free to stand
+    /// on, such as the place to hide behind it. For a crate as wide as it is deep there
+    /// is no such ground, so nothing changes.
+    /// </summary>
+    /// <param name="radius">Half the width of whoever is to stand there.</param>
+    private bool IsBeside(in Obstacle other, Vector3 place, float radius)
+    {
+        Vector3 from = place - other.Position;
+        if (!other.IsCrate || Flat(from).Length() >= other.Radius + radius + 0.1f)
+        {
+            return false;
+        }
+
+        Vector3 size = ((IAppearance)_world.Objects.GetDefinition(other.Handle)).Size / 2;
+        Vector3 local = Vector3.Transform(from, Quaternion.Conjugate(other.Rotation));
+        float room = radius * 0.9f;
+        return MathF.Abs(local.X) > size.X + room || MathF.Abs(local.Z) > size.Z + room;
     }
 
     /// <summary>How soon something moving in a straight line touches one of the things nearby, if it does.</summary>

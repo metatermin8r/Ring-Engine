@@ -151,6 +151,47 @@ public sealed class Navmesh
         return borders.ToImmutable();
     }
 
+    /// <summary>
+    /// The same edges, each with the level direction that leads off the walkable area
+    /// across it: away from the middle of the piece it belongs to. In a fixed order.
+    /// </summary>
+    internal List<(Vector3 From, Vector3 To, Vector3 Outward)> FindLedges()
+    {
+        var ledges = new List<(Vector3, Vector3, Vector3)>();
+        ForEachPiece((tile, piece, _) =>
+        {
+            if (piece.GetPolyType() != DtPolyTypes.DT_POLYTYPE_GROUND)
+            {
+                return;
+            }
+
+            Vector3 middle = Vector3.Zero;
+            for (int i = 0; i < piece.vertCount; i++)
+            {
+                middle += ReadVertex(tile.verts, piece.verts[i]) / piece.vertCount;
+            }
+
+            for (int i = 0; i < piece.vertCount; i++)
+            {
+                if (piece.neis[i] != 0)
+                {
+                    continue;
+                }
+
+                Vector3 from = ReadVertex(tile.verts, piece.verts[i]);
+                Vector3 to = ReadVertex(tile.verts, piece.verts[(i + 1) % piece.vertCount]);
+                var across = new Vector3(to.Z - from.Z, 0, from.X - to.X);
+                if (across.LengthSquared() > 1e-6f)
+                {
+                    across = Vector3.Normalize(across);
+                    Vector3 toMiddle = middle - (from + to) / 2;
+                    ledges.Add((from, to, Vector3.Dot(across, toMiddle) > 0 ? -across : across));
+                }
+            }
+        });
+        return ledges;
+    }
+
     /// <summary>The jumps that characters can really make, for drawing.</summary>
     public ImmutableArray<(Vector3 From, Vector3 To, bool IsOneWay)> FindJumps()
     {

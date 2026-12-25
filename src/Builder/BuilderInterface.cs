@@ -533,6 +533,11 @@ public sealed class BuilderInterface
                 GeneratePathfinding();
             }
 
+            if (ImGui.MenuItem("Generate Jumps"))
+            {
+                GenerateJumps();
+            }
+
             if (ImGui.MenuItem("Generate Crate Markers"))
             {
                 GenerateCrateMarkers();
@@ -1442,6 +1447,10 @@ public sealed class BuilderInterface
                     ModelTag.VaultMarker => (0xFF40E040, "V"),
                     ModelTag.MountMarker => (0xFF30A0FF, "   M"),
                     ModelTag.HoistCrouchMarker or ModelTag.HoistStandMarker => (0xFFFF8040, "      H"),
+
+                    // Halo's letters for places to hide are not known. These are ours: B for a bunker, and C for a corner.
+                    ModelTag.BunkerMarker => (0xFFE0E0E0, "B"),
+                    ModelTag.CornerLeftMarker or ModelTag.CornerRightMarker => (0xFFE0E0E0, "C"),
                     _ => (0u, ""),
                 };
                 if (letter.Length > 0)
@@ -2270,6 +2279,25 @@ public sealed class BuilderInterface
 
             _log.Add(result.Tags.Count == 0 ? "No crate's markers changed." : $"Put markers on {string.Join(", ", result.Tags)}, and saved them.");
             _editor.UseChangedTags();
+            _log.Show(DebugOverlays.Paths, true);
+        }
+        catch (ImportException exception)
+        {
+            _log.Add(exception.Message, isError: true);
+        }
+    }
+
+    private void GenerateJumps()
+    {
+        try
+        {
+            (int count, IReadOnlyList<string> warnings) = _editor!.GenerateJumps(_workspace);
+            _log.Add($"Made {count} jumps, and generated pathfinding. Save the level to keep them.");
+            foreach (string warning in warnings)
+            {
+                _log.Add(warning, isError: true);
+            }
+
             _log.Show(DebugOverlays.Paths, true);
         }
         catch (ImportException exception)

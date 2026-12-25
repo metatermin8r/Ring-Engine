@@ -141,6 +141,36 @@ once each time.
 | actor | `emerge_from_cover_chance` | The chance that it comes out when its time is up | 0.6 |
 | actor | `pursue_shield_fraction` | It only goes looking for a lost enemy above this | 0.5 |
 
+**Hiding behind crates.** An actor that hides takes the nearest place its enemy cannot see. That is a firing
+position, or a place behind a crate that is marked for it, as in Halo 2. The crate's
+model says where, with Halo 2's markers:
+
+| Marker | What it is | The actor |
+|---|---|---|
+| `hint_bunker` | A place at the side of a crate low enough to shoot over | crouches there while it hides |
+| `hint_corner_left`, `hint_corner_right` | A place by a corner of a crate tall enough to hide someone standing | stands there |
+
+**Generate Crate Markers** puts these on a box: see
+[navigation](navigation.md#generating-the-markers).
+
+- It stands out from the crate's side by half its own width and 15 cm.
+- The place has to be ground it can stand on, within `max_seek_cover_distance`, out of
+  danger, hidden from where it thinks its enemy is, and further than
+  `friend_avoid_dist` from any friend and from where any friend is walking to.
+- A bunker is judged from a crouched actor's eyes, by the same test as seeing anyone.
+  A crate lower than its crouched eye height hides it only from an enemy that is close
+  or lower down, and is not chosen otherwise. A biped that cannot crouch is judged
+  standing.
+- Nothing is kept. Each tick an actor in cover that stands at a bunker marker crouches,
+  so one whose crate is knocked away stands up.
+- When its time in cover is up it stands, and goes back to a firing position.
+- A squad with no firing positions to fight from does not take cover at all, behind
+  crates or anywhere else, as before.
+
+Not built: leaning out round a corner, which is what left and right are for, and
+popping up from a bunker to fire and ducking again. Both need clips. Halo 2 also lets
+actors knock crates over to make cover, and destroy cover an enemy hides behind.
+
 **Nerves.** An actor that panics runs for its `retreat_time`, to firing positions away
 from its enemy if its squad has any. Then it cowers for its `cowering_time`, and then it
 is itself again, wherever it ended up. These are on the `actor`:

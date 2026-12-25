@@ -699,6 +699,19 @@ public sealed class LevelEditor
         return warnings;
     }
 
+    /// <summary>
+    /// Puts jumps at the level's ledges and gaps, in place of the ones made this way
+    /// before, and works out again where characters can walk. Jumps placed by hand stay.
+    /// </summary>
+    /// <returns>How many jumps were made, and anything that had to be left out.</returns>
+    /// <exception cref="ImportException">It could not be done. Nothing was changed.</exception>
+    public (int Count, IReadOnlyList<string> Warnings) GenerateJumps(TagWorkspace workspace)
+    {
+        (_navmesh, int count, IReadOnlyList<string> warnings) = Importer.GenerateJumps(workspace, Document);
+        ApplyEdits();
+        return (count, warnings);
+    }
+
     /// <summary>Sends the selected biped somewhere, and lets time run so that it can go.</summary>
     /// <returns>Why it could not go, or null.</returns>
     public string? WalkSelected(Vector3 place)

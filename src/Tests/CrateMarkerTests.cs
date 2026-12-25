@@ -24,57 +24,84 @@ public sealed class CrateMarkerTests : IDisposable
         return (CrateTag)_level.FindTag("some.crate").Tag;
     }
 
-    private static string[] Kinds(IReadOnlyList<(string Name, Vector3 Position)> markers) => [.. markers.Select(marker => marker.Name).Distinct()];
+    private static string[] Kinds(IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> markers) =>
+        [.. markers.Select(marker => marker.Name).Distinct()];
+
+    private IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> Plan(string size, string shape = "box", int room = 32) =>
+        Importer.PlanCrateMarkers(Crate(size, shape), new GlobalsTag(), room);
 
     // ---- What a shape gets ----
 
     [Fact]
-    public void ACrateAMeterEachWay_CanBeVaultedMountedAndHoistedOnto_AtItsMiddle()
+    public void ACrateAMeterEachWay_CanBeVaultedMountedAndHoistedOnto_AtItsMiddle_AndHiddenBehindOnEachSide()
     {
-        IReadOnlyList<(string Name, Vector3 Position)> markers = Importer.PlanCrateMarkers(Crate("1, 1, 1"), new GlobalsTag(), 32);
-        Assert.Equal(["hint_vault_crouch", "hint_mount_crouch", "hint_hoist_crouch"], Kinds(markers));
-        Assert.All(markers, marker => Assert.Equal(new Vector3(0, 0.5f, 0), marker.Position));
+        IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> markers = Plan("1, 1, 1");
+        Assert.Equal(["hint_vault_crouch", "hint_mount_crouch", "hint_hoist_crouch", "hint_bunker"], Kinds(markers));
+        Assert.All(markers.Take(3), marker => Assert.Equal(new Vector3(0, 0.5f, 0), marker.Position));
+
+        // One at the foot of each side, turned to point out of it.
+        Assert.Equal(
+            [(new Vector3(0.5f, -0.5f, 0), 90f), (new Vector3(0, -0.5f, 0.5f), 0f), (new Vector3(-0.5f, -0.5f, 0), -90f), (new Vector3(0, -0.5f, -0.5f), 180f)],
+            markers.Skip(3).Select(marker => (marker.Position, marker.Rotation.X)));
     }
 
     [Fact]
-    public void ALongLowBar_GetsARowOfMarkers_AMeterApartAlongItsTop()
+    public void ALongLowBar_GetsARowOfMarkers_AMeterApartAlongItsTop_AndAlongEachSide()
     {
-        IReadOnlyList<(string Name, Vector3 Position)> markers = Importer.PlanCrateMarkers(Crate("0.6, 0.8, 6"), new GlobalsTag(), 32);
+        IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> markers = Plan("0.6, 0.8, 6");
 
         // Too low to need a hoist.
-        Assert.Equal(["hint_vault_crouch", "hint_mount_crouch"], Kinds(markers));
+        Assert.Equal(["hint_vault_crouch", "hint_mount_crouch", "hint_bunker"], Kinds(markers));
         Assert.Equal(
             [-2.5f, -1.5f, -0.5f, 0.5f, 1.5f, 2.5f],
             markers.Where(marker => marker.Name == "hint_vault_crouch").Select(marker => marker.Position.Z));
-        Assert.All(markers, marker => Assert.Equal((0f, 0.4f), (marker.Position.X, marker.Position.Y)));
+        Assert.All(markers.Where(marker => marker.Name != "hint_bunker"), marker => Assert.Equal((0f, 0.4f), (marker.Position.X, marker.Position.Y)));
+
+        // Six along each long side and one at each end.
+        Assert.Equal(14, markers.Count(marker => marker.Name == "hint_bunker"));
+        Assert.Equal(6, markers.Count(marker => marker.Name == "hint_bunker" && marker.Position.X == 0.3f));
     }
 
     [Theory]
-    [InlineData("2, 1.9, 2", "hint_hoist_stand", 4)]
-    [InlineData("2, 1.2, 2", "hint_mount_crouch,hint_hoist_crouch", 8)]
-    [InlineData("0.4, 1, 3", "hint_vault_crouch", 3)]
+    [InlineData("2, 1.9, 2", "hint_hoist_stand,hint_corner_left,hint_corner_right", 12)]
+    [InlineData("2, 1.2, 2", "hint_mount_crouch,hint_hoist_crouch,hint_bunker", 16)]
+    [InlineData("0.4, 1, 3", "hint_vault_crouch,hint_bunker", 11)]
+    [InlineData("1, 3, 1", "hint_corner_left,hint_corner_right", 8)]
+    [InlineData("1, 0.5, 1", "hint_vault_crouch,hint_mount_crouch", 2)]
     public void WhichKinds_GoesByHowTallItIs_AndWhetherThereIsRoomToStand(string size, string kinds, int count)
     {
-        IReadOnlyList<(string Name, Vector3 Position)> markers = Importer.PlanCrateMarkers(Crate(size), new GlobalsTag(), 32);
+        IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> markers = Plan(size);
         Assert.Equal(kinds.Split(','), Kinds(markers));
         Assert.Equal(count, markers.Count);
     }
 
+    [Fact]
+    public void ATallCratesCorners_AreNamedForTheSideTheOpenGroundIsOn()
+    {
+        // On the side that faces +X, someone facing the crate looks along -X, with +Z to their left.
+        IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> side = [.. Plan("2, 2, 2").Where(marker => marker.Position.X == 1)];
+        Assert.Equal(
+            [("hint_corner_left", new Vector3(1, -1, 0.7f)), ("hint_corner_right", new Vector3(1, -1, -0.7f))],
+            side.Select(marker => (marker.Name, marker.Position)));
+        Assert.All(side, marker => Assert.Equal(90, marker.Rotation.X));
+    }
+
     [Theory]
     [InlineData("1, 0.2, 1", "box")]
-    [InlineData("1, 3, 1", "box")]
     [InlineData("1, 1, 1", "sphere")]
     [InlineData("1, 2, 1", "capsule")]
-    public void ACrateTooLowOrTooTall_OrWithNoFlatTop_GetsNone(string size, string shape) =>
-        Assert.Empty(Importer.PlanCrateMarkers(Crate(size, shape), new GlobalsTag(), 32));
+    public void ACrateTooLowForAnything_OrWithNoFlatSides_GetsNone(string size, string shape) => Assert.Empty(Plan(size, shape));
 
     [Fact]
     public void ABigCrate_GetsFewerMarkers_WhenThereIsNotRoomForOneEveryMeter()
     {
-        IReadOnlyList<(string Name, Vector3 Position)> markers = Importer.PlanCrateMarkers(Crate("6, 1, 6"), new GlobalsTag(), 32);
-        Assert.Equal(["hint_mount_crouch", "hint_hoist_crouch"], Kinds(markers));
-        Assert.Equal(32, markers.Count);
-        Assert.Empty(Importer.PlanCrateMarkers(Crate("6, 1, 6"), new GlobalsTag(), 1));
+        IReadOnlyList<(string Name, Vector3 Position, Vector3 Rotation)> markers = Plan("6, 1, 6");
+        Assert.Equal(["hint_mount_crouch", "hint_hoist_crouch", "hint_bunker"], Kinds(markers));
+
+        // Three along each side where there would have been six, and three each way across the top.
+        Assert.Equal(12, markers.Count(marker => marker.Name == "hint_bunker"));
+        Assert.Equal(9, markers.Count(marker => marker.Name == "hint_mount_crouch"));
+        Assert.Empty(Plan("6, 1, 6", room: 1));
     }
 
     // ---- Putting them on the models ----
@@ -99,7 +126,7 @@ public sealed class CrateMarkerTests : IDisposable
 
         // The box has no model, which is said. The bar's marker placed by hand is replaced, and its handle kept.
         Assert.Contains(result.Warnings, warning => warning.Contains("box.crate has no model"));
-        Assert.Equal(13, Bar.Markers.Count);
+        Assert.Equal(27, Bar.Markers.Count);
         Assert.Equal(new Vector3(0, 0.2f, 1), Bar.Markers[Bar.FindMarker("handle")].Position);
         Assert.DoesNotContain(Bar.Markers, marker => marker.Position == new Vector3(9, 9, 9));
         Assert.Equal(6, Bar.Markers.Count(marker => marker.Name == "hint_vault_crouch"));
