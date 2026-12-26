@@ -196,6 +196,53 @@ public sealed class DecalTests : IDisposable
     }
 
     [Fact]
+    public void EffectNewOnObjectMarker_MakesAnEffectWhereTheMarkerIs_WithTheObjectAtRest()
+    {
+        _level.Write("puff.effect", """{ "tag": "effect", "version": 1, "bursts": [{ "lifetime": 0.5 }] }""");
+        _level.Write("post.model", """
+            { "tag": "model", "version": 1, "markers": [{ "name": "top", "node": -1, "position": [0, 1.5, 0.25], "rotation": [0, 0, 0] }] }
+            """);
+        _level.Write("post.scenery", """{ "tag": "scenery", "version": 1, "model": "post.model", "size": [0.5, 3, 0.5] }""");
+        _level.Place("scenery", "post.scenery", new Vector3(6, 1.5f, 2), "post", new Vector3(90, 0, 0));
+        Name("puff");
+        World world = Start();
+
+        // The post is turned a quarter round, so what is behind its middle is to one side of it in the level.
+        Assert.Null(world.Evaluate("(effect_new_on_object_marker \"puff\" post \"top\")").Error);
+        Assert.Equal(new Vector3(6.25f, 3, 2), FindLastEffect(world), (a, b) => Vector3.Distance(a, b) < 0.001f);
+
+        // With no name, the object's middle. With one it does not have, nothing.
+        Assert.Null(world.Evaluate("(effect_new_on_object_marker \"puff\" post \"\")").Error);
+        Assert.Equal(new Vector3(6, 1.5f, 2), FindLastEffect(world), (a, b) => Vector3.Distance(a, b) < 0.001f);
+        int before = world.Objects.Count;
+        Assert.Null(world.Evaluate("(effect_new_on_object_marker \"puff\" post \"nowhere\")").Error);
+        Assert.Equal(before, world.Objects.Count);
+
+        static Vector3 FindLastEffect(World world)
+        {
+            Vector3 place = default;
+            foreach (DatumHandle handle in world.Objects)
+            {
+                place = world.Objects.Get(handle).Type == ObjectType.EffectInstance ? world.Objects.Get(handle).Position : place;
+            }
+
+            return place;
+        }
+    }
+
+    [Fact]
+    public void AnEffect_ReachesNoFurtherThanItsParticlesCanGet()
+    {
+        _level.Write("burst.effect", """
+            { "tag": "effect", "version": 1, "bursts": [{ "speed": 6, "gravity": 1, "lifetime": 1, "size": 0.1, "end_size": 0.4 }, { "speed": 1, "gravity": 0, "lifetime": 0.2 }] }
+            """);
+
+        // 2 m before the air stops it, 4.9 m of falling in a second, and 0.4 m across.
+        Assert.Equal(2 + 4.905f + 0.4f, ParticleRenderer.FindReach((EffectTag)_level.FindTag("burst.effect").Tag), 3);
+        Assert.Equal(0, ParticleRenderer.FindReach((EffectTag)_level.FindTag("plain.effect").Tag));
+    }
+
+    [Fact]
     public void ImportingAScript_ListsTheEffectsItNames_AndRefusesOneThatIsNotThere()
     {
         _level.AddElement("cutscene_flags", ("name", "spot"), ("position", new Vector3(3, 0.3f, 4)));
@@ -389,20 +436,20 @@ public sealed class DecalTests : IDisposable
     // ---- The surfaces one lies on ----
 
     /// <summary>A floor from -2 to 2 each way at height 0, with a wall standing along its far edge.</summary>
-    private static ShadowCatcher MakeFloorAndWall()
+    private static SurfaceCatcher MakeFloorAndWall()
     {
         List<Vector3> corners =
         [
             new(-2, 0, -2), new(-2, 0, 2), new(2, 0, 2), new(-2, 0, -2), new(2, 0, 2), new(2, 0, -2),
             new(-2, 0, -2), new(2, 0, -2), new(2, 3, -2), new(-2, 0, -2), new(2, 3, -2), new(-2, 3, -2),
         ];
-        return new ShadowCatcher(corners);
+        return new SurfaceCatcher(corners);
     }
 
     [Fact]
     public void ADecal_IsCutToItsSquare()
     {
-        var corners = new List<ShadowCorner>();
+        var corners = new List<SurfaceCorner>();
         MakeFloorAndWall().Lay(Vector3.Zero, Vector3.UnitX, -Vector3.UnitZ, Vector3.UnitY, 0.5f, 0.1f, corners);
         Assert.NotEmpty(corners);
         Assert.Equal(0, corners.Count % 3);
@@ -424,8 +471,8 @@ public sealed class DecalTests : IDisposable
     [Fact]
     public void AtAnEdge_ItStops_AndItDoesNotClimbTheWall()
     {
-        var corners = new List<ShadowCorner>();
-        ShadowCatcher surfaces = MakeFloorAndWall();
+        var corners = new List<SurfaceCorner>();
+        SurfaceCatcher surfaces = MakeFloorAndWall();
 
         // Half of it is past the floor's side edge, so half is left.
         surfaces.Lay(new Vector3(2, 0, 0), Vector3.UnitX, -Vector3.UnitZ, Vector3.UnitY, 0.5f, 0.1f, corners);
@@ -439,7 +486,7 @@ public sealed class DecalTests : IDisposable
         Assert.Equal(0.7f, FindArea(corners), 3);
     }
 
-    private static float FindArea(List<ShadowCorner> corners)
+    private static float FindArea(List<SurfaceCorner> corners)
     {
         float area = 0;
         for (int i = 0; i < corners.Count; i += 3)

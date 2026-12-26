@@ -40,10 +40,10 @@ public sealed partial class LevelRenderer : IDisposable
         new VertexElement(20, VertexElementFormat.Vector2, VertexElementUsage.TextureCoordinate, 1));
 
     private readonly GraphicsDevice _device;
-    private readonly BasicEffect _effect;
+    private readonly SurfaceEffect _effect;
 
-    // MonoGame's own effect for a surface with baked light: one image times another, times two.
-    private readonly DualTextureEffect _lit;
+    // For a surface with baked light: one image times another, times two.
+    private readonly SurfaceEffect _lit;
     private readonly Dictionary<LightmapTag, LitImages> _lightmaps = [];
 
     // Which sky the lights were last set from, so that they are only worked out when it changes.
@@ -55,7 +55,7 @@ public sealed partial class LevelRenderer : IDisposable
     private LightmapTag? _probeOf;
 
     // MonoGame's own effect for models with bones. It always wants an image, so plain colors get a white one.
-    private readonly SkinnedEffect _skinned;
+    private readonly SurfaceEffect _skinned;
     private readonly Texture2D _white;
     private readonly Poser _poser = new();
     private readonly System.Numerics.Matrix4x4[] _bones = new System.Numerics.Matrix4x4[ModelTag.MaxNodes];
@@ -86,19 +86,22 @@ public sealed partial class LevelRenderer : IDisposable
     public LevelRenderer(GraphicsDevice device)
     {
         _device = device;
-        _effect = new BasicEffect(device) { LightingEnabled = true, PreferPerPixelLighting = true, SpecularColor = Vector3.Zero };
-        _skinned = new SkinnedEffect(device) { PreferPerPixelLighting = true, SpecularColor = Vector3.Zero, WeightsPerVertex = 4 };
-        _lit = new DualTextureEffect(device);
-        SetLights(_effect, null);
-        SetLights(_skinned, null);
         _white = new Texture2D(device, 1, 1);
         _white.SetData([Color.White]);
+
+        // The engine's own shader for surfaces, once for each kind of corner it is given.
+        byte[] surface = ReadShader("Surface");
+        _effect = new SurfaceEffect(device, surface, SurfaceKind.Still, _white);
+        _skinned = new SurfaceEffect(device, surface, SurfaceKind.Skinned, _white);
+        _lit = new SurfaceEffect(device, surface, SurfaceKind.Lit, _white);
+        SetLights(_effect, null);
+        SetLights(_skinned, null);
         _particles = new ParticleRenderer(device);
     }
 
     /// <summary>Everything is lit the same way, whichever effect draws it.</summary>
     /// <param name="sky">The level's sky, or null for the plain light that a model is shown in by itself.</param>
-    private static void SetLights(IEffectLights effect, SkySettings? sky)
+    private static void SetLights(SurfaceEffect effect, SkySettings? sky)
     {
         if (sky is not null)
         {
@@ -107,17 +110,11 @@ public sealed partial class LevelRenderer : IDisposable
         }
 
         effect.AmbientLightColor = new Vector3(0.38f, 0.4f, 0.45f);
-        effect.DirectionalLight0.Enabled = true;
-        effect.DirectionalLight0.Direction = Vector3.Normalize(new Vector3(-0.5f, -1, -0.35f));
-        effect.DirectionalLight0.DiffuseColor = new Vector3(0.72f, 0.7f, 0.64f);
-        effect.DirectionalLight0.SpecularColor = Vector3.Zero;
+        effect.SetLight(0, -Vector3.Normalize(new Vector3(-0.5f, -1, -0.35f)), new Vector3(0.72f, 0.7f, 0.64f));
 
         // A little light from the far side, so that shaded faces keep their shape.
-        effect.DirectionalLight1.Enabled = true;
-        effect.DirectionalLight1.Direction = Vector3.Normalize(new Vector3(0.7f, -0.15f, 0.5f));
-        effect.DirectionalLight1.DiffuseColor = new Vector3(0.2f, 0.22f, 0.28f);
-        effect.DirectionalLight1.SpecularColor = Vector3.Zero;
-        effect.DirectionalLight2.Enabled = false;
+        effect.SetLight(1, -Vector3.Normalize(new Vector3(0.7f, -0.15f, 0.5f)), new Vector3(0.2f, 0.22f, 0.28f));
+        effect.ClearLight(2);
     }
 
     private static System.Numerics.Vector3 FindSunDirection(SkySettings sky) =>
@@ -130,21 +127,15 @@ public sealed partial class LevelRenderer : IDisposable
     /// <param name="shade">The light that comes from every side.</param>
     /// <param name="sun">The light that comes from one.</param>
     /// <param name="toward">A line toward that light.</param>
-    private static void SetLights(IEffectLights effect, System.Numerics.Vector3 shade, System.Numerics.Vector3 sun, System.Numerics.Vector3 toward)
+    private static void SetLights(SurfaceEffect effect, System.Numerics.Vector3 shade, System.Numerics.Vector3 sun, System.Numerics.Vector3 toward)
     {
         Vector3 shaded = ForScreen(shade);
         effect.AmbientLightColor = shaded;
-        effect.DirectionalLight0.Enabled = true;
-        effect.DirectionalLight0.Direction = -(Vector3)toward;
-        effect.DirectionalLight0.DiffuseColor = Vector3.Max(ForScreen(shade + sun) - shaded, Vector3.Zero);
-        effect.DirectionalLight0.SpecularColor = Vector3.Zero;
+        effect.SetLight(0, toward, Vector3.Max(ForScreen(shade + sun) - shaded, Vector3.Zero));
 
         // A little of the same light from the far side, so that shaded faces keep their shape.
-        effect.DirectionalLight1.Enabled = true;
-        effect.DirectionalLight1.Direction = Vector3.Normalize(new Vector3(toward.X, -0.15f, toward.Z));
-        effect.DirectionalLight1.DiffuseColor = shaded * 0.3f;
-        effect.DirectionalLight1.SpecularColor = Vector3.Zero;
-        effect.DirectionalLight2.Enabled = false;
+        effect.SetLight(1, -Vector3.Normalize(new Vector3(toward.X, -0.15f, toward.Z)), shaded * 0.3f);
+        effect.ClearLight(2);
     }
 
     /// <summary>
@@ -249,21 +240,18 @@ public sealed partial class LevelRenderer : IDisposable
         BipedData? body = self.IsNone ? null : world.Bipeds.Get(self);
         UseLevel(world, out ModelTag? level, out LightmapTag? baked);
         _frustum.Matrix = view * projection;
-        (ObjectsCulled, LevelTrianglesDrawn) = (0, 0);
+        (ObjectsCulled, LevelTrianglesDrawn, LightPassesDrawn, ShadowPassesDrawn) = (0, 0, 0, 0);
+        FindShadowsSeen(view * projection);
+        FindLights(clock, view);
 
         // The sky goes down first and in clear air. The fog is over everything that follows, until the player's own arms.
         System.Numerics.Vector3 eye = Matrix.Invert(view).Translation.ToNumerics();
         SkyTag? seen = world.Level.Scenario.Sky is { Slot.State: TagState.Loaded, Tag: SkyTag found } ? found : null;
+        // The fog planes first, since the sky is seen through them too.
+        UseFogPlanes(world.Level.Scenario, eye);
         DrawSky(seen, eye, (world.Tick + clock.Blend) * EngineInfo.SecondsPerTick);
 
-        // Under a fog plane the camera is in that fog and no other, and the sky is seen through it.
-        FogTag? around = FindFogAround(world.Level.Scenario, eye);
-        if (around is not null)
-        {
-            DrawVeil(around);
-        }
-
-        UseFog(around?.Inside ?? FindFog(world, seen, eye));
+        UseFog(FindFog(world, seen, eye));
         if (level is not null)
         {
             // Its breakable pieces are left out here, and drawn after everything else, so that what is behind them shows through.
@@ -278,6 +266,11 @@ public sealed partial class LevelRenderer : IDisposable
             }
 
             _isDrawingLevel = false;
+
+            // Then whatever of it a shadow falls on, again, to darken it. And whatever a light reaches, with that light added.
+            DrawLevelShadows(level);
+            _lightsAllowed = true;
+            DrawLevelLights(level);
         }
 
         (ModelTag Hands, Playing Playing)? arms = player?.FindFirstPerson();
@@ -344,7 +337,17 @@ public sealed partial class LevelRenderer : IDisposable
             }
 
             LightBy(position);
+            _lightsAllowed = true;
+            if (_viewLightCount > 0 || _casterCount > 0)
+            {
+                FindReach(definition.Tag, look, position, rotation, out System.Numerics.Vector3 middle, out float reach);
+                middle += _effect.World.Translation.ToNumerics() - position;
+                SelectLights(middle, reach + ViewMargin, handle);
+                FindCastersOnto(middle, reach + ViewMargin);
+            }
+
             DrawObject(clock, handle, definition.Tag, look, isMissing: definition.State != TagState.Loaded);
+            (_drawLights, _reachingCount) = (0, 0);
         }
 
         if (_probe is not null)
@@ -355,28 +358,32 @@ public sealed partial class LevelRenderer : IDisposable
         }
 
         // Marks on the level lie under the shadows that cross them.
+        (_lightsAllowed, _drawLights) = (false, 0);
         DrawDecals(clock);
 
-        // Over the level and under whatever is see-through. They were made ready by Prepare, and are used once.
-        DrawShadows();
-        (_casterCount, _takerCount) = (0, 0);
+        // The shadows were made ready by Prepare, and are used once.
+        (_casterCount, _reachingCount) = (0, 0);
         if (level is not null && world.Level.Structure is StructureGrid grid)
         {
             DrawBreakables(world, grid, level);
         }
 
-        DrawFogPlanes(world.Level.Scenario, eye);
-        _particles.Draw(clock, view, projection, _fog);
+        _particles.Draw(clock, view, projection, _fog, CullsOutOfView ? _frustum : null);
         DrawWeather(world, eye, view, (world.Tick + clock.Blend) * EngineInfo.SecondsPerTick);
+        DrawSunBeams(seen, eye, view, projection, (world.Tick + clock.Blend) * EngineInfo.SecondsPerTick);
         UseFog(default);
         if (!isZoomed && arms is var (hands, playing))
         {
-            // The player's own arms are in whatever light they are standing in.
+            // The player's own arms are in whatever light they are standing in, and in that of any light near them.
             LightBy(clock.GetTransform(self).Position);
+            _lightsAllowed = true;
+            SelectLights(eye, ArmsReach, self);
             DrawFirstPerson(clock, player!, body!.Value.Weapon, hands, playing, view, projection);
+            (_lightsAllowed, _drawLights) = (false, 0);
         }
 
-        DrawFlares(world, seen, eye, view, projection);
+        DrawFlares(world, seen, eye, view, projection, (world.Tick + clock.Blend) * EngineInfo.SecondsPerTick);
+        DrawLightFlares(world, eye, view, projection, (world.Tick + clock.Blend) * EngineInfo.SecondsPerTick);
         End();
     }
 
@@ -477,6 +484,7 @@ public sealed partial class LevelRenderer : IDisposable
         _shadowEffect?.Dispose();
         _shadows?.Dispose();
         _flareEffect?.Dispose();
+        _lightEffect?.Dispose();
         _sheetEffect?.Dispose();
         _weatherEffect?.Dispose();
         DisposeDecals();
@@ -564,6 +572,12 @@ public sealed partial class LevelRenderer : IDisposable
             return new Mesh(_device, vertices, indices);
         });
         DrawTriangles(mesh, 0, mesh.TriangleCount, color, null, glow: null);
+        if (!_isDrawingOutlines && _effect.Alpha >= 1)
+        {
+            // Whatever shadows fall on it darken it, and then the lights picked for it are added over that.
+            DrawShadowPass(mesh, 0, mesh.TriangleCount);
+            DrawLightPass(mesh, 0, mesh.TriangleCount, color, null);
+        }
     }
 
     /// <summary>
@@ -846,7 +860,6 @@ public sealed partial class LevelRenderer : IDisposable
         _device.BlendState = BlendState.NonPremultiplied;
         _device.DepthStencilState = DepthStencilState.DepthRead;
         _effect.World = Matrix.Identity;
-        _effect.TextureEnabled = false;
         _effect.Texture = null;
         for (int i = 0; i < _panes.Length; i++)
         {
@@ -859,8 +872,24 @@ public sealed partial class LevelRenderer : IDisposable
             TagColor color = model.Materials[material].Color;
             _effect.DiffuseColor = new Vector3(color.Red, color.Green, color.Blue);
             _effect.Alpha = Math.Clamp(model.Materials[material].Opacity, 0, 1);
-            _effect.CurrentTechnique.Passes[0].Apply();
+            _effect.Apply();
             _device.DrawUserPrimitives(PrimitiveType.TriangleList, _panes[i], 0, _panes[i].Length / 3);
+            if (_viewLightCount > 0)
+            {
+                // A light near it shows on it from either side, as faintly as the pane is see-through.
+                System.Numerics.Vector3 low = _panes[i][0].Position.ToNumerics();
+                System.Numerics.Vector3 high = low;
+                foreach (VertexPositionNormalTexture corner in _panes[i])
+                {
+                    (low, high) = (System.Numerics.Vector3.Min(low, corner.Position.ToNumerics()), System.Numerics.Vector3.Max(high, corner.Position.ToNumerics()));
+                }
+
+                _lightsAllowed = true;
+                SelectLights((low + high) / 2, System.Numerics.Vector3.Distance(low, high) / 2, DatumHandle.None);
+                DrawLightPass(_panes[i], _effect.DiffuseColor * _effect.Alpha);
+                (_lightsAllowed, _drawLights) = (false, 0);
+                _device.BlendState = BlendState.NonPremultiplied;
+            }
         }
 
         _effect.Alpha = 1;
@@ -909,7 +938,7 @@ public sealed partial class LevelRenderer : IDisposable
                 continue;
             }
 
-            _lit.Texture2 = images.Pages[range.Page];
+            _lit.LightTexture = images.Pages[range.Page];
 
             Color color = material is null ? Color.White : new Color(material.Color.Red, material.Color.Green, material.Color.Blue);
             BitmapTag? bitmap = material?.Bitmap.Tag;
@@ -927,7 +956,7 @@ public sealed partial class LevelRenderer : IDisposable
             (_device.Textures[0], _device.Textures[1]) = (null, null);
             _device.SetVertexBuffer(mesh.Vertices);
             _device.Indices = mesh.Indices;
-            _lit.CurrentTechnique.Passes[0].Apply();
+            _lit.Apply();
             if (!CullsOutOfView)
             {
                 _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, range.FirstTriangle * 3, range.TriangleCount);
@@ -1094,53 +1123,82 @@ public sealed partial class LevelRenderer : IDisposable
 
     private void DrawParts(ModelTag model, Mesh mesh)
     {
-        for (int number = 0; number < model.Parts.Count; number++)
+        if (_isDrawingOutlines)
         {
-            ModelPart part = model.Parts[number];
-            Color color = Color.White;
-            BitmapTag? bitmap = null;
-            if (_isDrawingLevel && part.Material >= 0 && part.Material < model.Materials.Count && model.Materials[part.Material].Breakable)
-            {
-                continue;
-            }
+            // For a shadow only the shape matters, so it is drawn in one go.
+            DrawCast(mesh, 0, mesh.TriangleCount);
+            return;
+        }
 
-            if (part.Material >= 0 && part.Material < model.Materials.Count)
+        // Every part as it is lit. Then the shadows that fall on it, over the whole of it at once. Then what glows,
+        // which no shadow dims, and the light of lights that move, a part at a time. The level takes its own shadows
+        // and lights, a piece at a time, and someone camouflaged, who is seen through, has neither.
+        bool takesMore = !_isDrawingLevel && _effect.Alpha >= 1;
+        for (int stage = 0; stage < 2; stage++)
+        {
+            for (int number = 0; number < model.Parts.Count; number++)
             {
-                ModelMaterial material = model.Materials[part.Material];
-                color = new Color(material.Color.Red * _shade, material.Color.Green * _shade, material.Color.Blue * _shade);
-                bitmap = material.Bitmap.Tag;
-                if (bitmap is not null && (material.Bitmap.Slot!.State != TagState.Loaded || bitmap.FindDataProblem() is not null))
+                ModelPart part = model.Parts[number];
+                Color color = Color.White;
+                BitmapTag? bitmap = null;
+                if (_isDrawingLevel && part.Material >= 0 && part.Material < model.Materials.Count && model.Materials[part.Material].Breakable)
                 {
-                    color = MissingColor;
-                    bitmap = null;
+                    continue;
+                }
+
+                if (part.Material >= 0 && part.Material < model.Materials.Count)
+                {
+                    ModelMaterial material = model.Materials[part.Material];
+                    color = new Color(material.Color.Red * _shade, material.Color.Green * _shade, material.Color.Blue * _shade);
+                    bitmap = material.Bitmap.Tag;
+                    if (bitmap is not null && (material.Bitmap.Slot!.State != TagState.Loaded || bitmap.FindDataProblem() is not null))
+                    {
+                        color = MissingColor;
+                        bitmap = null;
+                    }
+                }
+
+                if (stage == 0)
+                {
+                    if (_isDrawingLevel && CullsOutOfView && mesh.Chunks is { } pieces && number < pieces.Length)
+                    {
+                        // Only the pieces of the level that are in view.
+                        int at = 0;
+                        while (FindNextInView(pieces[number], ref at, out int first, out int count))
+                        {
+                            DrawTriangles(mesh, first, count, color, bitmap, glow: null);
+                        }
+                    }
+                    else
+                    {
+                        DrawTriangles(mesh, part.FirstTriangle, part.TriangleCount, color, bitmap, glow: null);
+                        LevelTrianglesDrawn += _isDrawingLevel ? part.TriangleCount : 0;
+                    }
+
+                    continue;
+                }
+
+                if (part.Material >= 0 && part.Material < model.Materials.Count && model.Materials[part.Material] is { Glows: true } glowing)
+                {
+                    // What glows is drawn again over the top, added to what is there, with no light on it. As Halo's model
+                    // shaders light themselves by a map, so that lamps and screens show whatever the light is doing.
+                    BitmapTag? image = glowing.Emission.Tag;
+                    if (image is null || (glowing.Emission.Slot!.State == TagState.Loaded && image.FindDataProblem() is null))
+                    {
+                        var glow = new Color(glowing.EmissionColor.Red, glowing.EmissionColor.Green, glowing.EmissionColor.Blue);
+                        DrawTriangles(mesh, part.FirstTriangle, part.TriangleCount, Color.Black, image, glow);
+                    }
+                }
+
+                if (takesMore)
+                {
+                    DrawLightPass(mesh, part.FirstTriangle, part.TriangleCount, color, bitmap);
                 }
             }
 
-            if (_isDrawingLevel && CullsOutOfView && mesh.Chunks is { } pieces && number < pieces.Length)
+            if (stage == 0 && takesMore)
             {
-                // Only the pieces of the level that are in view.
-                int at = 0;
-                while (FindNextInView(pieces[number], ref at, out int first, out int count))
-                {
-                    DrawTriangles(mesh, first, count, color, bitmap, glow: null);
-                }
-            }
-            else
-            {
-                DrawTriangles(mesh, part.FirstTriangle, part.TriangleCount, color, bitmap, glow: null);
-                LevelTrianglesDrawn += _isDrawingLevel ? part.TriangleCount : 0;
-            }
-
-            if (part.Material >= 0 && part.Material < model.Materials.Count && model.Materials[part.Material] is { Glows: true } glowing)
-            {
-                // What glows is drawn again over the top, added to what is there, with no light on it. As Halo's model
-                // shaders light themselves by a map, so that lamps and screens show whatever the light is doing.
-                BitmapTag? image = glowing.Emission.Tag;
-                if (image is null || (glowing.Emission.Slot!.State == TagState.Loaded && image.FindDataProblem() is null))
-                {
-                    var glow = new Color(glowing.EmissionColor.Red, glowing.EmissionColor.Green, glowing.EmissionColor.Blue);
-                    DrawTriangles(mesh, part.FirstTriangle, part.TriangleCount, Color.Black, image, glow);
-                }
+                DrawShadowPass(mesh, 0, mesh.TriangleCount);
             }
         }
     }
@@ -1150,7 +1208,13 @@ public sealed partial class LevelRenderer : IDisposable
     {
         if (count == 0 || (_isDrawingOutlines && glow is not null))
         {
-            // An outline for a shadow is the shape alone.
+            // What is drawn for a shadow is the shape alone.
+            return;
+        }
+
+        if (_isDrawingOutlines)
+        {
+            DrawCast(mesh, first, count);
             return;
         }
 
@@ -1162,7 +1226,7 @@ public sealed partial class LevelRenderer : IDisposable
             (_effect.EmissiveColor, _skinned.EmissiveColor) = (added.ToVector3(), added.ToVector3());
 
             // A glow is added to what is there, so in fog it fades to nothing and not to the fog's color.
-            (_effect.FogColor, _skinned.FogColor) = (Vector3.Zero, Vector3.Zero);
+            (_effect.FadeTo, _skinned.FadeTo) = (Vector3.Zero, Vector3.Zero);
         }
 
         bool hasImage = bitmap is { Width: > 0, Height: > 0 };
@@ -1174,15 +1238,14 @@ public sealed partial class LevelRenderer : IDisposable
         if (mesh.IsSkinned)
         {
             _skinned.DiffuseColor = color.ToVector3();
-            _skinned.Texture = hasImage ? GetTexture(bitmap!) : _white;
-            _skinned.CurrentTechnique.Passes[0].Apply();
+            _skinned.Texture = hasImage ? GetTexture(bitmap!) : null;
+            _skinned.Apply();
         }
         else
         {
             _effect.DiffuseColor = color.ToVector3();
-            _effect.TextureEnabled = hasImage;
             _effect.Texture = hasImage ? GetTexture(bitmap!) : null;
-            _effect.CurrentTechnique.Passes[0].Apply();
+            _effect.Apply();
         }
 
         _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, first * 3, count);
@@ -1191,7 +1254,7 @@ public sealed partial class LevelRenderer : IDisposable
             _device.BlendState = BlendState.Opaque;
             _device.DepthStencilState = DepthStencilState.Default;
             (_effect.EmissiveColor, _skinned.EmissiveColor) = (Vector3.Zero, Vector3.Zero);
-            (_effect.FogColor, _skinned.FogColor) = (_fogColor, _fogColor);
+            (_effect.FadeTo, _skinned.FadeTo) = (null, null);
         }
     }
 
@@ -1301,12 +1364,6 @@ public sealed partial class LevelRenderer : IDisposable
         {
             _meshes.Remove(from, out Mesh? mesh);
             mesh!.Dispose();
-        }
-
-        // What was worked out from a model goes when its mesh does.
-        foreach (object from in _takerSurfaces.Keys.Where(from => !_meshes.ContainsKey(from)).ToList())
-        {
-            _takerSurfaces.Remove(from);
         }
 
         foreach (object from in _reaches.Keys.Where(from => !_meshes.ContainsKey(from)).ToList())

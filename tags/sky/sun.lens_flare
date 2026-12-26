@@ -2,7 +2,7 @@
   "tag": "lens_flare",
   "version": 1,
   "occlusion_radius": 1.5,
-  "flags": [],
+  "flags": ["sun"],
   "bitmap": null,
   "horizontal_scale": 1,
   "vertical_scale": 1,

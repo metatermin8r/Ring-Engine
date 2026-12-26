@@ -12,6 +12,7 @@
   "collision_response": "pause_until_crushed",
   "crush_damage": "objects/machines/lift/crush.damage_effect",
   "machine_flags": ["pathfinding_obstacle", "early_mover"],
+  "attachments": [],
   "control_type": "none",
   "call_value": 1,
   "position_transition_time": 3,

@@ -46,8 +46,11 @@ public sealed partial class LevelRenderer
         public int Start;
         public uint Seed;
         public System.Numerics.Vector3 Position;
-        public ShadowCatcher? On;
+        public SurfaceCatcher? On;
         public int Count;
+
+        /// <summary>The level's baked light where it lies, which one that paints over a surface is tinted by.</summary>
+        public System.Numerics.Vector3 Shade;
 
         /// <summary>How far the biggest decal here reaches from its middle, with room for where it bends.</summary>
         public float Reach;
@@ -56,32 +59,40 @@ public sealed partial class LevelRenderer
     /// <summary>The triangles of every decal that is drawn the same way, gathered so that they go to the graphics card together.</summary>
     private sealed class DecalBatch
     {
-        public VertexPositionColorTexture[] Vertices = new VertexPositionColorTexture[384];
+        public VertexPositionColorNormalTexture[] Vertices = new VertexPositionColorNormalTexture[384];
         public int Count;
     }
 
+    /// <summary>The most decals that are each given the lights nearest them and the shadows that fall on them.</summary>
+    private const int MostLitDecals = 512;
+
+    // The decals in this picture that paint over a surface, which lights and shadows change: where each one's corners are in its batch.
+    private readonly List<(DecalBatch Batch, BitmapTag? Map, int First, int Count, System.Numerics.Vector3 Center, float Reach)> _litDecals = [];
+
     private readonly LaidDecal[] _laid = new LaidDecal[GameState.MaxDecals];
+    private LightProbe? _laidLitBy;
 
     // For each decal of each chain: what it looks like, and the pieces of surface it lies on.
     private readonly DecalLook[] _decalLooks = new DecalLook[GameState.MaxDecals * DecalTag.MaxChain];
-    private readonly ShadowCorner[]?[] _decalPieces = new ShadowCorner[GameState.MaxDecals * DecalTag.MaxChain][];
+    private readonly SurfaceCorner[]?[] _decalPieces = new SurfaceCorner[GameState.MaxDecals * DecalTag.MaxChain][];
     private readonly int[] _decalPieceCounts = new int[GameState.MaxDecals * DecalTag.MaxChain];
-    private readonly List<ShadowCorner> _decalCorners = [];
+    private readonly List<SurfaceCorner> _decalCorners = [];
     private readonly Dictionary<(BitmapTag? Map, DecalBlend Blend), DecalBatch> _decalBatches = [];
 
     // The decals the level's maker placed: what each looks like and which pieces of surface are its own.
     // They are found again whenever the scenario, a decal tag it uses, or the surfaces are not what they were found for.
-    private readonly List<(DecalLook Look, int First, int Count, System.Numerics.Vector3 Center)> _placedDecals = [];
-    private readonly List<ShadowCorner> _placedCorners = [];
+    private readonly List<(DecalLook Look, int First, int Count, System.Numerics.Vector3 Center, System.Numerics.Vector3 Shade)> _placedDecals = [];
+    private LightProbe? _placedLitBy;
+    private readonly List<SurfaceCorner> _placedCorners = [];
     private readonly DecalLook[] _placedLooks = new DecalLook[DecalTag.MaxChain];
     private ScenarioTag? _placedOf;
-    private ShadowCatcher? _placedOn;
+    private SurfaceCatcher? _placedOn;
     private int _placedTags;
 
     // Images for decals are kept with their colors already scaled by how solid they are, which is what lets one fade.
     private readonly Dictionary<BitmapTag, Texture2D> _decalTextures = [];
     private Texture2D? _blot;
-    private BasicEffect? _decalEffect;
+    private SurfaceEffect? _decalEffect;
 
     /// <summary>How many decals were drawn last time, for tests and for anyone curious.</summary>
     internal int DecalsDrawn { get; private set; }
@@ -101,9 +112,11 @@ public sealed partial class LevelRenderer
             batch.Count = 0;
         }
 
+        _litDecals.Clear();
+
         // Those placed by hand go first, so that what happens in play marks over them.
         LayPlaced(world.Level.Scenario, catcher);
-        foreach ((DecalLook look, int first, int count, System.Numerics.Vector3 center) in _placedDecals)
+        foreach ((DecalLook look, int first, int count, System.Numerics.Vector3 center, System.Numerics.Vector3 shade) in _placedDecals)
         {
             if (CullsOutOfView && !_frustum.Intersects(new BoundingSphere(center, look.Radius * 1.5f)))
             {
@@ -111,7 +124,7 @@ public sealed partial class LevelRenderer
             }
 
             DecalsDrawn++;
-            AddDecal(look, look.Intensity, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_placedCorners).Slice(first, count));
+            AddDecal(look, look.Intensity, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_placedCorners).Slice(first, count), shade);
         }
 
         ReadOnlySpan<DecalData> decals = world.Decals.All;
@@ -126,7 +139,7 @@ public sealed partial class LevelRenderer
 
             ref LaidDecal laid = ref _laid[i];
             if (laid.Start != decal.Start || laid.Seed != decal.Seed || laid.Position != decal.Position || !ReferenceEquals(laid.On, catcher)
-                || !IsSameChain(i, tag))
+                || !ReferenceEquals(_laidLitBy, _probe) || !IsSameChain(i, tag))
             {
                 Lay(i, decal, tag, catcher);
             }
@@ -141,17 +154,21 @@ public sealed partial class LevelRenderer
             for (int link = 0; link < laid.Count; link++)
             {
                 DecalLook look = _decalLooks[i * DecalTag.MaxChain + link];
-                AddDecal(look, look.FindStrength(now), _decalPieces[i * DecalTag.MaxChain + link].AsSpan(0, _decalPieceCounts[i * DecalTag.MaxChain + link]));
+                AddDecal(look, look.FindStrength(now), _decalPieces[i * DecalTag.MaxChain + link].AsSpan(0, _decalPieceCounts[i * DecalTag.MaxChain + link]), laid.Shade);
             }
         }
+
+        _laidLitBy = _probe;
 
         if (DecalsDrawn == 0)
         {
             return;
         }
 
-        _decalEffect ??= new BasicEffect(_device) { TextureEnabled = true, VertexColorEnabled = true, LightingEnabled = false };
+        _decalEffect ??= new SurfaceEffect(_device, ReadShader("Surface"), SurfaceKind.Painted, _white);
         (_decalEffect.World, _decalEffect.View, _decalEffect.Projection) = (Matrix.Identity, _effect.View, _effect.Projection);
+        _decalEffect.SetFog(_fog, _fogColor);
+        _decalEffect.SetFogPlanes(_fogPlanes);
         _device.DepthStencilState = DepthStencilState.DepthRead;
         _device.RasterizerState = OverSurface;
         _device.SamplerStates[0] = SamplerState.LinearClamp;
@@ -169,27 +186,134 @@ public sealed partial class LevelRenderer
                 _ => BlendState.AlphaBlend,
             };
             // One that darkens fades to white in fog and one that brightens to black, which is to nothing either way.
-            SetFog(_decalEffect, _fog, blend switch
+            _decalEffect.FadeTo = blend switch
             {
                 DecalBlend.Multiply => Vector3.One,
                 DecalBlend.Add => Vector3.Zero,
-                _ => _fogColor,
-            });
+                _ => null,
+            };
             _decalEffect.Texture = map is null ? GetBlot() : GetDecalTexture(map);
             _device.Textures[0] = null;
-            _decalEffect.CurrentTechnique.Passes[0].Apply();
+            _decalEffect.Apply();
             _device.DrawUserPrimitives(PrimitiveType.TriangleList, batch.Vertices, 0, batch.Count / 3);
         }
 
+        DrawDecalShadows();
+        DrawDecalLights();
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullClockwise;
         _device.Textures[0] = null;
     }
 
+    /// <summary>
+    /// Darkens the decals that paint over a surface where a moving thing's shadow falls on them. The surface
+    /// under one was darkened before the decal was drawn over it, as bright as ever. So as much is taken
+    /// away from the paint as the shadow took from the surface. One that darkens what is under it has
+    /// darkened the shadow already, and one that brightens is a glow.
+    /// </summary>
+    private void DrawDecalShadows()
+    {
+        if (_litDecals.Count == 0 || _casterCount == 0 || _shadows is null)
+        {
+            return;
+        }
+
+        _device.BlendState = ShadowSubtract;
+        foreach ((DecalBatch batch, BitmapTag? map, int first, int count, System.Numerics.Vector3 center, float reach) in _litDecals)
+        {
+            if (FindCastersOnto(center, reach) > 0)
+            {
+                UseCasters(_reaching.AsSpan(0, Math.Min(_reachingCount, CastersPerPass)), "TakePainted", Matrix.Identity, map is null ? GetBlot() : GetDecalTexture(map));
+                _device.DrawUserPrimitives(PrimitiveType.TriangleList, batch.Vertices, first, count / 3);
+                DoneWithShadows();
+            }
+        }
+
+        _reachingCount = 0;
+    }
+
+    /// <summary>
+    /// Adds the light of lights that move to the decals that paint over a surface, as it was added to the
+    /// surface under them. One that darkens what is under it has darkened that light already, and one that
+    /// brightens is a glow, which no light changes.
+    /// </summary>
+    private void DrawDecalLights()
+    {
+        if (_litDecals.Count == 0 || _viewLightCount == 0)
+        {
+            return;
+        }
+
+        _device.BlendState = LightBlend;
+        _lightsAllowed = true;
+        if (_viewLightCount <= LightsPerDraw)
+        {
+            // Few enough lights that every decal can have them all: each kind is drawn again whole.
+            SelectLights(System.Numerics.Vector3.Zero, float.PositiveInfinity, DatumHandle.None);
+            foreach (((BitmapTag? map, DecalBlend blend), DecalBatch batch) in _decalBatches)
+            {
+                if (blend == DecalBlend.AlphaBlend && batch.Count > 0)
+                {
+                    UseLights("Painted", Matrix.Identity, Vector3.One, map is null ? GetBlot() : GetDecalTexture(map));
+                    _device.DrawUserPrimitives(PrimitiveType.TriangleList, batch.Vertices, 0, batch.Count / 3);
+                    DoneWithLights();
+                }
+            }
+        }
+        else
+        {
+            foreach ((DecalBatch batch, BitmapTag? map, int first, int count, System.Numerics.Vector3 center, float reach) in _litDecals)
+            {
+                if (SelectLights(center, reach, DatumHandle.None) > 0)
+                {
+                    UseLights("Painted", Matrix.Identity, Vector3.One, map is null ? GetBlot() : GetDecalTexture(map));
+                    _device.DrawUserPrimitives(PrimitiveType.TriangleList, batch.Vertices, first, count / 3);
+                    DoneWithLights();
+                }
+            }
+        }
+
+        (_lightsAllowed, _drawLights) = (false, 0);
+    }
+
+    /// <summary>
+    /// The level's baked light where a decal lies: on the level's own surface if it is on one, or else on
+    /// the ground under it, as for scenery. White where there is neither, or the level has no baked light.
+    /// </summary>
+    private System.Numerics.Vector3 FindDecalShade(ReadOnlySpan<SurfaceCorner> pieces)
+    {
+        if (_probe is null || pieces.Length < 3)
+        {
+            return System.Numerics.Vector3.One;
+        }
+
+        System.Numerics.Vector3 middle = (pieces[0].Position + pieces[1].Position + pieces[2].Position) / 3;
+        System.Numerics.Vector3 facing = FindFacing(pieces[0].Position, pieces[1].Position, pieces[2].Position);
+        System.Numerics.Vector3? light = _probe.FindAt(middle, facing) ?? _probe.FindLightUnder(middle + facing * 0.05f);
+        if (light is not System.Numerics.Vector3 found)
+        {
+            return System.Numerics.Vector3.One;
+        }
+
+        // As a screen shows it, which is how the surface under it was drawn. No brighter than its own colors.
+        return new System.Numerics.Vector3(
+            MathF.Min(MathF.Pow(MathF.Max(found.X, 0), 1 / LightmapTag.Gamma), 1),
+            MathF.Min(MathF.Pow(MathF.Max(found.Y, 0), 1 / LightmapTag.Gamma), 1),
+            MathF.Min(MathF.Pow(MathF.Max(found.Z, 0), 1 / LightmapTag.Gamma), 1));
+    }
+
+    /// <summary>The way a triangle faces, by the order of its corners.</summary>
+    private static System.Numerics.Vector3 FindFacing(System.Numerics.Vector3 first, System.Numerics.Vector3 second, System.Numerics.Vector3 third)
+    {
+        System.Numerics.Vector3 cross = System.Numerics.Vector3.Cross(second - first, third - first);
+        return cross.LengthSquared() > 1e-16f ? System.Numerics.Vector3.Normalize(cross) : System.Numerics.Vector3.UnitY;
+    }
+
     /// <summary>Adds one decal's pieces of surface to those that are drawn the way it is.</summary>
     /// <param name="strength">How strongly it shows now, from 0 to 1.</param>
-    private void AddDecal(in DecalLook look, float strength, ReadOnlySpan<ShadowCorner> pieces)
+    /// <param name="shade">The baked light where it lies. Only one that paints over a surface is tinted by it.</param>
+    private void AddDecal(in DecalLook look, float strength, ReadOnlySpan<SurfaceCorner> pieces, System.Numerics.Vector3 shade)
     {
         if (strength <= 0 || pieces.IsEmpty)
         {
@@ -209,11 +333,23 @@ public sealed partial class LevelRenderer
         }
 
         // The image's colors are already scaled by how solid it is, so the tint is scaled by the strength to match.
-        var color = new Color(look.Color.X * strength, look.Color.Y * strength, look.Color.Z * strength, strength);
-        foreach (ShadowCorner corner in pieces)
+        bool paintsOver = look.Tag.FramebufferBlendFunction == DecalBlend.AlphaBlend;
+        System.Numerics.Vector3 tint = (paintsOver ? look.Color * shade : look.Color) * strength;
+        var color = new Color(tint.X, tint.Y, tint.Z, strength);
+        int first = batch.Count;
+        for (int i = 0; i + 2 < pieces.Length; i += 3)
         {
-            batch.Vertices[batch.Count++] = new VertexPositionColorTexture(
-                corner.Position, color, new Vector2(0.5f + corner.Place.X * 0.5f, 0.5f - corner.Place.Y * 0.5f));
+            System.Numerics.Vector3 facing = FindFacing(pieces[i].Position, pieces[i + 1].Position, pieces[i + 2].Position);
+            for (int corner = i; corner < i + 3; corner++)
+            {
+                batch.Vertices[batch.Count++] = new VertexPositionColorNormalTexture(
+                    pieces[corner].Position, color, facing, new Vector2(0.5f + pieces[corner].Place.X * 0.5f, 0.5f - pieces[corner].Place.Y * 0.5f));
+            }
+        }
+
+        if (paintsOver && (_viewLightCount > 0 || _casterCount > 0) && _litDecals.Count < MostLitDecals)
+        {
+            _litDecals.Add((batch, map, first, batch.Count - first, pieces[0].Position, look.Radius * 1.5f));
         }
     }
 
@@ -223,7 +359,7 @@ public sealed partial class LevelRenderer
     /// is left to chance. Its size and tint are still picked from its tag's ranges, by its
     /// number in the level, so two of a kind differ and each is always the same.
     /// </summary>
-    private void LayPlaced(ScenarioTag scenario, ShadowCatcher catcher)
+    private void LayPlaced(ScenarioTag scenario, SurfaceCatcher catcher)
     {
         // A decal tag that was edited and loaded again is a new one, though the scenario that names it is the same.
         var tags = default(HashCode);
@@ -237,12 +373,12 @@ public sealed partial class LevelRenderer
         }
 
         int key = tags.ToHashCode();
-        if (ReferenceEquals(_placedOf, scenario) && ReferenceEquals(_placedOn, catcher) && _placedTags == key)
+        if (ReferenceEquals(_placedOf, scenario) && ReferenceEquals(_placedOn, catcher) && _placedTags == key && ReferenceEquals(_placedLitBy, _probe))
         {
             return;
         }
 
-        (_placedOf, _placedOn, _placedTags) = (scenario, catcher, key);
+        (_placedOf, _placedOn, _placedTags, _placedLitBy) = (scenario, catcher, key, _probe);
         _placedDecals.Clear();
         _placedCorners.Clear();
         for (int i = 0; i < scenario.Decals.Count; i++)
@@ -265,7 +401,8 @@ public sealed partial class LevelRenderer
                 int before = _placedCorners.Count;
                 // Seen from in front, its own right is on the left: so its image is laid from the other side, the right way round.
                 catcher.Lay(placed.Position, -side, rise, toward, look.Radius, Math.Clamp(look.Radius, 0.1f, 0.5f), _placedCorners);
-                _placedDecals.Add((look, before, _placedCorners.Count - before, placed.Position));
+                _placedDecals.Add((look, before, _placedCorners.Count - before, placed.Position,
+                    FindDecalShade(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_placedCorners)[before..])));
             }
         }
     }
@@ -286,7 +423,7 @@ public sealed partial class LevelRenderer
     }
 
     /// <summary>Works out what the decals in one place look like, and finds the surfaces each lies on.</summary>
-    private void Lay(int place, in DecalData decal, DecalTag tag, ShadowCatcher catcher)
+    private void Lay(int place, in DecalData decal, DecalTag tag, SurfaceCatcher catcher)
     {
         ref LaidDecal laid = ref _laid[place];
         Span<DecalLook> looks = _decalLooks.AsSpan(place * DecalTag.MaxChain, DecalTag.MaxChain);
@@ -314,15 +451,19 @@ public sealed partial class LevelRenderer
             float depth = Math.Clamp(look.Radius * 0.5f, 0.02f, 0.15f);
             catcher.Lay(decal.Position, side * cos + rise * sin, rise * cos - side * sin, toward, look.Radius, depth, _decalCorners);
             int count = Math.Min(_decalCorners.Count, MostDecalCorners);
-            ref ShadowCorner[]? pieces = ref _decalPieces[place * DecalTag.MaxChain + link];
+            ref SurfaceCorner[]? pieces = ref _decalPieces[place * DecalTag.MaxChain + link];
             if (pieces is null || pieces.Length < count)
             {
-                pieces = new ShadowCorner[Math.Max(count, 12)];
+                pieces = new SurfaceCorner[Math.Max(count, 12)];
             }
 
             _decalCorners.CopyTo(0, pieces, 0, count);
             _decalPieceCounts[place * DecalTag.MaxChain + link] = count;
             laid.Reach = MathF.Max(laid.Reach, look.Radius * 1.5f);
+            if (link == 0)
+            {
+                laid.Shade = FindDecalShade(pieces.AsSpan(0, count));
+            }
         }
     }
 

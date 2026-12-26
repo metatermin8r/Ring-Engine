@@ -20,9 +20,14 @@ internal sealed class ParticleRenderer(GraphicsDevice device) : IDisposable
     private int _count;
     private SkyFog _fog;
 
+    /// <summary>How many effects were left out of the last picture for being out of view.</summary>
+    public int Culled { get; private set; }
+
     /// <param name="fog">What hides them when they are far away. Each fades to its color by how far off it is.</param>
-    public void Draw(WorldClock clock, Matrix view, Matrix projection, SkyFog fog = default)
+    /// <param name="inView">What the camera sees. An effect none of whose particles could be in it is left out. Null to draw them all.</param>
+    public void Draw(WorldClock clock, Matrix view, Matrix projection, SkyFog fog = default, BoundingFrustum? inView = null)
     {
+        Culled = 0;
         // Squares that always face the camera.
         Matrix camera = Matrix.Invert(view);
         _fog = fog;
@@ -34,8 +39,15 @@ internal sealed class ParticleRenderer(GraphicsDevice device) : IDisposable
             if (data.Type == ObjectType.EffectInstance)
             {
                 EffectData effect = world.Effects.Get(handle);
+                var tag = (EffectTag)world.Objects.GetDefinition(handle);
+                if (inView is not null && !inView.Intersects(new BoundingSphere(data.Position, FindReach(tag))))
+                {
+                    Culled++;
+                    continue;
+                }
+
                 float age = (world.Tick - effect.Start + clock.Blend) * EngineInfo.SecondsPerTick;
-                AddEffect((EffectTag)world.Objects.GetDefinition(handle), data, effect.Seed, age, camera);
+                AddEffect(tag, data, effect.Seed, age, camera);
             }
         }
 
@@ -54,6 +66,21 @@ internal sealed class ParticleRenderer(GraphicsDevice device) : IDisposable
     }
 
     public void Dispose() => _effect.Dispose();
+
+    /// <summary>
+    /// How far from where an effect appeared any of its particles can ever get: as far as the fastest flies before
+    /// the air stops it, as far as the longest-lived falls or rises, and the biggest one's own size.
+    /// </summary>
+    internal static float FindReach(EffectTag tag)
+    {
+        float reach = 0;
+        foreach (EffectBurst burst in tag.Bursts)
+        {
+            reach = MathF.Max(reach, burst.Speed / 3 + 0.5f * Gravity * MathF.Abs(burst.Gravity) * burst.Lifetime * burst.Lifetime + MathF.Max(burst.Size, burst.EndSize));
+        }
+
+        return reach;
+    }
 
     private void AddEffect(EffectTag tag, in ObjectData data, uint seed, float age, Matrix camera)
     {
@@ -82,7 +109,7 @@ internal sealed class ParticleRenderer(GraphicsDevice device) : IDisposable
                 Vector3 position = data.Position + velocity * travelled
                     + new Vector3(0, -0.5f * Gravity * burst.Gravity * age * age, 0);
                 float half = MathHelper.Lerp(burst.Size, burst.EndSize, done) / 2;
-                float hidden = _fog.FindShare(Vector3.Dot(position - camera.Translation, camera.Forward));
+                float hidden = _fog.FindShare(Vector3.Distance(position, camera.Translation));
                 var color = new Color(
                     MathHelper.Lerp(MathHelper.Lerp(burst.Color.Red, burst.EndColor.Red, done), _fog.Color.X, hidden),
                     MathHelper.Lerp(MathHelper.Lerp(burst.Color.Green, burst.EndColor.Green, done), _fog.Color.Y, hidden),

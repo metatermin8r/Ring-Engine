@@ -7,8 +7,9 @@
   "structure": null,
   "sky": null,
   "weather": "sky/snow.weather_particle_system",
+  "wind": "sky/breeze.wind",
   "wind_direction": 60,
-  "wind_magnitude": 0.6,
+  "wind_magnitude": 1,
   "player": "objects/characters/trooper/trooper.biped",
   "player_starts": [
     {

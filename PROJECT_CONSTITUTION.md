@@ -158,6 +158,7 @@ complying. "It would be easier to..." is never a justification.
 | Language | **C#** (.NET, latest LTS) | Single language for engine + all tools. Currently .NET 10. |
 | Framework | **MonoGame**, via `MonoGame.Framework.DesktopGL` (or FNA if issues) | Window, input, graphics device and sound output only. Engine code stays framework-agnostic where practical. |
 | Physics | **Jolt**, via `Evergine.Bindings.JoltPhysics` pinned to `2026.12.13.42` | Passed the Phase 0.5 spike (`/spikes/physics-determinism`). Used only behind a thin wrapper in `Engine.Core`; nothing else calls the binding directly. Later versions need .NET 11. Changing the binding or its version means rerunning the spike. Vehicles: hand-rolled CE-style point-mass/spring model. |
+| Shaders | **MonoGame's effect compiler**, `dotnet-mgfxc`, pinned to `3.8.6.1` in `dotnet-tools.json` | A build tool only: the engine loads the effects it compiles and never the tool. Compiled effects are committed beside their source, so neither CI nor a player needs it. For what MonoGame's built-in effects cannot draw. Its version follows MonoGame's, and changing it means compiling every effect again. |
 | Editor UI | **Dear ImGui**, via `Hexa.NET.ImGui`, with `Hexa.NET.ImGuizmo` for move and rotate handles | Reflection-driven property grids = Lifeworker. |
 | Pathfinding | **DotRecast**, via `DotRecast.Core`, `DotRecast.Recast` and `DotRecast.Detour` pinned to `2026.3.1` | Passed the Phase 7 spike (`/spikes/pathfinding-determinism`). Used only to bake the navmesh, on one thread, and for simple queries (nearest point, height, ray cast, distance to wall). Path search, corner finding and crowd avoidance are our own; `DotRecast.Detour.Crowd` is not sanctioned. Changing the version means rerunning the spike. Halo *semantics* (baked generation, hints as off-mesh links, obstacle thresholds) layered on top. Not sector-coalescing (see Part IV). |
 | Test framework | **xUnit** | `Tests` project only: `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk`. |
@@ -468,6 +469,9 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
   that are sanctioned dependencies.
 - **2026-12-22 (v1.10):** Ptah.Core, `.ptah` and `/lib` removed: levels come in as glTF,
   which we already read, so no outside library is needed.
+- **2026-12-26 (v1.11):** MonoGame's effect compiler, `dotnet-mgfxc`, sanctioned as a build
+  tool, because real lights, proper shadows and Halo's fog cannot be drawn with MonoGame's
+  built-in effects.
 
 ---
 
@@ -490,5 +494,5 @@ spike on two different CPUs and an amendment to Law 3 before any work starts.
 
 ---
 
-*v1.10 — amended 2026-12-22 (v1.0 ratified [DATE]). Read Part I again before
+*v1.11 — amended 2026-12-26 (v1.0 ratified [DATE]). Read Part I again before
 every phase kickoff.*

@@ -1,0 +1,13 @@
+{
+  "tag": "light",
+  "version": 1,
+  "flags": [],
+  "radius": 7,
+  "falloff_angle": 180,
+  "cutoff_angle": 180,
+  "color": [1, 0.8, 0.5],
+  "intensity": 1.5,
+  "duration": 0.08,
+  "gel_map": null,
+  "lens_flare": null
+}

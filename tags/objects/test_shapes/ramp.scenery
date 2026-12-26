@@ -6,5 +6,6 @@
   "shape": "box",
   "size": [3, 0.3, 7],
   "color": [0.5, 0.5, 0.56],
-  "flags": []
+  "flags": [],
+  "attachments": []
 }

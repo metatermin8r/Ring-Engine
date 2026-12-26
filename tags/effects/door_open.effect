@@ -4,5 +4,6 @@
   "flags": [],
   "bursts": [],
   "sound": "sound/effects/door_open.sound",
-  "decal": null
+  "decal": null,
+  "light": null
 }

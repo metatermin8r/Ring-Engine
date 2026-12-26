@@ -47,8 +47,35 @@ public sealed class WeatherParticleType : TagStruct
     [TagField("How fast each falls, picked between the two. Halo gets this from a point physics tag: how heavy a particle is, and how the air slows it.", Unit = "m/s", Min = -100, Max = 100)]
     public TagBounds FallSpeed { get; private set; } = new(1, 1.5f);
 
+    [TagField("How hard each pushes itself about, picked between the two, for particles that fly on their own such as insects. 0 for ones that only fall and drift.", Unit = "m/s²", Min = 0, Max = 100)]
+    public TagBounds AccelerationMagnitude { get; private set; }
+
+    [TagField("How often such a particle turns: about this many times a second. In Halo this is a share of a turn each frame, so it depends on how fast the picture is drawn. Ours does not.", Min = 0, Max = 10)]
+    public float AccelerationTurningRate { get; private set; }
+
     [TagField("How big each is, picked between the two.", Unit = "m", Min = 0.001f, Max = 10)]
     public TagBounds ParticleRadius { get; private set; } = new(0.02f, 0.03f);
+
+    /// <summary>
+    /// How far a particle that flies on its own is from where it would otherwise be: a
+    /// loop it goes round and round, bigger the harder it pushes and the less often it turns.
+    /// </summary>
+    /// <param name="push">How hard this one pushes, in meters a second squared.</param>
+    /// <param name="phase">A number from 0 to 1 that is this particle's own, so that no two keep step.</param>
+    public Vector3 FindWander(float push, float phase, float seconds)
+    {
+        if (push <= 0 || AccelerationTurningRate <= 0)
+        {
+            return Vector3.Zero;
+        }
+
+        // Something pushed back and forth this hard, this often, swings this far.
+        float rate = MathF.Tau * AccelerationTurningRate;
+        float reach = push / (rate * rate);
+        float turn = phase * MathF.Tau;
+        return new Vector3(
+            MathF.Sin(rate * seconds + turn), 0.5f * MathF.Sin(0.8f * rate * seconds + turn * 3), MathF.Sin(1.3f * rate * seconds + turn * 7)) * reach;
+    }
 
     [TagField("Each is a color picked between this one and the next.")]
     public TagColor ColorLowerBound { get; private set; } = new(1, 1, 1);

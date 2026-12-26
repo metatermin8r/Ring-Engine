@@ -2432,6 +2432,217 @@ constitution if it needs it, then delete the entry here.
   - *Not checked by anyone.* Frames were rendered of the door shut and half open.
     Nobody has walked through it. Playtest section 89.
 
+- **Review of `effect_new_on_object_marker` and the smaller world-systems gaps.** Made
+  on 2026-12-26, at the developer's word: "get to work on the
+  effect_new_on_object_marker and the smaller gaps". Every choice below was made
+  without them.
+  - *`effect_new_on_object_marker` uses the marker's place at rest.* It is Halo:
+    Combat Evolved's verb. The game never knows a pose (Law 3), so a marker on a limb
+    is where the limb hangs. The effect is not fixed to the object: it stays where it
+    was made. An empty name means the object's middle, and a name the model does not
+    have makes nothing. The last two are ours.
+  - *A `no_shadow` flag on bipeds, vehicles and machines.* Halo has one such flag on
+    every object. Scenery had ours already. **Crates and weapons do not get one,**
+    because neither tag has any flags, and a flags field for one flag seemed a choice
+    for the developer.
+  - *A sky can play several clips at once.* Each takes over the bones it moves, and
+    what hangs from them. Halo's are overlays laid on one another. No sky in the
+    repository has a second clip, so this is not exercised by anything but reading.
+  - *`lens_flare_marker_name` on a sky's light,* which is Halo's. The marker is taken
+    as the model's first clip has posed it. The afternoon sky's model has a `sun`
+    marker and its light names it.
+  - *The `sun` flag on a lens flare draws beams.* Halo's flag, for its "ray of Buddha".
+    Halo smears the light itself outward across the picture, so its beams stop
+    behind a hill. That needs a shader of our own. Ours are fourteen wedges that turn
+    slowly and fade with the flare. Their number, length and speed are ours.
+  - *A new tag, `wind`,* Halo's, with its `velocity`, its variation area as two fields
+    since we have no field of two angles, and `local_variation_weight`. Left out:
+    `local_variation_rate` and `damping`. Gusts take 7 seconds and the wind swings
+    every 11, which are ours. The scenario names it, and `wind_magnitude` then
+    multiplies its speed as in Halo. **With no wind tag `wind_magnitude` is still
+    meters a second,** so the one field means two things.
+  - *Two more fields on a weather particle type:* `acceleration_magnitude`, which is
+    Halo's, and `acceleration_turning_rate`, which is Halo's name with our meaning:
+    turns a second. Halo's is a share of a turn each frame, and so goes by how fast
+    the picture is drawn.
+  - *Effects, weather and fog planes are now left out when out of view.* Eight views
+    were rendered with this on and off, and each pair of pictures is the same byte for
+    byte. In the walker level 98 weather particles were drawn where 683 had been.
+  - *A swinging door was not built.* It needs the group's pivot, which Ptah does not
+    write yet.
+  - *Content.* `sky/breeze.wind`, which the walker level now names.
+  - *Determinism impact: none.* One script verb is new and nothing calls it. The rest
+    is drawing. The old and new builds end 1,500 ticks the same on all four levels.
+  - *Not checked by anyone.* A frame was rendered of the sun's beams. Nobody has
+    watched the wind gust, and nothing in a level uses the marker verb, a second sky
+    clip, a wandering particle or a `no_shadow` flag. Playtest section 90.
+
+- **Review of lights that move.** Made on 2026-12-26, at the developer's word: "Build
+  lights", after they sanctioned the shader compiler that day. Every choice below was
+  made without them.
+  - *A new tag, `light`,* Halo: Combat Evolved's, with its radius, its two angles, a
+    color, an intensity, a duration and one flag. Left out: its other flags, its color
+    range, its gel maps and their animation, its lens flare, and its falloff
+    function, in place of which a light an effect makes fades evenly.
+  - *Three ways to have one, each from Halo.* A `light` on `effect`, where Halo lists
+    lights among an effect's parts. A `flashlight` on `biped`, where Halo fixes the
+    light to the unit's model as an attachment and ours shines it from the eyes.
+    And `attachments` on scenery, vehicles and machines, which is Halo's block of
+    that name with only lights in it. **No new kind of object:** Halo's light
+    fixture is a device type of its own, and Law 4 keeps our list closed, so a lamp
+    here is scenery or a machine with a light attached.
+  - *A machine's lights follow its power.* That is how a script or a switch turns a
+    light on and off. Ours.
+  - *Lights are added in a second drawing of whatever they reach.* MonoGame's own
+    effects still draw everything first. So nothing changed for a level with no
+    lights, and the old drawing did not have to be rewritten as shaders. The cost is
+    drawing lit things twice.
+  - *The first shader of our own.* `src/Engine.Core/Shaders/Lights.fx`, and the
+    compiled `Lights.mgfxo` beside it, which is built into the engine. Compiling it
+    twice gives the same bytes. `scripts/make-shaders.ps1` does it.
+  - *Ours.* 24 lights in a picture, 4 on any one thing, none whose reach ends more
+    than 150 m away. A light is full at its middle and falls away as the square of
+    what is left of its radius.
+  - *A light casts no shadow and passes through walls.* Halo's dynamic lights mostly
+    do the same. A lamp behind a thin wall lights the floor on the other side.
+  - *The player's own arms are not lit,* and nor is breakable glass.
+  - *Content.* A flash on the rifle's, the pistol's and the coil's firing effects, a
+    glow on the explosion, the trooper's flashlight, and a red lamp in the dropship.
+    Every number is ours.
+  - *Determinism impact: none.* Nothing in the game reads a light. The fields are new
+    on tags the game does read, so every such tag was saved again.
+  - *Not checked by anyone.* Frames were rendered of the flashlight's beam and of a
+    shot's flash on the yard's floor. No frame was made of the explosion, the
+    dropship's lamp or a machine's light going off with its power. Playtest
+    section 91.
+
+- **Review of the rest of lights.** Made on 2026-12-26, at the developer's word:
+  "Finish the lights". Every choice below was made without them.
+  - *Two more fields on `light`, both Halo's.* `lens_flare` is Halo's. `gel_map` is
+    Halo: Combat Evolved's `primary_cube_map` under the name later games give it.
+    **Ours is a flat image and not a cube,** because a bitmap here is flat: so only a
+    spot of 85° or less can have one, and a light that shines every way has none.
+    Left out: the second image, and the functions that turn and animate them.
+  - *A flare on a light.* It uses the sky's flare tag as it is, whose occlusion
+    radius is an angle. Ours: a spot's shows only from inside its beam; it shrinks
+    past the light's radius; it does not ease in and out as the sun's does, since a
+    light has no place in a list from one picture to the next. Halo has near and far
+    fade distances on the flare for this. We have neither field.
+  - *The player's arms.* Lit by lights within 1.5 m of the eyes. A shot's flash is
+    where the weapon seen from outside has its muzzle, which is ahead of the arms,
+    so it lights little of them. Halo aims the flashlight by a marker on the
+    first-person weapon (`first_person_flashlight`). We do not.
+  - *Glass* is lit from both sides, scaled by its opacity. Ours.
+  - *Decals.* One that paints over a surface is now tinted by the baked light at
+    its middle, read once when its surfaces are found, and never brighter than its
+    own colors. On scenery it takes the ground's light under it. **This changes how
+    every such decal looks in a baked level:** dimmer in shade than before. The
+    whole decal has one tint, so a big one across a shadow's edge is wrong on one
+    side. Halo lights decals by the lightmap under each pixel.
+  - *Decals under more than four lights.* Each is given its nearest four, for up to
+    256 decals. With four lights or fewer in view, all get all of them.
+  - *The shader* grew: a technique for corners with a tint each, a switch for
+    two-sided things, and four more images. It still compiles to the same bytes
+    each time.
+  - *Content.* `scripts/make-gel.cs` makes the flashlight's pattern. Two flare tags:
+    the flashlight's and the explosion's. Every number is ours.
+  - *Determinism impact: none.* All of it is drawing.
+  - *Checked in rendered frames:* the pattern in the beam, a flashlight's flare
+    seen from in front, the explosion's light and flare, glass under a beam, a
+    paint mark dim in shade and bright in sun, a paint mark under the flashlight,
+    and that the yard with lights off is the same picture as before. The arms
+    changed only slightly under a shot's flash. Playtest section 92.
+
+- **Review of shadows that compare depths.** Made on 2026-12-26, at the developer's
+  word: "Depth shadows". Every choice below was made without them.
+  - *The old way is gone.* Shadows were outlines laid over surfaces that the engine
+    cut to fit, one triangle at a time. Now each caster's square keeps depths, and
+    whatever a shadow might reach is drawn again with a second shader,
+    `Shadows.fx`, which darkens what is behind the caster. The cutting code is
+    kept only for decals, and is renamed `SurfaceCatcher`. Its shadow tests were
+    replaced with tests of how a place is measured against a caster.
+  - *What this buys:* shadows on characters, a thing's shadow on itself, no shadow
+    on a wall between a caster and its light, and crossing shadows that are as
+    dark as the darkest and no darker. The last is what keeps a rider's shadow off
+    the ground under a deck.
+  - *What it does not:* the level and scenery are in no caster's picture. A shadow
+    still passes through a wall behind its caster, and through a bridge that is
+    part of the level. Halo: Combat Evolved has the same fault.
+  - *It costs more.* Measured on the developer's machine at 1280 by 720, drawing
+    the yard took 3.8 ms a frame before and 4.4 ms now, of which shadows are about
+    2.2 ms. The room went from 3.4 ms to 3.8 ms. Those figures include the lights.
+    Most of the cost is the engine's own work readying each drawing, not the
+    graphics card's.
+  - *Ours, all of it:* eight casters to a drawing; the ground drawn a sixteenth of
+    the picture at a time when more than eight reach it; depths kept in two colors
+    of an ordinary image, so that no special kind of image is needed; four samples
+    blended for a soft edge; a place measured from a pixel and a half off its
+    surface, so that a surface does not shade itself.
+  - *How dark a shadow is on a surface turned from the light* is worked out so that
+    a surface facing the light loses the caster's share and one turned right away
+    loses nothing. This replaces the old rule that a surface turned less than a
+    hair toward the light took none.
+  - *The squares are still 256 pixels,* and Halo's are 128. A big thing's shadow has
+    steps along its edge up close. Bigger squares for big things would cure it.
+  - *Scenery no longer needs a rule to keep it out of its own shadow,* in a level
+    with no baked light. Depths do it.
+  - *A camouflaged character takes no shadow or light,* which also mends a fault in
+    the lights built earlier the same day: a light on someone camouflaged drew
+    every part of them after the first as solid.
+  - *Determinism impact: none.* All of it is drawing.
+  - *Checked in rendered frames:* soldiers' and the buggy's shadows on the yard's
+    ground, the roll bar's on the bonnet, riders' shadows on the walker's deck with
+    only the deck's on the ground under it, shadows in the baked room, and a paint
+    mark darkened where a shadow crosses it. Not seen: one soldier standing in
+    another's shadow, close up. Playtest section 93.
+
+- **Review of Halo's fog and the engine's own surface shader.** Made on 2026-12-26, at
+  the developer's word: "Build them", for fog that stops at its maximum density, fog
+  under a plane by line of sight, and sun beams that stop behind a hill. Every choice
+  below was made without them.
+  - *Not built the way it was offered.* The offer was to draw the scene a second time
+    to get its depth as an image. That would have cost a second drawing of everything
+    and left ragged edges where the picture is smoothed. Instead **the engine now
+    draws every surface with a shader of its own, `Surface.fx`,** in place of
+    MonoGame's `BasicEffect`, `SkinnedEffect` and `DualTextureEffect`, and that shader
+    works out the fog at each pixel. Nothing is drawn twice for fog.
+  - *This is the biggest change to drawing since the renderer was written.* A class,
+    `SurfaceEffect`, stands where the three effects stood and is set up the same way.
+    Its lighting was written to match theirs. **Checked:** ten views were rendered
+    before and after. The room, the demo level and the walker came out the same to
+    within one pixel in ten thousand. The yard differs, and with the old fog rule put
+    back for a moment it still differed: MonoGame's effects worked fog out at each
+    corner and spread it across a triangle, which is wrong on a floor 60 m across.
+    Ours is right there, so the yard's ground is fogged a little differently.
+  - *The fog of the air* now stops at its maximum density, as Halo's does, and goes
+    by straight distance from the camera. `SkyFog.End` is gone. **A level whose sky
+    has a density under 1 looks different far off:** it used to go on thickening.
+  - *Fog under a plane* is worked out along the line of sight. **The rule for a slant
+    is ours:** the run of the line through the fog is measured in opaque distances
+    along the level and opaque depths up and down, and its length taken. Halo's
+    fields are honoured at both ends. The sixteen sheets, the veil over the sky and
+    the rule that the camera under a plane saw by that fog alone are gone, and so
+    are `FogTag.Layers`, `FindLayerAlpha`, `Inside` and `FogPlane.IsOver`.
+  - *Two planes at once,* the nearest. Ours. Halo lets a place see one.
+  - *One file of fog rules, `Fog.fxh`,* shared by the three shaders, so that a surface,
+    the light added to it and the shadow on it fade alike. Lights and shadows now
+    fade under a fog plane too.
+  - *Decals* are drawn with the same shader, so they are fogged as their surface is.
+  - *Particles and weather* take the new fog of the air and not the fog under a
+    plane: each works its fog out on the processor, a particle at a time.
+  - *Sun beams* are drawn as far away as anything can be, after the level and before
+    the player's arms, so whatever is in front of the sky hides them. They no longer
+    fade when the sun's own disc is hidden, so a sun behind a ridge sends beams over
+    it. With `no_occlusion_test` they are drawn over everything, as before.
+  - *Stale and now corrected in passing:* the levels doc said there were no lights
+    for a flare to go on.
+  - *Determinism impact: none.* All of it is drawing. `SkyFog` is read only by
+    drawing code.
+  - *Checked in rendered frames:* the mist from above, from inside and from the side,
+    with the sky hazed behind it; the sun's beams stopping at a wall with the sun
+    behind it. Not seen: a level whose sky has a maximum density under 1, since no
+    level here has one. Playtest section 94.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

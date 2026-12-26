@@ -42,6 +42,19 @@ they wait for portals from Ptah (decided 2026-12-25).
 - Ambience fades back in after a revert, but not during a cutscene skip.
 - Music is started by scripts and designers, never by the fight, as in every Halo game.
 
+**To be drawn with shaders of our own.** The developer sanctioned MonoGame's effect
+compiler on 2026-12-26 (constitution v1.11). It is pinned in `dotnet-tools.json`, and
+`dotnet mgfxc file.fx file.mgfxo /Profile:OpenGL` compiles an effect. It was tried on
+the developer's machine. The first effect of our own is the one that draws
+[lights](levels.md#lights-that-move), built that day. `scripts/make-shaders.ps1`
+compiles them all. These were built as a likeness, or not built, for want of one:
+
+- Shadows cast by a light that moves.
+- The level and its scenery in a caster's picture, so that a shadow stops at a wall
+  behind its caster.
+- Fog under a plane over particles and weather.
+- A sun's beams as the light itself smeared outward, as Halo's are.
+
 **Waiting for the portal system.** In Halo these go by cluster, and a level here has no
 clusters until Ptah can mark portals. None is to be built with a rule of our own in the
 meantime, since it would be thrown away when clusters come.

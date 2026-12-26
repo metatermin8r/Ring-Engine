@@ -4,5 +4,6 @@
   "flags": [],
   "bursts": [],
   "sound": "sound/weapons/pistol/reload.sound",
-  "decal": null
+  "decal": null,
+  "light": null
 }

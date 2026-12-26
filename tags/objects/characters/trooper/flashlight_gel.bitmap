@@ -1,0 +1,9 @@
+{
+  "tag": "bitmap",
+  "version": 1,
+  "source": "objects/characters/trooper/flashlight_gel.png",
+  "filter": "smooth",
+  "width": 128,
+  "height": 128,
+  "pixels": { "bytes": 65536, "hash": "1d7c1c06e125c07b" }
+}

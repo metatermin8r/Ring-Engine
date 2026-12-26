@@ -1,0 +1,8 @@
+{
+  "tag": "wind",
+  "version": 1,
+  "velocity": [0.2, 1.3],
+  "variation_area_yaw": 70,
+  "variation_area_pitch": 10,
+  "local_variation_weight": 0.1
+}

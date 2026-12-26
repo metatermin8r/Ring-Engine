@@ -27,5 +27,6 @@
     }
   ],
   "sound": "sound/effects/glass_break.sound",
-  "decal": null
+  "decal": null,
+  "light": null
 }

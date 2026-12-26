@@ -1,0 +1,13 @@
+{
+  "tag": "light",
+  "version": 1,
+  "flags": [],
+  "radius": 16,
+  "falloff_angle": 180,
+  "cutoff_angle": 180,
+  "color": [1, 0.6, 0.25],
+  "intensity": 2.5,
+  "duration": 0.6,
+  "gel_map": null,
+  "lens_flare": "effects/explosion.lens_flare"
+}

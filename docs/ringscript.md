@@ -80,8 +80,11 @@ sound, and importing the script lists it in the level.
 | Verb | What it does |
 |---|---|
 | `(effect_new "effects/explosion" spot)` | Makes the effect at a cutscene flag: its bursts, its sound, and its [decal](sandbox.md#decals) if there is a surface within half a meter under the flag. It hurts nothing: that is `damage_new`. Halo: Combat Evolved's |
+| `(effect_new_on_object_marker "effects/explosion" box "top")` | Makes the effect at one of an object's markers, where that marker is with the object at rest. `""` for the object's middle. An object with no such marker gets nothing. The effect stays where it was made. Halo: Combat Evolved's |
 
-Halo also has `effect_new_on_object_marker`, which is not here.
+The game knows which clip a thing is playing and never how that has posed it. So a
+marker on an arm is where the arm hangs at rest, not where a clip has swung it. Halo's
+follows the pose.
 
 **Hurting things.** A script names a `damage_effect` by its path in quotes, as it names a
 sound, and importing the script lists it in the level.

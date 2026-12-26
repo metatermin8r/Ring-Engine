@@ -12,6 +12,7 @@
   "collision_response": "pause_until_crushed",
   "crush_damage": "objects/machines/walker/crush.damage_effect",
   "machine_flags": ["early_mover", "deck"],
+  "attachments": [],
   "control_type": "none",
   "call_value": 1,
   "position_transition_time": 70,

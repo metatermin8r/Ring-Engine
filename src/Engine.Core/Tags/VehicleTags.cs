@@ -20,6 +20,9 @@ public enum VehicleFlags
 
     /// <summary>It carries whoever and whatever stands on or in it, as Halo 2's early movers do, and places kept on it go where it goes.</summary>
     EarlyMover = 1 << 0,
+
+    /// <summary>It casts no shadow. Halo has the same flag on every object.</summary>
+    NoShadow = 1 << 1,
 }
 
 /// <summary>Things to turn on for one of a vehicle's solid boxes.</summary>
@@ -214,6 +217,9 @@ public sealed class VehicleTag : Tag, IAppearance
 
     [TagField("Things to turn on.")]
     public VehicleFlags Flags { get; private set; }
+
+    [TagField("Lights fixed to it, such as a cabin's lamps.", MaxCount = 8)]
+    public TagBlock<ObjectAttachment> Attachments { get; private set; } = TagBlock<ObjectAttachment>.Empty;
 
     [TagField("Width, height and length of its body. Shots and people are stopped by a box this big.", Unit = "m", Min = 0.1f, Max = 100)]
     public Vector3 Size { get; private set; } = new(2.2f, 1.1f, 4.2f);

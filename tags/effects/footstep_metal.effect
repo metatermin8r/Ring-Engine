@@ -4,5 +4,6 @@
   "flags": [],
   "bursts": [],
   "sound": "sound/effects/footstep_metal.sound",
-  "decal": null
+  "decal": null,
+  "light": null
 }

@@ -20,6 +20,8 @@ public enum BipedFlags
     Flying = 1 << 5,
     /// <summary>Nothing helps anyone aim at it: no shot bends towards it and no view is drawn to it. The name is Halo's.</summary>
     IgnoredByAutoaiming = 1 << 6,
+    /// <summary>It casts no shadow. Halo has the same flag on every object.</summary>
+    NoShadow = 1 << 7,
 }
 
 /// <summary>Something that walks: the player, and later everyone else.</summary>
@@ -183,6 +185,9 @@ public sealed class BipedTag : Tag, IAppearance
 
     [TagField("How long its flashlight takes to charge again from empty, while it is off.", Unit = "s", Min = 0.1f, Max = 3_600)]
     public float FlashlightRechargeTime { get; private set; } = 20;
+
+    [TagField("The light its flashlight shines, from its eyes along the way it looks. With none, a flashlight that is on lights nothing. Halo fixes this light to the unit's model as an attachment.")]
+    public TagReference<LightTag> Flashlight { get; private set; }
 
     [TagField("Appears where it dies.")]
     public TagReference<EffectTag> DeathEffect { get; private set; }
@@ -935,6 +940,9 @@ public sealed class EffectTag : Tag
 
     [TagField("A mark it leaves on the level or on solid scenery, if it appears within half a meter of either. Halo lists decals among an effect's parts.")]
     public TagReference<DecalTag> Decal { get; private set; }
+
+    [TagField("A light it gives off where it appears, such as the flash of a shot. Halo lists lights among an effect's parts.")]
+    public TagReference<LightTag> Light { get; private set; }
 
     /// <summary>How long until every particle is gone, in seconds.</summary>
     public float Duration

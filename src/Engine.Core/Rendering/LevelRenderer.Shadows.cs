@@ -6,13 +6,14 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Engine.Core.Rendering;
 
-// Shadows cast by things that move. As in Halo, each is the outline of the thing's own model, seen from where
-// its light comes from, and that is the direction the baked light under it stored. The outlines are drawn into
-// one image, a square each, before the level is drawn. Then each is laid over the surfaces behind its thing:
-// the level's, its scenery's, and those of machines, vehicles and crates wherever they have got to.
+// Shadows cast by things that move. As in Halo, each thing has a small image of its own, drawn from where its
+// light comes from, and that is the direction the baked light under it stored. Halo keeps the thing's outline
+// there. This keeps how far along the light's path each part of it is. Then whatever a shadow might reach is
+// drawn again with a shader of our own, which darkens what is further along that path than the thing: the
+// level, scenery, characters, and the thing itself.
 public sealed partial class LevelRenderer
 {
-    /// <summary>Pixels along each side of one thing's outline.</summary>
+    /// <summary>Pixels along each side of one thing's square.</summary>
     private const int OutlineSize = 256;
 
     private const int OutlineColumns = 8;
@@ -49,8 +50,21 @@ public sealed partial class LevelRenderer
     private const float ShadowFull = 2;
     private const float ShadowFar = 5;
 
-    /// <summary>No more than this many moving things take shadows in one frame.</summary>
-    private const int MostTakers = 24;
+    /// <summary>How many casters' shadows are taken in one drawing of something. More than this are taken in a second drawing, and so on.</summary>
+    private const int CastersPerPass = 8;
+
+    /// <summary>
+    /// Something more casters reach than one drawing takes, such as the ground, is drawn a part of the picture
+    /// at a time: this many parts each way, each with only the casters whose shadows could show there. That is
+    /// more drawings, each of which costs the graphics card far less.
+    /// </summary>
+    private const int ShadowTiles = 4;
+
+    /// <summary>A caster's depths are kept for this much further each way than it reaches, so that none is cut off.</summary>
+    private const float DepthMargin = 1.1f;
+
+    /// <summary>How much further along the light's path than its caster a place must be to be in its shadow, as a share of the depth that is kept.</summary>
+    private const float DepthBias = 0.004f;
 
     /// <summary>A line toward the plain light that a level with no sky is lit by.</summary>
     private static readonly System.Numerics.Vector3 PlainToward = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(0.5f, 1, 0.35f));
@@ -64,8 +78,18 @@ public sealed partial class LevelRenderer
         MultiSampleAntiAlias = true,
     };
 
+    /// <summary>The same, and only the part of the picture that the shadows being taken could show in is drawn.</summary>
+    private static readonly RasterizerState OverSurfaceCut = new()
+    {
+        CullMode = CullMode.CullClockwiseFace,
+        DepthBias = -0.00002f,
+        SlopeScaleDepthBias = -1,
+        MultiSampleAntiAlias = true,
+        ScissorTestEnable = true,
+    };
+
     /// <summary>Something that casts a shadow this frame.</summary>
-    private struct Caster
+    internal struct Caster
     {
         public DatumHandle Handle;
         public System.Numerics.Vector3 Center;
@@ -78,42 +102,68 @@ public sealed partial class LevelRenderer
         public System.Numerics.Vector3 Across;
         public System.Numerics.Vector3 Up;
 
-        /// <summary>For scenery, its number among the surfaces that shadows fall on, so that it does not shade itself. Otherwise -1.</summary>
-        public int Owner;
+        /// <summary>How far each way from its middle its depths are kept.</summary>
+        public readonly float Depth => Radius * DepthMargin + 0.05f;
     }
 
-    /// <summary>Something that moves, and that a shadow may fall on this frame.</summary>
-    private struct Taker
+    /// <summary>What is there is multiplied by what is drawn.</summary>
+    private static readonly BlendState ShadowBlend = new()
     {
-        public DatumHandle Handle;
-        public System.Numerics.Vector3 Center;
-        public float Radius;
+        ColorSourceBlend = Blend.DestinationColor,
+        ColorDestinationBlend = Blend.Zero,
+        AlphaSourceBlend = Blend.Zero,
+        AlphaDestinationBlend = Blend.One,
+    };
 
-        /// <summary>Its surfaces as its model was made, by the bone that carries each.</summary>
-        public ShadowCatcher?[] Surfaces;
-    }
+    /// <summary>What is drawn is taken away from what is there.</summary>
+    private static readonly BlendState ShadowSubtract = new()
+    {
+        ColorBlendFunction = BlendFunction.ReverseSubtract,
+        ColorSourceBlend = Blend.One,
+        ColorDestinationBlend = Blend.One,
+        AlphaSourceBlend = Blend.Zero,
+        AlphaDestinationBlend = Blend.One,
+    };
 
     private readonly Caster[] _casters = new Caster[MostShadows];
     private int _casterCount;
-    private readonly Taker[] _takers = new Taker[MostTakers];
-    private int _takerCount;
 
-    // Where each bone of each taker has carried its surfaces, a model's worth of bones for each taker.
-    private readonly System.Numerics.Matrix4x4[] _takerPlaces = new System.Numerics.Matrix4x4[MostTakers * ModelTag.MaxNodes];
+    // Which casters' shadows might fall on what is being drawn now.
+    private readonly int[] _reaching = new int[MostShadows];
+    private int _reachingCount;
 
-    // The surfaces of each model or plain shape that takes shadows, kept for as long as its mesh is.
-    private readonly Dictionary<object, ShadowCatcher?[]> _takerSurfaces = [];
+    // The part of the picture each caster's shadow could show in.
+    private readonly Rectangle[] _casterSeen = new Rectangle[MostShadows];
+
+    // The casters from the left of the picture to the right. Taken eight at a time in this order, each eight's
+    // shadows show in a small part of the picture, and shadows that cross are mostly taken together.
+    private readonly int[] _bySeen = new int[MostShadows];
+    private readonly int[] _tileCasters = new int[MostShadows];
+    private readonly Vector4[] _casterSide = new Vector4[CastersPerPass];
+    private readonly Vector4[] _casterRise = new Vector4[CastersPerPass];
+    private readonly Vector4[] _casterAway = new Vector4[CastersPerPass];
+    private readonly Vector4[] _casterSquare = new Vector4[CastersPerPass];
+    private readonly Vector4[] _casterShade = new Vector4[CastersPerPass];
+    private readonly Vector4[] _casterToward = new Vector4[CastersPerPass];
     private RenderTarget2D? _shadows;
-    private BasicEffect? _shadowEffect;
+    private Effect? _shadowEffect;
+    private Vector4 _castDepth;
     private bool _isDrawingOutlines;
 
-    // What shadows fall on. Made for one level, and made again when its scenery is not where it was.
-    private ShadowCatcher? _catcher;
+    /// <summary>False to draw no shadows of things that move. For checking and measuring.</summary>
+    public bool DrawsShadows { get; set; } = true;
+
+    /// <summary>How many times something was drawn again for the shadows on it in the last picture.</summary>
+    public int ShadowPassesDrawn { get; private set; }
+
+    /// <summary>How many things cast a shadow in the last picture.</summary>
+    public int ShadowsCast => _casterCount;
+
+    // The surfaces that never move, which decals are laid on. Made for one level, and made again when its scenery is not where it was.
+    private SurfaceCatcher? _catcher;
     private object? _catcherOf;
     private ModelTag? _catcherLevel;
     private int _catcherScenery;
-    private readonly List<ShadowCorner> _shadowCorners = [];
-    private VertexPositionColorTexture[] _shadowVertices = new VertexPositionColorTexture[3072];
 
     // The middle and reach of each model as it was made, by its geometry.
     private readonly Dictionary<object, (System.Numerics.Vector3 Center, float Radius)> _reaches = [];
@@ -126,7 +176,7 @@ public sealed partial class LevelRenderer
     /// <param name="player">Whoever's eyes this is seen through, or null for a free camera.</param>
     public void Prepare(WorldClock clock, Matrix view, PlayerView? player = null)
     {
-        (_casterCount, _takerCount) = (0, 0);
+        _casterCount = 0;
         World world = clock.World;
         UseLevel(world, out ModelTag? level, out LightmapTag? baked);
         System.Numerics.Vector3 eye = Matrix.Invert(view).Translation.ToNumerics();
@@ -170,7 +220,6 @@ public sealed partial class LevelRenderer
                 Center = center,
                 Radius = radius,
                 Distance = distance,
-                Owner = data.Type == ObjectType.Scenery ? handle.Index : -1,
             };
             _casterCount = Math.Min(_casterCount + 1, MostShadows);
         }
@@ -196,95 +245,15 @@ public sealed partial class LevelRenderer
             _casters[kept++] = caster;
         }
 
-        _casterCount = kept;
-        if (kept > 0)
-        {
-            FindTakers(clock);
-        }
-
-        if (_takerCount == 0 && _catcher is not { IsEmpty: false })
-        {
-            // Nothing for a shadow to fall on.
-            _casterCount = 0;
-        }
-
+        _casterCount = DrawsShadows ? kept : 0;
         if (_casterCount > 0)
         {
-            DrawOutlines(clock);
-        }
-    }
-
-    /// <summary>
-    /// Finds the machines, vehicles and crates that some shadow might fall on, and where each of their bones
-    /// is. Halo's first game lays shadows only on the level. Later ones lay them on everything, and so does this.
-    /// Nothing takes its own shadow, and characters take none: they bend, and their surfaces are kept stiff.
-    /// </summary>
-    private void FindTakers(WorldClock clock)
-    {
-        World world = clock.World;
-        foreach (DatumHandle handle in world.Objects)
-        {
-            if (_takerCount == MostTakers)
-            {
-                return;
-            }
-
-            if (world.Objects.Get(handle).Type is not (ObjectType.DeviceMachine or ObjectType.Vehicle or ObjectType.Crate)
-                || FindCaster(world, handle, hasBakedLight: false) is not var (tag, look))
-            {
-                continue;
-            }
-
-            (System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) = clock.GetTransform(handle);
-            FindReach(tag, look, position, rotation, out System.Numerics.Vector3 center, out float radius);
-            bool isReached = false;
-            for (int i = 0; i < _casterCount && !isReached; i++)
-            {
-                isReached = _casters[i].Handle != handle && Reaches(_casters[i], center, radius);
-            }
-
-            if (!isReached)
-            {
-                continue;
-            }
-
-            // As it is drawn: by its model if that loaded, and otherwise as its plain shape.
-            ModelTag? model = look.Model is { Slot.State: TagState.Loaded, Tag: ModelTag loaded } && loaded.FindDataProblem() is null && loaded.VertexCount > 0
-                ? loaded : null;
-            object key = model is null ? tag : model.Geometry.Bytes.IsEmpty ? model : model.Geometry;
-            if (!_takerSurfaces.TryGetValue(key, out ShadowCatcher?[]? surfaces))
-            {
-                surfaces = model is null ? ShadowCatcher.ForShape(look.Shape, look.Size) : ShadowCatcher.ForModel(model);
-                _takerSurfaces.Add(key, surfaces);
-            }
-
-            Span<System.Numerics.Matrix4x4> places = _takerPlaces.AsSpan(_takerCount * ModelTag.MaxNodes, surfaces.Length);
-            _effect.World = Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
-            if (model is { HasSkeleton: true })
-            {
-                System.Numerics.Matrix4x4 origin = Pose(clock, handle, tag, model).ToNumerics();
-                for (int i = 0; i < places.Length; i++)
-                {
-                    places[i] = _bones[i] * origin;
-                }
-            }
-            else
-            {
-                places[0] = _effect.World.ToNumerics();
-            }
-
-            _takers[_takerCount++] = new Taker
-            {
-                Handle = handle,
-                Center = center,
-                Radius = radius,
-                Surfaces = surfaces,
-            };
+            DrawCasterDepths(clock);
         }
     }
 
     /// <summary>True if a caster's shadow might fall on something this big in this place: if it is near the line the shadow is cast along.</summary>
-    private static bool Reaches(in Caster caster, System.Numerics.Vector3 center, float radius)
+    internal static bool Reaches(in Caster caster, System.Numerics.Vector3 center, float radius)
     {
         System.Numerics.Vector3 start = caster.Center - caster.Toward * (ShadowNear * caster.Radius);
         float length = (ShadowFar - ShadowNear) * caster.Radius;
@@ -304,6 +273,14 @@ public sealed partial class LevelRenderer
         }
 
         var tag = (Tag)look;
+        if (tag is BipedTag { Flags: var biped } && (biped & BipedFlags.NoShadow) != 0
+            || tag is VehicleTag { Flags: var vehicle } && (vehicle & VehicleFlags.NoShadow) != 0
+            || tag is DeviceMachineTag { MachineFlags: var machine } && (machine & MachineFlags.NoShadow) != 0)
+        {
+            // Its tag says it casts none.
+            return null;
+        }
+
         return data.Type switch
         {
             ObjectType.Biped or ObjectType.Vehicle or ObjectType.Crate => (tag, look),
@@ -403,7 +380,6 @@ public sealed partial class LevelRenderer
         }
 
         var corners = new List<System.Numerics.Vector3>();
-        var owners = new List<int>();
         if (level is not null && level.FindDataProblem() is null)
         {
             // Not its glass: a shadow lies on what is behind it.
@@ -421,8 +397,6 @@ public sealed partial class LevelRenderer
                     corners.Add(vertices[indices[i]].Position);
                 }
             }
-
-            owners.AddRange(Enumerable.Repeat(-1, corners.Count / 3));
         }
 
         foreach (DatumHandle handle in world.Objects)
@@ -450,29 +424,28 @@ public sealed partial class LevelRenderer
                     corners.Add(System.Numerics.Vector3.Transform(plain[index].Position, place));
                 }
             }
-
-            owners.AddRange(Enumerable.Repeat((int)handle.Index, corners.Count / 3 - owners.Count));
         }
 
-        (_catcher, _catcherOf, _catcherLevel, _catcherScenery) = (new ShadowCatcher(corners, owners), world.Level.Scenario, level, sceneryHash);
+        (_catcher, _catcherOf, _catcherLevel, _catcherScenery) = (new SurfaceCatcher(corners), world.Level.Scenario, level, sceneryHash);
     }
 
-    /// <summary>Draws each caster as a plain black shape, seen from its light, into its own square of one image.</summary>
-    private void DrawOutlines(WorldClock clock)
+    /// <summary>
+    /// Draws each caster as seen from its light, into its own square of one image. What is kept is how far
+    /// along the light's path each part of it is, the nearest part winning.
+    /// </summary>
+    private void DrawCasterDepths(WorldClock clock)
     {
         _shadows ??= new RenderTarget2D(
-            _device, OutlineSize * OutlineColumns, OutlineSize * OutlineRows, mipMap: false, SurfaceFormat.Color, DepthFormat.None);
+            _device, OutlineSize * OutlineColumns, OutlineSize * OutlineRows, mipMap: false, SurfaceFormat.Color, DepthFormat.Depth24);
         World world = clock.World;
         _device.SetRenderTarget(_shadows);
-        _device.Clear(Color.Transparent);
+
+        // As far as can be kept, which is taken to mean nothing is there.
+        _device.Clear(new Color(255, 255, 0, 0));
         _device.BlendState = BlendState.Opaque;
-        _device.DepthStencilState = DepthStencilState.None;
+        _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullNone;
         _device.Textures[0] = null;
-
-        // With no light on it, a shape is drawn black.
-        Darken(_effect);
-        Darken(_skinned);
         (_effect.Alpha, _skinned.Alpha) = (1, 1);
         _isDrawingOutlines = true;
         for (int i = 0; i < _casterCount; i++)
@@ -485,9 +458,10 @@ public sealed partial class LevelRenderer
 
             _device.Viewport = new Viewport(i % OutlineColumns * OutlineSize, i / OutlineColumns * OutlineSize, OutlineSize, OutlineSize);
             float half = caster.Radius * OutlineMargin;
-            var view = Matrix.CreateLookAt(caster.Center + caster.Toward * (caster.Radius + 1), caster.Center, caster.Up);
-            var projection = Matrix.CreateOrthographic(half * 2, half * 2, 0.05f, caster.Radius * 2 + 2);
+            var view = Matrix.CreateLookAt(caster.Center + caster.Toward * (caster.Depth + 1), caster.Center, caster.Up);
+            var projection = Matrix.CreateOrthographic(half * 2, half * 2, 0.05f, caster.Depth * 2 + 2);
             (_effect.View, _effect.Projection, _skinned.View, _skinned.Projection) = (view, projection, view, projection);
+            _castDepth = FindDepthLine(caster);
             (System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) = clock.GetTransform(caster.Handle);
             _effect.World = Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
             DrawShaded(clock, caster.Handle, tag, look, isMissing: false);
@@ -495,89 +469,363 @@ public sealed partial class LevelRenderer
 
         _isDrawingOutlines = false;
         _device.SetRenderTarget(null);
-        SetLights(_effect, _sky);
-        SetLights(_skinned, _sky);
     }
 
-    private static void Darken(IEffectLights effect)
+    /// <summary>
+    /// What turns a place into how far along a caster's light's path it is: the place times the first three
+    /// numbers, plus the fourth. 0 is the near side of what is kept for the caster, 0.5 its middle and 1 the far side.
+    /// </summary>
+    internal static Vector4 FindDepthLine(in Caster caster)
     {
-        effect.AmbientLightColor = Vector3.Zero;
-        effect.DirectionalLight0.Enabled = false;
-        effect.DirectionalLight1.Enabled = false;
-        effect.DirectionalLight2.Enabled = false;
+        System.Numerics.Vector3 along = -caster.Toward / (2 * caster.Depth);
+        return new Vector4(along.X, along.Y, along.Z, 0.5f - System.Numerics.Vector3.Dot(caster.Center, along));
     }
 
-    /// <summary>Lays each outline over the surfaces behind its caster, darkening them.</summary>
-    private void DrawShadows()
+    /// <summary>The same for how far across a caster's square a place is, or how far up it: from -1 at one edge to 1 at the other.</summary>
+    internal static Vector4 FindSquareLine(in Caster caster, System.Numerics.Vector3 axis)
     {
-        if (_casterCount == 0 || _shadows is null)
+        System.Numerics.Vector3 along = axis / (caster.Radius * OutlineMargin);
+        return new Vector4(along.X, along.Y, along.Z, -System.Numerics.Vector3.Dot(caster.Center, along));
+    }
+
+    /// <summary>Draws triangles of a caster into its square.</summary>
+    private void DrawCast(Mesh mesh, int first, int count)
+    {
+        Effect shader = _shadowEffect ??= LoadShader("Shadows");
+        shader.CurrentTechnique = shader.Techniques[mesh.IsSkinned ? "CastSkinned" : "CastStill"];
+        shader.Parameters["World"]?.SetValue(mesh.IsSkinned ? _skinned.World : _effect.World);
+        shader.Parameters["ViewProjection"]?.SetValue(_effect.View * _effect.Projection);
+        shader.Parameters["CastDepth"]?.SetValue(_castDepth);
+        if (mesh.IsSkinned)
+        {
+            shader.Parameters["Bones"]?.SetValue(_boneMatrices);
+        }
+
+        _device.SetVertexBuffer(mesh.Vertices);
+        _device.Indices = mesh.Indices;
+        shader.CurrentTechnique.Passes[0].Apply();
+        _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, first * 3, count);
+    }
+
+    /// <summary>One of the engine's own shaders, which are built into it.</summary>
+    private Effect LoadShader(string name) => new(_device, ReadShader(name));
+
+    /// <summary>The bytes of one of the engine's own shaders, as its compiler wrote them.</summary>
+    internal static byte[] ReadShader(string name)
+    {
+        using Stream stream = typeof(LevelRenderer).Assembly.GetManifestResourceStream("Shaders." + name)
+            ?? throw new InvalidOperationException($"The shader {name} is missing from the engine. Run scripts/make-shaders.ps1 and build again.");
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+
+    /// <summary>
+    /// Works out which part of the picture each caster's shadow could show in: a box round where the shadow
+    /// runs, as the camera sees it. Whatever takes shadows is then drawn again only inside those parts.
+    /// </summary>
+    private void FindShadowsSeen(Matrix viewProjection)
+    {
+        Viewport all = _device.Viewport;
+        for (int i = 0; i < _casterCount; i++)
+        {
+            ref readonly Caster caster = ref _casters[i];
+            float half = caster.Radius * OutlineMargin;
+            (Vector2 low, Vector2 high) = (new Vector2(float.MaxValue), new Vector2(float.MinValue));
+            bool isBehind = false;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                System.Numerics.Vector3 at = caster.Center + caster.Across * ((corner & 1) == 0 ? -half : half) + caster.Up * ((corner & 2) == 0 ? -half : half)
+                    - caster.Toward * ((corner & 4) == 0 ? -caster.Depth : ShadowFar * caster.Radius);
+                Vector4 seen = Vector4.Transform(new Vector4(at.X, at.Y, at.Z, 1), viewProjection);
+                if (seen.W < 0.01f)
+                {
+                    // Part of it is beside the camera or behind, so it could be anywhere in the picture.
+                    isBehind = true;
+                    break;
+                }
+
+                var place = new Vector2(seen.X / seen.W, seen.Y / seen.W);
+                (low, high) = (Vector2.Min(low, place), Vector2.Max(high, place));
+            }
+
+            if (isBehind)
+            {
+                _casterSeen[i] = all.Bounds;
+                continue;
+            }
+
+            // From the picture's own measure, -1 to 1 with up as more, to pixels with down as more. A pixel to spare each way.
+            int left = (int)MathF.Floor(all.X + (Math.Clamp(low.X, -1, 1) * 0.5f + 0.5f) * all.Width) - 1;
+            int right = (int)MathF.Ceiling(all.X + (Math.Clamp(high.X, -1, 1) * 0.5f + 0.5f) * all.Width) + 1;
+            int top = (int)MathF.Floor(all.Y + (0.5f - Math.Clamp(high.Y, -1, 1) * 0.5f) * all.Height) - 1;
+            int bottom = (int)MathF.Ceiling(all.Y + (0.5f - Math.Clamp(low.Y, -1, 1) * 0.5f) * all.Height) + 1;
+            _casterSeen[i] = Rectangle.Intersect(new Rectangle(left, top, right - left, bottom - top), all.Bounds);
+        }
+
+        for (int i = 0; i < _casterCount; i++)
+        {
+            int at = i;
+            for (; at > 0 && _casterSeen[_bySeen[at - 1]].X > _casterSeen[i].X; at--)
+            {
+                _bySeen[at] = _bySeen[at - 1];
+            }
+
+            _bySeen[at] = i;
+        }
+    }
+
+    /// <summary>Finds the casters whose shadows might fall on something this big in this place, for whatever is drawn next.</summary>
+    /// <returns>How many there are.</returns>
+    private int FindCastersOnto(System.Numerics.Vector3 center, float radius)
+    {
+        _reachingCount = 0;
+        for (int i = 0; i < _casterCount; i++)
+        {
+            if (Reaches(_casters[_bySeen[i]], center, radius))
+            {
+                _reaching[_reachingCount++] = _bySeen[i];
+            }
+        }
+
+        return _reachingCount;
+    }
+
+    /// <summary>
+    /// Readies the shader to darken whatever is drawn next by some of the casters found: up to
+    /// <see cref="CastersPerPass"/> of them, from one place in the list. Call <see cref="DoneWithShadows"/> after drawing.
+    /// </summary>
+    /// <param name="casters">Their numbers. No more than <see cref="CastersPerPass"/> are used.</param>
+    /// <param name="technique">Which kind of corner is drawn: "TakeStill", "TakeSkinned", or "TakePainted" for a decal.</param>
+    /// <param name="image">For a decal, its image.</param>
+    private void UseCasters(ReadOnlySpan<int> casters, string technique, Matrix world, Texture2D? image = null)
+    {
+        for (int slot = 0; slot < CastersPerPass; slot++)
+        {
+            if (slot >= casters.Length)
+            {
+                // Not in use: nothing is ever inside its square, and it is not dark at all.
+                (_casterSide[slot], _casterRise[slot], _casterAway[slot]) = (new Vector4(0, 0, 0, 2), new Vector4(0, 0, 0, 2), Vector4.Zero);
+                (_casterSquare[slot], _casterShade[slot], _casterToward[slot]) = (Vector4.Zero, Vector4.Zero, Vector4.UnitY);
+                continue;
+            }
+
+            int number = casters[slot];
+            ref readonly Caster caster = ref _casters[number];
+            _casterSide[slot] = FindSquareLine(caster, caster.Across);
+            _casterRise[slot] = FindSquareLine(caster, caster.Up);
+            _casterAway[slot] = FindDepthLine(caster);
+            _casterSquare[slot] = new Vector4(
+                (number % OutlineColumns + 0.5f) / OutlineColumns, (number / OutlineColumns + 0.5f) / OutlineRows, 0.5f / OutlineColumns, 0.5f / OutlineRows);
+
+            // Full to a body's length past its middle, and gone by two and a half, as depths are kept.
+            float span = 2 * caster.Depth;
+            _casterShade[slot] = new Vector4(
+                caster.Strength, 0.5f + ShadowFull * caster.Radius / span, span / ((ShadowFar - ShadowFull) * caster.Radius),
+                caster.Radius * OutlineMargin * 2 / OutlineSize);
+            _casterToward[slot] = new Vector4(caster.Toward.X, caster.Toward.Y, caster.Toward.Z, 0);
+        }
+
+        Effect shader = _shadowEffect ??= LoadShader("Shadows");
+        shader.CurrentTechnique = shader.Techniques[technique];
+        shader.Parameters["World"]?.SetValue(world);
+        shader.Parameters["ViewProjection"]?.SetValue(_effect.View * _effect.Projection);
+        SendFog(shader);
+        shader.Parameters["CasterSide"]?.SetValue(_casterSide);
+        shader.Parameters["CasterRise"]?.SetValue(_casterRise);
+        shader.Parameters["CasterAway"]?.SetValue(_casterAway);
+        shader.Parameters["CasterSquare"]?.SetValue(_casterSquare);
+        shader.Parameters["CasterShade"]?.SetValue(_casterShade);
+        shader.Parameters["CasterToward"]?.SetValue(_casterToward);
+        shader.Parameters["ImageSize"]?.SetValue(new Vector2(OutlineSize * OutlineColumns, OutlineSize * OutlineRows));
+        shader.Parameters["Bias"]?.SetValue(DepthBias);
+        shader.Parameters["Depths"]?.SetValue(_shadows);
+        shader.Parameters["Texture"]?.SetValue(image ?? _white);
+        if (technique == "TakeSkinned")
+        {
+            shader.Parameters["Bones"]?.SetValue(_boneMatrices);
+        }
+
+        // The shader says for itself how the depths are read, which changes how whatever was in that place is read. It is put back after.
+        for (int i = 0; i < 2; i++)
+        {
+            _samplersBefore[i] = _device.SamplerStates[i];
+            _device.SamplerStates[i] = _samplersBefore[0];
+        }
+
+        shader.CurrentTechnique.Passes[0].Apply();
+        ShadowPassesDrawn++;
+    }
+
+    /// <summary>Puts back what <see cref="UseCasters"/> changed about how images are read.</summary>
+    private void DoneWithShadows()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            _device.SamplerStates[i] = _samplersBefore[i];
+            _device.Textures[i] = null;
+        }
+    }
+
+    /// <summary>
+    /// Draws triangles again to darken them where the casters found shade them. The mesh and where it
+    /// goes are as they were for the first drawing of it. Where several of those shadows cross it is as
+    /// dark as the darkest, not darker, unless there are more casters than one drawing takes.
+    /// </summary>
+    private void DrawShadowPass(Mesh mesh, int first, int count)
+    {
+        if (_reachingCount == 0 || count == 0 || _isDrawingOutlines || _shadows is null)
         {
             return;
         }
 
-        int count = 0;
-        for (int i = 0; i < _casterCount; i++)
+        BlendState before = _device.BlendState;
+        _device.BlendState = ShadowBlend;
+        _device.DepthStencilState = DepthStencilState.DepthRead;
+        _device.RasterizerState = OverSurfaceCut;
+        _device.SetVertexBuffer(mesh.Vertices);
+        _device.Indices = mesh.Indices;
+        Rectangle all = _device.Viewport.Bounds;
+        Matrix world = mesh.IsSkinned ? _skinned.World : _effect.World;
+        for (int tile = 0; tile < ShadowTiles * ShadowTiles; tile++)
         {
-            Caster caster = _casters[i];
-            _shadowCorners.Clear();
-
-            (float near, float full, float far) = (ShadowNear * caster.Radius, ShadowFull * caster.Radius, ShadowFar * caster.Radius);
-            if (_catcher is { IsEmpty: false })
+            // All of the picture at once, unless there are more casters than one drawing takes.
+            Rectangle part = all;
+            int found = _reachingCount;
+            ReadOnlySpan<int> casters = _reaching.AsSpan(0, found);
+            if (_reachingCount > CastersPerPass)
             {
-                _catcher.Catch(
-                    caster.Center, caster.Across, caster.Up, caster.Toward, caster.Radius, near, full, far, caster.Strength, caster.Owner, _shadowCorners);
+                (int column, int row) = (tile % ShadowTiles, tile / ShadowTiles);
+                (int left, int top) = (all.X + all.Width * column / ShadowTiles, all.Y + all.Height * row / ShadowTiles);
+                part = new Rectangle(left, top, all.X + all.Width * (column + 1) / ShadowTiles - left, all.Y + all.Height * (row + 1) / ShadowTiles - top);
+                found = 0;
+                for (int i = 0; i < _reachingCount; i++)
+                {
+                    if (_casterSeen[_reaching[i]].Intersects(part))
+                    {
+                        _tileCasters[found++] = _reaching[i];
+                    }
+                }
+
+                casters = _tileCasters.AsSpan(0, found);
             }
 
-            for (int taker = 0; taker < _takerCount; taker++)
+            for (int start = 0; start < found; start += CastersPerPass)
             {
-                Taker onto = _takers[taker];
-                if (onto.Handle == caster.Handle || !Reaches(caster, onto.Center, onto.Radius))
+                if (UseCasterGroup(casters.Slice(start, Math.Min(CastersPerPass, found - start)), part, mesh.IsSkinned, world))
                 {
+                    _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, first * 3, count);
+                    DoneWithShadows();
+                }
+            }
+
+            if (_reachingCount <= CastersPerPass)
+            {
+                break;
+            }
+        }
+
+        _device.BlendState = before;
+        _device.DepthStencilState = DepthStencilState.Default;
+        _device.RasterizerState = RasterizerState.CullClockwise;
+    }
+
+    /// <summary>
+    /// Readies the shader for some casters' shadows, and keeps what is drawn to as much of the picture as those
+    /// shadows could show in. False if that is none of it, and then there is nothing to draw.
+    /// </summary>
+    /// <param name="within">The part of the picture being drawn to.</param>
+    private bool UseCasterGroup(ReadOnlySpan<int> casters, Rectangle within, bool isSkinned, Matrix world)
+    {
+        Rectangle seen = _casterSeen[casters[0]];
+        for (int i = 1; i < casters.Length; i++)
+        {
+            seen = Rectangle.Union(seen, _casterSeen[casters[i]]);
+        }
+
+        seen = Rectangle.Intersect(seen, within);
+        if (seen.Width <= 0 || seen.Height <= 0)
+        {
+            return false;
+        }
+
+        _device.ScissorRectangle = seen;
+        UseCasters(casters, isSkinned ? "TakeSkinned" : "TakeStill", world);
+        return true;
+    }
+
+    /// <summary>
+    /// Darkens the level's own walls and floors where shadows fall on them, a piece at a time, so that a
+    /// piece no shadow reaches is not drawn again.
+    /// </summary>
+    private void DrawLevelShadows(ModelTag model)
+    {
+        if (_casterCount == 0 || GetModelMesh(model) is not Mesh { IsEmpty: false, Chunks: { } pieces } mesh)
+        {
+            return;
+        }
+
+        // The casters eight at a time, and for each eight every piece that any of them reaches. The shader is
+        // made ready once for the eight, which is most of the work, and not once for each piece.
+        BlendState before = _device.BlendState;
+        _device.BlendState = ShadowBlend;
+        _device.DepthStencilState = DepthStencilState.DepthRead;
+        _device.RasterizerState = OverSurfaceCut;
+        _device.SetVertexBuffer(mesh.Vertices);
+        _device.Indices = mesh.Indices;
+        for (int start = 0; start < _casterCount; start += CastersPerPass)
+        {
+            _reachingCount = Math.Min(CastersPerPass, _casterCount - start);
+            for (int i = 0; i < _reachingCount; i++)
+            {
+                _reaching[i] = _bySeen[start + i];
+            }
+
+            if (!UseCasterGroup(_reaching.AsSpan(0, _reachingCount), _device.Viewport.Bounds, isSkinned: false, Matrix.Identity))
+            {
+                continue;
+            }
+
+            for (int number = 0; number < Math.Min(model.Parts.Count, pieces.Length); number++)
+            {
+                ModelPart part = model.Parts[number];
+                if ((uint)part.Material < (uint)model.Materials.Count && model.Materials[part.Material] is { Breakable: true } or { SeeThrough: true })
+                {
+                    // Not its glass: a shadow lies on what is behind it.
                     continue;
                 }
 
-                for (int bone = 0; bone < onto.Surfaces.Length; bone++)
+                foreach (LevelChunk piece in pieces[number])
                 {
-                    onto.Surfaces[bone]?.CatchMoved(
-                        _takerPlaces[taker * ModelTag.MaxNodes + bone], caster.Center, caster.Across, caster.Up, caster.Toward, caster.Radius, near, full, far,
-                        caster.Strength, _shadowCorners);
+                    if ((!CullsOutOfView || IsInView(piece)) && IsReached(piece))
+                    {
+                        _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, piece.FirstTriangle * 3, piece.TriangleCount);
+                    }
                 }
             }
-            if (count + _shadowCorners.Count > _shadowVertices.Length)
-            {
-                Array.Resize(ref _shadowVertices, Math.Max(_shadowVertices.Length * 2, count + _shadowCorners.Count));
-            }
 
-            // Where each corner is on the image: in this caster's square, which is a little wider than the caster.
-            (int column, int row) = (i % OutlineColumns, i / OutlineColumns);
-            foreach (ShadowCorner corner in _shadowCorners)
-            {
-                var place = new Vector2(
-                    (column + 0.5f + corner.Place.X * 0.5f / OutlineMargin) / OutlineColumns,
-                    (row + 0.5f - corner.Place.Y * 0.5f / OutlineMargin) / OutlineRows);
-                _shadowVertices[count++] = new VertexPositionColorTexture(corner.Position, new Color(0, 0, 0, corner.Strength), place);
-            }
+            DoneWithShadows();
         }
 
-        if (count == 0)
-        {
-            return;
-        }
-
-        _shadowEffect ??= new BasicEffect(_device) { TextureEnabled = true, VertexColorEnabled = true, LightingEnabled = false };
-        (_shadowEffect.World, _shadowEffect.View, _shadowEffect.Projection, _shadowEffect.Texture) = (Matrix.Identity, _effect.View, _effect.Projection, _shadows);
-
-        // In fog a shadow fades with what it lies on.
-        SetFog(_shadowEffect, _fog, _fogColor);
-        _device.BlendState = BlendState.AlphaBlend;
-        _device.DepthStencilState = DepthStencilState.DepthRead;
-        _device.RasterizerState = OverSurface;
-        _device.SamplerStates[0] = SamplerState.LinearClamp;
-        _device.Textures[0] = null;
-        _shadowEffect.CurrentTechnique.Passes[0].Apply();
-        _device.DrawUserPrimitives(PrimitiveType.TriangleList, _shadowVertices, 0, count / 3);
-        _device.BlendState = BlendState.Opaque;
+        _device.BlendState = before;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullClockwise;
+        _reachingCount = 0;
+    }
+
+    /// <summary>True if the shadow of any of the casters being taken might fall on a piece of the level.</summary>
+    private bool IsReached(in LevelChunk piece)
+    {
+        System.Numerics.Vector3 middle = (piece.Low + piece.High) / 2;
+        float reach = System.Numerics.Vector3.Distance(piece.Low, piece.High) / 2;
+        for (int i = 0; i < _reachingCount; i++)
+        {
+            if (Reaches(_casters[_reaching[i]], middle, reach))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

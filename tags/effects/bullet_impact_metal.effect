@@ -16,5 +16,6 @@
     }
   ],
   "sound": "sound/effects/bullet_impact_metal.sound",
-  "decal": "effects/bullet_hole.decal"
+  "decal": "effects/bullet_hole.decal",
+  "light": null
 }

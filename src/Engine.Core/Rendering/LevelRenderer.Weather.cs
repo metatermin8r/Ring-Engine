@@ -52,8 +52,17 @@ public sealed partial class LevelRenderer
         System.Numerics.Vector3 right = camera.Right.ToNumerics();
         System.Numerics.Vector3 up = camera.Up.ToNumerics();
         System.Numerics.Vector3 ahead = camera.Forward.ToNumerics();
+        // How far the wind has carried everything, and how it blows now. A steady wind has carried it its speed times the time.
         (float sin, float cos) = MathF.SinCos(scenario.WindDirection * (MathF.PI / 180));
         System.Numerics.Vector3 wind = new System.Numerics.Vector3(-sin, 0, -cos) * scenario.WindMagnitude;
+        System.Numerics.Vector3 carried = wind * seconds;
+        float ownWay = 0;
+        if (scenario.Wind is { Slot.State: TagState.Loaded, Tag: WindTag gusty })
+        {
+            float scale = scenario.WindMagnitude > 0 ? scenario.WindMagnitude : 1;
+            (carried, wind) = gusty.Find(scenario.WindDirection, scale, seconds);
+            ownWay = gusty.MeanSpeed * scale * gusty.LocalVariationWeight;
+        }
         int used = 0;
         int lookups = CoverLookups;
         for (int type = 0; type < weather.ParticleTypes.Count; type++)
@@ -75,10 +84,15 @@ public sealed partial class LevelRenderer
                 float tint = random.NextUnit();
                 float solid = float.Lerp(kind.Opacity.Min, kind.Opacity.Max, random.NextUnit());
 
-                // No two fall quite the same way: each has a little drift of its own to one side.
-                var drift = new System.Numerics.Vector3(random.NextUnit() - 0.5f, 0, random.NextUnit() - 0.5f) * (MathF.Abs(fall) * 0.15f);
-                System.Numerics.Vector3 velocity = wind + drift + new System.Numerics.Vector3(0, -fall, 0);
-                System.Numerics.Vector3 place = WeatherParticleSystemTag.FindPlace(start, velocity, seconds, eye, reach);
+                // No two fall quite the same way: each has a little drift of its own to one side, and more in a wind that says so.
+                var drift = new System.Numerics.Vector3(random.NextUnit() - 0.5f, 0, random.NextUnit() - 0.5f) * (MathF.Abs(fall) * 0.15f + ownWay * 2);
+                System.Numerics.Vector3 falling = drift + new System.Numerics.Vector3(0, -fall, 0);
+                System.Numerics.Vector3 velocity = wind + falling;
+
+                // One that flies on its own goes round a loop of its own as well.
+                float push = float.Lerp(kind.AccelerationMagnitude.Min, kind.AccelerationMagnitude.Max, random.NextUnit());
+                System.Numerics.Vector3 wander = kind.FindWander(push, random.NextUnit(), seconds);
+                System.Numerics.Vector3 place = WeatherParticleSystemTag.FindPlace(start + carried + wander, falling, seconds, eye, reach);
                 System.Numerics.Vector3 away = place - eye;
                 float shown = kind.FindShown(away.Length(), place.Y) * solid;
                 if (shown <= 0.004f || place.Y < FindCover(world, place, ref lookups))
@@ -87,7 +101,7 @@ public sealed partial class LevelRenderer
                 }
 
                 // In fog it fades to the fog's color, or to nothing if it only adds light.
-                float hidden = _fog.FindShare(System.Numerics.Vector3.Dot(away, ahead));
+                float hidden = _fog.FindShare(away.Length());
                 System.Numerics.Vector3 hue = System.Numerics.Vector3.Lerp(
                     new System.Numerics.Vector3(kind.ColorLowerBound.Red, kind.ColorLowerBound.Green, kind.ColorLowerBound.Blue),
                     new System.Numerics.Vector3(kind.ColorUpperBound.Red, kind.ColorUpperBound.Green, kind.ColorUpperBound.Blue), tint);
@@ -104,6 +118,11 @@ public sealed partial class LevelRenderer
                     System.Numerics.Vector3 side = System.Numerics.Vector3.Cross(path, away);
                     across = side.LengthSquared() > 1e-8f ? System.Numerics.Vector3.Normalize(side) * radius : right * radius;
                     along = path * MathF.Max(speed / 60, radius);
+                }
+
+                if (CullsOutOfView && !_frustum.Intersects(new BoundingSphere(place, MathF.Max(across.Length(), along.Length()) * 1.5f)))
+                {
+                    continue;
                 }
 
                 for (int corner = 0; corner < 6; corner++)

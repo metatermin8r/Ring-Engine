@@ -8,6 +8,8 @@ public enum LensFlareFlags
     None = 0,
     /// <summary>It shows whatever is in front of its light, and does not fade as its light leaves the picture. The name is Halo's.</summary>
     NoOcclusionTest = 1 << 0,
+    /// <summary>Beams spread from its light, slowly turning, as Halo gives a sun. They are the color of its first reflection.</summary>
+    Sun = 1 << 1,
 }
 
 /// <summary>What changes a reflection's size or brightness between the two ends of its range. Halo has more of these: two for turning and moving.</summary>

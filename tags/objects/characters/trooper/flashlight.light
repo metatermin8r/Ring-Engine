@@ -1,0 +1,13 @@
+{
+  "tag": "light",
+  "version": 1,
+  "flags": ["dont_light_own_object"],
+  "radius": 26,
+  "falloff_angle": 14,
+  "cutoff_angle": 24,
+  "color": [1, 0.97, 0.9],
+  "intensity": 1.6,
+  "duration": 0,
+  "gel_map": "objects/characters/trooper/flashlight_gel.bitmap",
+  "lens_flare": "objects/characters/trooper/flashlight.lens_flare"
+}

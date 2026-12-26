@@ -275,7 +275,8 @@ and a ship under orders shoots on the way.
 ### Lamps
 
 A model's material can glow: see [tags](tags.md). The stand-in has three lamps in the
-roof of its bay and a light on each wing. Nothing here casts light on anything else.
+roof of its bay and a light on each wing. Those only glow. What lights the bay is the
+vehicle's `attachments`: a red [light](levels.md#lights-that-move) at its middle.
 
 ## Seats
 
@@ -631,7 +632,7 @@ with them in the same tick.
 - **Halo hangs each seat on a bone of the model,** so a turret's seat goes round and a
   cockpit's does not. Ours go round with the weapon unless flagged `fixed_in_place`.
 - **Halo lights a cabin** with light tags attached to the object, which light what is
-  near them. We have no lights of that kind: only surfaces that glow.
+  near them. So do we: a vehicle's `attachments`.
 - **Halo throws riders out** and offers the flip at the same angles we do.
 - **Halo's actors in vehicles** go to firing positions much as they do on foot, and
   ours do the same through the same code. Halo's driving settings are a block of

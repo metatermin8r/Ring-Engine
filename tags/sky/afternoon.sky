@@ -16,7 +16,8 @@
       "yaw": -125,
       "pitch": 50,
       "diameter": 3,
-      "lens_flare": "sky/sun.lens_flare"
+      "lens_flare": "sky/sun.lens_flare",
+      "lens_flare_marker_name": "sun"
     }
   ],
   "indoor_ambient_color": [1, 1, 1],

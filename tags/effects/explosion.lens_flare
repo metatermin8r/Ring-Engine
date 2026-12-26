@@ -1,0 +1,27 @@
+{
+  "tag": "lens_flare",
+  "version": 1,
+  "occlusion_radius": 1,
+  "flags": [],
+  "bitmap": null,
+  "horizontal_scale": 1,
+  "vertical_scale": 1,
+  "reflections": [
+    {
+      "position": 0,
+      "radius": [0.25, 0.25],
+      "radius_scaled_by": "none",
+      "brightness": [0.7, 0.7],
+      "brightness_scaled_by": "none",
+      "tint_color": [1, 0.75, 0.4]
+    },
+    {
+      "position": 0,
+      "radius": [0.7, 0.7],
+      "radius_scaled_by": "none",
+      "brightness": [0.15, 0.15],
+      "brightness_scaled_by": "none",
+      "tint_color": [1, 0.55, 0.25]
+    }
+  ]
+}

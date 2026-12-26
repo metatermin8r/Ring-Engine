@@ -12,6 +12,7 @@
   "collision_response": "pause_until_crushed",
   "crush_damage": null,
   "machine_flags": ["pathfinding_obstacle", "but_not_when_open"],
+  "attachments": [],
   "control_type": "none",
   "call_value": 1,
   "position_transition_time": 0.8,

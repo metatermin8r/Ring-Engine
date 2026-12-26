@@ -16,5 +16,6 @@
     }
   ],
   "sound": "sound/effects/vehicle_hit.sound",
-  "decal": null
+  "decal": null,
+  "light": null
 }

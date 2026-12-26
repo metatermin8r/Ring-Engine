@@ -63,6 +63,9 @@ public enum MachineFlags
     /// that carries people. Nobody takes it as a lift. Halo 2 does this with sectors that move with a machine.
     /// </summary>
     Deck = 1 << 3,
+
+    /// <summary>It casts no shadow. Halo has the same flag on every object.</summary>
+    NoShadow = 1 << 4,
 }
 
 /// <summary>One more box that a platform is solid as, fixed to it. A vehicle's boxes are the same idea.</summary>
@@ -121,6 +124,9 @@ public sealed class DeviceMachineTag : Tag, IAppearance
 
     [TagField("What pathfinding makes of it, and whether it carries riders. A door that may stay shut should be an obstacle, but not when open.")]
     public MachineFlags MachineFlags { get; private set; }
+
+    [TagField("Lights fixed to it. They are lit while it has power, which is how a script or a switch turns a light on and off.", MaxCount = 8)]
+    public TagBlock<ObjectAttachment> Attachments { get; private set; } = TagBlock<ObjectAttachment>.Empty;
 
     [TagField("What a player's use of it does. With anything but none, a player standing by it is offered it, which is what makes a machine a switch.")]
     public ControlType ControlType { get; private set; }

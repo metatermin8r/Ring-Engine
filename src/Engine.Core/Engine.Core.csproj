@@ -25,4 +25,9 @@
     <InternalsVisibleTo Include="Tests" />
   </ItemGroup>
 
+  <!-- Our own shaders, as MonoGame's effect compiler made them. See scripts/make-shaders.ps1. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders\*.mgfxo" LogicalName="Shaders.%(Filename)" />
+  </ItemGroup>
+
 </Project>

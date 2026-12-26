@@ -13,10 +13,10 @@ public sealed class WeatherTests : IDisposable
 
     public void Dispose() => _level.Dispose();
 
-    private WeatherParticleSystemTag Make(string types)
+    private WeatherParticleSystemTag Make(string types, string name = "storm")
     {
-        _level.Write("storm.weather_particle_system", $$"""{ "tag": "weather_particle_system", "version": 1, "particle_types": [{{types}}] }""");
-        return (WeatherParticleSystemTag)_level.FindTag("storm.weather_particle_system").Tag;
+        _level.Write(name + ".weather_particle_system", $$"""{ "tag": "weather_particle_system", "version": 1, "particle_types": [{{types}}] }""");
+        return (WeatherParticleSystemTag)_level.FindTag(name + ".weather_particle_system").Tag;
     }
 
     [Fact]
@@ -100,6 +100,72 @@ public sealed class WeatherTests : IDisposable
         // The second wants 5,000 and gets what is left. The third gets none.
         Assert.Equal(WeatherParticleSystemTag.MaxParticles - 500, weather.FindCount(1, 500));
         Assert.Equal(0, weather.FindCount(2, WeatherParticleSystemTag.MaxParticles));
+    }
+
+    private WindTag MakeWind(string fields)
+    {
+        _level.Write("gale.wind", $$"""{ "tag": "wind", "version": 1, {{fields}} }""");
+        return (WindTag)_level.FindTag("gale.wind").Tag;
+    }
+
+    [Fact]
+    public void AWind_GustsBetweenItsTwoSpeeds_AlongTheWayItBlows()
+    {
+        // North is -Z. It blows between 2 and 6 m/s, with nothing to swing it.
+        WindTag wind = MakeWind("\"velocity\": [2, 6]");
+        Assert.Equal(4, wind.MeanSpeed);
+        float slowest = float.MaxValue, fastest = 0;
+        for (float seconds = 0; seconds < 14; seconds += 0.1f)
+        {
+            Vector3 now = wind.Find(0, 1, seconds).Now;
+            Assert.Equal(0, now.X, 4);
+            Assert.Equal(0, now.Y, 4);
+            (slowest, fastest) = (MathF.Min(slowest, -now.Z), MathF.Max(fastest, -now.Z));
+        }
+
+        Assert.Equal(2, slowest, 1);
+        Assert.Equal(6, fastest, 1);
+
+        // Twice as strong, twice as fast.
+        Assert.Equal(wind.Find(0, 1, 3).Now * 2, wind.Find(0, 2, 3).Now, (a, b) => Vector3.Distance(a, b) < 1e-4f);
+    }
+
+    [Fact]
+    public void HowFarAWindHasCarriedSomething_IsHowItHasBlownSinceTheStart()
+    {
+        // Wherever it is carried to, the next small step is the wind's speed now times the step.
+        WindTag wind = MakeWind("\"velocity\": [1, 5], \"variation_area_yaw\": 80, \"variation_area_pitch\": 20");
+        Assert.Equal(Vector3.Zero, wind.Find(30, 1, 0).Carried);
+        for (float seconds = 0; seconds < 30; seconds += 1.3f)
+        {
+            const float Step = 0.001f;
+            Vector3 moved = wind.Find(30, 1, seconds + Step).Carried - wind.Find(30, 1, seconds - Step).Carried;
+            Assert.Equal(wind.Find(30, 1, seconds).Now, moved / (2 * Step), (a, b) => Vector3.Distance(a, b) < 0.02f);
+        }
+
+        // It swings to either side of the way it blows, and up and down, and comes back.
+        Assert.Contains(Enumerable.Range(0, 110).Select(i => wind.Find(0, 1, i * 0.1f).Now.X), across => across > 1);
+        Assert.Contains(Enumerable.Range(0, 110).Select(i => wind.Find(0, 1, i * 0.1f).Now.X), across => across < -1);
+        Assert.Contains(Enumerable.Range(0, 50).Select(i => wind.Find(0, 1, i * 0.1f).Now.Y), up => up > 0.3f);
+    }
+
+    [Fact]
+    public void AParticleThatFliesOnItsOwn_GoesRoundALoop_AndOneThatDoesNotStaysPut()
+    {
+        WeatherParticleType still = Make("{ }").ParticleTypes[0];
+        Assert.Equal(Vector3.Zero, still.FindWander(5, 0.3f, 2));
+
+        // Pushed at 8 m/s² and turning once a second, it swings about 0.2 m: 8 over the square of 2 pi.
+        WeatherParticleType insect = Make("""{ "acceleration_magnitude": [8, 8], "acceleration_turning_rate": 1 }""", "swarm").ParticleTypes[0];
+        float furthest = 0;
+        for (float seconds = 0; seconds < 20; seconds += 0.05f)
+        {
+            furthest = MathF.Max(furthest, MathF.Abs(insect.FindWander(8, 0.3f, seconds).X));
+        }
+
+        Assert.Equal(8 / (MathF.Tau * MathF.Tau), furthest, 2);
+        Assert.Equal(Vector3.Zero, insect.FindWander(0, 0.3f, 2));
+        Assert.NotEqual(insect.FindWander(8, 0.3f, 2), insect.FindWander(8, 0.6f, 2));
     }
 
     [Fact]

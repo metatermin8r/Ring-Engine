@@ -4,6 +4,12 @@
   "model": "objects/vehicles/dropship/dropship.model",
   "animation_graph": "objects/vehicles/dropship/dropship.animation_graph",
   "flags": ["early_mover"],
+  "attachments": [
+    {
+      "light": "objects/vehicles/dropship/cabin.light",
+      "marker": ""
+    }
+  ],
   "size": [10.8, 4.9, 12.1],
   "color": [0.32, 0.36, 0.3],
   "vehicle_type": "human_plane",

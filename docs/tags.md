@@ -43,6 +43,8 @@ they use.
 | `lens_flare` | The glare round a light in the sky. See [sky and fog](levels.md#sky-and-fog). |
 | `fog` | Fog under a level plane, such as mist in a hollow. See [sky and fog](levels.md#sky-and-fog). |
 | `weather_particle_system` | Rain, snow and the like over a level. See [weather](levels.md#weather). |
+| `wind` | A wind that gusts and veers, for a level's weather. See [weather](levels.md#weather). |
+| `light` | A light that moves or comes and goes: a flashlight, a lamp, a flash. See [lights that move](levels.md#lights-that-move). |
 | `vehicle`, `collision_damage` | Something to drive, and what it does to whoever it runs into. See [vehicles](vehicles.md). |
 | `actor`, `actor_variant` | How a character thinks, and its rank. See [actors](actors.md). |
 | `navmesh` | Where characters can walk in a level. [Generated](navigation.md), never edited by hand. |

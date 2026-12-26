@@ -38,5 +38,6 @@
     }
   ],
   "sound": "sound/effects/explosion.sound",
-  "decal": "effects/scorch_glow.decal"
+  "decal": "effects/scorch_glow.decal",
+  "light": "effects/explosion.light"
 }

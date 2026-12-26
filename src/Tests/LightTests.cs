@@ -1,0 +1,170 @@
+using Engine.Core.Rendering;
+using Engine.Core.Tags;
+
+namespace Tests;
+
+/// <summary>
+/// Lights that move or come and go: what a light tag says, and what in the game has
+/// one. Drawing them needs a graphics card, and is not tested here.
+/// </summary>
+public sealed class LightTests : IDisposable
+{
+    private readonly TestLevel _level = new();
+
+    public void Dispose() => _level.Dispose();
+
+    private LightTag Make(string fields, string name = "lamp")
+    {
+        _level.Write(name + ".light", $$"""{ "tag": "light", "version": 1{{fields}} }""");
+        return (LightTag)_level.FindTag(name + ".light").Tag;
+    }
+
+    [Fact]
+    public void ALightAnEffectMakes_FadesEvenlyOverItsDuration()
+    {
+        LightTag flash = Make(", \"duration\": 0.5");
+        Assert.Equal(1, flash.FindStrength(0));
+        Assert.Equal(0.5f, flash.FindStrength(0.25f), 4);
+        Assert.Equal(0, flash.FindStrength(0.5f));
+        Assert.Equal(0, flash.FindStrength(3));
+
+        // One with no duration lasts as long as what made it, at full strength.
+        LightTag steady = Make("", "steady");
+        Assert.Equal(1, steady.FindStrength(100));
+    }
+
+    [Fact]
+    public void ASpot_IsFullInsideOneAngle_AndGoneOutsideAnother()
+    {
+        LightTag spot = Make(", \"falloff_angle\": 20, \"cutoff_angle\": 60", "spot");
+        Assert.False(spot.IsOmni);
+        (float cutoff, float falloff) = spot.FindCone();
+        Assert.Equal(0.5f, cutoff, 4);
+        Assert.Equal(MathF.Cos(20 * MathF.PI / 180), falloff, 4);
+
+        // A falloff wider than the cutoff is taken as the cutoff, and the two never meet.
+        (cutoff, falloff) = Make(", \"falloff_angle\": 90, \"cutoff_angle\": 60", "blunt").FindCone();
+        Assert.True(falloff > cutoff);
+        Assert.Equal(0.5f, falloff, 3);
+    }
+
+    [Fact]
+    public void ALightThatShinesEveryWay_IsFullEverywhere()
+    {
+        // A cosine is never less than -1, so these put everything inside the full part.
+        LightTag lamp = Make("");
+        Assert.True(lamp.IsOmni);
+        (float cutoff, float falloff) = lamp.FindCone();
+        Assert.True(cutoff < falloff && falloff < -1);
+    }
+
+    [Fact]
+    public void AnEffect_ABiped_AndWhatIsFixedToAnObject_CanEachNameALight()
+    {
+        Make(", \"flags\": [\"dont_light_own_object\"]", "beam");
+        _level.Write("flash.effect", """{ "tag": "effect", "version": 1, "light": "beam.light" }""");
+        _level.Write("guard.biped", """{ "tag": "biped", "version": 1, "flashlight": "beam.light" }""");
+        _level.Write("post.scenery", """{ "tag": "scenery", "version": 1, "attachments": [{ "light": "beam.light", "marker": "top" }] }""");
+        _level.Write("lift.device_machine", """{ "tag": "device_machine", "version": 1, "attachments": [{ "light": "beam.light" }] }""");
+        _level.Write("truck.vehicle", """{ "tag": "vehicle", "version": 1, "attachments": [{ "light": "beam.light" }, { "light": "beam.light", "marker": "rear" }] }""");
+        var beam = (LightTag)_level.FindTag("beam.light").Tag;
+        Assert.Equal(LightFlags.DontLightOwnObject, beam.Flags);
+        Assert.Same(beam, ((EffectTag)_level.FindTag("flash.effect").Tag).Light.Tag);
+        Assert.Same(beam, ((BipedTag)_level.FindTag("guard.biped").Tag).Flashlight.Tag);
+        ObjectAttachment fixedOn = Assert.Single(((SceneryTag)_level.FindTag("post.scenery").Tag).Attachments);
+        Assert.Equal(("top", beam), (fixedOn.Marker, fixedOn.Light.Tag));
+        Assert.Equal("", Assert.Single(((DeviceMachineTag)_level.FindTag("lift.device_machine").Tag).Attachments).Marker);
+        Assert.Equal(2, ((VehicleTag)_level.FindTag("truck.vehicle").Tag).Attachments.Count);
+    }
+
+    [Fact]
+    public void TheGame_HasAFlashlight_AFlashForItsShots_AndALightForItsExplosion()
+    {
+        var library = new TagLibrary(Path.Combine(Repository.Root, "tags"), TagTypes.Engine);
+        var trooper = (BipedTag)library.Load("objects/characters/trooper/trooper.biped")!.Tag;
+        Assert.False(trooper.Flashlight.Tag!.IsOmni);
+        Assert.True(trooper.FlashlightTime > 0);
+        Assert.True(((EffectTag)library.Load("effects/rifle_fire.effect")!.Tag).Light.Tag!.Duration > 0);
+        Assert.True(((EffectTag)library.Load("effects/explosion.effect")!.Tag).Light.Tag!.Radius > 10);
+        Assert.Single(((VehicleTag)library.Load("objects/vehicles/dropship/dropship.vehicle")!.Tag).Attachments);
+    }
+
+    [Fact]
+    public void ASpotCanHaveAPatternInItsBeam_AndAnyLightAFlare()
+    {
+        var library = new TagLibrary(Path.Combine(Repository.Root, "tags"), TagTypes.Engine);
+        var beam = (LightTag)library.Load("objects/characters/trooper/flashlight.light")!.Tag;
+        Assert.NotNull(beam.FindGel());
+        Assert.Equal(beam.FindGel()!.Width, beam.FindGel()!.Height);
+        Assert.NotEmpty(beam.LensFlare.Tag!.Reflections);
+
+        // The explosion's light shines every way: it has a flare, and no pattern.
+        var blast = (LightTag)library.Load("effects/explosion.light")!.Tag;
+        Assert.Null(blast.FindGel());
+        Assert.NotNull(blast.LensFlare.Tag);
+
+        // Nor does a light that names an image it cannot have: one that is too wide for a flat image, or whose image is missing.
+        LightTag wide = Make($", \"cutoff_angle\": {LightTag.WidestGel + 1}, \"gel_map\": \"nothing.bitmap\"", "wide");
+        Assert.Null(wide.FindGel());
+        Assert.Null(Make(", \"cutoff_angle\": 30, \"gel_map\": \"nothing.bitmap\"", "lost").FindGel());
+    }
+
+    [Fact]
+    public void AFlareOnASpot_ShowsOnlyFromInsideItsBeam()
+    {
+        // A spot pointing along x, full within 20° and gone past 60°.
+        var spot = new LevelRenderer.ViewLight
+        {
+            Aim = System.Numerics.Vector3.UnitX,
+            CosCutoff = 0.5f,
+            CosFalloff = MathF.Cos(20 * MathF.PI / 180),
+        };
+        Assert.Equal(1, LevelRenderer.FindConeShare(spot, System.Numerics.Vector3.UnitX));
+        Assert.Equal(0, LevelRenderer.FindConeShare(spot, -System.Numerics.Vector3.UnitX));
+        Assert.Equal(0, LevelRenderer.FindConeShare(spot, System.Numerics.Vector3.UnitY));
+        float between = LevelRenderer.FindConeShare(spot, System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(1, 1, 0)));
+        Assert.InRange(between, 0.01f, 0.99f);
+
+        // One that shines every way shows from anywhere.
+        (float cutoff, float falloff) = Make("", "every_way").FindCone();
+        var lamp = new LevelRenderer.ViewLight { Aim = System.Numerics.Vector3.UnitY, CosCutoff = cutoff, CosFalloff = falloff };
+        Assert.Equal(1, LevelRenderer.FindConeShare(lamp, -System.Numerics.Vector3.UnitY));
+    }
+
+    [Fact]
+    public void TheBakedLightOnASurface_CanBeReadWhereADecalLies()
+    {
+        // The room's floor is in the sun in one place and in a wall's shade in another. A decal is tinted by what is read here.
+        var library = new TagLibrary(Path.Combine(Repository.Root, "tags"), TagTypes.Engine);
+        var structure = (StructureTag)((ScenarioTag)library.Load("levels/room/room.scenario")!.Tag).Structure.Tag!;
+        var model = (ModelTag)structure.Model.Tag!;
+        var probe = new LightProbe(model, structure.FindLightmap(model)!);
+        System.Numerics.Vector3 sunlit = probe.FindAt(new(-2.9f, 0, 4.5f), System.Numerics.Vector3.UnitY)!.Value;
+        System.Numerics.Vector3 shaded = probe.FindAt(new(0, 0, 7.2f), System.Numerics.Vector3.UnitY)!.Value;
+        Assert.True(sunlit.Y > shaded.Y * 1.5f, $"sunlit {sunlit}, shaded {shaded}");
+
+        // It agrees with what something standing there is lit by, and there is nothing to read in mid air.
+        Assert.Equal(probe.FindLightUnder(new(-2.9f, 0.5f, 4.5f))!.Value.Y, sunlit.Y, 1);
+        Assert.Null(probe.FindAt(new(-2.9f, 1.5f, 4.5f), System.Numerics.Vector3.UnitY));
+    }
+
+    [Fact]
+    public void TheEnginesOwnShader_IsBuiltIntoIt()
+    {
+        // The compiled shader is kept in the repository and carried in the engine, so nothing needs the compiler to run.
+        using Stream? shader = typeof(LevelRenderer).Assembly.GetManifestResourceStream("Shaders.Lights");
+        Assert.NotNull(shader);
+        Assert.True(shader.Length > 1000);
+
+        // And it is the one made from the source beside it: both are there, and the compiled one is not older.
+        string folder = Path.Combine(Repository.Root, "src", "Engine.Core", "Shaders");
+        Assert.True(File.Exists(Path.Combine(folder, "Lights.fx")));
+        Assert.Equal(new FileInfo(Path.Combine(folder, "Lights.mgfxo")).Length, shader.Length);
+
+        // So is the one that draws every surface, and the fog rules all of them share are beside them.
+        using Stream? surface = typeof(LevelRenderer).Assembly.GetManifestResourceStream("Shaders.Surface");
+        Assert.NotNull(surface);
+        Assert.Equal(new FileInfo(Path.Combine(folder, "Surface.mgfxo")).Length, surface.Length);
+        Assert.True(File.Exists(Path.Combine(folder, "Fog.fxh")));
+    }
+}

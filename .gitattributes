@@ -1,6 +1,7 @@
 * text=auto eol=lf
 
 *.data binary
+*.mgfxo binary
 *.png  binary
 *.tga  binary
 *.glb  binary

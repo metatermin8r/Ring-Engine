@@ -148,16 +148,18 @@ surfaces round it in turn, tinted by its color, once in a draft bake and twice i
 one.
 
 **What casts shadows in the bake.** The level's walls and floors, and its scenery, since
-scenery never moves. Scenery with `no_shadow` among its flags casts none. Glass lets
+scenery never moves. Scenery with `no_shadow` among its flags casts none, and nor does
+a biped, a vehicle or a machine with it. Glass lets
 through as much light as its `opacity` leaves.
 
 **What casts shadows as it moves.** Characters, vehicles, crates, machines and weapons
-lying about. As in Halo, each shadow is the outline of the thing's own model, seen from
-where its light comes from, laid over whatever is behind it: the level's walls and
-floors, its scenery, and machines, vehicles and crates wherever they have got to. The
-direction is the one the bake stored for the ground under it, so the shadow leans the way
-the baked shadows round it do. It is as dark as the share of the light there that comes
-from one side: dark in the sun, faint in the shade.
+lying about. As in Halo, each has a small picture of its own model, taken from where its
+light comes from. The picture keeps how far along the light's path each part of the
+thing is. Whatever is further along that path is in its shadow: the level's walls and
+floors, scenery, characters, vehicles, and the thing itself. The direction is the one
+the bake stored for the ground under it, so the shadow leans the way the baked shadows
+round it do. It is as dark as the share of the light there that comes from one side:
+dark in the sun, faint in the shade.
 
 - A shadow is at full strength for about a body's length past its caster and gone by two
   and a half, so someone who jumps keeps theirs and a ship high up has none.
@@ -166,19 +168,39 @@ from one side: dark in the sun, faint in the shade.
 - A level with no baked light is lit the plain way, and its shadows fall from that
   light. Its scenery casts them too, as nothing else would: all but pieces wider than
   24 m, which are the ground.
-- Someone on a lift, in a vehicle or on the deck of a [giant](sandbox.md#giants) has
-  their shadow on it, and it stays put under them as the thing moves and turns. Each
-  part of a machine or vehicle takes shadows where its bone has carried it: a door's
-  leaf, a ship's hatch, a walker's leg. Halo's first game lays shadows only on the
-  level; later ones lay them on everything, as this does.
-- Nothing takes its own shadow, so a walker's legs do not shade its deck. Characters
-  take none at all, and neither do weapons. Only the 24 moving things nearest a shadow
-  take one in a frame.
+- **Everything that is drawn takes shadows,** characters included. Someone on a lift,
+  in a vehicle or on the deck of a [giant](sandbox.md#giants) has their shadow on it.
+  Halo's first game lays shadows only on the level. Later ones lay them on everything,
+  as this does.
+- **A thing shades itself.** A buggy's roll bar shades its bonnet, a walker's deck its
+  legs, a soldier's arm their chest.
+- **A shadow falls only on what is behind its caster.** Never on a wall between the
+  caster and its light.
+- **Where shadows cross, the place is as dark as the darkest of them,** not darker. So
+  someone on a deck has their shadow on the deck, and the ground under it has only
+  the deck's.
+- A surface turned away from the light has none of that light to lose, so no shadow
+  shows on it. One turned partly away loses less.
 - A weapon in someone's hands is left out of their shadow.
-- No depths are compared, so a shadow lies on every surface behind its caster within
-  its reach. It can show on a wall that stands between its caster and the light. And
-  someone on a deck has their shadow on the deck and again on the ground under it,
-  inside the deck's own.
+- Glow is not dimmed by a shadow, and nor is the light of a
+  [light that moves](#lights-that-move), which is added afterwards.
+- A decal that paints over a surface is darkened with the surface.
+- Someone camouflaged takes none, and nor do the player's own arms.
+
+What it cannot do:
+
+- **The level and its scenery are not in any caster's picture.** So a shadow still
+  passes through a wall that is behind its caster, onto the floor beyond, within its
+  reach. And someone on a bridge that is part of the level has their shadow on the
+  bridge and on the ground under it.
+- Each picture is 256 pixels across, whatever the size of the thing. A soldier's
+  shadow is sharp. A walker's has steps along its edge when seen from close by, and
+  more so when the light is low.
+- Up to eight shadows are taken in one drawing of a thing. Past eight, a thing is
+  drawn again for the rest, and shadows from different drawings do darken each other.
+
+It is drawn with a shader of our own, `Shadows.fx`. See
+[changing a shader](#lights-that-move).
 
 **What moves is lit to match.** The bake keeps, beside the light at each spot, which way
 most of it came from. In a level with baked light, characters and objects are lit by the
@@ -229,17 +251,23 @@ With no model the background is one flat color, as it always was.
   indoor fog is used while something solid is over the camera's head, and the outdoor
   fog otherwise. Going from one to the other, the fog changes over 10 m of the
   camera's movement, so it does not jump at a doorway.
-- **Past the opaque distance it goes on thickening** at the same rate until it hides
-  everything. Halo's stays at its maximum density. With a density of 1 there is no
-  difference. Stopping at less would take a shader of our own.
+- **Past the opaque distance it is no thicker.** With a `maximum_density` of 0.75, the
+  furthest hill is three quarters hidden and no more, as in Halo.
+- **It goes by distance from the camera,** in a straight line, whichever way the camera
+  looks. So what is at the edge of the picture is as hidden as what is in the middle,
+  and turning round does not change how far you can see.
+- It is worked out at every pixel, by the engine's own shader for surfaces. A big flat
+  floor is fogged as evenly as a small one.
 - Fog is over the level, everything in it, shadows, decals and particles. A glow fades
-  to nothing in it. The player's own arms and weapon are never fogged.
+  to nothing in it, and so does the light of a [light that moves](#lights-that-move).
+  The player's own arms and weapon are never fogged by the air.
 
 **A sky that moves.** As in Halo, the sky names an `animation_graph`, and its
 `animations` say which clip the model plays and how long one time through takes: the
 `period`. The clip is stretched to the period, however long it was made, and goes
 round again when it is up. It goes by the level's own clock, so a level that is
-stopped has a still sky. Only the first of the `animations` is played.
+stopped has a still sky. A sky can have several `animations`. All play at once: each
+moves the bones its clip moves, and whatever hangs from them, over the ones before it.
 
 **The flare round the sun.** Each of the sky's `lights` can name a `lens_flare`: the
 glare seen round the light when it is in view, and the row of shapes that throws
@@ -253,7 +281,12 @@ across the picture as a camera's lens would. The tag is Halo's.
 | `occlusion_radius` | How wide the patch round the light is that must be clear. The more of it the level hides, the fainter the flare |
 | `bitmap` | The image every shape is drawn with. With none each is a soft round glow |
 | `horizontal_scale`, `vertical_scale` | Stretch the first shape |
-| `flags` | `no_occlusion_test`: it shows whatever is in front of the light |
+| `flags` | `no_occlusion_test`: it shows whatever is in front of the light. `sun`: beams spread from the light, slowly turning, in the color of the first shape. A hill or a wall in front of the sky hides the part of a beam behind it, and a sun just behind a ridge still sends beams up over it |
+
+A light's `lens_flare_marker_name` names a marker on the sky's model, and the flare is
+then drawn there, so it goes where the model's clip takes it. With a name the model
+does not have, it is not drawn, as in Halo. The afternoon sky's flare is on its `sun`
+marker.
 
 A flare fades as its light leaves the picture, and comes and goes over a few frames, so
 that a post crossing the sun does not make it blink. Halo sizes a reflection in world
@@ -267,15 +300,23 @@ middle of the fog's top, a `width`, a `length` and a yaw. The fog is under it, h
 far down. In Builder, open the *Fog planes* folder, pick a `fog` tag and click the
 ground: the plane goes 1.5 m above it, 20 m square.
 
-- **From outside, deeper is foggier.** Something `opaque_depth` under the plane is hidden
+- **It hides by how far the line of sight runs through it,** as Halo's does. Along the
+  level it takes the `opaque_distance` to hide all it can. Straight down or up it takes
+  only the `opaque_depth`. On a slant it is the two together.
+- **From above, deeper is foggier.** Something `opaque_depth` under the plane is hidden
   by the maximum density, and less is hidden above that, evenly.
-- **From inside, further is foggier.** With the camera under the plane, everything is
-  seen through that fog alone, at its maximum density `opaque_distance` away, and the
-  sky is veiled by it.
-- **It is drawn as sixteen thin sheets.** Halo thickens this fog by how far the line of
-  sight runs through it, which needs a shader of our own. Sheets come to the same from
-  above. From the side they are edge on and hide little, and where one cuts through a
-  slope it shows as a faint line.
+- **From inside, further is foggier.** Standing in it, what is near is clear and what
+  is across the hollow is pale.
+- **From the side it is a bank of mist.** Looking through it low down hides what is
+  beyond, the sky included. It fades in from its edges, since a line of sight that has
+  only just entered has run through little of it.
+- It is worked out at every pixel of everything drawn. Nothing is drawn for the fog
+  itself. The two planes nearest the camera are the ones seen. Halo lets a place see one.
+- The fog of the air is laid over it, for whatever is far enough off.
+- Particles and weather are not hidden by it, only by the fog of the air.
+- How Halo weighs distance against depth on a slant is not written down anywhere we
+  may read. Ours measures the line of sight with a different ruler each way and takes
+  its length.
 - In Halo a fog plane is a face of the level, marked as one. Faces cannot be marked
   here yet, so ours is placed like a trigger volume.
 - Halo's fog can also be water, which stops some vehicles. Ours is only drawn.
@@ -295,8 +336,8 @@ is. Change one and change the other.
 | Not here | Why |
 |---|---|
 | More than one sky in a level | It waits for the portal system. Halo picks a sky by cluster, and a level here has no clusters until it has portals: see [decisions](decisions.md) |
-| A flare on anything but a light in the sky | Halo puts them on lights and on markers in a level. There are no such lights yet |
-| The beams Halo adds round a sun, and a flare that follows a marker on the sky's model | Nothing asks for them yet |
+| A flare on a marker in a level | Halo puts them on lights and on markers. Ours go on a light in the sky and on a [light that moves](#lights-that-move) |
+| Beams that are the sun itself smeared outward | Halo's are, which needs the picture read back. Ours are wedges of a fixed shape |
 
 ## Weather
 
@@ -316,8 +357,20 @@ the camera, and the game knows nothing of it.
 | `sprite_bitmap` | Its image. With none it is a soft round dot |
 | `framebuffer_blend_function` | `alpha_blend` for rain and snow, `add` for sparks |
 
-The scenario's `wind_direction` and `wind_magnitude` carry all of it sideways. In Halo
-those are set with the weather in the level's weather palette.
+| `acceleration_magnitude`, `acceleration_turning_rate` | For particles that fly on their own, such as insects: how hard each pushes itself about, and how many times a second it turns. Each goes round a loop of its own |
+
+**Wind.** The scenario's `wind_direction` and `wind_magnitude` carry all of it sideways,
+steadily, at that many meters a second. In Halo those are set with the weather in the
+level's weather palette.
+
+For a wind that gusts and veers, the scenario names a `wind` tag, which is Halo's.
+`wind_magnitude` then multiplies its speed, as in Halo, and 0 is taken as 1.
+
+| Field of a wind | What it does |
+|---|---|
+| `velocity` | It blows between these two speeds, rising and falling in gusts |
+| `variation_area_yaw`, `variation_area_pitch` | How far it swings from side to side and up and down, in all |
+| `local_variation_weight` | How much each particle goes its own way, as a share of the wind's speed |
 
 - **It stops at whatever is under the open sky.** Weather is not drawn below a roof, or
   below the ground. How high that is over each square meter is found once and kept.
@@ -337,9 +390,78 @@ The repository has `sky/snow.weather_particle_system` and
 | Not here | Why |
 |---|---|
 | Halo's `point_physics` tag for how a particle falls | Ours has a `fall_speed`, which says the same in one number |
-| Halo's `wind` tag, which makes the wind gust and veer | The wind here is steady |
-| Particles that steer themselves, such as insects | Halo's acceleration fields. Nothing asks for them yet |
+| A wind's `local_variation_rate` and `damping` | How long a gust lasts and how often the wind swings are fixed here |
 | The sound of rain | Halo's weather has no sound. It comes from a cluster's background sound |
+
+## Lights that move
+
+A level's own light is baked. A `light` tag is for everything else: a flashlight's
+beam, a lamp, the flash of a shot. The tag is Halo's.
+
+| Field | What it does |
+|---|---|
+| `radius` | How far it reaches. It is brightest at the light and gone at this distance |
+| `color`, `intensity` | Its color, and how strong. At 1, a surface right at the light and facing it shows its own colors as they are |
+| `falloff_angle`, `cutoff_angle` | For a spot: full inside the first angle from the way it points, none outside the second. 180 for a light that shines every way |
+| `duration` | For a light an effect makes: how long it lasts, fading evenly. 0 lasts as long as the effect |
+| `gel_map` | For a spot: an image its light shines through, spread across the beam with its edge where the light ends. White lets all of it through, black none |
+| `lens_flare` | The flare seen round the light itself: the same tag a [sky's light](#sky-and-fog) names |
+| `flags` | `dont_light_own_object`: it does not light the thing it is on, as a flashlight does not light its holder |
+
+**A pattern in the beam.** Halo wraps its image all the way round a light, as a cube.
+Ours is one flat image, so only a spot of 85° or less has one. Its top is the light's
+own top: a flashlight's is upward as its holder looks. The trooper's flashlight has a
+hot middle and a ring, made by `scripts/make-gel.cs`.
+
+**A flare on a light** is drawn where the light is, over everything, when nothing is in
+the way. A spot's shows only from where its light reaches, so a flashlight glares when
+it points at you and not from behind. One on a fading light fades with it. Beyond the
+light's radius its shapes shrink, by how much further off the camera is. The trooper's
+flashlight and the explosion have one.
+
+Three things have one:
+
+- **An effect** names a `light`, given off where the effect appears. The game's shots
+  flash and its explosion glows.
+- **A biped** names its `flashlight`: a spot from its eyes along the way it looks, while
+  its [flashlight](sandbox.md) is on. Halo fixes that light to the unit's model.
+- **Scenery, a vehicle or a machine** has `attachments`, as Halo's objects do. Each is a
+  light and the name of a marker on the model: the light is at the marker and points
+  the way the marker's top does. With no marker it is at the object's middle. A
+  machine's are lit only while it has power, so a switch, a device group or
+  `device_set_power` turns them on and off. That is what a lamp is: scenery or a
+  machine with a light on it.
+
+**How they are drawn.** Everything is drawn first as it always was. Then whatever a
+light reaches is drawn again with a shader of our own, which adds that light. So a
+level with no lights about looks and costs as it did.
+
+- The 24 lights nearest the camera are drawn, and up to four fall on any one thing.
+  The level is lit a piece at a time, so each piece has the four nearest it.
+- **A light casts no shadow.** It shines through a wall onto whatever is within its
+  radius and faces it. Keep radii small indoors.
+- **The player's own arms and weapon** take the lights within 1.5 m of the eyes: the
+  flash of a shot, an explosion, someone else's flashlight. Not the player's own
+  flashlight, which does not light its holder.
+- **Breakable glass** is lit from either side, as faintly as it is see-through.
+- **Decals** that paint over a surface are lit as the surface is. See
+  [decals](sandbox.md).
+- Lights are only drawn. Nobody in the game sees better or worse by one.
+
+**The engine's shaders.** They are in `src/Engine.Core/Shaders`:
+
+| File | What it draws |
+|---|---|
+| `Surface.fx` | Every surface: the level's, with its baked light, and everything in it. It stands where three of MonoGame's own effects stood, and adds fog as Halo has it |
+| `Shadows.fx` | The shadows of things that move |
+| `Lights.fx` | The light of lights that move |
+| `Fog.fxh` | The fog rules, which the other three share, so that a surface, the light on it and the shadow on it are hidden alike |
+
+Beside each `.fx` file is the `.mgfxo` file that MonoGame's effect compiler makes from
+it. Both are kept in the repository, and the compiled one is built into the engine, so
+nobody needs the compiler but whoever changes a shader. After changing one:
+
+    powershell -File scripts/make-shaders.ps1
 
 ## What is left out of the picture
 
@@ -354,7 +476,9 @@ as if everything were: this only saves the work.
   same reason.
 - **Decals** are judged one by one, by a ball round each.
 - Something left out still casts its shadow into the picture.
-- Particles, weather, fog planes and the sky are always drawn.
+- **Effects** are judged by how far their particles can get from where they appeared,
+  weather one particle at a time.
+- The sky is always drawn.
 
 This is not Halo's visibility, which goes by portals: what is behind a wall but in
 front of the camera is still drawn here. That
@@ -480,8 +604,8 @@ Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
   Apart from glass, every face is drawn and stops everything. See
   `docs/open-questions.md`.
 - **Portals.**
-- **Shadows on characters,** a thing's shadow on itself, and a flag to stop anything
-  but scenery casting one, as Halo has.
+- A crate or a weapon has no flag to stop it casting a shadow, as Halo's have: neither
+  has any flags yet.
 - **Surfaces that slow or slide anyone on foot.** What a surface is made of changes how
   a [vehicle](vehicles.md#how-it-moves) drives on it, and a script makes ground that
   [hurts](ringscript.md#objects-lists-volumes-and-flags). Halo has no rule for walking
@@ -508,5 +632,4 @@ Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
   from, which it stores at each corner of the level. Ours does the same, and stores the
   direction at each pixel, since our floors are a few big triangles with corners far apart.
 - Halo casts an object's shadow along that direction, as a picture of its model taken
-  from the light. So does ours. Halo's compares depths, so its shadows stop at the first
-  surface. Ours is laid on every surface in a box behind the caster.
+  from the light. So does ours, and like Halo's it compares depths.

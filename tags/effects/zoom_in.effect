@@ -4,5 +4,6 @@
   "flags": [],
   "bursts": [],
   "sound": "sound/weapons/zoom_in.sound",
-  "decal": null
+  "decal": null,
+  "light": null
 }

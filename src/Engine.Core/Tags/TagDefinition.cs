@@ -319,6 +319,8 @@ public sealed class TagTypes
         typeof(LensFlareTag),
         typeof(FogTag),
         typeof(WeatherParticleSystemTag),
+        typeof(WindTag),
+        typeof(LightTag),
         typeof(MaterialEffectsTag),
         typeof(ModelTag),
         typeof(AnimationGraphTag),

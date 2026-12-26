@@ -30,10 +30,13 @@ public sealed partial class ScenarioTag : Tag
     [TagField("The weather over the whole level: rain, snow and the like. It is only drawn. With none, the air is clear.")]
     public TagReference<WeatherParticleSystemTag> Weather { get; private set; }
 
+    [TagField("A wind that gusts and veers. With none, the wind is steady.")]
+    public TagReference<WindTag> Wind { get; private set; }
+
     [TagField("Which way the wind carries the weather: 0 is north, and more turns it to the left as seen from above.", Unit = "°", Min = -360, Max = 360)]
     public float WindDirection { get; private set; }
 
-    [TagField("How fast the wind carries the weather sideways.", Unit = "m/s", Min = 0, Max = 100)]
+    [TagField("With no wind tag: how fast the wind carries the weather sideways, in meters a second. With one: what its speed is multiplied by, as in Halo, where 0 is taken as 1.", Min = 0, Max = 100)]
     public float WindMagnitude { get; private set; }
 
     [TagField("Who the player is. With none, there is only a camera.")]
@@ -561,14 +564,57 @@ public sealed class FogPlane : TagStruct, IPlacement
         return Position + new Vector3(x * cos + z * sin, 0, z * cos - x * sin);
     }
 
-    /// <summary>True for a place that is under the plane, however deep.</summary>
-    public bool IsOver(Vector3 place)
+    /// <summary>
+    /// How much of a place the fog under this plane hides, seen from somewhere: from 0 to the fog's maximum
+    /// density. It goes by how far the line of sight runs through the fog: the fog's opaque distance hides
+    /// all it can along the level, its opaque depth straight down, and something between the two on a slant.
+    /// The engine's shaders work out the same for every pixel.
+    /// </summary>
+    public float FindHidden(FogTag fog, Vector3 eye, Vector3 place)
+    {
+        (float sin, float cos) = MathF.SinCos(Rotation.X * (MathF.PI / 180));
+        var side = new Vector3(cos, 0, -sin) / (Width / 2);
+        var rise = new Vector3(sin, 0, cos) / (Length / 2);
+
+        // Where along the line of sight, from 0 at the eye to 1 at the place, it is inside the plane's edges.
+        (float first, float last) = (0, 1);
+        Narrow(Vector3.Dot(eye - Position, side), Vector3.Dot(place - Position, side), ref first, ref last);
+        Narrow(Vector3.Dot(eye - Position, rise), Vector3.Dot(place - Position, rise), ref first, ref last);
+
+        // And where it is under the plane.
+        float eyeDepth = Position.Y - eye.Y;
+        float placeDepth = Position.Y - place.Y;
+        float step = Apart(placeDepth - eyeDepth);
+        float crosses = -eyeDepth / step;
+        (first, last) = step > 0 ? (MathF.Max(first, crosses), last) : (first, MathF.Min(last, crosses));
+
+        // The part of the line of sight that is in the fog: how far it runs along the level, measured in
+        // opaque distances, and how far down or up, measured in opaque depths.
+        Vector3 run = (place - eye) * MathF.Max(last - first, 0);
+        float along = new Vector2(run.X, run.Z).Length() / MathF.Max(fog.OpaqueDistance, 0.01f);
+        float down = MathF.Abs(run.Y) / MathF.Max(fog.OpaqueDepth, 0.01f);
+        return Math.Clamp(fog.MaximumDensity, 0, 1) * Math.Clamp(MathF.Sqrt(along * along + down * down), 0, 1);
+
+        // Keeps the part of the line that is between -1 and 1, measured across the plane.
+        static void Narrow(float from, float to, ref float first, ref float last)
+        {
+            float step = Apart(to - from);
+            (float one, float other) = ((-1 - from) / step, (1 - from) / step);
+            (first, last) = (MathF.Max(first, MathF.Min(one, other)), MathF.Min(last, MathF.Max(one, other)));
+        }
+
+        // A number that is never too near nothing to divide by, and keeps its sign.
+        static float Apart(float value) => MathF.Abs(value) < 0.000001f ? 0.000001f : value;
+    }
+
+    /// <summary>How far a place is from the nearest part of the fog under this plane: nothing for a place inside it.</summary>
+    public float FindDistance(FogTag fog, Vector3 place)
     {
         (float sin, float cos) = MathF.SinCos(Rotation.X * (MathF.PI / 180));
         Vector3 from = place - Position;
-        float x = from.X * cos - from.Z * sin;
-        float z = from.X * sin + from.Z * cos;
-        return from.Y < 0 && MathF.Abs(x) <= Width / 2 && MathF.Abs(z) <= Length / 2;
+        float x = MathF.Max(MathF.Abs(from.X * cos - from.Z * sin) - Width / 2, 0);
+        float z = MathF.Max(MathF.Abs(from.X * sin + from.Z * cos) - Length / 2, 0);
+        return new Vector3(x, MathF.Max(from.Y, 0), z).Length();
     }
 }
 

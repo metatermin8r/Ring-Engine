@@ -8,6 +8,7 @@
 //   dotnet run --project src/Tool -- import-animations data/sky/afternoon.glb
 //
 // It has two bones. Everything hangs from "sky" but the clouds, which hang from "clouds".
+// A marker called "sun" is where the disc is, for the sky tag to draw the sun's flare at.
 // Its one clip, "drift", turns that bone once round. The sky tag says how long a turn takes.
 // The engine draws a sky's model round the camera, behind everything, as bright as it
 // was made. So its size does not matter, only that the camera is inside it. Below the
@@ -265,7 +266,8 @@ while (bytes.Count % 4 != 0)
 
 string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ring Engine make-sky\"},\"scene\":0,"
     + "\"scenes\":[{\"nodes\":[0,2]}],"
-    + "\"nodes\":[{\"name\":\"sky\",\"children\":[1]},{\"name\":\"clouds\"},{\"name\":\"afternoon\",\"mesh\":0,\"skin\":0}],"
+    + $"\"nodes\":[{{\"name\":\"sky\",\"children\":[1,3]}},{{\"name\":\"clouds\"}},{{\"name\":\"afternoon\",\"mesh\":0,\"skin\":0}},"
+    + $"{{\"name\":\"#sun\",\"translation\":{V(toSun * Radius * 0.98f)}}}],"
     + $"\"meshes\":[{{\"name\":\"afternoon\",\"primitives\":[{ball},{sun},{clouds}]}}],"
     + $"\"skins\":[{{\"joints\":[0,1],\"inverseBindMatrices\":{bind}}}],"
     + $"\"animations\":[{{\"name\":\"drift\",\"samplers\":[{{\"input\":{time},\"output\":{turn}}}],\"channels\":[{{\"sampler\":0,\"target\":{{\"node\":1,\"path\":\"rotation\"}}}}]}}],"

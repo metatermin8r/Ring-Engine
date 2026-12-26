@@ -73,6 +73,7 @@
   "grenade_count": 4,
   "flashlight_time": 60,
   "flashlight_recharge_time": 20,
+  "flashlight": "objects/characters/trooper/flashlight.light",
   "death_effect": "effects/death.effect",
   "animation_graph": "objects/characters/trooper/trooper.animation_graph",
   "footsteps": "effects/footstep.material_effects",

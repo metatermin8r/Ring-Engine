@@ -245,8 +245,9 @@ is a slow projectile with `detonation_damage` and an explosion.
   the motion tracker. A rank with `active_camouflage` starts hidden.
 - **The flashlight** (V) runs for a biped's `flashlight_time`, goes out when it is
   empty, and charges while it is off, as in Halo: Combat Evolved. Its meter shows
-  while it is on. With it on, camouflage hides nothing. It casts no light yet: that
-  needs real lights.
+  while it is on. With it on, camouflage hides nothing. Its beam is the biped's
+  `flashlight`, a [light](levels.md#lights-that-move), which shines from its eyes
+  along the way it looks.
 - **A hit flashes the screen and shakes the view**, by a `damage_response` tag, as in
   Halo 3. It has a part for hits on a shield and a part for hits on the body. A damage
   effect names one, or the `globals` give a default, and a friend's hit takes the one
@@ -826,11 +827,17 @@ As in Halo, the scenario has a `decal_palette` of the kinds it uses and a list o
 A script can leave one too: [`effect_new`](ringscript.md) makes an effect at a flag,
 and the effect leaves its decal as it would anywhere.
 
+**A decal is in the light of where it lies.** One that paints over a surface is tinted
+by the level's baked light at its middle, so a mark in a wall's shade is as dim as the
+wall. On scenery it takes the light of the ground under it. A
+[light that moves](levels.md#lights-that-move) falls on it as on the surface. One that
+darkens has darkened the surface's light already, and one that brightens is a glow,
+which no light changes.
+
 | Not here | Why |
 |---|---|
 | Halo's `type` and `layer`, and images that play as a film | Every decal here bends to fit, and all are drawn in one pass |
 | Halo's other five blend functions | These three are the ones its notes give a use for |
-| Light on a decal that paints over the surface | It is drawn at full brightness, wherever it is. One that darkens or brightens needs none |
 | Tyre marks | No tyre effect names a decal |
 
 ## Crouching

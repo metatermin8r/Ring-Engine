@@ -39,6 +39,9 @@ public sealed class SceneryTag : Tag, IAppearance
     [TagField("Things to turn off.")]
     public SceneryFlags Flags { get; private set; }
 
+    [TagField("Lights fixed to it, which is what makes a lamp.", MaxCount = 8)]
+    public TagBlock<ObjectAttachment> Attachments { get; private set; } = TagBlock<ObjectAttachment>.Empty;
+
     public bool IsSolid => (Flags & SceneryFlags.NoCollision) == 0;
 }
 

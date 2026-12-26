@@ -14,6 +14,8 @@
       "fade_out_end_height": 1000,
       "particle_count": [0.03, 0.03],
       "fall_speed": [0.9, 1.5],
+      "acceleration_magnitude": [0, 0],
+      "acceleration_turning_rate": 0,
       "particle_radius": [0.018, 0.032],
       "color_lower_bound": [0.9, 0.93, 1],
       "color_upper_bound": [1, 1, 1],

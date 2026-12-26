@@ -74,6 +74,14 @@
     }
   ],
   "turn_around": false,
-  "markers": [],
+  "markers": [
+    {
+      "name": "sun",
+      "node": 0,
+      "position": [51.601, 75.0724, 36.1314],
+      "rotation": [0, 0, 0],
+      "from_source": true
+    }
+  ],
   "geometry": { "bytes": 60128, "hash": "f5550c0be3361c07" }
 }

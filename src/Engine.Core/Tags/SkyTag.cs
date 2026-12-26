@@ -23,6 +23,9 @@ public sealed class SkyLight : TagStruct
     [TagField("The glare seen round it when it is in view, and the shapes that throws across the picture. With none, nothing is added.")]
     public TagReference<LensFlareTag> LensFlare { get; private set; }
 
+    [TagField("A marker on the sky's model that the flare is drawn at, so that it goes where the model's clip takes it. With no name it is drawn where the light is. With the name of a marker the model does not have, it is not drawn at all, as in Halo.")]
+    public string LensFlareMarkerName { get; private set; } = "";
+
     /// <summary>A line from the ground toward the light, one meter long.</summary>
     public Vector3 Direction => Vector3.Transform(
         -Vector3.UnitZ, Quaternion.CreateFromYawPitchRoll(Yaw * (MathF.PI / 180), Pitch * (MathF.PI / 180), 0));
@@ -62,25 +65,26 @@ public sealed class SkyTag : Tag
     [TagField("The clips that move the sky's model, such as clouds that drift.")]
     public TagReference<AnimationGraphTag> AnimationGraph { get; private set; }
 
-    [TagField("Which clip the model plays, and how long it takes. Only the first is played.", MaxCount = 8)]
+    [TagField("The clips the model plays, and how long each takes. All play at once: each moves the bones it has, over those before it.", MaxCount = 8)]
     public TagBlock<SkyAnimation> Animations { get; private set; } = TagBlock<SkyAnimation>.Empty;
 
     /// <summary>
-    /// What the sky's model is playing at some time: its first clip, at the place in it
-    /// that its period puts it. Nothing if it has no clip to play, which leaves the model at rest.
+    /// What one of the sky's animations is playing at some time: its clip, at the place in
+    /// it that its period puts it. Nothing if it has no clip to play.
     /// </summary>
     /// <param name="seconds">How long the level has been running.</param>
-    public (AnimationGraphTag Graph, int Animation, float Seconds)? FindPlaying(float seconds)
+    /// <param name="which">Which of the sky's animations.</param>
+    public (AnimationGraphTag Graph, int Animation, float Seconds)? FindPlaying(float seconds, int which = 0)
     {
-        if (AnimationGraph.Tag is not AnimationGraphTag graph || Animations.Count == 0 || Animations[0].Period <= 0
-            || (uint)Animations[0].AnimationIndex >= (uint)graph.Animations.Count)
+        if (AnimationGraph.Tag is not AnimationGraphTag graph || (uint)which >= (uint)Animations.Count || Animations[which].Period <= 0
+            || (uint)Animations[which].AnimationIndex >= (uint)graph.Animations.Count)
         {
             return null;
         }
 
         // The clip's own length is stretched to the period, and it goes round again when the period is up.
-        float through = seconds / Animations[0].Period;
-        return (graph, Animations[0].AnimationIndex, (through - MathF.Floor(through)) * graph.GetDuration(Animations[0].AnimationIndex));
+        float through = seconds / Animations[which].Period;
+        return (graph, Animations[which].AnimationIndex, (through - MathF.Floor(through)) * graph.GetDuration(Animations[which].AnimationIndex));
     }
 
     [TagField("The sun, and any other light in the sky. The first is the one that lights whatever moves.", MaxCount = MaxLights)]
@@ -129,20 +133,22 @@ public sealed class SkyTag : Tag
 /// <paramref name="Opaque"/> away, thickening evenly between the two.
 /// </summary>
 /// <remarks>
-/// Past the opaque distance Halo's fog stays at its maximum density. This one goes on
-/// thickening at the same rate until it hides everything, at <see cref="End"/>. The
-/// two are the same for a density of 1. Stopping at less would take a shader of our own.
+/// Past the opaque distance it stays at its maximum density, as Halo's does. The
+/// distance is the straight line from the camera, whichever way the camera looks.
 /// </remarks>
 public readonly record struct SkyFog(Vector3 Color, float Density, float Start, float Opaque)
 {
     /// <summary>False for no fog at all.</summary>
     public bool IsOn => Density > 0 && Opaque > Start;
 
-    /// <summary>How far away the fog hides everything.</summary>
-    public float End => IsOn ? Start + (Opaque - Start) / Density : float.MaxValue;
+    /// <summary>How much of something this far away is hidden, from 0 to the maximum density.</summary>
+    public float FindShare(float distance) => IsOn ? Density * Math.Clamp((distance - Start) / (Opaque - Start), 0, 1) : 0;
 
-    /// <summary>How much of something this far away is hidden, from 0 to 1.</summary>
-    public float FindShare(float distance) => IsOn ? Math.Clamp((distance - Start) / (End - Start), 0, 1) : 0;
+    /// <summary>
+    /// The fog as the engine's shaders are given it: where it starts, one over how far it then takes to
+    /// reach its maximum density, and that density. All nothing for no fog.
+    /// </summary>
+    public Vector3 Line => IsOn ? new Vector3(Start, 1 / (Opaque - Start), Density) : Vector3.Zero;
 
     /// <summary>The fog a sky has for someone under the open sky.</summary>
     public static SkyFog Outdoor(SkyTag sky) => new(

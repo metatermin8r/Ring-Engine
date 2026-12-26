@@ -24,18 +24,18 @@ public sealed class SkyFogTests : IDisposable
         Assert.Equal(0.5f, fog.FindShare(60), 4);
         Assert.Equal(1, fog.FindShare(110));
         Assert.Equal(1, fog.FindShare(500));
-        Assert.Equal(110, fog.End);
+        Assert.Equal(new Vector3(10, 0.01f, 1), fog.Line);
     }
 
     [Fact]
     public void AMaximumDensity_IsHowMuchIsHiddenAtTheOpaqueDistance()
     {
-        // Half of what is 110 m away is hidden. Past that it goes on thickening, which Halo's does not.
+        // Half of what is 110 m away is hidden, and no more of anything further off, as in Halo.
         var fog = new SkyFog(new Vector3(0.5f), 0.5f, 10, 110);
         Assert.Equal(0.25f, fog.FindShare(60), 4);
         Assert.Equal(0.5f, fog.FindShare(110), 4);
-        Assert.Equal(210, fog.End, 3);
-        Assert.Equal(1, fog.FindShare(210), 4);
+        Assert.Equal(0.5f, fog.FindShare(210), 4);
+        Assert.Equal(0.5f, fog.FindShare(100_000), 4);
     }
 
     [Theory]
@@ -48,7 +48,7 @@ public sealed class SkyFogTests : IDisposable
         var fog = new SkyFog(Vector3.One, density, start, opaque);
         Assert.False(fog.IsOn);
         Assert.Equal(0, fog.FindShare(1000));
-        Assert.Equal(float.MaxValue, fog.End);
+        Assert.Equal(Vector3.Zero, fog.Line);
     }
 
     [Fact]
@@ -218,9 +218,19 @@ public sealed class SkyFogTests : IDisposable
         Assert.Equal(length / 2, sky.FindPlaying(period / 2)!.Value.Seconds, 3);
         Assert.Equal(length / 4, sky.FindPlaying(period * 3.25f)!.Value.Seconds, 3);
 
-        // Its model has the bones the clip moves, and a light with a flare.
+        // Its model has the bones the clip moves, and a light with a flare that has beams, drawn at the model's sun.
         Assert.True(sky.Model.Tag!.HasSkeleton);
         Assert.NotNull(sky.Lights[0].LensFlare.Tag);
+        Assert.Equal(LensFlareFlags.Sun, sky.Lights[0].LensFlare.Tag!.Flags);
+        int marker = sky.Model.Tag.FindMarker(sky.Lights[0].LensFlareMarkerName);
+        Assert.True(marker >= 0);
+
+        // The marker is where the light says the sun is.
+        Vector3 toward = Vector3.Normalize(Engine.Core.Rendering.Poser.FindRestMarker(sky.Model.Tag, marker).Translation);
+        Assert.Equal(sky.Lights[0].Direction, toward, (a, b) => Vector3.Distance(a, b) < 0.001f);
+
+        // It has the one animation, so there is no second to play.
+        Assert.Null(sky.FindPlaying(10, 1));
     }
 
     [Fact]
@@ -232,38 +242,136 @@ public sealed class SkyFogTests : IDisposable
 
     // ---- Fog under a plane ----
 
+    /// <summary>A plane 20 m square at height 2, over the origin, with fog that is opaque through 40 m along the level or 2 m down.</summary>
+    private (FogPlane Plane, FogTag Fog) MakeMist(float density = 1)
+    {
+        _level.Write("mist.fog", $$"""{ "tag": "fog", "version": 1, "maximum_density": {{density.ToString(System.Globalization.CultureInfo.InvariantCulture)}}, "opaque_distance": 40, "opaque_depth": 2 }""");
+        _level.AddElement("fog_planes", ("position", new Vector3(0, 2, 0)), ("width", 20f), ("length", 20f));
+        return (_level.Scenario.FogPlanes[0], (FogTag)_level.FindTag("mist.fog").Tag);
+    }
+
     [Theory]
     [InlineData(1f)]
     [InlineData(0.6f)]
-    public void TheSheetsOfAFog_HideEvenlyMoreWithDepth_UpToItsMaximumDensity(float density)
+    public void SeenFromAbove_FogUnderAPlane_HidesEvenlyMoreWithDepth_UpToItsMaximumDensity(float density)
     {
-        _level.Write("mist.fog", $$"""{ "tag": "fog", "version": 1, "maximum_density": {{density.ToString(System.Globalization.CultureInfo.InvariantCulture)}} }""");
-        var fog = (FogTag)_level.FindTag("mist.fog").Tag;
-        float seen = 1;
-        for (int layer = 1; layer <= FogTag.Layers; layer++)
-        {
-            // What is left to see through each sheet in turn.
-            seen *= 1 - fog.FindLayerAlpha(layer);
-            Assert.Equal(density * layer / FogTag.Layers, 1 - seen, 4);
-        }
+        (FogPlane plane, FogTag fog) = MakeMist(density);
+        var eye = new Vector3(0, 10, 0);
+        Assert.Equal(0, plane.FindHidden(fog, eye, new Vector3(0, 2, 0)), 4);
+        Assert.Equal(density * 0.5f, plane.FindHidden(fog, eye, new Vector3(0, 1, 0)), 4);
+        Assert.Equal(density, plane.FindHidden(fog, eye, new Vector3(0, 0, 0)), 4);
+        Assert.Equal(density, plane.FindHidden(fog, eye, new Vector3(0, -30, 0)), 4);
 
-        // Someone inside it sees by its distance, from no fog close up.
-        Assert.Equal((density, 0f, 30f), (fog.Inside.Density, fog.Inside.Start, fog.Inside.Opaque));
+        // Nothing above the plane is hidden, and nothing beside it.
+        Assert.Equal(0, plane.FindHidden(fog, eye, new Vector3(3, 5, 3)));
+        Assert.Equal(0, plane.FindHidden(fog, new Vector3(15, 10, 0), new Vector3(15, 0, 0)));
     }
 
     [Fact]
-    public void AFogPlane_HasFogUnderIt_WithinItsSides_HoweverItIsTurned()
+    public void SeenFromInside_FogUnderAPlane_HidesByHowFarTheLineOfSightRunsThroughIt()
+    {
+        (FogPlane plane, FogTag fog) = MakeMist();
+
+        // Along the level it takes the opaque distance, which here is longer than the plane is wide.
+        var eye = new Vector3(-8, 1, 0);
+        Assert.Equal(0, plane.FindHidden(fog, eye, eye));
+        Assert.Equal(4 / 40f, plane.FindHidden(fog, eye, new Vector3(-4, 1, 0)), 4);
+        Assert.Equal(16 / 40f, plane.FindHidden(fog, eye, new Vector3(8, 1, 0)), 4);
+
+        // What is past the far edge is seen through no more fog than what is at it.
+        Assert.Equal(18 / 40f, plane.FindHidden(fog, eye, new Vector3(10, 1, 0)), 4);
+        Assert.Equal(18 / 40f, plane.FindHidden(fog, eye, new Vector3(60, 1, 0)), 4);
+
+        // Looking up out of it, only the part of the line under the plane counts.
+        Assert.Equal(0.5f, plane.FindHidden(fog, eye, new Vector3(-8, 30, 0)), 4);
+
+        // On a slant it is both together: 6 m along and 1 m down.
+        float slanted = plane.FindHidden(fog, eye, new Vector3(-2, 0, 0));
+        Assert.Equal(MathF.Sqrt(0.15f * 0.15f + 0.5f * 0.5f), slanted, 4);
+    }
+
+    [Fact]
+    public void FogUnderAPlane_FadesInFromItsSides_AndIsTheSameFromEitherEnd()
+    {
+        (FogPlane plane, FogTag fog) = MakeMist();
+
+        // From outside, low down, looking in through its side: the ground just inside is hardly hidden, and further in is hidden more.
+        var eye = new Vector3(-30, 1.5f, 0);
+        float atEdge = plane.FindHidden(fog, eye, new Vector3(-9.9f, 0, 0));
+        float inside = plane.FindHidden(fog, eye, new Vector3(0, 0, 0));
+        Assert.InRange(atEdge, 0, 0.05f);
+        Assert.True(inside > atEdge + 0.2f, $"at the edge {atEdge}, inside {inside}");
+
+        // Seen right through it from one side to the other, low down: 20 m of fog.
+        Assert.Equal(0.5f, plane.FindHidden(fog, new Vector3(-30, 1, 0), new Vector3(30, 1, 0)), 3);
+
+        // The same line seen the other way hides as much.
+        Assert.Equal(
+            plane.FindHidden(fog, new Vector3(-30, 6, 4), new Vector3(5, 0.5f, -2)),
+            plane.FindHidden(fog, new Vector3(5, 0.5f, -2), new Vector3(-30, 6, 4)), 4);
+    }
+
+    [Fact]
+    public void TheShadersAreGivenAPlane_AsTheLinesThatMeasureAPlaceAgainstIt()
+    {
+        _level.Write("mist.fog", """{ "tag": "fog", "version": 1, "maximum_density": 0.8, "opaque_distance": 25, "opaque_depth": 4 }""");
+        _level.AddElement("fog_planes", ("position", new Vector3(10, 2, 0)), ("width", 4f), ("length", 20f), ("rotation", new Vector3(90, 0, 0)));
+        FogPlane plane = _level.Scenario.FogPlanes[0];
+        (Microsoft.Xna.Framework.Vector4 side, Microsoft.Xna.Framework.Vector4 rise, Microsoft.Xna.Framework.Vector4 fog) =
+            Engine.Core.Rendering.FogPlanes.FindLines(plane, (FogTag)_level.FindTag("mist.fog").Tag);
+        static float Measure(Microsoft.Xna.Framework.Vector4 line, Vector3 place) => line.X * place.X + line.Y * place.Y + line.Z * place.Z + line.W;
+
+        // Its middle is 0 both ways, and each corner is at 1 or -1 both ways, however it is turned.
+        Assert.Equal(0, Measure(side, plane.Position), 4);
+        Assert.Equal(0, Measure(rise, plane.Position), 4);
+        for (int corner = 0; corner < 4; corner++)
+        {
+            Assert.Equal(1, MathF.Abs(Measure(side, plane.FindCorner(corner))), 3);
+            Assert.Equal(1, MathF.Abs(Measure(rise, plane.FindCorner(corner))), 3);
+        }
+
+        Assert.Equal((2f, 0.8f, 1 / 25f, 0.25f), (fog.X, fog.Y, fog.Z, fog.W));
+    }
+
+    /// <summary>Adds a fog plane 10 m square at height 2, some way along X, with a fog of its own.</summary>
+    private void AddPlane(string fog, float x)
+    {
+        TagField part = _level.Field("fog_planes").Element!.Fields.First(field => field.Name == "fog");
+        _level.AddElement("fog_planes", ("fog", part.MakeReference(_level.FindTag(fog))), ("position", new Vector3(x, 2, 0)), ("width", 10f), ("length", 10f));
+    }
+
+    [Fact]
+    public void OfALevelsFogPlanes_TheNearestTheCameraAreTheOnesDrawn()
+    {
+        _level.Write("mist.fog", """{ "tag": "fog", "version": 1 }""");
+        _level.Write("none.fog", """{ "tag": "fog", "version": 1, "maximum_density": 0 }""");
+        AddPlane("mist.fog", 100);
+        AddPlane("none.fog", 0);
+        AddPlane("mist.fog", 20);
+        AddPlane("mist.fog", -40);
+        ScenarioTag scenario = _level.Scenario;
+        var planes = new Engine.Core.Rendering.FogPlanes();
+        planes.Find(scenario, new Vector3(0, 1, 0));
+
+        // Two are kept, and one with no density is not worth keeping.
+        Assert.Equal(Engine.Core.Rendering.SurfaceEffect.Planes, planes.Count);
+        var fog = (FogTag)_level.FindTag("mist.fog").Tag;
+        Assert.Equal(15, scenario.FogPlanes[2].FindDistance(fog, new Vector3(0, 1, 0)), 4);
+        Assert.Equal(35, scenario.FogPlanes[3].FindDistance(fog, new Vector3(0, 1, 0)), 4);
+
+        // Inside one, it is no distance away. Above one, it is as far as the plane is below.
+        Assert.Equal(0, scenario.FogPlanes[2].FindDistance(fog, new Vector3(22, -3, 1)));
+        Assert.Equal(5, scenario.FogPlanes[2].FindDistance(fog, new Vector3(22, 7, 1)), 4);
+    }
+
+    [Fact]
+    public void AFogPlane_HasCornersAtItsSides_HoweverItIsTurned()
     {
         _level.Write("mist.fog", """{ "tag": "fog", "version": 1 }""");
         _level.AddElement("fog_planes", ("position", new Vector3(10, 2, 0)), ("width", 4f), ("length", 20f), ("rotation", new Vector3(90, 0, 0)));
         FogPlane plane = _level.Scenario.FogPlanes[0];
 
         // Turned a quarter round, its long side lies along X.
-        Assert.True(plane.IsOver(new Vector3(18, 1, 0)));
-        Assert.True(plane.IsOver(new Vector3(2, -50, 1.5f)));
-        Assert.False(plane.IsOver(new Vector3(18, 2.5f, 0)));
-        Assert.False(plane.IsOver(new Vector3(10, 1, 3)));
-        Assert.False(plane.IsOver(new Vector3(21, 1, 0)));
         for (int corner = 0; corner < 4; corner++)
         {
             Vector3 at = plane.FindCorner(corner);
