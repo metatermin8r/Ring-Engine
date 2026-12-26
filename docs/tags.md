@@ -33,13 +33,16 @@ they use.
 |---|---|
 | `scenario` | A level: its physics, what is placed where, and its script |
 | `structure` | A level's walls and floors, made by `import-level`. See [levels](levels.md). |
-| `sky` | The sun and the light of the sky, which a level's light is baked from. See [levels](levels.md#light). |
+| `sky` | The sun and the light of the sky, which a level's light is baked from, the sky that is seen and the fog. See [levels](levels.md#light) and [sky and fog](levels.md#sky-and-fog). |
 | `lightmap` | A level's baked light, made by `generate-lighting`. Never edited by hand. |
 | `scenery` | Something that is part of a level and never moves |
 | `crate` | A loose object that can be moved around |
 | `biped`, `weapon`, `projectile`, `damage_effect`, `effect`, `device_machine` | See [the sandbox](sandbox.md) |
 | `material_effects` | What something makes on each kind of surface, such as a biped's footsteps. See [materials](sandbox.md#materials). |
 | `decal` | A mark an effect leaves on a surface, such as a bullet hole. See [decals](sandbox.md#decals). |
+| `lens_flare` | The glare round a light in the sky. See [sky and fog](levels.md#sky-and-fog). |
+| `fog` | Fog under a level plane, such as mist in a hollow. See [sky and fog](levels.md#sky-and-fog). |
+| `weather_particle_system` | Rain, snow and the like over a level. See [weather](levels.md#weather). |
 | `vehicle`, `collision_damage` | Something to drive, and what it does to whoever it runs into. See [vehicles](vehicles.md). |
 | `actor`, `actor_variant` | How a character thinks, and its rank. See [actors](actors.md). |
 | `navmesh` | Where characters can walk in a level. [Generated](navigation.md), never edited by hand. |

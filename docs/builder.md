@@ -101,6 +101,11 @@ All three are for [scripts](ringscript.md), and are under *Script* in the Hierar
   line out of its surface. Move it with the handles along its surface: it shows only
   where there is a surface within its radius. Roll, in the Properties palette, turns
   it round. Clicking a decal in the level does not select it: use its name in the list.
+- **A fog plane** is a level rectangle with fog under it: see
+  [sky and fog](levels.md#sky-and-fog). Open the *Fog planes* folder, pick a `fog` tag
+  and click the ground. Its top goes 1.5 m above where you click. While the folder is
+  open each one's top is outlined. Move and turn it with the handles, and set its width
+  and length in the Properties palette.
 - **A camera point** is where a script puts the camera for a cutscene. As in Halo's
   editor, it is made from the view: fly to what you want to see, open *Camera points*
   and press *Add a camera point from this view*. It is drawn as the corners of what it

@@ -1,0 +1,26 @@
+{
+  "tag": "weather_particle_system",
+  "version": 1,
+  "particle_types": [
+    {
+      "name": "drop",
+      "fade_in_start_distance": 0.4,
+      "fade_in_end_distance": 1.5,
+      "fade_out_start_distance": 11,
+      "fade_out_end_distance": 16,
+      "fade_in_start_height": -1000,
+      "fade_in_end_height": -1000,
+      "fade_out_start_height": 1000,
+      "fade_out_end_height": 1000,
+      "particle_count": [0.06, 0.06],
+      "fall_speed": [9, 12],
+      "particle_radius": [0.006, 0.01],
+      "color_lower_bound": [0.7, 0.76, 0.86],
+      "color_upper_bound": [0.82, 0.86, 0.94],
+      "opacity": [0.3, 0.55],
+      "sprite_bitmap": null,
+      "render_mode": "parallel_to_direction",
+      "framebuffer_blend_function": "alpha_blend"
+    }
+  ]
+}

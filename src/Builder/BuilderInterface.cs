@@ -44,6 +44,12 @@ public sealed class BuilderInterface
     /// <summary>What a decal tag's path ends in. A decal is placed on a surface, facing the way the surface does.</summary>
     private const string DecalType = ".decal";
 
+    /// <summary>What a fog tag's path ends in. A fog plane is placed over the ground that is clicked.</summary>
+    private const string FogType = ".fog";
+
+    /// <summary>How far above the ground that was clicked a new fog plane's top goes.</summary>
+    private const float FogHeight = 1.5f;
+
     /// <summary>How far above the clicked ground a new cutscene flag goes: about the middle of a person.</summary>
     private const float FlagHeight = 0.95f;
 
@@ -83,6 +89,7 @@ public sealed class BuilderInterface
             new Folder("Machines", FindBlock("device_machine")),
             new Folder("Vehicles", FindBlock("vehicle"))),
         new Folder("Decals", LevelEditor.DecalBlock),
+        new Folder("Fog planes", LevelEditor.FogBlock),
         new Folder(
             "AI", Encounters, new Folder("Jumps", LevelEditor.JumpBlock), new Folder("Flight hints", LevelEditor.FlightPointBlock),
             new Folder("Conversations", LevelEditor.ConversationBlock)),
@@ -1090,6 +1097,11 @@ public sealed class BuilderInterface
             choices.AddRange(_paths.Where(path => path.EndsWith(DecalType, StringComparison.Ordinal)));
         }
 
+        if (_folder.Blocks.Contains(LevelEditor.FogBlock))
+        {
+            choices.AddRange(_paths.Where(path => path.EndsWith(FogType, StringComparison.Ordinal)));
+        }
+
         foreach (string path in _paths)
         {
             if (LevelEditor.FindBlock(Path.GetExtension(path).TrimStart('.')) is string block && _folder.Blocks.Contains(block))
@@ -1140,6 +1152,7 @@ public sealed class BuilderInterface
         DrawVolumes(lines, view * projection);
         DrawFlags(lines, view * projection);
         DrawDecalMarks(lines, view * projection);
+        DrawFogPlanes(lines, view * projection);
         DrawCameraPoints(lines, view * projection);
         DrawSquads(lines, view * projection);
         DrawPositions(lines, view * projection);
@@ -1339,6 +1352,24 @@ public sealed class BuilderInterface
             Vector3 forward = Vector3.Transform(-Vector3.UnitZ, Angles.ToQuaternion(decal.Rotation));
             DrawLine(lines, camera, decal.Position, decal.Position + forward * 0.3f, Color, 2);
             DrawDot(lines, camera, decal.Position, Color);
+        }
+    }
+
+    /// <summary>Outlines the top of every fog plane, while the Fog planes folder is open or one is selected.</summary>
+    private void DrawFogPlanes(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        const uint Color = 0xFFE0E0C0;
+        if (!_folder.Blocks.Contains(LevelEditor.FogBlock) && _editor!.Selection?.Block != LevelEditor.FogBlock)
+        {
+            return;
+        }
+
+        foreach (FogPlane plane in ((ScenarioTag)_editor!.Document.Slot.Tag).FogPlanes)
+        {
+            for (int corner = 0; corner < 4; corner++)
+            {
+                DrawLine(lines, camera, plane.FindCorner(corner), plane.FindCorner((corner + 1) % 4), Color, 1.5f);
+            }
         }
     }
 
@@ -1888,6 +1919,17 @@ public sealed class BuilderInterface
                 bool neverMoves = wall.IsStructure || _editor.World.Objects.Get(wall.Handle).Type == ObjectType.Scenery;
                 Report(neverMoves ? _editor.PlaceDecal(decal, wall.Point, wall.Normal)
                     : "A decal goes on the level's walls and floors or on scenery. Anything else can move, and would leave it behind.");
+            }
+
+            return;
+        }
+
+        if (_placing is not null && _placing.EndsWith(FogType, StringComparison.Ordinal))
+        {
+            // Its top goes a little above the ground that was clicked, so that there is fog to see at once.
+            if (hit is RayHit floor && _workspace.Library.Load(_placing) is { State: TagState.Loaded } fog)
+            {
+                Report(_editor.PlaceFogPlane(fog, Snap(floor.Point, floor.Normal) + new Vector3(0, FogHeight, 0)));
             }
 
             return;

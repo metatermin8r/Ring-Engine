@@ -18,11 +18,14 @@ internal sealed class ParticleRenderer(GraphicsDevice device) : IDisposable
     private readonly BasicEffect _effect = new(device) { VertexColorEnabled = true };
     private VertexPositionColor[] _vertices = new VertexPositionColor[6 * 1024];
     private int _count;
+    private SkyFog _fog;
 
-    public void Draw(WorldClock clock, Matrix view, Matrix projection)
+    /// <param name="fog">What hides them when they are far away. Each fades to its color by how far off it is.</param>
+    public void Draw(WorldClock clock, Matrix view, Matrix projection, SkyFog fog = default)
     {
         // Squares that always face the camera.
         Matrix camera = Matrix.Invert(view);
+        _fog = fog;
         _count = 0;
         World world = clock.World;
         foreach (DatumHandle handle in world.Objects)
@@ -79,10 +82,11 @@ internal sealed class ParticleRenderer(GraphicsDevice device) : IDisposable
                 Vector3 position = data.Position + velocity * travelled
                     + new Vector3(0, -0.5f * Gravity * burst.Gravity * age * age, 0);
                 float half = MathHelper.Lerp(burst.Size, burst.EndSize, done) / 2;
+                float hidden = _fog.FindShare(Vector3.Dot(position - camera.Translation, camera.Forward));
                 var color = new Color(
-                    MathHelper.Lerp(burst.Color.Red, burst.EndColor.Red, done),
-                    MathHelper.Lerp(burst.Color.Green, burst.EndColor.Green, done),
-                    MathHelper.Lerp(burst.Color.Blue, burst.EndColor.Blue, done),
+                    MathHelper.Lerp(MathHelper.Lerp(burst.Color.Red, burst.EndColor.Red, done), _fog.Color.X, hidden),
+                    MathHelper.Lerp(MathHelper.Lerp(burst.Color.Green, burst.EndColor.Green, done), _fog.Color.Y, hidden),
+                    MathHelper.Lerp(MathHelper.Lerp(burst.Color.Blue, burst.EndColor.Blue, done), _fog.Color.Z, hidden),
                     1 - done * done);
                 AddSquare(position, camera.Right * half, camera.Up * half, color);
             }

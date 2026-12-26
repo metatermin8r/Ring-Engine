@@ -15,7 +15,8 @@ public sealed partial class Importer
     /// <param name="turn">True or false to say which way it faces, or null to keep what the tag already says.</param>
     /// <param name="leftOut">Nodes of the file to leave out, by their numbers in it, or null for none.</param>
     /// <returns>For each of the model's materials, its number in the file, or -1 for the one that has none.</returns>
-    private List<int> WriteModel(string file, string tagName, string sourceName, bool? turn, HashSet<int>? leftOut = null)
+    /// <param name="middle">Where in the file the model's origin goes. For a part of a level that is to be something of its own, made about its middle.</param>
+    private List<int> WriteModel(string file, string tagName, string sourceName, bool? turn, HashSet<int>? leftOut = null, Vector3 middle = default)
     {
         ModelRoot root = LoadGltf(file, "model");
         Scene scene = root.DefaultScene ?? root.LogicalScenes.FirstOrDefault()
@@ -25,7 +26,7 @@ public sealed partial class Importer
         var existing = (ModelTag)(_fresh ? document.Slot.Definition.CreateTag() : document.Slot.Tag);
         bool turns = turn ?? existing.TurnAround;
         Skeleton? skeleton = ReadSkeleton(root, turns);
-        Geometry geometry = ReadGeometry(scene, skeleton, turns, leftOut);
+        Geometry geometry = ReadGeometry(scene, skeleton, turns, leftOut, middle);
         if (geometry.Indices.Count == 0)
         {
             throw new ImportException("The file has no triangles in it.");
@@ -95,8 +96,9 @@ public sealed partial class Importer
     private sealed record Geometry(
         List<ModelVertex> Vertices, List<int> Indices, List<ModelSkin> Skin, List<Material?> Materials, List<(int FirstTriangle, int Count)> Parts);
 
-    private Geometry ReadGeometry(Scene scene, Skeleton? skeleton, bool turns, HashSet<int>? leftOut = null)
+    private Geometry ReadGeometry(Scene scene, Skeleton? skeleton, bool turns, HashSet<int>? leftOut = null, Vector3 middle = default)
     {
+        Matrix4x4 back = Matrix4x4.CreateTranslation(-middle);
         var pieces = new List<(Material? Material, MeshPrimitive Primitive, Matrix4x4 Transform, int Bone)>();
         foreach (Node node in Node.Flatten(scene))
         {
@@ -109,7 +111,7 @@ public sealed partial class Importer
             {
                 if (skeleton is null)
                 {
-                    pieces.Add((primitive.Material, primitive, turns ? node.WorldMatrix * Turn : node.WorldMatrix, -1));
+                    pieces.Add((primitive.Material, primitive, (turns ? node.WorldMatrix * Turn : node.WorldMatrix) * back, -1));
                 }
                 else if (node.Skin is not null)
                 {

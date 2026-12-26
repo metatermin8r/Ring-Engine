@@ -466,6 +466,33 @@ public sealed class LevelEditorTests : IDisposable
     }
 
     [Fact]
+    public void FogPlanes_ArePlacedOverAPlace_AndAreEditedLikeObjects()
+    {
+        File.WriteAllText(Path.Combine(_folder, "mist.fog"), """{ "tag": "fog", "version": 1 }""");
+        LevelEditor editor = NewLevel();
+        Assert.Null(editor.PlaceFogPlane(_workspace.Library.Load("mist.fog")!, new Vector3(3, 1.5f, 4)));
+        editor.Update(0);
+        var scenario = (ScenarioTag)editor.Document.Slot.Tag;
+        FogPlane plane = Assert.Single(scenario.FogPlanes);
+        Assert.Equal(("mist.fog", new Vector3(3, 1.5f, 4), 20f, 20f), (plane.Fog.Slot!.Path, plane.Position, plane.Width, plane.Length));
+        Assert.Equal(new PlacedObject("fog_planes", 0), editor.Selection);
+        Assert.True(LevelEditor.IsMarker(editor.Selection!.Value));
+        Assert.Contains(editor.ListObjects(), item => item is { Name: "fog plane 1 - mist", Tag: "mist.fog" });
+        Assert.Equal(0, editor.World.Objects.Count);
+
+        // Its handles are as wide and as long as it is, and level.
+        Assert.Equal((new Vector3(3, 1.5f, 4), new Vector3(20, 0.05f, 20)), (editor.GetSelected()!.Value.Position, editor.GetSelected()!.Value.Size));
+        editor.MoveSelected(new Vector3(5, 2, 4), Angles.ToQuaternion(new Vector3(45, 0, 0)), false);
+        plane = ((ScenarioTag)editor.Document.Slot.Tag).FogPlanes[0];
+        Assert.Equal((new Vector3(5, 2, 4), new Vector3(45, 0, 0)), (plane.Position, plane.Rotation));
+        Assert.Null(editor.DuplicateSelected());
+        Assert.Equal(2, ((ScenarioTag)editor.Document.Slot.Tag).FogPlanes.Count);
+        editor.DeleteSelected();
+        Assert.Single(((ScenarioTag)editor.Document.Slot.Tag).FogPlanes);
+        Assert.Contains("is not a fog", editor.PlaceFogPlane(_workspace.Library.Load("rock.scenery")!, Vector3.Zero));
+    }
+
+    [Fact]
     public void Conversations_AreAddedCopiedAndRemoved_AndAreNotAnywhere()
     {
         LevelEditor editor = NewLevel();

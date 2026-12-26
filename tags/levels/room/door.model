@@ -1,0 +1,34 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "levels/room/room.glb",
+  "materials": [
+    {
+      "name": "metal_plate",
+      "color": [1, 1, 1],
+      "bitmap": "levels/room/metal_plate.bitmap",
+      "emission": null,
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "material_type": "thick_metal",
+      "opacity": 1,
+      "emitted_light_power": 0,
+      "lightmap_detail": "high"
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 12
+    }
+  ],
+  "size": [2, 2.6, 0.29999924],
+  "vertex_count": 24,
+  "triangle_count": 12,
+  "nodes": [],
+  "turn_around": false,
+  "markers": [],
+  "geometry": { "bytes": 912, "hash": "7f3735ada0453f1d" }
+}

@@ -56,6 +56,9 @@ public sealed class LevelEditor
     /// <summary>Decals put in the level by hand. They are drawn, and nothing is made from them.</summary>
     public const string DecalBlock = "decals";
 
+    /// <summary>Level planes with fog under them. They are drawn, and nothing is made from them.</summary>
+    public const string FogBlock = "fog_planes";
+
     /// <summary>Talk that scripts start by name. A conversation is not anywhere, so it cannot be moved.</summary>
     public const string ConversationBlock = "ai_conversations";
 
@@ -913,6 +916,12 @@ public sealed class LevelEditor
             yield return (new PlacedObject(DecalBlock, i), $"decal {i + 1} - {(tag.Length > 0 ? Path.GetFileNameWithoutExtension(tag) : "(nothing chosen)")}", tag);
         }
 
+        for (int i = 0; i < scenario.FogPlanes.Count; i++)
+        {
+            string tag = scenario.FogPlanes[i].Fog.Slot?.Path ?? "";
+            yield return (new PlacedObject(FogBlock, i), $"fog plane {i + 1} - {(tag.Length > 0 ? Path.GetFileNameWithoutExtension(tag) : "(nothing chosen)")}", tag);
+        }
+
         for (int i = 0; i < scenario.AiConversations.Count; i++)
         {
             Conversation talk = scenario.AiConversations[i];
@@ -956,7 +965,7 @@ public sealed class LevelEditor
     /// <summary>True for things that only mark a place, and never exist in the running level.</summary>
     public static bool IsMarker(PlacedObject placed) =>
         placed.Block is StartBlock or JumpBlock or FlightPointBlock or MovePositionBlock or FiringPositionBlock or VolumeBlock or FlagBlock
-            or CameraBlock or DecalBlock or ConversationBlock;
+            or CameraBlock or DecalBlock or FogBlock or ConversationBlock;
 
     /// <summary>Where a placement, encounter or squad is in the scenario: each block to go into, and which of its elements.</summary>
     /// <param name="placed">For an encounter or squad, anything with its numbers and an empty block name.</param>
@@ -1045,6 +1054,12 @@ public sealed class LevelEditor
         if (element is DecalPlacement decal)
         {
             return (decal.Position, Angles.ToQuaternion(decal.Rotation), MarkerSize);
+        }
+
+        if (element is FogPlane plane)
+        {
+            // Only its yaw counts, so the handles show it level whatever the rest says.
+            return (plane.Position, Angles.ToQuaternion(new Vector3(plane.Rotation.X, 0, 0)), new Vector3(plane.Width, 0.05f, plane.Length));
         }
 
         if (element is Conversation)
@@ -1207,6 +1222,23 @@ public sealed class LevelEditor
         element = TagEdits.Set(field.Element!, element, "position", Round(position, 3));
         element = TagEdits.Set(field.Element!, element, "rotation", Round(angles, 1));
         return Add(tag, field, GetBlock(DecalBlock).Count, element);
+    }
+
+    /// <summary>Adds a fog plane 20 m square with its middle at a place, and selects it.</summary>
+    /// <param name="top">Where the middle of the fog's top goes.</param>
+    /// <returns>Why it could not be added, or null.</returns>
+    public string? PlaceFogPlane(TagSlot what, Vector3 top)
+    {
+        if (what.Tag is not FogTag)
+        {
+            return $"{what.Path} is not a fog.";
+        }
+
+        TagField field = GetField(FogBlock);
+        TagField fog = field.Element!.Fields.First(part => part.Name == "fog");
+        TagStruct element = field.Element.With(field.Element.Create(), fog, fog.MakeReference(what));
+        element = TagEdits.Set(field.Element, element, "position", Round(top, 3));
+        return Add(Document.Slot.Tag, field, GetBlock(FogBlock).Count, element);
     }
 
     /// <summary>Adds a conversation with a name of its own and nothing in it, and selects it.</summary>

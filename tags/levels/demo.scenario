@@ -6,6 +6,9 @@
   "globals": "globals/globals.globals",
   "structure": null,
   "sky": null,
+  "weather": null,
+  "wind_direction": 0,
+  "wind_magnitude": 0,
   "player": "objects/characters/trooper/trooper.biped",
   "player_starts": [
     {
@@ -828,6 +831,7 @@
   "flight_hints": [],
   "recordings": [],
   "recording_data": { "bytes": 0, "hash": "9e3779b97f4a7c15" },
+  "fog_planes": [],
   "trigger_volumes": [],
   "cutscene_flags": [],
   "camera_points": [],

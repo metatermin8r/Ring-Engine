@@ -63,6 +63,24 @@ public sealed partial class LevelRenderer : IDisposable
     private readonly ParticleRenderer _particles;
     private readonly Dictionary<object, Mesh> _meshes = [];
     private readonly Dictionary<BitmapTag, Texture2D> _textures = [];
+
+    // What the camera sees, as six planes. Anything wholly outside them is left out.
+    private readonly BoundingFrustum _frustum = new(Matrix.Identity);
+
+    /// <summary>A ball round something is this much bigger than it measures, for a limb a clip has thrown out.</summary>
+    private const float ViewMargin = 0.5f;
+
+    /// <summary>
+    /// False to draw everything, in view or not. The picture should be the same either way: this is for
+    /// checking that it is, and for measuring what leaving things out saves.
+    /// </summary>
+    public bool CullsOutOfView { get; set; } = true;
+
+    /// <summary>How many objects were left out of the last picture for being out of view.</summary>
+    public int ObjectsCulled { get; private set; }
+
+    /// <summary>How many of the level's own triangles were drawn in the last picture. All of them with nothing left out.</summary>
+    public int LevelTrianglesDrawn { get; private set; }
     private readonly HashSet<object> _used = [];
 
     public LevelRenderer(GraphicsDevice device)
@@ -230,6 +248,22 @@ public sealed partial class LevelRenderer : IDisposable
         DatumHandle self = player?.Biped ?? DatumHandle.None;
         BipedData? body = self.IsNone ? null : world.Bipeds.Get(self);
         UseLevel(world, out ModelTag? level, out LightmapTag? baked);
+        _frustum.Matrix = view * projection;
+        (ObjectsCulled, LevelTrianglesDrawn) = (0, 0);
+
+        // The sky goes down first and in clear air. The fog is over everything that follows, until the player's own arms.
+        System.Numerics.Vector3 eye = Matrix.Invert(view).Translation.ToNumerics();
+        SkyTag? seen = world.Level.Scenario.Sky is { Slot.State: TagState.Loaded, Tag: SkyTag found } ? found : null;
+        DrawSky(seen, eye, (world.Tick + clock.Blend) * EngineInfo.SecondsPerTick);
+
+        // Under a fog plane the camera is in that fog and no other, and the sky is seen through it.
+        FogTag? around = FindFogAround(world.Level.Scenario, eye);
+        if (around is not null)
+        {
+            DrawVeil(around);
+        }
+
+        UseFog(around?.Inside ?? FindFog(world, seen, eye));
         if (level is not null)
         {
             // Its breakable pieces are left out here, and drawn after everything else, so that what is behind them shows through.
@@ -286,10 +320,27 @@ public sealed partial class LevelRenderer : IDisposable
                 position += FindBarrelOffset(clock, handle, projectile, rotation);
             }
 
+            if (definition.Tag is DeviceMachineTag { MachineType: MachineType.Door, AnimationGraph.IsNone: true } door && door.Travel != System.Numerics.Vector3.Zero)
+            {
+                // A door with no clip to open by is drawn slid aside, by as much of its travel as it is open. It blocks
+                // the way or it does not, as any door: this is only where it is seen.
+                DeviceData opening = world.Devices.Get(handle);
+                float open = Math.Clamp(opening.Position - opening.Speed * EngineInfo.SecondsPerTick * (1 - clock.Blend), 0, 1);
+                position += System.Numerics.Vector3.Transform(door.Travel * open, rotation);
+            }
+
             _effect.World = Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
             if (definition.Tag is WeaponTag carried && (body is null || handle != body.Value.Weapon) && FindCarried(clock, handle, carried) is Matrix onBody)
             {
                 _effect.World = onBody;
+            }
+
+            if (CullsOutOfView && !IsInView(definition.Tag, look, position, rotation, _effect.World.Translation))
+            {
+                // Nobody is looking at it. What it is drawn with is kept for when they do.
+                KeepLoaded(definition.Tag, look);
+                ObjectsCulled++;
+                continue;
             }
 
             LightBy(position);
@@ -314,7 +365,10 @@ public sealed partial class LevelRenderer : IDisposable
             DrawBreakables(world, grid, level);
         }
 
-        _particles.Draw(clock, view, projection);
+        DrawFogPlanes(world.Level.Scenario, eye);
+        _particles.Draw(clock, view, projection, _fog);
+        DrawWeather(world, eye, view, (world.Tick + clock.Blend) * EngineInfo.SecondsPerTick);
+        UseFog(default);
         if (!isZoomed && arms is var (hands, playing))
         {
             // The player's own arms are in whatever light they are standing in.
@@ -322,6 +376,7 @@ public sealed partial class LevelRenderer : IDisposable
             DrawFirstPerson(clock, player!, body!.Value.Weapon, hands, playing, view, projection);
         }
 
+        DrawFlares(world, seen, eye, view, projection);
         End();
     }
 
@@ -421,6 +476,9 @@ public sealed partial class LevelRenderer : IDisposable
         _lit.Dispose();
         _shadowEffect?.Dispose();
         _shadows?.Dispose();
+        _flareEffect?.Dispose();
+        _sheetEffect?.Dispose();
+        _weatherEffect?.Dispose();
         DisposeDecals();
         _skinned.Dispose();
         _white.Dispose();
@@ -833,15 +891,17 @@ public sealed partial class LevelRenderer : IDisposable
                 pages[page].SetData(light.GetPixels(page).ToArray());
             }
 
-            images = new LitImages(pages, FindLitOrder(model, light, out _));
+            LitRange[] ranges = FindLitOrder(model, light, out _, out LevelChunk[][] pieces);
+            images = new LitImages(pages, ranges, pieces);
             _lightmaps.Add(light, images);
         }
 
         _lit.World = Matrix.Identity;
         _lit.Alpha = 1;
         _device.SamplerStates[1] = SamplerState.LinearClamp;
-        foreach (LitRange range in images.Ranges)
+        for (int number = 0; number < images.Ranges.Length; number++)
         {
+            LitRange range = images.Ranges[number];
             ModelPart part = model.Parts[range.Part];
             ModelMaterial? material = part.Material >= 0 && part.Material < model.Materials.Count ? model.Materials[part.Material] : null;
             if (material is { Breakable: true })
@@ -868,7 +928,19 @@ public sealed partial class LevelRenderer : IDisposable
             _device.SetVertexBuffer(mesh.Vertices);
             _device.Indices = mesh.Indices;
             _lit.CurrentTechnique.Passes[0].Apply();
-            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, range.FirstTriangle * 3, range.TriangleCount);
+            if (!CullsOutOfView)
+            {
+                _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, range.FirstTriangle * 3, range.TriangleCount);
+                LevelTrianglesDrawn += range.TriangleCount;
+                continue;
+            }
+
+            // Only the pieces of the level that are in view.
+            int at = 0;
+            while (FindNextInView(images.Chunks[number], ref at, out int first, out int count))
+            {
+                _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, first * 3, count);
+            }
         }
 
         // What glows is added over the top, as on any model.
@@ -899,7 +971,7 @@ public sealed partial class LevelRenderer : IDisposable
             vertices[i] = new LitVertex(vertex.Position, vertex.TextureCoordinate, corners[i].Coordinate);
         }
 
-        FindLitOrder(model, light, out int[] indices);
+        FindLitOrder(model, light, out int[] indices, out _);
         return new Mesh(_device, vertices, indices);
     }
 
@@ -908,12 +980,22 @@ public sealed partial class LevelRenderer : IDisposable
     /// on one image of the light and then those on the next, since only one such image can be used at a time.
     /// </summary>
     /// <param name="indices">Three corners for each triangle, in that order.</param>
-    private static LitRange[] FindLitOrder(ModelTag model, LightmapTag light, out int[] indices)
+    /// <param name="chunks">For each range, the pieces its triangles were sorted into, by where they are.</param>
+    private static LitRange[] FindLitOrder(ModelTag model, LightmapTag light, out int[] indices, out LevelChunk[][] chunks)
     {
         ReadOnlySpan<LightmapVertex> corners = light.Vertices;
         ReadOnlySpan<int> from = light.Indices;
+        ReadOnlySpan<ModelVertex> vertices = model.Vertices;
+        var positions = new System.Numerics.Vector3[corners.Length];
+        for (int i = 0; i < positions.Length; i++)
+        {
+            positions[i] = vertices[corners[i].Vertex].Position;
+        }
+
         indices = new int[from.Length];
         var ranges = new List<LitRange>();
+        var pieces = new List<LevelChunk[]>();
+        var found = new List<LevelChunk>();
         int next = 0;
         for (int part = 0; part < model.Parts.Count; part++)
         {
@@ -933,17 +1015,88 @@ public sealed partial class LevelRenderer : IDisposable
                 if (next > start)
                 {
                     ranges.Add(new LitRange(part, page, start, next - start));
+                    found.Clear();
+                    LevelChunks.Split(positions, indices, start, next - start, found);
+                    pieces.Add([.. found]);
                 }
             }
         }
 
+        chunks = [.. pieces];
         return [.. ranges];
+    }
+
+    /// <summary>
+    /// Steps through the pieces of a level that are in view, giving each unbroken run of them as one lot of
+    /// triangles to draw. Pieces are in the order their triangles are in, so a run of pieces is a run of triangles.
+    /// </summary>
+    /// <param name="at">Where to carry on from. Start it at 0.</param>
+    /// <returns>False when there are no more.</returns>
+    private bool FindNextInView(ReadOnlySpan<LevelChunk> pieces, ref int at, out int first, out int count)
+    {
+        (first, count) = (0, 0);
+        while (at < pieces.Length && !IsInView(pieces[at]))
+        {
+            at++;
+        }
+
+        if (at == pieces.Length)
+        {
+            return false;
+        }
+
+        first = pieces[at].FirstTriangle;
+        while (at < pieces.Length && IsInView(pieces[at]))
+        {
+            count += pieces[at].TriangleCount;
+            at++;
+        }
+
+        LevelTrianglesDrawn += count;
+        return true;
+    }
+
+    private bool IsInView(in LevelChunk piece) => _frustum.Intersects(new BoundingBox(piece.Low, piece.High));
+
+    /// <summary>
+    /// True if something might be in the picture: a ball round it reaches into what the camera sees. It can say yes
+    /// for something just out of view. It never says no for something in it.
+    /// </summary>
+    /// <param name="drawnAt">Where its model's origin is drawn, which for a weapon in someone's hands is not where the object is.</param>
+    private bool IsInView(Tag tag, IAppearance look, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, Vector3 drawnAt)
+    {
+        FindReach(tag, look, position, rotation, out System.Numerics.Vector3 center, out float radius);
+        center += drawnAt.ToNumerics() - position;
+        return _frustum.Intersects(new BoundingSphere(center, radius + ViewMargin));
+    }
+
+    /// <summary>Counts as used the mesh and images of something that was left out, so that they are not thrown away and made again each time it comes back into view.</summary>
+    private void KeepLoaded(Tag tag, IAppearance look)
+    {
+        _used.Add(tag);
+        if (look.Model is { Slot.State: TagState.Loaded, Tag: ModelTag model })
+        {
+            _used.Add(model.Geometry.Bytes.IsEmpty ? model : model.Geometry);
+            foreach (ModelMaterial material in model.Materials)
+            {
+                if (material.Bitmap.Tag is BitmapTag image)
+                {
+                    _used.Add(image);
+                }
+
+                if (material.Emission.Tag is BitmapTag glow)
+                {
+                    _used.Add(glow);
+                }
+            }
+        }
     }
 
     private void DrawParts(ModelTag model, Mesh mesh)
     {
-        foreach (ModelPart part in model.Parts)
+        for (int number = 0; number < model.Parts.Count; number++)
         {
+            ModelPart part = model.Parts[number];
             Color color = Color.White;
             BitmapTag? bitmap = null;
             if (_isDrawingLevel && part.Material >= 0 && part.Material < model.Materials.Count && model.Materials[part.Material].Breakable)
@@ -963,7 +1116,21 @@ public sealed partial class LevelRenderer : IDisposable
                 }
             }
 
-            DrawTriangles(mesh, part.FirstTriangle, part.TriangleCount, color, bitmap, glow: null);
+            if (_isDrawingLevel && CullsOutOfView && mesh.Chunks is { } pieces && number < pieces.Length)
+            {
+                // Only the pieces of the level that are in view.
+                int at = 0;
+                while (FindNextInView(pieces[number], ref at, out int first, out int count))
+                {
+                    DrawTriangles(mesh, first, count, color, bitmap, glow: null);
+                }
+            }
+            else
+            {
+                DrawTriangles(mesh, part.FirstTriangle, part.TriangleCount, color, bitmap, glow: null);
+                LevelTrianglesDrawn += _isDrawingLevel ? part.TriangleCount : 0;
+            }
+
             if (part.Material >= 0 && part.Material < model.Materials.Count && model.Materials[part.Material] is { Glows: true } glowing)
             {
                 // What glows is drawn again over the top, added to what is there, with no light on it. As Halo's model
@@ -993,6 +1160,9 @@ public sealed partial class LevelRenderer : IDisposable
             _device.BlendState = BlendState.Additive;
             _device.DepthStencilState = DepthStencilState.DepthRead;
             (_effect.EmissiveColor, _skinned.EmissiveColor) = (added.ToVector3(), added.ToVector3());
+
+            // A glow is added to what is there, so in fog it fades to nothing and not to the fog's color.
+            (_effect.FogColor, _skinned.FogColor) = (Vector3.Zero, Vector3.Zero);
         }
 
         bool hasImage = bitmap is { Width: > 0, Height: > 0 };
@@ -1021,12 +1191,43 @@ public sealed partial class LevelRenderer : IDisposable
             _device.BlendState = BlendState.Opaque;
             _device.DepthStencilState = DepthStencilState.Default;
             (_effect.EmissiveColor, _skinned.EmissiveColor) = (Vector3.Zero, Vector3.Zero);
+            (_effect.FogColor, _skinned.FogColor) = (_fogColor, _fogColor);
         }
     }
 
-    private Mesh MakeModel(ModelTag model) => model.FindDataProblem() is not null ? new Mesh(_device, Array.Empty<ModelVertex>(), [])
-        : model.HasSkeleton ? new Mesh(_device, model.Vertices, model.Skin, model.Indices.ToArray())
-        : new Mesh(_device, model.Vertices.ToArray(), model.Indices.ToArray());
+    private Mesh MakeModel(ModelTag model)
+    {
+        if (model.FindDataProblem() is not null)
+        {
+            return new Mesh(_device, Array.Empty<ModelVertex>(), []);
+        }
+
+        if (model.HasSkeleton)
+        {
+            return new Mesh(_device, model.Vertices, model.Skin, model.Indices.ToArray());
+        }
+
+        // Each part's triangles are put in order of where they are, so that a level can leave out the pieces
+        // nobody is looking at. A part is still the same triangles, whatever order they are in.
+        ModelVertex[] vertices = model.Vertices.ToArray();
+        int[] indices = model.Indices.ToArray();
+        var positions = new System.Numerics.Vector3[vertices.Length];
+        for (int i = 0; i < positions.Length; i++)
+        {
+            positions[i] = vertices[i].Position;
+        }
+
+        var chunks = new LevelChunk[model.Parts.Count][];
+        var found = new List<LevelChunk>();
+        for (int part = 0; part < chunks.Length; part++)
+        {
+            found.Clear();
+            LevelChunks.Split(positions, indices, model.Parts[part].FirstTriangle, model.Parts[part].TriangleCount, found);
+            chunks[part] = [.. found];
+        }
+
+        return new Mesh(_device, vertices, indices) { Chunks = chunks };
+    }
 
     /// <summary>
     /// A model's mesh is kept by its geometry and not by its tag. An editor makes a new
@@ -1139,13 +1340,16 @@ public sealed partial class LevelRenderer : IDisposable
     }
 
     /// <summary>A level's baked light as the graphics card holds it, and which triangles are drawn with which image of it.</summary>
-    private sealed record LitImages(Texture2D[] Pages, LitRange[] Ranges);
+    private sealed record LitImages(Texture2D[] Pages, LitRange[] Ranges, LevelChunk[][] Chunks);
 
     /// <summary>Triangles of one part of a lit level that share an image of the light. They are counted in the order of <see cref="FindLitOrder"/>.</summary>
     private readonly record struct LitRange(int Part, int Page, int FirstTriangle, int TriangleCount);
 
     private sealed class Mesh : IDisposable
     {
+        /// <summary>For a model with no bones: the pieces each of its parts was sorted into, by where they are. See <see cref="LevelChunks"/>.</summary>
+        public LevelChunk[][]? Chunks { get; init; }
+
         public Mesh(GraphicsDevice device, ModelVertex[] vertices, int[] indices)
         {
             TriangleCount = indices.Length / 3;

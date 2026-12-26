@@ -6,6 +6,9 @@
   "globals": "globals/globals.globals",
   "structure": "levels/room/room.structure",
   "sky": "sky/afternoon.sky",
+  "weather": null,
+  "wind_direction": 0,
+  "wind_magnitude": 0,
   "player": "objects/characters/trooper/trooper.biped",
   "player_starts": [
     {
@@ -522,8 +525,23 @@
       "not_placed": []
     }
   ],
-  "machine_palette": [],
-  "machines": [],
+  "machine_palette": [
+    {
+      "machine": "levels/room/door.device_machine"
+    }
+  ],
+  "machines": [
+    {
+      "name": "door",
+      "palette": 0,
+      "position": [0, 1.3, -8.25],
+      "rotation": [0, 0, 0],
+      "flags": [],
+      "power_group": -1,
+      "position_group": -1,
+      "not_placed": []
+    }
+  ],
   "vehicle_palette": [],
   "vehicles": [],
   "navmesh": "levels/room/room.navmesh",
@@ -531,6 +549,7 @@
   "flight_hints": [],
   "recordings": [],
   "recording_data": { "bytes": 0, "hash": "9e3779b97f4a7c15" },
+  "fog_planes": [],
   "trigger_volumes": [
     {
       "name": "middle",

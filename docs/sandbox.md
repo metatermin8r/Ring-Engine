@@ -287,6 +287,7 @@ none, it stays where it is.
 | `position_transition_time` | Seconds to go from shut to open, or back |
 | `position_acceleration_time` | How much of that is spent getting up to speed, and as much again slowing down |
 | `automatic_activation_radius` | How near a biped must come for it to open by itself. 0 uses its size. |
+| `travel` | For a door with no clips: how far it is drawn slid out of the way when open, in its own directions. Halo's doors always open by a clip. This is for a door that came in with a [level](levels.md#groups-that-move), which has none |
 | `door_open_time` | Seconds it stays fully open before it starts to close |
 | `open`, `close`, `opened`, `closed` | An effect for starting to open, starting to close, and having finished each |
 | `shape`, `size` | The simple shape that fills the doorway |

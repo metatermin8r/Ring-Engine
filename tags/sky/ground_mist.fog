@@ -1,0 +1,8 @@
+{
+  "tag": "fog",
+  "version": 1,
+  "maximum_density": 0.9,
+  "opaque_distance": 22,
+  "opaque_depth": 1.5,
+  "color": [0.82, 0.87, 0.92]
+}

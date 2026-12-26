@@ -1,0 +1,9 @@
+{
+  "tag": "bitmap",
+  "version": 1,
+  "source": "sky/afternoon.glb",
+  "filter": "smooth",
+  "width": 4,
+  "height": 128,
+  "pixels": { "bytes": 2048, "hash": "cfdc4ededebf4ec7" }
+}

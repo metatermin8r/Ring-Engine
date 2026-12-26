@@ -110,7 +110,7 @@ public sealed class DeviceMachineTag : Tag, IAppearance
     [TagField("What kind of machine it is.")]
     public MachineType MachineType { get; private set; }
 
-    [TagField("For a platform: how far it has gone when it is fully open, in its own directions: to the right, up and back. Not used if its device position clip moves its first bone: then it follows that.", Unit = "m", Min = -1_000, Max = 1_000)]
+    [TagField("For a platform: how far it has gone when it is fully open, in its own directions: to the right, up and back. Not used if its device position clip moves its first bone: then it follows that. For a door with no clips: how far it is drawn slid out of the way when it is open.", Unit = "m", Min = -1_000, Max = 1_000)]
     public Vector3 Travel { get; private set; }
 
     [TagField("For a platform: what it does when someone is caught in its way.")]

@@ -48,6 +48,9 @@ public sealed partial class LevelRenderer
         public System.Numerics.Vector3 Position;
         public ShadowCatcher? On;
         public int Count;
+
+        /// <summary>How far the biggest decal here reaches from its middle, with room for where it bends.</summary>
+        public float Reach;
     }
 
     /// <summary>The triangles of every decal that is drawn the same way, gathered so that they go to the graphics card together.</summary>
@@ -68,7 +71,7 @@ public sealed partial class LevelRenderer
 
     // The decals the level's maker placed: what each looks like and which pieces of surface are its own.
     // They are found again whenever the scenario, a decal tag it uses, or the surfaces are not what they were found for.
-    private readonly List<(DecalLook Look, int First, int Count)> _placedDecals = [];
+    private readonly List<(DecalLook Look, int First, int Count, System.Numerics.Vector3 Center)> _placedDecals = [];
     private readonly List<ShadowCorner> _placedCorners = [];
     private readonly DecalLook[] _placedLooks = new DecalLook[DecalTag.MaxChain];
     private ScenarioTag? _placedOf;
@@ -100,8 +103,13 @@ public sealed partial class LevelRenderer
 
         // Those placed by hand go first, so that what happens in play marks over them.
         LayPlaced(world.Level.Scenario, catcher);
-        foreach ((DecalLook look, int first, int count) in _placedDecals)
+        foreach ((DecalLook look, int first, int count, System.Numerics.Vector3 center) in _placedDecals)
         {
+            if (CullsOutOfView && !_frustum.Intersects(new BoundingSphere(center, look.Radius * 1.5f)))
+            {
+                continue;
+            }
+
             DecalsDrawn++;
             AddDecal(look, look.Intensity, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_placedCorners).Slice(first, count));
         }
@@ -121,6 +129,12 @@ public sealed partial class LevelRenderer
                 || !IsSameChain(i, tag))
             {
                 Lay(i, decal, tag, catcher);
+            }
+
+            if (CullsOutOfView && !_frustum.Intersects(new BoundingSphere(decal.Position, laid.Reach)))
+            {
+                // Out of view. Its surfaces are kept for when it is not.
+                continue;
             }
 
             DecalsDrawn++;
@@ -154,6 +168,13 @@ public sealed partial class LevelRenderer
                 DecalBlend.Add => DecalAdd,
                 _ => BlendState.AlphaBlend,
             };
+            // One that darkens fades to white in fog and one that brightens to black, which is to nothing either way.
+            SetFog(_decalEffect, _fog, blend switch
+            {
+                DecalBlend.Multiply => Vector3.One,
+                DecalBlend.Add => Vector3.Zero,
+                _ => _fogColor,
+            });
             _decalEffect.Texture = map is null ? GetBlot() : GetDecalTexture(map);
             _device.Textures[0] = null;
             _decalEffect.CurrentTechnique.Passes[0].Apply();
@@ -244,7 +265,7 @@ public sealed partial class LevelRenderer
                 int before = _placedCorners.Count;
                 // Seen from in front, its own right is on the left: so its image is laid from the other side, the right way round.
                 catcher.Lay(placed.Position, -side, rise, toward, look.Radius, Math.Clamp(look.Radius, 0.1f, 0.5f), _placedCorners);
-                _placedDecals.Add((look, before, _placedCorners.Count - before));
+                _placedDecals.Add((look, before, _placedCorners.Count - before, placed.Position));
             }
         }
     }
@@ -301,6 +322,7 @@ public sealed partial class LevelRenderer
 
             _decalCorners.CopyTo(0, pieces, 0, count);
             _decalPieceCounts[place * DecalTag.MaxChain + link] = count;
+            laid.Reach = MathF.Max(laid.Reach, look.Radius * 1.5f);
         }
     }
 

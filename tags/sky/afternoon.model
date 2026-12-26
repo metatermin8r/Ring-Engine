@@ -1,0 +1,79 @@
+{
+  "tag": "model",
+  "version": 1,
+  "source": "sky/afternoon.glb",
+  "materials": [
+    {
+      "name": "sky",
+      "color": [1, 1, 1],
+      "bitmap": "sky/afternoon_sky.bitmap",
+      "emission": null,
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "material_type": "stone",
+      "opacity": 1,
+      "emitted_light_power": 0,
+      "lightmap_detail": "high"
+    },
+    {
+      "name": "sun",
+      "color": [1, 0.987, 0.936],
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "material_type": "stone",
+      "opacity": 1,
+      "emitted_light_power": 0,
+      "lightmap_detail": "high"
+    },
+    {
+      "name": "cloud",
+      "color": [0.952, 0.961, 0.981],
+      "bitmap": null,
+      "emission": null,
+      "emission_color": [0, 0, 0],
+      "breakable": false,
+      "see_through": false,
+      "material_type": "stone",
+      "opacity": 1,
+      "emitted_light_power": 0,
+      "lightmap_detail": "high"
+    }
+  ],
+  "parts": [
+    {
+      "material": 0,
+      "first_triangle": 0,
+      "triangle_count": 1024
+    },
+    {
+      "material": 1,
+      "first_triangle": 1024,
+      "triangle_count": 24
+    },
+    {
+      "material": 2,
+      "first_triangle": 1048,
+      "triangle_count": 432
+    }
+  ],
+  "size": [199.99998, 200.00003, 200],
+  "vertex_count": 1054,
+  "triangle_count": 1480,
+  "nodes": [
+    {
+      "name": "sky",
+      "parent": -1
+    },
+    {
+      "name": "clouds",
+      "parent": 0
+    }
+  ],
+  "turn_around": false,
+  "markers": [],
+  "geometry": { "bytes": 60128, "hash": "f5550c0be3361c07" }
+}

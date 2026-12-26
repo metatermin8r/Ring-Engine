@@ -5,7 +5,10 @@
   "physics": "globals/default.physics_settings",
   "globals": "globals/globals.globals",
   "structure": null,
-  "sky": null,
+  "sky": "sky/afternoon.sky",
+  "weather": null,
+  "wind_direction": 0,
+  "wind_magnitude": 0,
   "player": "objects/characters/trooper/trooper.biped",
   "player_starts": [
     {
@@ -995,6 +998,15 @@
     }
   ],
   "recording_data": { "bytes": 57, "hash": "9304c698bbdf32ce" },
+  "fog_planes": [
+    {
+      "fog": "sky/ground_mist.fog",
+      "position": [22, 1.4, 21],
+      "width": 14,
+      "length": 16,
+      "rotation": [0, 0, 0]
+    }
+  ],
   "trigger_volumes": [
     {
       "name": "lava",

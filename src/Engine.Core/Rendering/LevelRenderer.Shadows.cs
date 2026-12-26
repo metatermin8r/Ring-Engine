@@ -566,6 +566,9 @@ public sealed partial class LevelRenderer
 
         _shadowEffect ??= new BasicEffect(_device) { TextureEnabled = true, VertexColorEnabled = true, LightingEnabled = false };
         (_shadowEffect.World, _shadowEffect.View, _shadowEffect.Projection, _shadowEffect.Texture) = (Matrix.Identity, _effect.View, _effect.Projection, _shadows);
+
+        // In fog a shadow fades with what it lies on.
+        SetFog(_shadowEffect, _fog, _fogColor);
         _device.BlendState = BlendState.AlphaBlend;
         _device.DepthStencilState = DepthStencilState.DepthRead;
         _device.RasterizerState = OverSurface;

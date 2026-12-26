@@ -147,8 +147,8 @@ public sealed class StructureTests : IDisposable
         ImportResult result = Importer.ImportLevel(library, File_, Room, Source);
         Assert.Equal(
             ["levels/room/floor_concrete.bitmap", "levels/room/wall_plaster.bitmap", "levels/room/metal_plate.bitmap", "levels/room/glass.bitmap",
-                Room + ".model", Room + ".structure", Room + ".scenario", Room + ".navmesh"],
-            result.Tags);
+                Room + ".model", Room + ".structure", Room + ".scenario", "levels/room/door.model", "levels/room/door.device_machine", Room + ".navmesh"],
+            result.Tags.Distinct());
 
         // Thirteen brushes of the fourteen: twelve boxes of twelve triangles and a ramp of eight.
         var structure = (StructureTag)library.Load(Room + ".structure")!.Tag;
@@ -162,9 +162,9 @@ public sealed class StructureTests : IDisposable
         // and where two brushes touch at a corner they share it. Written out a face at a time there are 572.
         Assert.Equal(86, structure.VertexCount);
 
-        // The group that moves was left out, and the import says which.
+        // The group that moves is no part of the walls. It was made a machine, and the import says so.
         string warning = Assert.Single(result.Warnings);
-        Assert.Contains("'Door' is marked as moving", warning, StringComparison.Ordinal);
+        Assert.Contains("'Door' moves, so it was made the machine levels/room/door.device_machine and placed in the level as 'door'", warning, StringComparison.Ordinal);
 
         // What is drawn is an ordinary model, with the materials' names exactly as the file has them.
         var model = (ModelTag)library.Load(Room + ".model")!.Tag;
@@ -184,6 +184,102 @@ public sealed class StructureTests : IDisposable
         // As in Halo, the same import works out where characters can walk, and the two agree.
         Assert.Equal(NavmeshSource.FindHash(scenario), scenario.Navmesh.Tag!.BakedFrom);
         Assert.Empty(library.ValidateAll());
+    }
+
+    [Fact]
+    public void AGroupThatMoves_BecomesAMachine_WithAModelOfItsOwn_PlacedWhereItWas()
+    {
+        string empty = Path.Combine(_folder, "empty");
+        Directory.CreateDirectory(empty);
+        var library = new TagLibrary(empty, TagTypes.Engine);
+        Importer.ImportLevel(library, File_, Room, Source);
+
+        // The door leaf is a box 2 m wide, 2.6 high and 0.3 thick. Its model is made about its middle.
+        var model = (ModelTag)library.Load("levels/room/door.model")!.Tag;
+        Assert.Equal(12, model.TriangleCount);
+        AssertNear(new Vector3(2, 2.6f, 0.3f), model.Size);
+        Vector3 low = model.Vertices.ToArray().Select(vertex => vertex.Position).Aggregate(Vector3.Min);
+        Vector3 high = model.Vertices.ToArray().Select(vertex => vertex.Position).Aggregate(Vector3.Max);
+        AssertNear(Vector3.Zero, low + high);
+        Assert.Equal(["metal_plate"], model.Materials.Select(material => material.Name));
+        Assert.Equal("levels/room/metal_plate.bitmap", model.Materials[0].Bitmap.Slot!.Path);
+
+        // The machine is solid as a box that size. The file says nothing of how it moves, so it is a door that slides up.
+        var machine = (DeviceMachineTag)library.Load("levels/room/door.device_machine")!.Tag;
+        Assert.Same(model, machine.Model.Tag);
+        Assert.Equal((ObjectShape.Box, new Vector3(2, 2.6f, 0.3f), MachineType.Door, new Vector3(0, 2.6f, 0)),
+            (machine.Shape, machine.Size, machine.MachineType, machine.Travel));
+
+        // It is placed in the doorway, under the group's name, and the level's walls do not have it.
+        var scenario = (ScenarioTag)library.Load(Room + ".scenario")!.Tag;
+        MachinePlacement placed = Assert.Single(scenario.Machines);
+        Assert.Equal(("door", new Vector3(0, 1.3f, -8.25f)), (placed.Name, placed.Position));
+        Assert.Same(machine, scenario.MachinePalette[placed.Palette].Machine.Tag);
+        Assert.Equal(152, ((StructureTag)library.Load(Room + ".structure")!.Tag).TriangleCount);
+    }
+
+    [Fact]
+    public void ImportingAgain_KeepsHowAMachineMoves_AndWhereItWasPut()
+    {
+        string empty = Path.Combine(_folder, "empty");
+        Directory.CreateDirectory(empty);
+        var library = new TagLibrary(empty, TagTypes.Engine);
+        Importer.ImportLevel(library, File_, Room, Source);
+
+        // Someone makes it slide sideways, and moves it in the level.
+        string machineFile = Path.Combine(empty, "levels", "room", "door.device_machine");
+        File.WriteAllText(machineFile, File.ReadAllText(machineFile).Replace("\"travel\": [0, 2.6, 0]", "\"travel\": [2, 0, 0]", StringComparison.Ordinal));
+        string levelFile = Path.Combine(empty, "levels", "room", "room.scenario");
+        File.WriteAllText(levelFile, File.ReadAllText(levelFile).Replace("\"position\": [0, 1.3, -8.25]", "\"position\": [0, 1.3, -8.3]", StringComparison.Ordinal));
+
+        library = new TagLibrary(empty, TagTypes.Engine);
+        ImportResult again = Importer.ImportLevel(library, File_, Room, Source);
+        Assert.Contains(again.Warnings, warning => warning.Contains("'door' was left where it is", StringComparison.Ordinal));
+        var machine = (DeviceMachineTag)library.Load("levels/room/door.device_machine")!.Tag;
+        Assert.Equal(new Vector3(2, 0, 0), machine.Travel);
+        var scenario = (ScenarioTag)library.Load(Room + ".scenario")!.Tag;
+        Assert.Equal(new Vector3(0, 1.3f, -8.3f), Assert.Single(scenario.Machines).Position);
+        Assert.Single(scenario.MachinePalette);
+    }
+
+    [Fact]
+    public void TheRoomsDoor_BlocksTheDoorway_AndOpensForWhoeverComesToIt()
+    {
+        // The room with nobody in it but the player, and its door where the import put it.
+        File.WriteAllText(Path.Combine(_folder, "tags", "levels", "room", "doorway.scenario"), """
+            {
+              "tag": "scenario", "version": 2,
+              "physics": "globals/default.physics_settings",
+              "structure": "levels/room/room.structure",
+              "player": "objects/characters/trooper/trooper.biped",
+              "player_starts": [ { "position": [0, 0.95, 6], "rotation": [0, 0, 0] } ],
+              "machine_palette": [ { "machine": "levels/room/door.device_machine" } ],
+              "machines": [ { "name": "door", "palette": 0, "position": [0, 1.3, -8.25], "rotation": [0, 0, 0] } ]
+            }
+            """);
+        using World world = Start("levels/room/doorway.scenario");
+        DatumHandle door = default;
+        foreach (DatumHandle handle in world.Objects)
+        {
+            door = world.Objects.Get(handle).Type == ObjectType.DeviceMachine ? handle : door;
+        }
+
+        Assert.False(door.IsNone);
+
+        // Shut, a line through the doorway stops at it.
+        var eye = new Vector3(0, 1.5f, 0);
+        RayHit shot = RayCaster.Cast(world, eye, -Vector3.UnitZ, 30, RayTarget.Solid)!.Value;
+        Assert.Equal(door, shot.Handle);
+        Assert.Equal(8.1f, shot.Distance, 2);
+
+        // The player walks up to it, it opens, and they go through.
+        PlayerInput forward = PlayerInput.From(new Vector2(0, 1), 0, 0, PlayerButtons.None);
+        for (int i = 0; i < 400; i++)
+        {
+            world.Update(forward);
+        }
+
+        Assert.True(world.Objects.Get(world.Player.Biped).Position.Z < -9, $"The player got to {world.Objects.Get(world.Player.Biped).Position.Z}.");
     }
 
     [Fact]

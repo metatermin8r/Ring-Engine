@@ -2269,6 +2269,169 @@ constitution if it needs it, then delete the entry here.
     two folders, placing a decal by clicking, and the conversation buttons are covered
     only by tests of the editor underneath. Playtest section 84.
 
+- **Review of the sky and fog.** Made on 2026-12-26, at the developer's word: "Sky and
+  fog". Every choice below was made without them.
+  - *Nine new fields on the `sky` tag,* all Halo: Combat Evolved's under its names:
+    `model`, and for outdoors and indoors each a fog color, maximum density, start
+    distance and opaque distance. Distances are in meters. Halo's `animation_graph`,
+    its lens flare on each light and its indoor fog screen are left out.
+  - *Indoors goes by what is over the camera.* Halo picks its fog by the cluster the
+    camera is in. We have no clusters, so the indoor fog is used while anything solid is
+    within 200 m above the camera. **The change is eased over 10 m of camera movement.**
+    Halo eases between skies over about 20 world units, which is some 60 m. Both
+    numbers here are ours.
+  - *Past the opaque distance the fog goes on thickening.* Halo's stays at its maximum
+    density. Ours uses the fog that MonoGame's own effects have, which is a straight
+    line from none to all. A density under 1 is kept right at the opaque distance and
+    is thicker than Halo's beyond it. Doing as Halo does needs a shader of our own,
+    which needs the shader compiler that is not sanctioned.
+  - *The fog is by depth into the picture, not by distance from the eye.* That too is
+    what MonoGame's effects do. Things at the edge of the view are a little less fogged
+    than Halo would have them.
+  - *Glass that breaks is a little dark in fog.* It is drawn see-through in a way the
+    built-in fog does not allow for. It shows only on a far window in thick fog.
+  - *The sky's model is drawn unlit and unfogged, round the camera.* Halo does not
+    draw it from an indoor cluster. Ours is always drawn, and whatever is over the
+    camera hides it.
+  - *Content.* `scripts/make-sky.cs` makes a ball with a sun on it, and
+    `tags/sky/afternoon.sky` names it and has fog. **The yard now names that sky,**
+    where it had none. So what moves in the yard is lit by that sky's sun and its
+    shadows fall another way. Every number is ours.
+  - *Determinism impact: none.* Nothing new is read by the game, and nothing is in
+    the state block. With the same tags, the old and new builds end 1,500 ticks with
+    everything in the same place on all four levels.
+  - *Not checked by anyone.* Frames were rendered of the yard and the room: the sky,
+    the sun, and the yard's floor fading at a distance. No level has a roof, so the
+    indoor fog and the change between the two have only been tested as numbers.
+    Playtest section 85.
+
+- **Review of the moving sky, the sun's flare and fog under a plane.** Made on
+  2026-12-26, at the developer's word: "Build what isn't done", of the four things the
+  sky review left out. Every choice below was made without them.
+  - *More than one sky in a level was not built.* Halo picks a sky by cluster. A level
+    has no clusters until it has portals, and the developer chose on 2026-12-25 to wait
+    for portals for what goes by cluster. A rule of our own for which sky is where
+    would be thrown away when clusters come.
+  - *Two new tags,* `lens_flare` and `fog`, both Halo: Combat Evolved's, each with
+    some of its fields under its names. The flare has the occlusion radius, the
+    bitmap, the two scales, one flag and its reflections, each with a position, a
+    radius and a brightness with what scales them, and a tint. Left out: the angles
+    and fade distances for a flare on a light in the level, rotation, animation, and
+    three of the four things a range can be scaled by. The fog has its maximum density,
+    opaque distance, opaque depth and color. Left out: its water flag, its screen
+    layers, wind, and the sounds it swaps in.
+  - *New fields on `sky`:* `animation_graph` and `animations`, which are Halo's, and
+    `lens_flare` on each light, which is Halo's too. **Only the first animation plays.**
+    Halo's must be an overlay. Ours is any clip, played whole.
+  - *A new scenario field,* `fog_planes`. **This is ours.** In Halo a fog plane is a
+    face of the level with a symbol on its material, and how a face is marked here is
+    still parked. So a plane is placed in the scenario, as a trigger volume is, and
+    always lies level. When faces can be marked, the importer can fill this list.
+  - *Fog under a plane is sixteen sheets.* Halo thickens it by how far the line of
+    sight runs through the fog. That needs a shader of our own, and so the shader
+    compiler. Sheets give Halo's answer looking down, less than it from the side, and
+    a faint line where one cuts a slope.
+  - *A flare's sizes are shares of the picture, and its occlusion radius is an angle.*
+    Halo uses world units for both, measured at the light, and a sky's light is at no
+    distance. How much of a flare shows is found with five lines from the camera,
+    where Halo counts hidden pixels. With `distance_from_center`, the first number of
+    a range is for the middle of the picture and the second for its edge: Halo does
+    not say which is which.
+  - *Ours.* A flare eases in and out over a few frames and fades over a quarter of the
+    picture as its light leaves it. A new fog plane is 20 m square and 1.5 m up.
+  - *Content.* The sky's model has clouds on a bone of their own and a clip that
+    turns them, the afternoon sun has a flare, and the yard has a low mist in one
+    corner. Every number is ours.
+  - *Determinism impact: none.* Nothing here is read by the game or kept in the state
+    block. The yard ends 1,000 ticks with the same checksum as before it had a mist.
+    The level tags were saved again for the new field.
+  - *Not checked by anyone.* Frames were rendered of the clouds at two times, the
+    flare, and the mist from outside and from inside. Nobody has watched the clouds
+    move or the flare fade behind something, and Builder's Fog planes folder is
+    covered only by tests of the editor underneath. Playtest section 86.
+
+- **Review of view culling.** Made on 2026-12-26, at the developer's word: "View
+  culling". Every choice below was made without them.
+  - *It is drawing only.* Nothing in the game reads what was drawn, so a level plays
+    the same with it on or off. Determinism impact: none.
+  - *Objects, the level's own triangles and decals are left out when out of view.*
+    Particles, fog planes, the sky and shadows are not judged. Something left out still
+    casts its shadow.
+  - *The level is cut into pieces by a grid of 16 m cells,* when its mesh is made. Halo
+    cuts a cluster into subclusters. The cell size is ours, and so is the half meter
+    added to the ball round each object.
+  - *What a thing is drawn with is kept while it is out of view.* The renderer throws
+    away meshes and images that were not used in a frame. Without this, turning round
+    would make them again every time.
+  - *It can be turned off in code,* by `LevelRenderer.CullsOutOfView`, and the renderer
+    counts what it left out. Neither is on the console.
+  - *Checked.* Ten views of the four levels were rendered with it on and with it off,
+    and each pair of pictures is the same byte for byte. Up to 45 of the yard's 57
+    objects were left out, and 16 of the room's 140 triangles.
+  - *Not measured.* The levels in the repository are too small for it to show in how
+    fast they draw. Nobody has watched for anything vanishing at the edge of the
+    picture while moving. Playtest section 87.
+
+- **Review of weather.** Made on 2026-12-26, at the developer's word: "Weather". Every
+  choice below was made without them.
+  - *I listed this as needing nothing first, and that was not quite right.* In Halo
+    each cluster picks its weather. What is built is one weather for a whole level,
+    which needs no clusters. Choosing by cluster waits for the portal system, and is
+    listed with the rest that does.
+  - *A new tag,* `weather_particle_system`, Halo: Combat Evolved's, with a block of
+    particle types under Halo's field names: the eight fades, `particle_count`,
+    `particle_radius`, the two color bounds, `sprite_bitmap`, `render_mode` with two of
+    Halo's modes, and `framebuffer_blend_function`.
+  - *Two fields of ours on a particle type.* `fall_speed` stands in for Halo's
+    `point_physics` tag, which gives a particle a weight and a drag. `opacity` stands
+    in for the alpha of Halo's two colors, since our colors have none.
+  - *Three new scenario fields:* `weather`, `wind_direction` and `wind_magnitude`. Halo
+    keeps these in the level's weather palette, an entry for each kind of weather.
+    Ours has the one. Halo's `wind` tag is left out, so the wind is steady.
+  - *Weather stops under whatever is over it.* Halo masks it with convex volumes that
+    the level's maker draws. Ours looks down once over each square meter for the level
+    or solid scenery, and keeps the answer. A vehicle or a lift does not shelter anyone.
+  - *Room for 2,048 particles, where Halo has 512.* It is one constant. Rain looked
+    thin at 512.
+  - *A streak is as long as it travels in a sixtieth of a second each way from its
+    middle.* Halo sizes a sprite by fields of its own. Ours.
+  - *Content.* Snow and rain tags, and snow with a light wind in the walker level.
+    Every number is ours.
+  - *Determinism impact: none.* It is drawing only. Where a particle is follows from
+    the level's clock and its own number, so nothing is stored.
+  - *Not checked by anyone.* Frames were rendered of snow in the walker level and of
+    rain in a copy of the yard. Nobody has watched either fall, and no level has a
+    roof to see it stop at. Playtest section 88.
+
+- **Review of groups that move in a level file.** Made on 2026-12-26, at the
+  developer's word: "Moving groups". Every choice below was made without them.
+  - *A group marked as moving becomes a `device_machine`,* with a model made from the
+    group and a place in the scenario. That follows the levels proposal, which says
+    doors and lifts are devices, and Halo, where a door is never part of a level's own
+    geometry. No new tag or field: Law 4 is not touched.
+  - *A new one is a door that slides up by its own height.* The file says nothing of
+    how a group moves, so something had to be chosen for it to work at once. Ours.
+  - *A door with no clip is drawn slid aside by its `travel`.* Halo's doors open by a
+    clip, and an imported group has none. This is drawing only: such a door blocks the
+    way or does not, as every door here does. `travel` was a platform's field alone.
+  - *Importing again keeps what was set by hand,* but for the machine's `model` and
+    `size`, which are measured from the file. A machine that is already in the level
+    under the group's name is left where it is. So moving the group in the file does
+    not move the machine: delete it in Builder and import again.
+  - *The model is made about the middle of the group's box,* and the machine is solid
+    as that box. A group that is not a box, such as a lift with rails, is solid as
+    more than it should be until someone gives it collision boxes.
+  - *The group's pivot is not read.* Ptah does not write one yet, by its own notes. A
+    door that swings would need it, and a way to turn that a door here does not have.
+  - *The room has its door now.* `scripts/make-room.cs` always made one, and the import
+    left it out. It is in the doorway, and opens for whoever comes to it, friend or
+    enemy.
+  - *Determinism impact: none to the engine, and the room plays differently.* The
+    room has one more object, so its fights do not play out as they did. Its tests
+    still pass. The other three levels are as they were.
+  - *Not checked by anyone.* Frames were rendered of the door shut and half open.
+    Nobody has walked through it. Playtest section 89.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

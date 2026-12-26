@@ -27,6 +27,15 @@ public sealed partial class ScenarioTag : Tag
     [TagField("The sun and the light of the sky. Tool's generate-lighting bakes the level's light from it. With none, a plain daylight is used.")]
     public TagReference<SkyTag> Sky { get; private set; }
 
+    [TagField("The weather over the whole level: rain, snow and the like. It is only drawn. With none, the air is clear.")]
+    public TagReference<WeatherParticleSystemTag> Weather { get; private set; }
+
+    [TagField("Which way the wind carries the weather: 0 is north, and more turns it to the left as seen from above.", Unit = "°", Min = -360, Max = 360)]
+    public float WindDirection { get; private set; }
+
+    [TagField("How fast the wind carries the weather sideways.", Unit = "m/s", Min = 0, Max = 100)]
+    public float WindMagnitude { get; private set; }
+
     [TagField("Who the player is. With none, there is only a camera.")]
     public TagReference<BipedTag> Player { get; private set; }
 
@@ -112,6 +121,9 @@ public sealed partial class ScenarioTag : Tag
     /// <summary>The most flight hints a level has, and the most points in one.</summary>
     public const int MaxFlightHints = 16;
     public const int MaxFlightHintPoints = 16;
+
+    [TagField("Level planes with fog under them, such as mist in a hollow. They are only drawn.", MaxCount = 32)]
+    public TagBlock<FogPlane> FogPlanes { get; private set; } = TagBlock<FogPlane>.Empty;
 
     [TagField("Boxes that scripts can test, to learn whether someone is inside.", MaxCount = 256)]
     public TagBlock<TriggerVolume> TriggerVolumes { get; private set; } = TagBlock<TriggerVolume>.Empty;
@@ -512,6 +524,52 @@ public sealed class TriggerVolume : TagStruct, IPlacement
     public bool KeepsActorsOut { get; private set; }
 
     int IPlacement.Palette => -1;
+}
+
+/// <summary>
+/// A level rectangle with fog under it, however far down. In Halo a fog plane is a
+/// face of the level itself, marked as one, and the editor gives it a fog. Faces
+/// cannot be marked here yet, so ours is placed like a trigger volume.
+/// </summary>
+public sealed class FogPlane : TagStruct, IPlacement
+{
+    [TagField("The fog under it.")]
+    public TagReference<FogTag> Fog { get; private set; }
+
+    [TagField("The middle of the plane, at the height of the fog's top.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 Position { get; private set; }
+
+    [TagField("How far it reaches from side to side.", Unit = "m", Min = 0.1f, Max = 10_000)]
+    public float Width { get; private set; } = 20;
+
+    [TagField("How far it reaches from front to back.", Unit = "m", Min = 0.1f, Max = 10_000)]
+    public float Length { get; private set; } = 20;
+
+    [TagField("Yaw turns it. It always lies level, so pitch and roll are not used.", Unit = "°", Min = -360, Max = 360)]
+    public Vector3 Rotation { get; private set; }
+
+    string IPlacement.Name => "";
+
+    int IPlacement.Palette => -1;
+
+    /// <summary>One corner of the plane, in the level: 0 to 3, going round.</summary>
+    public Vector3 FindCorner(int corner)
+    {
+        (float sin, float cos) = MathF.SinCos(Rotation.X * (MathF.PI / 180));
+        float x = (corner is 0 or 3 ? -Width : Width) / 2;
+        float z = (corner is 0 or 1 ? -Length : Length) / 2;
+        return Position + new Vector3(x * cos + z * sin, 0, z * cos - x * sin);
+    }
+
+    /// <summary>True for a place that is under the plane, however deep.</summary>
+    public bool IsOver(Vector3 place)
+    {
+        (float sin, float cos) = MathF.SinCos(Rotation.X * (MathF.PI / 180));
+        Vector3 from = place - Position;
+        float x = from.X * cos - from.Z * sin;
+        float z = from.X * sin + from.Z * cos;
+        return from.Y < 0 && MathF.Abs(x) <= Width / 2 && MathF.Abs(z) <= Length / 2;
+    }
 }
 
 /// <summary>A tag that the level's script names. Being listed here is what loads it with the level.</summary>

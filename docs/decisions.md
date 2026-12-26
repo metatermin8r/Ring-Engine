@@ -42,6 +42,20 @@ they wait for portals from Ptah (decided 2026-12-25).
 - Ambience fades back in after a revert, but not during a cutscene skip.
 - Music is started by scripts and designers, never by the fight, as in every Halo game.
 
+**Waiting for the portal system.** In Halo these go by cluster, and a level here has no
+clusters until Ptah can mark portals. None is to be built with a rule of our own in the
+meantime, since it would be thrown away when clusters come.
+
+- Sound environments and ambience (decided 2026-12-25).
+- Visibility by portals and clusters, so that what cannot be seen is not drawn. What is
+  outside the camera's view is already left out: see
+  [levels](levels.md#what-is-left-out-of-the-picture). What is hidden behind a wall is not.
+- **Weather chosen by cluster** (noted 2026-12-26). A level has the one weather its
+  scenario names. See [levels](levels.md#weather).
+- **More than one sky in a level** (noted 2026-12-26). Halo allows up to eight, and each
+  cluster picks one. Until then a level has the one sky its scenario names. See
+  [levels](levels.md#sky-and-fog).
+
 ## Vehicles, lifts and giants (Phase 10)
 
 **Started.** A vehicle that the player gets into and drives is built: see

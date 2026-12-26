@@ -1,17 +1,34 @@
 {
   "tag": "sky",
   "version": 1,
+  "model": "sky/afternoon.model",
+  "animation_graph": "sky/afternoon.animation_graph",
+  "animations": [
+    {
+      "animation_index": 0,
+      "period": 900
+    }
+  ],
   "lights": [
     {
       "color": [1, 0.95, 0.85],
       "power": 1.1,
       "yaw": -125,
       "pitch": 50,
-      "diameter": 3
+      "diameter": 3,
+      "lens_flare": "sky/sun.lens_flare"
     }
   ],
   "indoor_ambient_color": [1, 1, 1],
   "indoor_ambient_power": 0.03,
   "outdoor_ambient_color": [0.55, 0.7, 1],
-  "outdoor_ambient_power": 0.35
+  "outdoor_ambient_power": 0.35,
+  "outdoor_fog_color": [0.75, 0.83, 0.92],
+  "outdoor_fog_maximum_density": 1,
+  "outdoor_fog_start_distance": 15,
+  "outdoor_fog_opaque_distance": 260,
+  "indoor_fog_color": [0.62, 0.66, 0.7],
+  "indoor_fog_maximum_density": 0.5,
+  "indoor_fog_start_distance": 8,
+  "indoor_fog_opaque_distance": 90
 }

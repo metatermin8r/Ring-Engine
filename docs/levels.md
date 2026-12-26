@@ -34,8 +34,7 @@ fights there.
 4. **One mesh for each solid piece:** each brush, or each part left when one is cut.
    Pathfinding needs to know which triangles make one solid. See below.
 5. A group that moves, such as a door, marked with the extra property `"static": false`.
-   It is left out, with a warning that names it. Doors and lifts are
-   [machines](sandbox.md), placed in Builder.
+   It is no part of the level's walls: it becomes a [machine](#groups-that-move).
 
 A file from Blender works as long as it has the first three. A mesh that is not one
 closed solid, such as a whole room modelled in one piece, is handled too.
@@ -58,6 +57,33 @@ Triangles with no area are left out. Corners in the same place are joined.
 - **It is not an object.** It cannot be picked or moved, and a hit on it names no
   object. All that changes while a level runs is which of its glass has broken, and
   that is one bit a piece in the state block. See [Glass](#glass).
+
+## Groups that move
+
+A door or a lift drawn in the level's file is not part of the level here, any more than
+in Halo, where a door is a model of its own placed in the level. So the import cuts each
+group that moves out and makes it one. For a group called `Door` in
+`levels/room/room.glb` it writes:
+
+- `levels/room/door.model`: the group's brushes, made about their middle, with the
+  level's own images on them.
+- `levels/room/door.device_machine`: a [machine](sandbox.md#doors) with that model,
+  solid as a box the group's size.
+- A machine called `door` in the scenario, placed where the group was.
+
+**The file says nothing about how a group moves,** so a new one is a door that slides
+up by its own height when someone comes near. Change that in Lifeworker, in the
+machine's tag: its `travel` for which way it slides and how far, `machine_type` to make
+it a platform that carries people, and the rest. Tool says what it made.
+
+**Importing again** brings the group's shape in again: its model and its size. It
+keeps everything else that was set by hand, and leaves the machine in the level
+wherever it has been moved to. A group that has been renamed in the file is a new
+machine, and the old one stays until it is removed in Builder.
+
+A group's name becomes its tag's name and the name scripts use: small letters and
+digits, with anything else made an underscore. Whatever is under the group's node goes
+with it. The group's pivot is not used: Ptah does not write it yet.
 
 ## Glass
 
@@ -177,6 +203,163 @@ and Tool says what it came to. One face cannot be split between images, so a sin
 flat floor wider than 128 m is baked coarser too. The same level and sky always bake to
 the same images.
 
+## Sky and fog
+
+The level's `sky` tag also says what the sky looks like and how far you can see. Both
+are Halo's, under its field names. Neither is anything the game knows about: a level
+plays out the same in fog as in clear air.
+
+**The sky that is seen** is the sky's `model`. It is drawn round the camera before
+anything else, so everything is in front of it and nothing can be flown up to. It is
+drawn as bright as it was made, whatever the sun is doing, and fog never covers it.
+With no model the background is one flat color, as it always was.
+
+**Fog** hides what is far away, by fading it to one color.
+
+| Field | What it does |
+|---|---|
+| `outdoor_fog_color` | What far things fade to. Use the color of the sky's edge, so that far ground runs into the sky |
+| `outdoor_fog_start_distance` | Nearer than this there is no fog |
+| `outdoor_fog_opaque_distance` | How far away the fog is at its maximum density. 0 for no fog |
+| `outdoor_fog_maximum_density` | How much of something is hidden at that distance: 1 for all of it |
+| `indoor_fog_...` | The same four, for when the camera is under a roof |
+
+- **Indoors or out goes by what is over the camera.** Halo has one fog for clusters that
+  can see the sky and one for those that cannot. A level here has no clusters, so the
+  indoor fog is used while something solid is over the camera's head, and the outdoor
+  fog otherwise. Going from one to the other, the fog changes over 10 m of the
+  camera's movement, so it does not jump at a doorway.
+- **Past the opaque distance it goes on thickening** at the same rate until it hides
+  everything. Halo's stays at its maximum density. With a density of 1 there is no
+  difference. Stopping at less would take a shader of our own.
+- Fog is over the level, everything in it, shadows, decals and particles. A glow fades
+  to nothing in it. The player's own arms and weapon are never fogged.
+
+**A sky that moves.** As in Halo, the sky names an `animation_graph`, and its
+`animations` say which clip the model plays and how long one time through takes: the
+`period`. The clip is stretched to the period, however long it was made, and goes
+round again when it is up. It goes by the level's own clock, so a level that is
+stopped has a still sky. Only the first of the `animations` is played.
+
+**The flare round the sun.** Each of the sky's `lights` can name a `lens_flare`: the
+glare seen round the light when it is in view, and the row of shapes that throws
+across the picture as a camera's lens would. The tag is Halo's.
+
+| Field | What it does |
+|---|---|
+| `reflections` | The shapes. Each has a `position` along the line from the light through the middle of the picture: 0 on the light, 1 in the middle, 2 as far past it |
+| `radius`, `brightness` | Each a range, with a `..._scaled_by`. With `none` the first number is used. With `distance_from_center` it is the first with the light in the middle of the picture and the second with it at the edge |
+| `tint_color` | A shape's color. It is added to the picture, so black adds nothing |
+| `occlusion_radius` | How wide the patch round the light is that must be clear. The more of it the level hides, the fainter the flare |
+| `bitmap` | The image every shape is drawn with. With none each is a soft round glow |
+| `horizontal_scale`, `vertical_scale` | Stretch the first shape |
+| `flags` | `no_occlusion_test`: it shows whatever is in front of the light |
+
+A flare fades as its light leaves the picture, and comes and goes over a few frames, so
+that a post crossing the sun does not make it blink. Halo sizes a reflection in world
+units. A light in the sky is at no distance, so ours is a share of the picture's height,
+and the occlusion radius is an angle.
+
+**Fog under a plane.** Mist in a hollow, or the murk of a pool, is Halo's `fog` tag: a
+`color`, a `maximum_density`, an `opaque_depth` and an `opaque_distance`. The scenario's
+`fog_planes` say where: each is a level rectangle with a `fog`, a `position` at the
+middle of the fog's top, a `width`, a `length` and a yaw. The fog is under it, however
+far down. In Builder, open the *Fog planes* folder, pick a `fog` tag and click the
+ground: the plane goes 1.5 m above it, 20 m square.
+
+- **From outside, deeper is foggier.** Something `opaque_depth` under the plane is hidden
+  by the maximum density, and less is hidden above that, evenly.
+- **From inside, further is foggier.** With the camera under the plane, everything is
+  seen through that fog alone, at its maximum density `opaque_distance` away, and the
+  sky is veiled by it.
+- **It is drawn as sixteen thin sheets.** Halo thickens this fog by how far the line of
+  sight runs through it, which needs a shader of our own. Sheets come to the same from
+  above. From the side they are edge on and hide little, and where one cuts through a
+  slope it shows as a faint line.
+- In Halo a fog plane is a face of the level, marked as one. Faces cannot be marked
+  here yet, so ours is placed like a trigger volume.
+- Halo's fog can also be water, which stops some vehicles. Ours is only drawn.
+
+`tags/sky/afternoon.sky` has all of this: a blue sky that is pale at the horizon, a disc
+for the sun with a flare, clouds that go once round in fifteen minutes, and a haze that
+starts 15 m away and is solid at 260 m. The room and the yard use it. The yard also has
+a low mist, `sky/ground_mist.fog`, in its south-east corner. The model is made by recipe:
+
+    dotnet run scripts/make-sky.cs
+    dotnet run --project src/Tool -- import-model data/sky/afternoon.glb
+    dotnet run --project src/Tool -- import-animations data/sky/afternoon.glb
+
+The sun's disc is put where the script says, which is where the sky tag's first light
+is. Change one and change the other.
+
+| Not here | Why |
+|---|---|
+| More than one sky in a level | It waits for the portal system. Halo picks a sky by cluster, and a level here has no clusters until it has portals: see [decisions](decisions.md) |
+| A flare on anything but a light in the sky | Halo puts them on lights and on markers in a level. There are no such lights yet |
+| The beams Halo adds round a sun, and a flare that follows a marker on the sky's model | Nothing asks for them yet |
+
+## Weather
+
+A level's scenario can name its `weather`: a `weather_particle_system`, which is Halo's
+tag. It is rain, snow or anything else that falls or drifts. It is only drawn, round
+the camera, and the game knows nothing of it.
+
+| Field of a particle type | What it does |
+|---|---|
+| `particle_count` | How many there are in each cubic meter of air |
+| `fall_speed` | How fast each falls, picked from a range. Negative rises |
+| `particle_radius` | How big each is |
+| `color_lower_bound`, `color_upper_bound`, `opacity` | Each is a color and a solidness picked from these |
+| `fade_in_...distance`, `fade_out_...distance` | None are seen too near the camera or too far from it. The last of the four is how far out they are kept at all |
+| `fade_in_...height`, `fade_out_...height` | None are seen below one height in the level or above another |
+| `render_mode` | `screen_facing` for a flake. `parallel_to_direction` for a streak, drawn out along its path |
+| `sprite_bitmap` | Its image. With none it is a soft round dot |
+| `framebuffer_blend_function` | `alpha_blend` for rain and snow, `add` for sparks |
+
+The scenario's `wind_direction` and `wind_magnitude` carry all of it sideways. In Halo
+those are set with the weather in the level's weather palette.
+
+- **It stops at whatever is under the open sky.** Weather is not drawn below a roof, or
+  below the ground. How high that is over each square meter is found once and kept.
+  Only the level and solid scenery count. Halo masks weather with volumes drawn by hand.
+- **The same particles follow the camera.** Only a cube of air round the camera has any,
+  as in Halo. One that leaves by a side comes back in by the other.
+- A system's kinds share room for 2,048 particles. Halo's share 512.
+- In [fog](#sky-and-fog) weather fades as everything else does.
+
+**One weather to a level.** In Halo each cluster picks its weather, so it can rain in a
+courtyard and not in the next. Choosing by cluster
+[waits for the portal system](decisions.md), as more than one sky does.
+
+The repository has `sky/snow.weather_particle_system` and
+`sky/rain.weather_particle_system`. The walker level has the snow, with a light wind.
+
+| Not here | Why |
+|---|---|
+| Halo's `point_physics` tag for how a particle falls | Ours has a `fall_speed`, which says the same in one number |
+| Halo's `wind` tag, which makes the wind gust and veer | The wind here is steady |
+| Particles that steer themselves, such as insects | Halo's acceleration fields. Nothing asks for them yet |
+| The sound of rain | Halo's weather has no sound. It comes from a cluster's background sound |
+
+## What is left out of the picture
+
+Whatever is wholly outside what the camera sees is not drawn. The picture is the same
+as if everything were: this only saves the work.
+
+- **Objects** are judged by a ball round each, a little bigger than it measures, so that
+  an arm a clip has thrown out is never cut off at the edge of the picture.
+- **The level** is sorted into pieces when it is first drawn, by which 16 m cell of a
+  grid each triangle's middle is in. A piece is left out when its box is out of view.
+  Halo divides a cluster into subclusters, each a box and a list of surfaces, for the
+  same reason.
+- **Decals** are judged one by one, by a ball round each.
+- Something left out still casts its shadow into the picture.
+- Particles, weather, fog planes and the sky are always drawn.
+
+This is not Halo's visibility, which goes by portals: what is behind a wall but in
+front of the camera is still drawn here. That
+[waits for the portal system](decisions.md).
+
 ## When the file changes
 
 Export it again and run `import-level` again. If Builder is open on the level, it sees
@@ -187,8 +370,8 @@ Run `generate-lighting` with `final` when the level is as you want it.
 
 ## The test room
 
-`levels/room/room.scenario` is a room 16 m square with a doorway, a porch, a pillar, a
-low wall, a platform and a ramp, with two squads to fight in it. Its geometry is made by
+`levels/room/room.scenario` is a room 16 m square with a doorway and a door in it, a
+porch, a pillar, a low wall, a platform and a ramp, with two squads to fight in it. Its geometry is made by
 a script, as the trooper is, and stands in for a level from a real editor:
 
 ```
@@ -296,10 +479,9 @@ Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
 - **Marking a face** as drawn but not solid, invisible or stopping only the player.
   Apart from glass, every face is drawn and stops everything. See
   `docs/open-questions.md`.
-- **Groups that move.** They are left out of the import.
-- **Portals, fog and weather.**
-- **Shadows on characters,** a thing's shadow on itself, and a flag on an object to stop
-  it casting one, as Halo has.
+- **Portals.**
+- **Shadows on characters,** a thing's shadow on itself, and a flag to stop anything
+  but scenery casting one, as Halo has.
 - **Surfaces that slow or slide anyone on foot.** What a surface is made of changes how
   a [vehicle](vehicles.md#how-it-moves) drives on it, and a script makes ground that
   [hurts](ringscript.md#objects-lists-volumes-and-flags). Halo has no rule for walking

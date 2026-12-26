@@ -38,8 +38,9 @@ public sealed partial class Importer
             throw new ImportException("The file has a skeleton in it. A level is only what never moves: import characters as models.");
         }
 
-        // A group that moves, such as a door or a lift, says so. It becomes a device one day, and is left out until then.
+        // A group that moves, such as a door or a lift, says so. It is no part of the level's walls: it is made a machine further down.
         var leftOut = new HashSet<int>();
+        var moving = new List<Node>();
         foreach (Node node in Node.Flatten(scene))
         {
             bool isUnderOne = node.VisualParent is Node parent && leftOut.Contains(parent.LogicalIndex);
@@ -48,7 +49,7 @@ public sealed partial class Importer
                 leftOut.Add(node.LogicalIndex);
                 if (!isUnderOne)
                 {
-                    Warn($"'{node.Name}' is marked as moving, so it and everything under it was left out. Doors and lifts come later, as devices.");
+                    moving.Add(node);
                 }
             }
         }
@@ -159,6 +160,12 @@ public sealed partial class Importer
             return;
         }
 
+        // Each group that moves becomes a machine of its own, placed where the group was.
+        foreach (Node group in moving)
+        {
+            WriteMovingGroup(file, tagName, sourceName, scenario, scene, group);
+        }
+
         // As in Halo, importing a level works out where its characters can walk as well, so the
         // two never disagree. A level with nowhere to stand yet is still a level.
         try
@@ -200,6 +207,123 @@ public sealed partial class Importer
 
             return index;
         }
+    }
+
+    /// <summary>
+    /// Makes a machine of a group that moves, such as a door or a lift. In Halo a door is never part of a level's
+    /// own file: it is a model of its own, placed in the level. So the group is cut out and made one. It gets a
+    /// model made about its middle, a <c>device_machine</c> tag that is solid as a box its size, and a place in
+    /// the scenario under the group's name. The file says nothing about how a group moves, so a new one is a
+    /// door that slides up by its own height. Importing again brings in its shape again, and keeps whatever
+    /// else was set by hand: how it moves, and where it was put.
+    /// </summary>
+    private void WriteMovingGroup(string file, string tagName, string sourceName, TagDocument scenario, Scene scene, Node group)
+    {
+        var inside = new HashSet<int>();
+        var low = new Vector3(float.MaxValue);
+        var high = new Vector3(float.MinValue);
+        foreach (Node node in Node.Flatten(scene))
+        {
+            if (node != group && (node.VisualParent is not Node parent || !inside.Contains(parent.LogicalIndex)))
+            {
+                continue;
+            }
+
+            inside.Add(node.LogicalIndex);
+            foreach (MeshPrimitive primitive in node.Mesh?.Primitives ?? [])
+            {
+                if (primitive.GetVertexAccessor("POSITION")?.AsVector3Array() is not IList<Vector3> corners)
+                {
+                    continue;
+                }
+
+                foreach (Vector3 corner in corners)
+                {
+                    Vector3 place = Vector3.Transform(corner, node.WorldMatrix);
+                    (low, high) = (Vector3.Min(low, place), Vector3.Max(high, place));
+                }
+            }
+        }
+
+        string name = MakeName(group.Name ?? "");
+        if (low.X > high.X || name.Length == 0)
+        {
+            Warn($"'{group.Name}' is marked as moving but has {(name.Length == 0 ? "no name to call it by" : "nothing in it")}, so it was left out.");
+            return;
+        }
+
+        // Its model is everything in the file but what is outside the group, measured from the group's middle.
+        string path = tagName[..(tagName.LastIndexOf('/') + 1)] + name;
+        Vector3 middle = (low + high) / 2;
+        Vector3 size = Round(Vector3.Max(high - low, new Vector3(0.01f)));
+        var others = new HashSet<int>(Node.Flatten(scene).Select(node => node.LogicalIndex).Where(index => !inside.Contains(index)));
+        WriteModel(file, path, sourceName, turn: false, others, middle);
+
+        bool isNew = _workspace.Open(path + ".device_machine", out _) is null;
+        TagDocument machine = OpenOrCreate(path + ".device_machine");
+        TagStructDefinition definition = machine.Slot.Definition.Struct;
+        TagStruct tag = Set(definition, machine.Slot.Tag,
+            ("model", definition.Fields.First(field => field.Name == "model").MakeReference(OpenOrCreate(path + ".model").Slot)),
+            ("size", size));
+        if (isNew)
+        {
+            tag = Set(definition, tag, ("shape", ObjectShape.Box), ("machine_type", MachineType.Door), ("travel", new Vector3(0, size.Y, 0)));
+        }
+
+        Save(machine, (Tag)tag);
+
+        // Placed once, under the group's name. One that is there already stays where it was put.
+        var level = (ScenarioTag)scenario.Slot.Tag;
+        TagStructDefinition levelDefinition = scenario.Slot.Definition.Struct;
+        if (level.Machines.Any(placed => placed.Name == name))
+        {
+            Warn($"'{group.Name}' moves, so it is the machine {path}.device_machine. Its shape was brought in again, and '{name}' was left where it is in the level.");
+            return;
+        }
+
+        TagField paletteField = levelDefinition.Fields.First(field => field.Name == "machine_palette");
+        var palette = (ITagBlock)paletteField.Get(level);
+        TagField reference = paletteField.Element!.Fields.Single();
+        int entry = 0;
+        while (entry < palette.Count && ((ITagReference)reference.Get(palette[entry])).Slot != machine.Slot)
+        {
+            entry++;
+        }
+
+        TagField machines = levelDefinition.Fields.First(field => field.Name == "machines");
+        var placements = (ITagBlock)machines.Get(level);
+        if ((entry == palette.Count && palette.Count >= paletteField.MaxCount) || placements.Count >= machines.MaxCount)
+        {
+            Warn($"'{group.Name}' moves, so it is the machine {path}.device_machine, but the level has no room to place another.");
+            return;
+        }
+
+        Tag changed = level;
+        if (entry == palette.Count)
+        {
+            TagStruct added = paletteField.Element.With(paletteField.Element.Create(), reference, reference.MakeReference(machine.Slot));
+            changed = (Tag)levelDefinition.With(changed, paletteField, TagEdits.Insert(paletteField, palette, entry, added));
+        }
+
+        TagStruct placement = Set(machines.Element!, machines.Element!.Create(),
+            ("name", name), ("palette", entry), ("position", Round(middle)));
+        Save(scenario, (Tag)levelDefinition.With(changed, machines, TagEdits.Insert(machines, placements, placements.Count, placement)));
+        Warn($"'{group.Name}' moves, so it was made the machine {path}.device_machine and placed in the level as '{name}'. "
+            + (isNew ? "It is a door that slides up to open. Change how it moves in Lifeworker." : "How it moves was left as it is."));
+
+        static Vector3 Round(Vector3 value) => Vector3.Zero + new Vector3(MathF.Round(value.X, 3), MathF.Round(value.Y, 3), MathF.Round(value.Z, 3));
+    }
+
+    /// <summary>A group's name as a tag and a script can use it: small letters and digits, with anything else made an underscore.</summary>
+    private static string MakeName(string from)
+    {
+        var name = new System.Text.StringBuilder();
+        foreach (char letter in from.Trim().ToLowerInvariant())
+        {
+            name.Append(letter is (>= 'a' and <= 'z') or (>= '0' and <= '9') ? letter : '_');
+        }
+
+        return name.ToString().Trim('_');
     }
 
     /// <summary>True for a node whose extra properties say <c>"static": false</c>, which is how a level editor marks a group that moves.</summary>
