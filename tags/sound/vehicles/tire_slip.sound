@@ -1,0 +1,31 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/vehicles/tire_slip_1.wav",
+  "sound_class": "vehicle_collision",
+  "minimum_distance": 4,
+  "maximum_distance": 35,
+  "random_pitch_bounds": [0.97, 1.03],
+  "gain": 0.5,
+  "zero_gain_modifier": 1,
+  "zero_pitch_modifier": 1,
+  "one_gain_modifier": 1,
+  "one_pitch_modifier": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "tire_slip_1",
+      "gain": 1,
+      "start": 0,
+      "length": 13230
+    },
+    {
+      "name": "tire_slip_2",
+      "gain": 1,
+      "start": 13230,
+      "length": 13230
+    }
+  ],
+  "samples": { "bytes": 26460, "hash": "f55bb2145ec3f4a7" }
+}

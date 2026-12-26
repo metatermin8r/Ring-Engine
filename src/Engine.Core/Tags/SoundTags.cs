@@ -14,6 +14,9 @@ public enum SoundClass
     UnitFootsteps,
     DeviceDoor,
     Music,
+    /// <summary>A vehicle hitting something, coming down on its springs, or slipping. The names of this and the next are Halo's.</summary>
+    VehicleCollision,
+    VehicleEngine,
 }
 
 /// <summary>
@@ -85,6 +88,18 @@ public sealed class SoundTag : Tag
 
     [TagField("How loud it is. 1 is as recorded.", Min = 0, Max = 1)]
     public float Gain { get; private set; } = 1;
+
+    [TagField("For a sound that is played to a scale from 0 to 1, such as an engine's by its speed: how loud it is at 0, as a share of its gain. The names of these four are Halo's.", Min = 0, Max = 1)]
+    public float ZeroGainModifier { get; private set; } = 1;
+
+    [TagField("How much higher or lower it sounds at 0. 1 is as recorded.", Min = 0.5f, Max = 2)]
+    public float ZeroPitchModifier { get; private set; } = 1;
+
+    [TagField("How loud it is at 1.", Min = 0, Max = 1)]
+    public float OneGainModifier { get; private set; } = 1;
+
+    [TagField("How much higher or lower it sounds at 1.", Min = 0.5f, Max = 2)]
+    public float OnePitchModifier { get; private set; } = 1;
 
     [TagField("How many samples there are in a second.", Unit = "Hz", Min = LowestRate, Max = HighestRate, IsImported = true)]
     public int SampleRate { get; private set; } = 22_050;

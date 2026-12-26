@@ -1,0 +1,10 @@
+{
+  "tag": "sound_looping",
+  "version": 1,
+  "start": null,
+  "loop": "sound/vehicles/buggy/engine.sound",
+  "end": null,
+  "alternate_loop": null,
+  "alternate_end": null,
+  "gain": 1
+}

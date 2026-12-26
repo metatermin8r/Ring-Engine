@@ -32,6 +32,10 @@
   "material": "heavy_armor",
   "rider_damage_fraction": 0,
   "destroyed_effect": null,
+  "suspension_effect": null,
+  "crash_effect": null,
+  "material_effects": null,
+  "engine_sound": null,
   "destroyed_damage": null,
   "mass_points": [
     {

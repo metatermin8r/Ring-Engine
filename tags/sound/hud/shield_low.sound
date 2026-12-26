@@ -7,6 +7,10 @@
   "maximum_distance": 45,
   "random_pitch_bounds": [0.97, 1.03],
   "gain": 0.4,
+  "zero_gain_modifier": 1,
+  "zero_pitch_modifier": 1,
+  "one_gain_modifier": 1,
+  "one_pitch_modifier": 1,
   "sample_rate": 22050,
   "channels": 1,
   "permutations": [

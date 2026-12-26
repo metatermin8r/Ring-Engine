@@ -405,7 +405,7 @@ Anything that does not say is stone.
 
 What a vehicle drives over changes how it [grips and sits](vehicles.md#how-it-moves).
 
-Three things are chosen by the material that was met:
+Four things are chosen by the material that was met:
 
 - **Footsteps.** A biped's `footsteps` names a `material_effects` tag, as in Halo. It
   has an entry for each way of meeting a surface: `walk`, `run`, `jump` and
@@ -418,6 +418,8 @@ Three things are chosen by the material that was met:
   leaves no mark.
 - **A melee.** The `globals` tag has `materials`: for each one listed, the
   `melee_hit_effect` that appears in place of the usual one.
+- **What a slipping wheel throws up.** A vehicle's `material_effects` names a table
+  with a `tire_slip` entry. See [vehicles](vehicles.md#what-is-heard-and-thrown-up).
 
 An effect brings its own sound, so these name effects where Halo names an effect and
 a sound.

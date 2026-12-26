@@ -1,0 +1,19 @@
+{
+  "tag": "effect",
+  "version": 1,
+  "flags": [],
+  "bursts": [
+    {
+      "count": 5,
+      "color": [0.9, 0.96, 1],
+      "end_color": [0.75, 0.86, 0.95],
+      "size": 0.04,
+      "end_size": 0.16,
+      "speed": 3,
+      "spread": 50,
+      "gravity": 0.4,
+      "lifetime": 0.35
+    }
+  ],
+  "sound": "sound/vehicles/tire_slip.sound"
+}

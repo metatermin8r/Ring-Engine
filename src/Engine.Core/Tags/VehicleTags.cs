@@ -284,6 +284,18 @@ public sealed class VehicleTag : Tag, IAppearance
     [TagField("Appears where it is destroyed.")]
     public TagReference<EffectTag> DestroyedEffect { get; private set; }
 
+    [TagField("Appears under it when it comes down from the air hard. Halo has a suspension sound here: an effect brings its own.")]
+    public TagReference<EffectTag> SuspensionEffect { get; private set; }
+
+    [TagField("Appears when it runs into something hard enough to be hurt, in place of its collision damage tag's effect. Halo has a crash sound here.")]
+    public TagReference<EffectTag> CrashEffect { get; private set; }
+
+    [TagField("What its wheels throw up from the ground when they slip, by what the ground is made of, as in Halo.")]
+    public TagReference<MaterialEffectsTag> MaterialEffects { get; private set; }
+
+    [TagField("The sound of its engine, which goes round while it has a driver. Halo attaches a looping sound to the vehicle and scales it by its speed: the loop's sound says how that changes its volume and pitch.")]
+    public TagReference<SoundLoopingTag> EngineSound { get; private set; }
+
     [TagField("Done to whoever and whatever is near when it is destroyed, as an explosion. Its riders are out by then, and near.")]
     public TagReference<DamageEffectTag> DestroyedDamage { get; private set; }
 

@@ -142,7 +142,23 @@ $recipes = @(
         @{ Gain = 0.9; Decay = 0.006; HighPass = 2000 },
         @{ Gain = 0.7; Decay = 0.050; Tone = 2300; ToneEnd = 2100 },
         @{ Gain = 0.4; Decay = 0.040; Tone = 3650 },
-        @{ Gain = 0.3; Decay = 0.015; LowPass = 5000; HighPass = 900 }) }
+        @{ Gain = 0.3; Decay = 0.015; LowPass = 5000; HighPass = 900 }) },
+
+    # New recipes go at the end, so that the ones before them keep the random numbers they had.
+    # The buggy: an engine that goes round, a wheel slipping, and coming down on its springs. The engine's
+    # tones each fit a whole number of times into its two seconds, so it goes round without a click.
+    @{ File = 'vehicles/buggy/engine'; Seconds = 2.0; Versions = 1; Layers = @(
+        @{ Gain = 0.5; Decay = 60; Tone = 55 },
+        @{ Gain = 0.3; Decay = 60; Tone = 82.5 },
+        @{ Gain = 0.3; Decay = 60; Tone = 110 },
+        @{ Gain = 0.1; Decay = 60; Tone = 165 }) },
+    @{ File = 'vehicles/tire_slip'; Seconds = 0.30; Versions = 2; Layers = @(
+        @{ Gain = 0.8; Decay = 0.100; LowPass = 3500; HighPass = 900 },
+        @{ Gain = 0.2; Decay = 0.060; Tone = 1300; ToneEnd = 900 }) },
+    @{ File = 'vehicles/suspension'; Seconds = 0.35; Versions = 2; Layers = @(
+        @{ Gain = 1.0; Decay = 0.050; Tone = 90; ToneEnd = 45 },
+        @{ Gain = 0.4; Decay = 0.030; LowPass = 1200 },
+        @{ Gain = 0.3; Decay = 0.015; Start = 0.07; Tone = 420 }) }
 )
 
 # Adds up the layers of a recipe. Pitch makes every tone and filter that much higher.

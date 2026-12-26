@@ -1836,6 +1836,40 @@ constitution if it needs it, then delete the entry here.
     was baked again for the slabs. Every number is a first guess.
   - *Nothing was added to the state block.*
 
+- **Review of what a vehicle makes besides its way.** Made on 2026-12-25, at the
+  developer's word. The fields and every rule were chosen without them.
+  - *Halo's vehicle names a suspension sound, a crash sound, material effects and an
+    effect for thrusters.* Ours gained `suspension_effect`, `crash_effect`,
+    `material_effects` and `engine_sound`. The first two are effects where Halo has
+    sounds, as everywhere else here. The thruster effect is not built.
+  - *One new way of meeting a surface: `tire_slip`.* Halo's material effects have
+    thirteen ways in a fixed order, and its page names only walking, impacts and
+    vehicle tire slip. The rest of Halo's for vehicles are not known to us by name.
+  - *When a wheel slips is ours:* sliding sideways at 2.5 m/s or more, locked by the
+    brakes at that speed, or spun by the engine with the ground's grip as the limit.
+    Each wheel throws something up every eight ticks, two ticks after the wheel
+    before it. No state is kept for it: the tick says whose turn it is.
+  - *A landing is "off the ground a tick ago, and coming down at 2.5 m/s or more".*
+    Ours. It uses the count of grounded mass points the vehicle already kept. A bump
+    taken with a wheel still down makes nothing.
+  - *The engine is Halo's in outline and ours in detail.* Halo attaches a looping
+    sound to the vehicle and scales it by a function of one of the vehicle's own
+    numbers. Ours has no functions and no attachments: one field, always scaled by
+    speed as a share of top speed, which is Halo's "speed absolute". So an engine
+    does not rev when its wheels spin on ice.
+  - *The sound tag gained Halo's four scale modifiers,* zero and one for gain and for
+    pitch. Only a vehicle's engine uses them. A script's `sound_looping_set_scale`
+    still scales the volume by itself, as it did.
+  - *The engine is not in the state block.* It is worked out from the vehicle each
+    tick by whatever is listening, as shadows are by whatever is drawing.
+  - *Two sound classes were added, with Halo's names:* vehicle collision and vehicle
+    engine.
+  - *New sound recipes go at the end of `make-sounds.ps1`,* or every sound after them
+    comes out different. The script now says so.
+  - *Content, all stand-ins:* an engine loop, a slip and a thump made by recipe, four
+    effects, a material effects table for the buggy. The dropship has none.
+  - *Nothing was added to the state block.*
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

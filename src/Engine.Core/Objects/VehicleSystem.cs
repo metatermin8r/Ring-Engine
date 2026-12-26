@@ -60,6 +60,9 @@ public sealed class VehicleSystem
     /// <summary>The rest of a vehicle's state.</summary>
     public VehicleData Get(DatumHandle vehicle) => Pool.Get(_world.Objects.Get(vehicle).Details);
 
+    /// <summary>The vehicle in one of the level's places for vehicles, or none if that place is free. For what is heard and seen, which keeps one of something for each.</summary>
+    public DatumHandle FindInSlot(int slot) => Pool.HandleAt(slot) is { IsNone: false } details ? Pool.Get(details).Object : DatumHandle.None;
+
     private bool IsVehicle(DatumHandle handle) => _world.Objects.Exists(handle) && _world.Objects.Get(handle).Type == ObjectType.Vehicle;
 
     /// <summary>The live vehicle made from one of the level's placements, or none.</summary>
@@ -603,6 +606,10 @@ public sealed class VehicleSystem
             shares += tag.MassPoints[i].RelativeMass;
         }
 
+        // It lands when it was off the ground a tick ago, and the first point to touch is the one that thumps.
+        bool wasInTheAir = vehicle.Grounded == 0;
+        TagSlot? thump = tag.SuspensionEffect.Slot;
+        MaterialEffectsTag? thrown = tag.MaterialEffects.Tag;
         vehicle.Grounded = 0;
         for (int i = 0; i < tag.MassPoints.Count; i++)
         {
@@ -626,6 +633,12 @@ public sealed class VehicleSystem
             float mass = tag.Mass * point.RelativeMass / shares;
             Vector3 speed = vehicle.Velocity + Vector3.Cross(vehicle.Spin, arm);
             float sinking = Vector3.Dot(speed, normal);
+            if (wasInTheAir && thump is not null && -sinking >= LandingSpeed)
+            {
+                _world.Effects.Create(thump, ground.Point, normal);
+                thump = null;
+            }
+
             float stiffness = mass * gravity / (depth / 2);
             float push = stiffness * (reach - ground.Distance) - 2 * MathF.Sqrt(stiffness * mass) * damp * sinking;
             push = Math.Clamp(push, 0, MostSpringForce * mass * gravity);
@@ -656,6 +669,20 @@ public sealed class VehicleSystem
                     : isDriven ? Math.Min(mass * tag.SpeedAcceleration * FindTraction(tag, normal.Y, surface), grip)
                     : Math.Min(mass * tag.SpeedDeceleration * (brakes ? BrakeStrength : 1), grip);
                 pointForce += roll * Math.Clamp(mass * (wanted - rolling) / Tick * GripShare, -limit, limit);
+
+                // A wheel that slips throws up whatever the ground is made of, as in Halo: one that slides sideways,
+                // one the brakes have locked, and one the engine spins faster than the ground will take. A few times
+                // a second for each wheel, and the wheels take turns.
+                if (thrown is not null && isWheel && (_world.Tick + i * TicksBetweenWheels) % TicksBetweenSlips == 0)
+                {
+                    bool spins = isDriven && limit >= grip && MathF.Abs(wanted - rolling) >= SlipSpeed;
+                    bool isLocked = brakes && MathF.Abs(rolling) >= SlipSpeed;
+                    if ((MathF.Abs(sliding) >= SlipSpeed || spins || isLocked)
+                        && thrown.Find(MaterialEffectType.TireSlip, MaterialFinder.Find(_world, ground)) is TagSlot spray)
+                    {
+                        _world.Effects.Create(spray, ground.Point, normal);
+                    }
+                }
             }
 
             force += pointForce;
@@ -664,6 +691,14 @@ public sealed class VehicleSystem
     }
 
     /// <summary>How much of its engine's push a wheel gets on ground this steep: all of it on the flat, and none where it is too steep to climb.</summary>
+    /// <summary>How fast a vehicle has to be coming down for its landing to thump, and how fast a wheel has to slip to throw anything up.</summary>
+    private const float LandingSpeed = 2.5f;
+    private const float SlipSpeed = 2.5f;
+
+    /// <summary>A slipping wheel throws something up every so many ticks, and each wheel does it this many ticks after the one before.</summary>
+    private const int TicksBetweenSlips = 8;
+    private const int TicksBetweenWheels = 2;
+
     /// <param name="surface">What is different about the ground there, if anything.</param>
     internal static float FindTraction(VehicleTag tag, float upward, GlobalsMaterial? surface)
     {
@@ -793,7 +828,7 @@ public sealed class VehicleSystem
         DatumHandle driver = FindDriver(handle);
         DatumHandle otherDriver = crash.Into.IsNone ? DatumHandle.None : FindDriver(crash.Into);
         float most = Damage.Pick(_world, damage, 1);
-        _world.Effects.Create(rules.Effect.Slot, at, Vector3.UnitY);
+        _world.Effects.Create(tag.CrashEffect.Slot ?? rules.Effect.Slot, at, Vector3.UnitY);
         if (theirs > 0)
         {
             Hurt(crash.Into, new DamageHit

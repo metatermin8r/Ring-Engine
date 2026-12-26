@@ -157,6 +157,12 @@ that fills a place. The shape is Halo's:
 | `alternate_loop`, `alternate_end` | A second loop and end, for a script to change to |
 | `gain` | How loud it is, before a script's own scale |
 
+A vehicle's `engine_sound` is one of these, played to a scale from 0 to 1 that is its
+speed as a share of its top speed. The `sound` tag of its loop says what the scale
+does, by Halo's four fields: `zero_gain_modifier` and `zero_pitch_modifier` at 0, and
+`one_gain_modifier` and `one_pitch_modifier` at 1. See
+[vehicles](vehicles.md#what-is-heard-and-thrown-up).
+
 | Function | What it does |
 |---|---|
 | `(sound_looping_start "sound/music/yard" none 0.5)` | Starts one from an object, or everywhere for `none`, this loud |

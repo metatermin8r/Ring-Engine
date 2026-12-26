@@ -1,0 +1,19 @@
+{
+  "tag": "effect",
+  "version": 1,
+  "flags": [],
+  "bursts": [
+    {
+      "count": 8,
+      "color": [0.62, 0.6, 0.55],
+      "end_color": [0.45, 0.44, 0.42],
+      "size": 0.08,
+      "end_size": 0.35,
+      "speed": 2.5,
+      "spread": 50,
+      "gravity": 0.4,
+      "lifetime": 0.5
+    }
+  ],
+  "sound": "sound/vehicles/suspension.sound"
+}

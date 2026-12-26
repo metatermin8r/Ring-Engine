@@ -32,6 +32,10 @@
   "material": "heavy_armor",
   "rider_damage_fraction": 0.2,
   "destroyed_effect": "effects/explosion.effect",
+  "suspension_effect": "effects/vehicle_land.effect",
+  "crash_effect": null,
+  "material_effects": "objects/vehicles/buggy/buggy.material_effects",
+  "engine_sound": "sound/vehicles/buggy/engine.sound_looping",
   "destroyed_damage": "globals/vehicle_blast.damage_effect",
   "mass_points": [
     {

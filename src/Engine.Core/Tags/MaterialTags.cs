@@ -4,7 +4,7 @@ namespace Engine.Core.Tags;
 /// The ways something can meet a surface that a <see cref="MaterialEffectsTag"/> has
 /// effects for. Halo: Combat Evolved has thirteen. These are the ones there is
 /// something here to make: the rest of Halo's are sliding, shuffling, an unhappy
-/// biped, an object's impact, and a vehicle's tires, chassis and engine.
+/// biped, an object's impact, and more for a vehicle.
 /// </summary>
 public enum MaterialEffectType
 {
@@ -16,6 +16,8 @@ public enum MaterialEffectType
     Jump,
     /// <summary>Coming down from a jump or a fall.</summary>
     JumpLand,
+    /// <summary>A vehicle's wheel slipping: sliding sideways, spinning, or locked by the brakes.</summary>
+    TireSlip,
 }
 
 /// <summary>What one way of meeting a surface makes on one material.</summary>

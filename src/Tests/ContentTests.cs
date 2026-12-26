@@ -160,6 +160,26 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public void TheBuggy_HasAnEngineToHear_AndThrowsUpWhatItsWheelsSlipOn()
+    {
+        var buggy = (VehicleTag)Library.Load("objects/vehicles/buggy/buggy.vehicle")!.Tag;
+        Assert.NotNull(buggy.SuspensionEffect.Tag);
+
+        // Its engine goes round, and is louder and higher flat out than standing still.
+        SoundTag engine = buggy.EngineSound.Tag!.Loop.Tag!;
+        Assert.Equal(SoundClass.VehicleEngine, engine.SoundClass);
+        Assert.True(engine.OneGainModifier > engine.ZeroGainModifier);
+        Assert.True(engine.OnePitchModifier > engine.ZeroPitchModifier);
+
+        // Dust as a rule, and something of their own for ice and for sand, which the yard has slabs of.
+        MaterialEffectsTag thrown = buggy.MaterialEffects.Tag!;
+        TagSlot dust = thrown.Find(MaterialEffectType.TireSlip, MaterialType.Stone)!;
+        Assert.NotSame(dust, thrown.Find(MaterialEffectType.TireSlip, MaterialType.Ice));
+        Assert.NotSame(dust, thrown.Find(MaterialEffectType.TireSlip, MaterialType.Sand));
+        Assert.Null(thrown.Find(MaterialEffectType.Walk, MaterialType.Stone));
+    }
+
+    [Fact]
     public void TheTrooper_HasAClipForEachWayItThrowsItselfAbout()
     {
         var graph = (AnimationGraphTag)Library.Load("objects/characters/trooper/trooper.animation_graph")!.Tag;

@@ -91,6 +91,7 @@ public sealed class WorldClock(World world)
             Listener.HearEffects(World);
             Listener.HearScriptSounds(World);
             Listener.HearLoopingSounds(World);
+            Listener.HearVehicles(World);
             Listener.HearWarnings(World);
             Listener.HearConversations(World);
             Speech.Collect(World, Listener);
@@ -115,6 +116,7 @@ public sealed class WorldClock(World world)
         Listener.HearEffects(World);
         Listener.HearScriptSounds(World);
         Listener.HearLoopingSounds(World);
+        Listener.HearVehicles(World);
         Listener.HearWarnings(World);
         Listener.HearConversations(World);
         Speech.Collect(World, Listener);

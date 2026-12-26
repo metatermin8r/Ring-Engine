@@ -1,0 +1,28 @@
+{
+  "tag": "material_effects",
+  "version": 1,
+  "effects": [
+    {
+      "type": "tire_slip",
+      "default_effect": "effects/tire_slip.effect",
+      "materials": [
+        {
+          "material": "ice",
+          "effect": "effects/tire_slip_ice.effect"
+        },
+        {
+          "material": "snow",
+          "effect": "effects/tire_slip_ice.effect"
+        },
+        {
+          "material": "sand",
+          "effect": "effects/tire_slip_sand.effect"
+        },
+        {
+          "material": "dirt",
+          "effect": "effects/tire_slip_sand.effect"
+        }
+      ]
+    }
+  ]
+}

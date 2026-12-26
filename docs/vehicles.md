@@ -36,6 +36,7 @@ its weapon.
 | `ground_normal_limits` | How steep the ground can be before its wheels only spin |
 | `air_friction`, `gravity_scale` | How much the air slows it, and how hard gravity pulls |
 | `collision_damage` | Its own rules for [running into people](#running-into-people). With none, the ones the globals name |
+| `suspension_effect`, `crash_effect`, `material_effects`, `engine_sound` | [What it makes besides its way](#what-is-heard-and-thrown-up) |
 | `ai_destination_radius` | An actor driving it counts as there once it is this near where it was going |
 | `ai_deceleration_distance` | How far from there an actor starts to slow down |
 | `ai_throttle` | The least and the most an actor opens the throttle, from 0 to 1 |
@@ -419,6 +420,35 @@ already on. It makes up its mind once for each vehicle bearing down on it.
 Below the lowest speed, the physics library still shoves people along in front of a
 vehicle, as it always did.
 
+## What is heard and thrown up
+
+Halo's vehicle names four things besides how it drives. Ours names the same four.
+Where Halo names a sound, ours names an effect, which brings its own sound.
+
+- **Wheels that slip** throw up whatever the ground is made of. The vehicle's
+  `material_effects` names a table, as a biped's footsteps do, and its `tire_slip`
+  entry has an effect for each material that should differ and a default for the
+  rest. A wheel slips when it slides sideways faster than 2.5 m/s, when the brakes
+  have locked it at that speed, or when the engine spins it faster than the ground
+  will take, which is what happens on [ice](#how-it-moves). Each slipping wheel throws
+  something up about seven times a second.
+- **Coming down from the air** makes its `suspension_effect`, once, under the first
+  wheel to touch, if it comes down faster than 2.5 m/s.
+- **A crash** hard enough to hurt it makes its `crash_effect`, in place of the one its
+  collision damage rules name.
+- **Its engine** is its `engine_sound`, a [looping sound](sound.md#looping-sounds-and-music)
+  that goes round while it has a driver. How loud and how high it is follows its
+  speed as a share of its top speed. The loop's own `sound` tag says how, by four
+  numbers with Halo's names: `zero_gain_modifier` and `zero_pitch_modifier` for
+  standing still, and `one_gain_modifier` and `one_pitch_modifier` for flat out. A
+  loop with an `end` plays it when the driver gets out.
+
+The engine is only heard. Nothing about it is in the level, so it is not saved and
+cannot change what happens. The other three are effects like any other.
+
+The buggy has all but a crash effect of its own: dust from its wheels, a pale spray on
+ice and snow, more dust on sand and dirt, a thump when it lands, and an engine.
+
 ## Vehicles running into things
 
 **Each other.** Two vehicles are solid to each other. When one runs into another they
@@ -610,6 +640,8 @@ with them in the same tick.
 | A crate that hurts by falling on someone, and dropped weapons that hurt | A need for it |
 | Halo's pass-through penalty on each damage effect | A need for it |
 | Wheels that turn and suspension that shows | Clips looked up by a mass point's depth, as in Halo |
+| An engine that revs with the throttle, and thrusters that show on a flier | Halo's functions, which pass a vehicle's own numbers to what is attached to it |
+| Tread marks | Decals |
 | Tanks, hover vehicles, fliers, boats and turrets | A need for each |
 | Mass points made from markers at import | A need for it |
 | Sleeping when at rest | A level with enough vehicles to need it |

@@ -45,6 +45,12 @@ public sealed class SoundListener
     /// <summary>The voices of the player's warning sounds: their shield coming back, low and gone, and their health low.</summary>
     private const uint WarningVoice = 0xFFFD0000;
 
+    /// <summary>The voices of vehicles' engines, one for each vehicle a level can hold.</summary>
+    private const uint EngineVoice = 0xFFFC0000;
+
+    // What each vehicle's engine was doing when it was last looked at. None of it is part of the level.
+    private readonly EngineState[] _engines = new EngineState[GameState.MaxVehicles];
+
     // Which of the four warnings was going round when the player was last looked at, how much shield
     // they had then, and the last tick looked at. None of it is part of the level.
     private readonly bool[] _warning = new bool[4];
@@ -178,6 +184,89 @@ public sealed class SoundListener
     /// <param name="Phase">0 for nothing, 1 while its start plays, 2 once its loop is going round.</param>
     /// <param name="LoopAt">The tick its loop takes over from its start.</param>
     private record struct LoopState(int Sound, int Start, int Phase, int LoopAt, int IsAlternate, float Scale);
+
+    /// <summary>What one vehicle's engine sounds like.</summary>
+    /// <param name="Sound">The loop that is going round, or null for none.</param>
+    /// <param name="Vehicle">Whose it is, so that another made in its place starts afresh.</param>
+    /// <param name="Scale">Its speed as a share of its top speed, from 0 to 1.</param>
+    /// <param name="Volume">How loud it is where the listener is.</param>
+    /// <param name="Pitch">How high it sounds. 1 is as recorded.</param>
+    public readonly record struct EngineState(SoundTag? Sound, DatumHandle Vehicle, float Scale, float Volume, float Pitch);
+
+    /// <summary>What a vehicle's engine sounds like now. For tests and for Builder.</summary>
+    /// <param name="slot">Which of the level's vehicles, by its place in their pool.</param>
+    public EngineState GetEngine(int slot) => _engines[slot];
+
+    /// <summary>
+    /// Keeps the engine of every vehicle with a driver going round, as loud and as high as its speed makes
+    /// it. Halo attaches a looping sound to the vehicle and scales it by one of the vehicle's own numbers.
+    /// Here the number is always its speed as a share of its top speed, and the loop's sound says what that
+    /// does, by Halo's zero and one modifiers. Nothing is kept in the level: an engine found already running,
+    /// as after going back to a checkpoint, just goes on. Call after every tick.
+    /// </summary>
+    public void HearVehicles(World world)
+    {
+        for (int slot = 0; slot < _engines.Length; slot++)
+        {
+            ref EngineState was = ref _engines[slot];
+            uint voice = EngineVoice | (uint)slot;
+            DatumHandle handle = world.Vehicles.FindInSlot(slot);
+            SoundLoopingTag? tag = handle.IsNone ? null : ((VehicleTag)world.Objects.GetDefinition(handle)).EngineSound.Tag;
+            SoundTag? loop = tag?.Loop.Tag is { Permutations.Count: > 0 } sound && !world.Vehicles.IsWreck(handle)
+                && !world.Vehicles.FindDriver(handle).IsNone ? sound : null;
+            if (loop is null)
+            {
+                if (was.Sound is not null)
+                {
+                    // The driver is out, or it is gone. It runs down, if it has a sound for that.
+                    Sounds?.Stop(voice);
+                    if (world.Objects.Exists(was.Vehicle) && world.Objects.GetDefinition(was.Vehicle) is VehicleTag { EngineSound.Tag: { End.Tag: { Permutations.Count: > 0 } end } ended })
+                    {
+                        Vector3 where = world.Objects.Get(was.Vehicle).Position;
+                        Note(ended.End.Slot!.Path, where, Play(end, where, world.Tick, voice, 0, 0, ended.Gain).Volume);
+                    }
+                }
+
+                was = default;
+                continue;
+            }
+
+            var vehicle = (VehicleTag)world.Objects.GetDefinition(handle);
+            Vector3 position = world.Objects.Get(handle).Position;
+            Vector3 to = position - Position;
+            float scale = Math.Clamp(world.Vehicles.Get(handle).Velocity.Length() / Math.Max(vehicle.MaximumForwardSpeed, 0.01f), 0, 1);
+            float volume = FindVolume(loop, to.Length()) * loop.Permutations[0].Gain * tag!.Gain
+                * (loop.ZeroGainModifier + (loop.OneGainModifier - loop.ZeroGainModifier) * scale);
+            float pitch = loop.ZeroPitchModifier + (loop.OnePitchModifier - loop.ZeroPitchModifier) * scale;
+            float pan = to.Length() < 0.5f ? 0 : Vector3.Dot(Vector3.Normalize(to), Right) * MostPan;
+            if (!ReferenceEquals(was.Sound, loop) || was.Vehicle != handle)
+            {
+                // Somebody has just got in. Its start is heard over the loop, if it has one.
+                Sounds?.Stop(voice);
+                Sounds?.Play(loop, 0, volume, pan, pitch, voice, loops: true);
+                Note(tag.Loop.Slot!.Path, position, volume);
+                if (tag.Start.Tag is { Permutations.Count: > 0 } start)
+                {
+                    Note(tag.Start.Slot!.Path, position, Play(start, position, world.Tick, voice, 0, 0, tag.Gain).Volume);
+                }
+            }
+            else
+            {
+                Sounds?.SetVolume(voice, volume);
+                Sounds?.SetPitch(voice, pitch, pan);
+            }
+
+            was = new EngineState(loop, handle, scale, volume, pitch);
+        }
+
+        void Note(string path, Vector3 place, float volume)
+        {
+            if (_heard.Count < _heard.Capacity)
+            {
+                _heard.Add(new HeardSound(path, place, 0, volume));
+            }
+        }
+    }
 
     /// <summary>What each looping sound is playing now: 0 for nothing, 1 for its start, 2 for its loop. For tests and for Builder.</summary>
     public int GetLoopPhase(int slot) => _looping[slot].Phase;

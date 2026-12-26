@@ -93,6 +93,21 @@ public sealed class SoundPlayer : IDisposable
         }
     }
 
+    /// <summary>Changes how high or low whatever a voice is saying sounds, and which side it comes from.</summary>
+    /// <param name="pitch">1 is as recorded, 2 an octave up, and 0.5 an octave down.</param>
+    /// <param name="pan">From -1 for the left to 1 for the right.</param>
+    public void SetPitch(uint voice, float pitch, float pan)
+    {
+        for (int i = 0; i < _playing.Count; i++)
+        {
+            if (voice != 0 && _playing[i].Voice == voice)
+            {
+                _playing[i].Sound.Pitch = Math.Clamp(MathF.Log2(Math.Max(pitch, 0.01f)), -1, 1);
+                _playing[i].Sound.Pan = Math.Clamp(pan, -1, 1);
+            }
+        }
+    }
+
     /// <summary>Plays one version of a sound.</summary>
     /// <param name="volume">From 0 to 1.</param>
     /// <param name="pan">From -1 for the left to 1 for the right.</param>

@@ -1,0 +1,31 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/vehicles/suspension_1.wav",
+  "sound_class": "vehicle_collision",
+  "minimum_distance": 4,
+  "maximum_distance": 35,
+  "random_pitch_bounds": [0.97, 1.03],
+  "gain": 0.8,
+  "zero_gain_modifier": 1,
+  "zero_pitch_modifier": 1,
+  "one_gain_modifier": 1,
+  "one_pitch_modifier": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "suspension_1",
+      "gain": 1,
+      "start": 0,
+      "length": 15434
+    },
+    {
+      "name": "suspension_2",
+      "gain": 1,
+      "start": 15434,
+      "length": 15434
+    }
+  ],
+  "samples": { "bytes": 30868, "hash": "6ae61ab52ba9bf0c" }
+}
