@@ -153,7 +153,7 @@ internal sealed class Morale
         {
             ref ActorData actor = ref Actors[details.Index];
             if (details.Index == body.Details.Index || !actor.IsActive || actor.Encounter != gone.Encounter
-                || actor.IsBlind != 0 || actor.IsBraindead != 0)
+                || actor.IsBlind != 0 || actor.IsBraindead != 0 || actor.State == SquadState.Sleeping)
             {
                 continue;
             }
@@ -208,7 +208,8 @@ internal sealed class Morale
             foreach (DatumHandle details in _world.State.Bipeds)
             {
                 ref ActorData actor = ref Actors[details.Index];
-                if (!actor.IsActive || actor.Encounter == 0 || actor.FleeEnd != 0 || actor.CowerEnd != 0 || actor.IsBlind != 0)
+                if (!actor.IsActive || actor.Encounter == 0 || actor.FleeEnd != 0 || actor.CowerEnd != 0 || actor.IsBlind != 0
+                    || actor.State == SquadState.Sleeping)
                 {
                     continue;
                 }

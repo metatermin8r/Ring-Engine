@@ -369,4 +369,4 @@ Evolved, by name where possible. The values are our own.
 
 | Not here yet | Waiting for |
 |---|---|
-| Noticing vehicles as dangerous, and getting out of one when danger nears | Later in Phase 10. Getting in, driving and firing from seats are in [vehicles](vehicles.md) |
+| Getting out of a vehicle for any danger but the vehicle failing | A need for it. Stepping out of a vehicle's way, and getting in, driving and firing from seats, are in [vehicles](vehicles.md) |

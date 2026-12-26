@@ -250,6 +250,8 @@ public sealed class BipedSystem
             StepFeet(biped, tag);
             biped.LastButtons = biped.Buttons;
         }
+
+        FireDropped();
     }
 
     /// <summary>
@@ -1648,7 +1650,12 @@ public sealed class BipedSystem
         {
             if (_world.Tick < weapon.ReloadDone)
             {
-                Spin(ref weapon, weaponTag, isHeld: false);
+                Spin(ref weapon.Spin, weaponTag.GetTrigger(0), isHeld: false);
+                if (weaponTag.HasSecondaryTrigger)
+                {
+                    Spin(ref weapon.Spin2, weaponTag.GetTrigger(1), isHeld: false);
+                }
+
                 return;
             }
 
@@ -1683,7 +1690,11 @@ public sealed class BipedSystem
             holdsSecond = (weapon.Latched & 2) != 0;
         }
 
-        Spin(ref weapon, weaponTag, holdsFirst && !isEmpty);
+        Spin(ref weapon.Spin, weaponTag.GetTrigger(0), holdsFirst && !isEmpty);
+        if (hasSecond)
+        {
+            Spin(ref weapon.Spin2, weaponTag.GetTrigger(1), holdsSecond && !isEmpty);
+        }
 
         bool pullsTrigger = weaponTag.IsAutomatic || weaponTag.ChargingTime > 0 ? holdsFirst : pressesFirst;
         bool wantsReload = IsPressed(biped, PlayerButtons.Reload) || (pullsTrigger && isEmpty);
@@ -1739,19 +1750,63 @@ public sealed class BipedSystem
     }
 
     /// <summary>
-    /// Spins a weapon's first trigger up while it is held and down while it is not, for one whose rate of fire
-    /// changes as it fires. The fields are Halo's: a first and a final rate, and a time to get from each to the other.
+    /// Spins a trigger up while it is held and down while it is not, for one whose rate of fire changes as it
+    /// fires. The fields are Halo's: a first and a final rate, and a time to get from each to the other.
     /// </summary>
-    private static void Spin(ref WeaponData weapon, WeaponTag tag, bool isHeld)
+    private static void Spin(ref float spin, in TriggerSpec trigger, bool isHeld)
     {
-        if (tag.FinalShotsPerSecond <= 0)
+        if (trigger.FinalShotsPerSecond <= 0)
         {
             return;
         }
 
-        float time = isHeld ? tag.AccelerationTime : tag.DecelerationTime;
+        float time = isHeld ? trigger.AccelerationTime : trigger.DecelerationTime;
         float change = time > 0 ? EngineInfo.SecondsPerTick / time : 1;
-        weapon.Spin = Math.Clamp(weapon.Spin + (isHeld ? change : -change), 0, 1);
+        spin = Math.Clamp(spin + (isHeld ? change : -change), 0, 1);
+    }
+
+    /// <summary>
+    /// A weapon whose trigger sticks when it is dropped goes on firing where it lies, as in Halo: it uses
+    /// up its rounds, but its battery does not wear. It fires the way it points, from its barrel, at its
+    /// first rate of fire, and whoever dropped it is not blamed for what it hits.
+    /// </summary>
+    private void FireDropped()
+    {
+        foreach (DatumHandle details in _world.State.Weapons)
+        {
+            ref WeaponData weapon = ref _world.State.Weapons.Get(details);
+            if (!weapon.Owner.IsNone || weapon.Dropped == 0 || _world.Tick < weapon.Dropped
+                || _world.Objects.GetDefinition(weapon.Object) is not WeaponTag tag || (tag.TriggerFlags & TriggerFlags.SticksWhenDropped) == 0)
+            {
+                continue;
+            }
+
+            TriggerSpec trigger = tag.GetTrigger(0);
+            if (!CanFire(weapon, tag, 0, trigger))
+            {
+                continue;
+            }
+
+            (float heat, _) = FindHeat(weapon, tag);
+            if (trigger.HeatGeneratedPerRound > 0)
+            {
+                heat = Math.Min(heat + trigger.HeatGeneratedPerRound, 1);
+                (weapon.Heat, weapon.HeatTick, weapon.IsOverheated) = (heat, _world.Tick, heat >= tag.OverheatedThreshold ? 1 : 0);
+            }
+
+            weapon.Rounds -= tag.Magazine > 0 ? Math.Min(trigger.RoundsPerShot, weapon.Rounds) : 0;
+            (weapon.NextShot, weapon.LastShot) = (_world.Tick + Math.Max(EngineInfo.ToTicks(1 / trigger.ShotsPerSecond), 1), _world.Tick);
+            ObjectData body = _world.Objects.Get(weapon.Object);
+            Vector3 barrel = body.Position + Vector3.Transform(new Vector3(0, 0, -tag.Size.Z / 2), body.Rotation);
+            float spread = Math.Max(trigger.ErrorAngle.Max, tag.MinimumError);
+            for (int i = 0; i < trigger.ProjectilesPerShot; i++)
+            {
+                _world.Projectiles.Fire(trigger.Projectile!, DatumHandle.None, barrel, Vector3.Transform(Scatter(spread), body.Rotation));
+            }
+
+            _world.Actors.MakeNoise(trigger.FiringNoise, barrel, DatumHandle.None, isAtSource: true);
+            _world.Effects.Create(trigger.FiringEffect, barrel, Vector3.Transform(-Vector3.UnitZ, body.Rotation));
+        }
     }
 
     /// <summary>
@@ -1957,7 +2012,7 @@ public sealed class BipedSystem
         {
             // A shot from the second trigger makes the first wait its usual time too.
             weapon.NextShot = Math.Max(weapon.NextShot, wait);
-            weapon.NextShot2 = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / trigger.ShotsPerSecond * slowed), 1);
+            weapon.NextShot2 = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / trigger.FindShotsPerSecond(weapon.Spin2) * slowed), 1);
         }
 
         if (weaponTag.AgeMisfireChance > 0 && weapon.Age > weaponTag.AgeMisfireStart)
@@ -2301,8 +2356,9 @@ public sealed class BipedSystem
             return false;
         }
 
+        // Someone asleep is unsuspecting from any side, as in Halo.
         Vector3 looking = Vector3.Transform(-Vector3.UnitZ, AimRotation(Get(victim)));
-        return Vector3.Dot(attacker - _world.Objects.Get(victim).Position, looking) < 0;
+        return _world.Actors.IsAsleep(victim) || Vector3.Dot(attacker - _world.Objects.Get(victim).Position, looking) < 0;
     }
 
     /// <summary>Makes one of a weapon's effects where the biped holds it.</summary>
@@ -2400,7 +2456,7 @@ public sealed class BipedSystem
         // A switch that was on is off again, and one that had spun up has stopped. This is not Halo's way with
         // the switch: there, a weapon dropped while it was on goes on firing.
         ref WeaponData dropped = ref _world.State.Weapons.Get(_world.Objects.Get(weapon).Details);
-        (dropped.Latched, dropped.Spin) = (0, 0);
+        (dropped.Latched, dropped.Spin, dropped.Spin2) = (0, 0, 0);
         biped.Zoom = biped.Weapon == weapon ? 0 : biped.Zoom;
         biped.Weapon = biped.Weapon == weapon ? DatumHandle.None : biped.Weapon;
         biped.SpareWeapon = biped.SpareWeapon == weapon ? DatumHandle.None : biped.SpareWeapon;

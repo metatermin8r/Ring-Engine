@@ -112,6 +112,65 @@ internal static class Collisions
     }
 
     /// <summary>
+    /// Hurts every biped that something is about to land on. The rules are the same as for being run into,
+    /// turned on end: whoever is under it takes up some of its speed downwards, and that decides how much
+    /// it hurts. Nobody is thrown, since there is nowhere to go but the ground. In Halo 2 a loose object
+    /// hurts by how hard it hits, whichever way it was going.
+    /// </summary>
+    /// <returns>What it lost by it, to take off its own speed, so that it lands on them once.</returns>
+    public static Vector3 HitBipedsBelow(World world, in Hitter hitter, CollisionDamageTag rules, DamageEffectTag damage)
+    {
+        // The box it fills as the level sees it, however it has turned over on the way down.
+        Matrix4x4 turned = Matrix4x4.CreateFromQuaternion(hitter.Rotation);
+        Vector3 half = hitter.Half;
+        var box = new Vector3(
+            MathF.Abs(turned.M11) * half.X + MathF.Abs(turned.M21) * half.Y + MathF.Abs(turned.M31) * half.Z,
+            MathF.Abs(turned.M12) * half.X + MathF.Abs(turned.M22) * half.Y + MathF.Abs(turned.M32) * half.Z,
+            MathF.Abs(turned.M13) * half.X + MathF.Abs(turned.M23) * half.Y + MathF.Abs(turned.M33) * half.Z);
+        Vector3 given = Vector3.Zero;
+        foreach (DatumHandle details in world.State.Bipeds)
+        {
+            BipedData biped = world.State.Bipeds.Get(details);
+            if (biped.IsDead || biped.IsSeated || biped.Object == hitter.Object)
+            {
+                continue;
+            }
+
+            var tag = (BipedTag)world.Objects.GetDefinition(biped.Object);
+            Vector3 to = world.Objects.Get(biped.Object).Position - hitter.Position;
+            float gap = -box.Y - (to.Y + tag.Size.Y / 2);
+            var aside = new Vector2(to.X - Math.Clamp(to.X, -box.X, box.X), to.Z - Math.Clamp(to.Z, -box.Z, box.Z));
+            if (gap < -StandingOnIt || gap > Touching + hitter.Reach || aside.Length() > tag.Radius)
+            {
+                // Not under it, or not yet reached, or already beside it and so in its way and not under it.
+                continue;
+            }
+
+            float closing = biped.Velocity.Y - hitter.Velocity.Y;
+            float taken = closing * hitter.Mass / (hitter.Mass + tag.Mass);
+            float scale = rules.FindScale(taken) * hitter.Strength;
+            if (scale <= 0)
+            {
+                continue;
+            }
+
+            Vector3 place = world.Objects.Get(biped.Object).Position + new Vector3(0, tag.Size.Y / 2, 0);
+            given -= Vector3.UnitY * (taken * tag.Mass);
+            world.Effects.Create(rules.Effect.Slot, place, Vector3.UnitY);
+            world.Bipeds.Hurt(biped.Object, new DamageHit
+            {
+                Effect = damage,
+                Amount = Damage.Pick(world, damage, 1) * scale,
+                Point = place,
+                Attacker = hitter.Blamed,
+                Team = hitter.Side,
+            });
+        }
+
+        return given;
+    }
+
+    /// <summary>
     /// Has every crate that is going fast enough hurt whoever it is about to run
     /// into: one thrown by an explosion, or shoved by a vehicle. Call just before
     /// the physics library moves them, while they still have the speed they will
@@ -140,9 +199,16 @@ internal static class Collisions
                 continue;
             }
 
-            Vector3 given = HitBipeds(world, new Hitter(
+            var hitter = new Hitter(
                 handle, body.Position, body.Rotation, tag.Size / 2, velocity, spin, tag.Mass,
-                DatumHandle.None, Team.None, Strength: 1, Reach: speed * EngineInfo.SecondsPerTick), rules, damage);
+                DatumHandle.None, Team.None, Strength: 1, Reach: speed * EngineInfo.SecondsPerTick);
+            Vector3 given = HitBipeds(world, hitter, rules, damage);
+            if (-velocity.Y >= rules.MinimumVelocity)
+            {
+                // Coming down fast enough, it also hurts whoever it lands on.
+                given += HitBipedsBelow(world, hitter, rules, damage);
+            }
+
             if (given != Vector3.Zero)
             {
                 world.Physics.Push(handle, -given, body.Position);

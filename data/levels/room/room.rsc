@@ -76,7 +76,11 @@
   (activate_nav_point_object default (list_get (players) 0) reward 0.8)
 
   ; Saved again once nobody is after you, however long that takes.
-  (game_save_no_timeout))
+  (game_save_no_timeout)
+
+  ; Reaching the crate wins the level. The game then starts the level this one names as the next: the yard.
+  (sleep_until (volume_test_objects prize (players)) 10)
+  (game_won))
 
 ; Type (back_to_start) in the console to be put back where you began.
 (script static void back_to_start

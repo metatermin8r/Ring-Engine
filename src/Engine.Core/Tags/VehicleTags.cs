@@ -143,6 +143,11 @@ public enum VehicleSeatFlags
     /// outside. Without this a gunner's seat goes round with the weapon. This one is ours: Halo hangs each seat on a bone of the model.
     /// </summary>
     FixedInPlace = 1 << 1,
+    /// <summary>
+    /// On a driver's seat: whoever drives works the vehicle's weapon as well, as one of Halo's seats can be both
+    /// a driver's and a gunner's. The weapon follows where the driver looks, within the seat's limits.
+    /// </summary>
+    Gunner = 1 << 2,
 }
 
 /// <summary>A weapon that is part of a vehicle, worked by whoever is in its gunner's seat.</summary>
@@ -401,6 +406,21 @@ public sealed class VehicleTag : Tag, IAppearance
     }
 
     /// <summary>The place among its seats of the first of a type, or -1.</summary>
+    /// <summary>The seat whose rider works the vehicle's weapon: a gunner's, or failing that a driver's that is flagged for it. -1 if none.</summary>
+    public int FindGunnerSeat()
+    {
+        int seat = FindSeat(VehicleSeatType.Gunner);
+        for (int i = 0; seat < 0 && i < Seats.Count; i++)
+        {
+            if (Seats[i].Type == VehicleSeatType.Driver && (Seats[i].Flags & VehicleSeatFlags.Gunner) != 0)
+            {
+                seat = i;
+            }
+        }
+
+        return seat;
+    }
+
     public int FindSeat(VehicleSeatType type)
     {
         for (int i = 0; i < Seats.Count; i++)
@@ -433,7 +453,7 @@ public sealed class VehicleTag : Tag, IAppearance
         }
 
         bool hasWeapon = Weapons.Any(weapon => weapon.Weapon.Slot is not null);
-        if (hasWeapon != Seats.Any(seat => seat.Type == VehicleSeatType.Gunner))
+        if (hasWeapon != FindGunnerSeat() >= 0)
         {
             yield return hasWeapon
                 ? ("weapons", "It has a weapon but no gunner's seat, so nobody can fire it.")

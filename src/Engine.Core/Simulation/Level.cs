@@ -41,7 +41,8 @@ public sealed record EncounterInfo(Encounter Source, ImmutableArray<SquadInfo> S
 /// <param name="Placement">The placed object that fills it: an index into <see cref="Level.Placements"/>, <see cref="Unnamed"/> if it names none, or <see cref="Missing"/> if nothing has that name.</param>
 /// <param name="Encounter">The encounter its actor must be in: an index into <see cref="Level.Encounters"/>, <see cref="Any"/>, or <see cref="Missing"/>.</param>
 /// <param name="Actor">The kind of actor it must be: an index into <see cref="Level.Actors"/>, <see cref="Any"/>, or <see cref="Missing"/> for a kind nobody in the level is.</param>
-public readonly record struct ParticipantInfo(ConversationParticipant Source, int Placement, int Encounter, int Actor)
+/// <param name="NewName">The free object name whoever fills it is given: an index into the scenario's object names, or -1.</param>
+public readonly record struct ParticipantInfo(ConversationParticipant Source, int Placement, int Encounter, int Actor, int NewName)
 {
     public const int Unnamed = -1;
     public const int Any = -1;
@@ -197,6 +198,12 @@ public sealed class Level
         {
             int placed = participant.UseThisObject.Length == 0 ? ParticipantInfo.Unnamed
                 : placements.FindIndex(placement => placement.Name == participant.UseThisObject);
+            if (placed < 0 && FindFreeName(scenario, participant.UseThisObject) is >= 0 and int free)
+            {
+                // One of the names that are given out while the level runs: whoever has it then.
+                placed = FirstFreeName + free;
+            }
+
             int encounter = participant.EncounterName.Length == 0 ? ParticipantInfo.Any
                 : scenario.Encounters.ToList().FindIndex(item => item.Name == participant.EncounterName);
             int actor = participant.ActorType < 0 ? ParticipantInfo.Any
@@ -206,7 +213,7 @@ public sealed class Level
             return new ParticipantInfo(
                 participant, placed < 0 && participant.UseThisObject.Length > 0 ? ParticipantInfo.Missing : placed,
                 encounter < 0 && participant.EncounterName.Length > 0 ? ParticipantInfo.Missing : encounter,
-                actor < 0 && participant.ActorType >= 0 ? ParticipantInfo.Missing : actor);
+                actor < 0 && participant.ActorType >= 0 ? ParticipantInfo.Missing : actor, FindFreeName(scenario, participant.SetNewName));
         }
 
         int FindActor(TagSlot slot)
@@ -306,6 +313,26 @@ public sealed class Level
 
     /// <summary>Everything placed in the level, in the order it is created.</summary>
     public ImmutableArray<Placement> Placements { get; }
+
+    /// <summary>
+    /// The number scripts use for the first of the scenario's free object names. The rest follow. Far above
+    /// any placement's number, so that adding a placement does not change them.
+    /// </summary>
+    public const int FirstFreeName = 1 << 20;
+
+    /// <summary>Which of a scenario's free object names this is, or -1.</summary>
+    internal static int FindFreeName(ScenarioTag scenario, string name)
+    {
+        for (int i = 0; i < scenario.ObjectNames.Count && name.Length > 0; i++)
+        {
+            if (scenario.ObjectNames[i].Name == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
 
     /// <summary>
     /// The lift that a firing position or a move position was placed on, or the vehicle
@@ -622,6 +649,11 @@ public sealed class Level
             {
                 names.TryAdd(placements[i].Name, i);
             }
+        }
+
+        for (int i = 0; i < scenario.ObjectNames.Count; i++)
+        {
+            names.TryAdd(scenario.ObjectNames[i].Name, FirstFreeName + i);
         }
 
         return ScriptCompiler.Compile(

@@ -295,6 +295,21 @@ public sealed class CollisionDamageTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("heavy.crate", 9, true)]
+    [InlineData("heavy.crate", 0.6f, false)]
+    [InlineData("padded.crate", 9, false)]
+    public void ACrateThatFallsOnSomeone_HurtsThem_IfItFellFarEnough(string crate, float above, bool hurts)
+    {
+        // Nothing throws it: it is only let go over their head.
+        _level.Place("bipeds", "target.biped", new Vector3(20, HalfHeight, 0), "target");
+        _level.Place("crates", crate, new Vector3(20, HalfHeight * 2 + above, 0), "crate");
+        (World world, DatumHandle _) = Start();
+        Run(world, 120);
+        float left = world.Bipeds.Get(_level.FindHandle(world, "target")).Health;
+        Assert.True(hurts ? left < Health : left == Health, $"It has {left} left of {Health}.");
+    }
+
     // ---- Getting out of the way ----
 
     [Theory]

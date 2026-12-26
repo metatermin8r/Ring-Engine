@@ -90,6 +90,71 @@ public sealed class ContentTests
         Assert.Contains("objects/weapons/coil/coil_pistol.weapon", near);
         Assert.Contains("objects/weapons/rifle/grenadier.weapon", near);
         Assert.Contains("objects/weapons/rifle/marksman.weapon", near);
+        Assert.Contains("objects/weapons/rifle/volley.weapon", near);
+    }
+
+    [Fact]
+    public void TheVolleyRifle_LoadsMoreOfItsOwnShots_WithTheGrenadeButton()
+    {
+        var rifle = (WeaponTag)Library.Load("objects/weapons/rifle/volley.weapon")!.Tag;
+        Assert.Equal(SecondaryTriggerMode.LoadsMultiplePrimaryAmmunition, rifle.SecondaryTriggerMode);
+        Assert.True(rifle.LoadsShots && rifle.SecondaryTriggerOverridesGrenades);
+        Assert.InRange(rifle.MaximumAlternateShotsLoaded, 1, rifle.Magazine - 1);
+        Assert.NotNull(Assert.Single(rifle.SecondaryTrigger).ChargingEffect.Tag);
+    }
+
+    [Fact]
+    public void TheBuggysGun_GetsHot_AndCoolsAgain()
+    {
+        var gun = (WeaponTag)Library.Load("objects/vehicles/buggy/gun.weapon")!.Tag;
+        Assert.True(gun.HeatsUp);
+
+        // At its full rate it gains heat faster than it loses it, so held down it overheats.
+        Assert.True(gun.HeatGeneratedPerRound * gun.FinalShotsPerSecond > gun.HeatLossPerSecond);
+        Assert.True(gun.OverheatedHeatLossPerSecond > 0);
+    }
+
+    [Fact]
+    public void TheYardsSleepers_AreAsleepWhenTheyArePlaced_AndAShotWakesThem()
+    {
+        using World world = Start("levels/yard.scenario");
+        for (int i = 0; i < 30; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Null(world.Evaluate("(sleepers)").Error);
+        world.Update();
+        Assert.Equal(2, world.Evaluate("(ai_living_count sleepers)").Value.AsInteger);
+        DatumHandle first = world.Evaluate("(list_get (ai_actors sleepers) 0)").Value.AsHandle;
+        DatumHandle second = world.Evaluate("(list_get (ai_actors sleepers) 1)").Value.AsHandle;
+        for (int i = 0; i < 120; i++)
+        {
+            world.Update();
+        }
+
+        Assert.True(world.Actors.IsAsleep(first) && world.Actors.IsAsleep(second), "They should sleep through the yard as it starts.");
+
+        // A loud noise beside them.
+        world.Actors.MakeNoise(NoiseVolume.Loud, world.Objects.Get(first).Position + new Vector3(2, 0, 0), world.State.Player.Biped, isAtSource: true);
+        world.Update();
+        world.Update();
+        Assert.False(world.Actors.IsAsleep(first) || world.Actors.IsAsleep(second));
+    }
+
+    [Fact]
+    public void TheRoom_NamesTheYardAsTheLevelAfterIt_AndItsCrateIsWhereWinningIs()
+    {
+        TagLibrary library = Library;
+        var room = (ScenarioTag)library.Load("levels/room/room.scenario")!.Tag;
+        Assert.Equal("levels/yard.scenario", room.NextLevel);
+        Assert.True(library.Load(room.NextLevel) is { State: TagState.Loaded, Tag: ScenarioTag });
+        Assert.Contains("(game_won)", room.Script, StringComparison.Ordinal);
+
+        using World world = Start("levels/room/room.scenario");
+        world.Update();
+        Assert.Null(world.Evaluate("(object_create reward)").Error);
+        Assert.True(world.Evaluate("(volume_test_object prize reward)").Value.AsBoolean);
     }
 
     [Fact]

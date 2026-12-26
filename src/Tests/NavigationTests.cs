@@ -258,6 +258,34 @@ public sealed class NavigationTests : IDisposable
         Go(new Vector3(-2, 0, 2), new Vector3(12, 0, -2));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    [InlineData(45)]
+    public void TwoTroopers_MeetingAtAJump_BothGetAcross(int headStart)
+    {
+        // One on each island, each wanting to be where the other is. There is one jump between them.
+        _level.Place("scenery", "island.scenery", new Vector3(0, -0.5f, 0));
+        _level.Place("scenery", "island.scenery", new Vector3(11, -0.5f, 0));
+        _level.AddJump(new Vector3(3.5f, 0, 0), new Vector3(7.5f, 0, 0));
+        AddTrooper(new Vector3(1, 0, 0), "left");
+        AddTrooper(new Vector3(10, 0, 0), "right");
+        Assert.Empty(_level.GeneratePathfinding());
+        World world = _level.Start();
+        Assert.True(world.Navigation.WalkTo(_level.FindHandle(world, "left"), new Vector3(12, 0, 2)));
+        for (int i = 0; i < headStart; i++)
+        {
+            world.Update();
+        }
+
+        Assert.True(world.Navigation.WalkTo(_level.FindHandle(world, "right"), new Vector3(-2, 0, -2)));
+        WalkUntilDone(world, 900, "left");
+        WalkUntilDone(world, 900, "right");
+        Assert.Equal((WalkState.Arrived, WalkState.Arrived), (State(world, "left"), State(world, "right")));
+        AssertNear(new Vector3(12, 0, 2), Feet(world, "left"));
+        AssertNear(new Vector3(-2, 0, -2), Feet(world, "right"));
+    }
+
     [Fact]
     public void Trooper_DropsDown_ButOnlyTheWayItCan()
     {

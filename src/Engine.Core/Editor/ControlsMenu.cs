@@ -13,20 +13,33 @@ public sealed class ControlsMenu
 {
     private static readonly ControlAction[] Actions = [.. Enum.GetValues<ControlAction>().Where(action => action != ControlAction.None)];
 
-    // The control that is waiting for a key to be pressed for it, or none.
+    // The control that is waiting for a key or a button to be pressed for it, or none.
     private ControlAction _waitingFor;
     private string? _problem;
+
+    // The controller buttons that were down on the last frame, so that only a new press counts.
+    private PadControls _padWasDown;
 
     /// <summary>True while the window is showing. Whoever owns the window lets go of the mouse and stops the game while it is.</summary>
     public bool IsOpen { get; set; }
 
     /// <summary>Draws the window, if it is open, and acts on whatever was changed in it.</summary>
-    public void Draw(ControlSettings controls)
+    /// <param name="padDown">Which of the controller's buttons are down now, so that one can be given a control by pressing it.</param>
+    public void Draw(ControlSettings controls, PadControls padDown = PadControls.None)
     {
+        PadControls pressed = padDown & ~_padWasDown;
+        _padWasDown = padDown;
         if (!IsOpen)
         {
             _waitingFor = ControlAction.None;
             return;
+        }
+
+        if (_waitingFor != ControlAction.None && FindPressed(pressed) is string button)
+        {
+            // The first controller button pressed since it was asked for. It does only this from now on.
+            _problem = controls.Bind("controller", button, ControlSettings.ToName(_waitingFor));
+            _waitingFor = ControlAction.None;
         }
 
         bool isOpen = true;
@@ -124,8 +137,8 @@ public sealed class ControlsMenu
 
     private void DrawKeys(ControlSettings controls)
     {
-        ImGui.Text("Keys");
-        ImGui.TextDisabled("Click a key to take it off. Add puts the next key you press on.");
+        ImGui.Text("Keys and buttons");
+        ImGui.TextDisabled("Click one to take it off. Add puts on the next key, mouse button or controller button you press.");
         foreach (ControlAction action in Actions)
         {
             ImGui.PushID((int)action);
@@ -144,9 +157,11 @@ public sealed class ControlsMenu
                 }
             }
 
+            DrawHeld(controls, action, "mouse", ControlSettings.MouseButtonNames, controls.FindMouse);
+            DrawHeld(controls, action, "controller", ControlSettings.PadButtonNames, controls.FindPad);
             if (_waitingFor == action)
             {
-                ImGui.TextDisabled("press a key, or Escape to leave it");
+                ImGui.TextDisabled("press a key or a button, or Escape to leave it");
                 TakeKey(controls);
             }
             else if (ImGui.SmallButton("Add"))
@@ -158,13 +173,50 @@ public sealed class ControlsMenu
         }
     }
 
-    /// <summary>Gives the control that is waiting the first key pressed since it was asked for. Escape gives it nothing.</summary>
+    /// <summary>The name of the lowest controller button among those just pressed, or null.</summary>
+    internal static string? FindPressed(PadControls pressed) =>
+        pressed == PadControls.None ? null : ControlSettings.PadButtonNames[System.Numerics.BitOperations.TrailingZeroCount((int)pressed)];
+
+    /// <summary>The buttons of a mouse or a controller that do a control, each of which a click takes off.</summary>
+    private void DrawHeld(ControlSettings controls, ControlAction action, string device, IReadOnlyList<string> names, Func<int, ControlAction> find)
+    {
+        for (int i = 0; i < names.Count; i++)
+        {
+            if (find(i) == action)
+            {
+                if (ImGui.SmallButton($"{device} {names[i]}"))
+                {
+                    _problem = controls.Unbind(device, names[i]);
+                }
+
+                ImGui.SameLine();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives the control that is waiting the first key or mouse button pressed since it was asked for.
+    /// Escape gives it nothing. A controller's button is taken where the window is drawn.
+    /// </summary>
     private void TakeKey(ControlSettings controls)
     {
         if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
         {
             _waitingFor = ControlAction.None;
             return;
+        }
+
+        // The right and middle buttons and the wheel. The left one is how this window is worked, so it is
+        // only given a control from the mouse's own list below.
+        (ImGuiKey Key, string Name)[] mouse = [(ImGuiKey.MouseRight, "right"), (ImGuiKey.MouseMiddle, "middle"), (ImGuiKey.MouseWheelY, "wheel")];
+        foreach ((ImGuiKey key, string name) in mouse)
+        {
+            if (ImGui.IsKeyPressed(key, false))
+            {
+                _problem = controls.Bind("mouse", name, ControlSettings.ToName(_waitingFor));
+                _waitingFor = ControlAction.None;
+                return;
+            }
         }
 
         for (ImGuiKey key = ImGuiKey.NamedKeyBegin; key < ImGuiKey.NamedKeyEnd; key++)

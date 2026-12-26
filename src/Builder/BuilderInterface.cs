@@ -206,7 +206,7 @@ public sealed class BuilderInterface
         _controls?.Keep(message => _log.Add(message));
         if (_controls is not null)
         {
-            _controlsMenu.Draw(_controls);
+            _controlsMenu.Draw(_controls, PlayerView.ReadPadButtons());
         }
 
         Player?.ReadControls(look);

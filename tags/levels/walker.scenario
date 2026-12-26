@@ -365,6 +365,8 @@
   "cutscene_titles": [],
   "hud_messages": [],
   "device_groups": [],
+  "next_level": "",
+  "object_names": [],
   "ai_conversations": [],
   "references": [],
   "script_source": "levels/walker.rsc",

@@ -126,6 +126,77 @@ public sealed class VehicleWeaponTests : IDisposable
     private static float PitchTo(Vector3 from, Vector3 to) =>
         MathF.Atan2(to.Y - from.Y, new Vector2(to.X - from.X, to.Z - from.Z).Length());
 
+    // ---- A seat that drives and fires, and a vehicle that enlists ----
+
+    /// <summary>A one-seat vehicle with a gun, whose driver may or may not be flagged to work it.</summary>
+    private void WriteScout(bool driverFires) =>
+        _level.Write("scout.vehicle", $$"""
+            {
+              "tag": "vehicle", "version": 1, "size": [1.6, 1, 3], "mass": 600,
+              "mass_points": [
+                { "name": "front left", "flags": ["powered", "front_turning"], "position": [-0.7, -0.4, -1], "radius": 0.4 },
+                { "name": "front right", "flags": ["powered", "front_turning"], "position": [0.7, -0.4, -1], "radius": 0.4 },
+                { "name": "rear left", "flags": ["powered"], "position": [-0.7, -0.4, 1], "radius": 0.4 },
+                { "name": "rear right", "flags": ["powered"], "position": [0.7, -0.4, 1], "radius": 0.4 }],
+              "seats": [ { "label": "driver", "type": "driver", "position": [0, 0.5, 0.3], "flags": [{{(driverFires ? "\"gunner\"" : "")}}],
+                           "pitch_range": [-10, 20], "yaw_minimum": -20, "yaw_maximum": 20 } ],
+              "weapons": [{ "weapon": "gun.weapon", "position": [0, 0.6, -1.2] }]
+            }
+            """);
+
+    [Fact]
+    public void ADriversSeat_CanWorkTheVehiclesWeaponToo()
+    {
+        WriteScout(driverFires: true);
+        Assert.Empty(((VehicleTag)_level.FindTag("scout.vehicle").Tag).FindWarnings());
+        _level.Place("vehicles", "scout.vehicle", new Vector3(8, 1.2f, 0), "scout");
+        (World world, DatumHandle _) = Start();
+        DatumHandle scout = _level.FindHandle(world, "scout");
+        Tell(world, $"(vehicle_load_magic scout \"driver\" {Player})");
+        Run(world, 5);
+
+        // The one rider is both, and the weapon in use is the vehicle's.
+        DatumHandle player = world.State.Player.Biped;
+        Assert.Equal((player, player), (world.Vehicles.FindRider(scout, VehicleSeatType.Driver), world.Vehicles.FindRider(scout, VehicleSeatType.Gunner)));
+        Assert.Equal(0, Mounted(world, scout).LastShot);
+        Run(world, 10, Look(0, 0, PlayerButtons.Fire));
+        Assert.True(Mounted(world, scout).LastShot > 0, "The driver should have fired the vehicle's weapon.");
+    }
+
+    [Fact]
+    public void AWeaponNobodyCanWork_IsAProblem()
+    {
+        WriteScout(driverFires: false);
+        Assert.Contains(((VehicleTag)_level.FindTag("scout.vehicle").Tag).FindWarnings(), problem => problem.Field == "weapons");
+    }
+
+    [Fact]
+    public void WhoeverGetsIntoAVehicleThatBelongsToAnEncounter_JoinsIt()
+    {
+        _level.AddSquad("foes", "one", "soldier.actor_variant", [(new Vector3(6, HalfHeight, 6), 0f), (new Vector3(8, HalfHeight, 6), 0f)]);
+        _level.AddSquad("crew", "ride", "soldier.actor_variant", []);
+        (World world, DatumHandle buggy) = Start();
+        Assert.Equal((2, 0), (Count(world, "(ai_living_count foes)"), Count(world, "(ai_living_count crew)")));
+
+        // One was in already when the vehicle was given to the encounter, and one gets in afterwards.
+        Tell(world, "(vehicle_load_magic buggy \"gunner\" (list_get (ai_actors foes) 0))");
+        Tell(world, "(ai_vehicle_encounter buggy crew/ride)");
+        Assert.Equal((1, 1), (Count(world, "(ai_living_count foes)"), Count(world, "(ai_living_count crew)")));
+        Tell(world, "(vehicle_load_magic buggy \"passenger\" (ai_actors foes))");
+        Assert.Equal((0, 2), (Count(world, "(ai_living_count foes)"), Count(world, "(ai_living_count crew/ride)")));
+
+        // The player is nobody's actor, and getting in changes nothing.
+        Tell(world, $"(vehicle_load_magic buggy \"driver\" {Player})");
+        Assert.Equal(2, Count(world, "(ai_living_count crew)"));
+    }
+
+    private static int Count(World world, string script)
+    {
+        ScriptEvaluation result = world.Evaluate(script);
+        Assert.Null(result.Error);
+        return result.Value.AsInteger;
+    }
+
     // ---- The weapon itself ----
 
     [Fact]

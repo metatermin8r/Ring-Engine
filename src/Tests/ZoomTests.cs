@@ -410,6 +410,46 @@ public sealed class ZoomTests : IDisposable
     }
 
     [Fact]
+    public void ASecondTrigger_CanSpinUpToo()
+    {
+        World world = StartWith("""
+            "error_angle": [0, 0], "magazine": 0, "shots_per_second": 10, "secondary_trigger_overrides_grenades": true,
+            "secondary_trigger": [ {
+              "projectile": "big.projectile", "is_automatic": true, "shots_per_second": 2, "final_shots_per_second": 20, "acceleration_time": 2
+            } ]
+            """);
+        int first = CountShots(world, 60, PlayerButtons.Grenade);
+        Run(world, 60, PlayerButtons.Grenade);
+        int last = CountShots(world, 60, PlayerButtons.Grenade);
+        Assert.InRange(first, 2, 8);
+        Assert.InRange(last, 19, 21);
+        Assert.Equal((0f, 1f), (Weapon(world).Spin, Weapon(world).Spin2));
+        Assert.True(Count(world, "big.projectile") > 20);
+        Assert.Equal(0, Count(world, "bolt.projectile"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWeaponWhoseTriggerSticks_GoesOnFiringWhereItIsDropped_UntilItIsEmpty(bool sticks)
+    {
+        World world = StartWith(
+            """ "error_angle": [0, 0], "magazine": 12, "spare_ammo": 0, "shots_per_second": 10 """
+            + (sticks ? """, "trigger_flags": ["sticks_when_dropped"] """ : ""));
+        DatumHandle weapon = world.Bipeds.Get(world.State.Player.Biped).Weapon;
+
+        // Whoever held it dies, and it falls. Nobody was holding the trigger.
+        world.Bipeds.Hurt(world.State.Player.Biped, 100000, Vector3.Zero, DatumHandle.None);
+        Run(world, 30);
+        WeaponData dropped = world.State.Weapons.Get(world.Objects.Get(weapon).Details);
+        Assert.True(dropped.Owner.IsNone);
+        Assert.Equal(sticks, Count(world, "bolt.projectile") > 0);
+        Assert.Equal(sticks, dropped.Rounds < 12);
+        Run(world, 120);
+        Assert.Equal(sticks ? 0 : 12, world.State.Weapons.Get(world.Objects.Get(weapon).Details).Rounds);
+    }
+
+    [Fact]
     public void ASecondTriggerThatLoadsAlternateAmmunition_GivesTheFirstItsShots()
     {
         // The grenade button loads one of the second trigger's shots, which take four rounds each, and at most two.

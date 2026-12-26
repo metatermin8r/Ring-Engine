@@ -65,6 +65,7 @@ What a squad's actors do with nobody to fight.
 | State | What they do |
 |---|---|
 | `none` | Stand where they are, looking around now and then. As a return state: carry on as before the fight. |
+| `sleeping` | Asleep where they are. They see nothing, and only a sound, a touch or being hurt wakes them. Awake, they are `alert` |
 | `alert` | Stand where they are, on guard and facing forward |
 | `moving_loop` | Walk the move positions in order, then start again |
 | `moving_loop_back_and_forth` | Walk them in order, then back the way they came |
@@ -158,7 +159,8 @@ edited in Lifeworker. A level has up to 128, each with up to 8 participants and 
 | `selection_type` | `friendly_actor`: the actor nearest the player who is not the player's enemy. `any_actor`: on any side. `disembodied`: nobody, a voice from nowhere. `radio_unit`: a friendly actor anywhere in the level, heard over a radio |
 | `actor_type` | Only this entry of the actor palette will do. -1 for any |
 | `encounter_name` | Only an actor of this encounter will do |
-| `use_this_object` | The name of something placed in the level, which takes the part whoever else is about. It need not be a biped |
+| `use_this_object` | The name of something placed in the level, which takes the part whoever else is about. It need not be a biped. It can also be one of the level's `object_names`: whoever has that name then |
+| `set_new_name` | One of the level's `object_names`. Whoever fills this part is called that from then on, so that a script, or a later conversation, can find them |
 | `flags` | `optional`: the conversation goes ahead without it, and its lines are left out. `has_alternate`: if nobody is found, the next participant takes its place. `is_alternate`: only takes part when nobody was found for the one before |
 
 Nobody is in two conversations at once, and the player's own biped is never picked.
@@ -447,9 +449,7 @@ Evolved. Much of what they mean in detail is our reading:
 
 | Not here yet | Waiting for |
 |---|---|
-| The `sleeping` state: woken only by a sound or a touch, not by sight | To do, next time encounters are worked on |
 | Conversation participants picked for being in the player's vehicle, or a sergeant | Vehicles, and ranks |
-| A participant's `set_new_name`, which gives whoever is picked a name for scripts | A way to name an object while the level runs |
 | Listing and editing conversations in Builder | A need for it: Lifeworker edits them |
 | Allies and vehicles: who may get in, and gunners | Vehicles |
 | Command lists | A need for them |

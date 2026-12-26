@@ -278,6 +278,9 @@ public enum TriggerFlags
 
     /// <summary>Its shots start at the end of the barrel, not at the eyes of whoever fires it.</summary>
     ProjectilesUseWeaponOrigin = 1 << 5,
+
+    /// <summary>Dropped, the weapon goes on firing where it lies, whether or not the trigger was held. Only for the first trigger.</summary>
+    SticksWhenDropped = 1 << 6,
 }
 
 /// <summary>When a weapon's movement penalties apply. The names are Halo's.</summary>
@@ -334,6 +337,15 @@ public sealed class WeaponTrigger : TagStruct
     [TagField("Keeps firing, or charging again, for as long as it is held.")]
     public bool IsAutomatic { get; private set; }
 
+    [TagField("How fast it fires once it has been held for the acceleration time. 0 for the same as above.", Unit = "per s", Min = 0, Max = 60)]
+    public float FinalShotsPerSecond { get; private set; }
+
+    [TagField("How long it must be held to get from the first rate to the final one. 0 fires at the final rate from the first shot.", Unit = "s", Min = 0, Max = 60)]
+    public float AccelerationTime { get; private set; }
+
+    [TagField("How long it takes to fall back to the first rate once it is let go. 0 for at once.", Unit = "s", Min = 0, Max = 60)]
+    public float DecelerationTime { get; private set; }
+
     [TagField("How far its shots can stray from where it is aimed: at first, and after firing for a while.", Unit = "°", Min = 0, Max = 45)]
     public TagBounds ErrorAngle { get; private set; } = new(0, 0);
 
@@ -378,8 +390,15 @@ public sealed class WeaponTrigger : TagStruct
 public readonly record struct TriggerSpec(
     TagSlot? Projectile, int ProjectilesPerShot, float ShotsPerSecond, bool IsAutomatic, TagBounds ErrorAngle, int RoundsPerShot,
     float HeatGeneratedPerRound, float AgeGeneratedPerRound, float ChargingTime, float ChargedTime, OverchargedAction OverchargedAction,
-    TagSlot? ChargingEffect, TagSlot? FiringEffect, NoiseVolume FiringNoise, TriggerFlags Flags, float SpewTime)
+    TagSlot? ChargingEffect, TagSlot? FiringEffect, NoiseVolume FiringNoise, TriggerFlags Flags, float SpewTime,
+    float FinalShotsPerSecond = 0, float AccelerationTime = 0, float DecelerationTime = 0)
 {
+    /// <summary>How fast it fires when it has spun up this far, from 0 to 1.</summary>
+    public float FindShotsPerSecond(float spin) =>
+        FinalShotsPerSecond <= 0 ? ShotsPerSecond
+        : AccelerationTime <= 0 ? FinalShotsPerSecond
+        : ShotsPerSecond + (FinalShotsPerSecond - ShotsPerSecond) * Math.Clamp(spin, 0, 1);
+
     public bool Has(TriggerFlags flag) => (Flags & flag) != 0;
 
     /// <summary>True if it has to be held for a while before it fires.</summary>
@@ -639,10 +658,7 @@ public sealed class WeaponTag : Tag, IAppearance
     }
 
     /// <summary>How fast its first trigger fires when it has spun up this far, from 0 to 1.</summary>
-    public float FindShotsPerSecond(float spin) =>
-        FinalShotsPerSecond <= 0 ? ShotsPerSecond
-        : AccelerationTime <= 0 ? FinalShotsPerSecond
-        : ShotsPerSecond + (FinalShotsPerSecond - ShotsPerSecond) * Math.Clamp(spin, 0, 1);
+    public float FindShotsPerSecond(float spin) => GetTrigger(0).FindShotsPerSecond(spin);
 
     /// <summary>True if its second trigger loads shots for the first to fire, and fires nothing by itself.</summary>
     public bool LoadsShots => HasSecondaryTrigger
@@ -665,14 +681,16 @@ public sealed class WeaponTag : Tag, IAppearance
         {
             return new TriggerSpec(
                 Projectile.Slot, ProjectilesPerShot, ShotsPerSecond, IsAutomatic, ErrorAngle, 1, HeatGeneratedPerRound, AgeGeneratedPerRound,
-                ChargingTime, ChargedTime, OverchargedAction, ChargingEffect.Slot, FiringEffect.Slot, FiringNoise, TriggerFlags, SpewTime);
+                ChargingTime, ChargedTime, OverchargedAction, ChargingEffect.Slot, FiringEffect.Slot, FiringNoise, TriggerFlags, SpewTime,
+                FinalShotsPerSecond, AccelerationTime, DecelerationTime);
         }
 
         WeaponTrigger second = SecondaryTrigger[0];
         return new TriggerSpec(
             second.Projectile.Slot, second.ProjectilesPerShot, second.ShotsPerSecond, second.IsAutomatic, second.ErrorAngle, second.RoundsPerShot,
             second.HeatGeneratedPerRound, second.AgeGeneratedPerRound, second.ChargingTime, second.ChargedTime, second.OverchargedAction,
-            second.ChargingEffect.Slot, second.FiringEffect.Slot, second.FiringNoise, second.Flags, second.SpewTime);
+            second.ChargingEffect.Slot, second.FiringEffect.Slot, second.FiringNoise, second.Flags, second.SpewTime,
+            second.FinalShotsPerSecond, second.AccelerationTime, second.DecelerationTime);
     }
 
     /// <summary>

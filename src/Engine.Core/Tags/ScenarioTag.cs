@@ -126,6 +126,13 @@ public sealed partial class ScenarioTag : Tag
         MaxCount = GameState.MaxDeviceGroups)]
     public TagBlock<DeviceGroup> DeviceGroups { get; private set; } = TagBlock<DeviceGroup>.Empty;
 
+    [TagField("The level that is started when this one is won, as a tag path such as levels/yard.scenario. Empty for none. It is a path, not a reference, so that opening a level does not load every level after it.")]
+    public string NextLevel { get; private set; } = "";
+
+    [TagField("Names that are given to something while the level runs, such as whoever a conversation picks. A script uses one as it does the name of anything placed. Halo keeps every object's name in a list like this.",
+        MaxCount = GameState.MaxFreeNames)]
+    public TagBlock<ObjectName> ObjectNames { get; private set; } = TagBlock<ObjectName>.Empty;
+
     [TagField("Talk between characters that a script starts by name, as in Halo: who takes part, and what each says in turn.",
         MaxCount = GameState.MaxConversations)]
     public TagBlock<Conversation> AiConversations { get; private set; } = TagBlock<Conversation>.Empty;
@@ -164,6 +171,14 @@ public sealed partial class ScenarioTag : Tag
         if (!Player.IsNone && PlayerStarts.Count == 0)
         {
             yield return ("player_starts", "The level has a player, but nowhere for them to start.");
+        }
+
+        for (int i = 0; i < ObjectNames.Count; i++)
+        {
+            if (ObjectNames[i].Name.Length == 0)
+            {
+                yield return ($"object_names[{i}].name", "It needs a name.");
+            }
         }
 
         var names = new HashSet<string>();
@@ -226,6 +241,11 @@ public sealed partial class ScenarioTag : Tag
                 if (participant.UseThisObject.Length > 0 && !Names().Any(item => item.Name == participant.UseThisObject))
                 {
                     yield return ($"{field}.use_this_object", $"Nothing placed in this level is called '{participant.UseThisObject}'.");
+                }
+
+                if (participant.SetNewName.Length > 0 && !ObjectNames.Any(item => item.Name == participant.SetNewName))
+                {
+                    yield return ($"{field}.set_new_name", $"The level's object names have no '{participant.SetNewName}'. A name given while the level runs must be listed there.");
                 }
 
                 if (participant.EncounterName.Length > 0 && !Encounters.Any(encounter => encounter.Name == participant.EncounterName))
@@ -428,7 +448,8 @@ public sealed partial class ScenarioTag : Tag
             .Concat(Bipeds.Select((item, i) => ($"bipeds[{i}].name", item.Name)))
             .Concat(Weapons.Select((item, i) => ($"weapons[{i}].name", item.Name)))
             .Concat(Machines.Select((item, i) => ($"machines[{i}].name", item.Name)))
-            .Concat(Vehicles.Select((item, i) => ($"vehicles[{i}].name", item.Name)));
+            .Concat(Vehicles.Select((item, i) => ($"vehicles[{i}].name", item.Name)))
+            .Concat(ObjectNames.Select((item, i) => ($"object_names[{i}].name", item.Name)));
 
     [GeneratedRegex(@"\A[a-z][a-z0-9_]*\z")]
     private static partial Regex NamePattern();
@@ -596,8 +617,11 @@ public sealed class ConversationParticipant : TagStruct
     [TagField("Only this kind of actor may fill it. -1 for any.", IndexOf = nameof(ScenarioTag.ActorPalette))]
     public int ActorType { get; private set; } = -1;
 
-    [TagField("The name of a biped placed in the level, which fills it whoever else is about. Empty to pick someone.")]
+    [TagField("The name of a biped placed in the level, or one of the level's object names, which fills it whoever else is about. Empty to pick someone.")]
     public string UseThisObject { get; private set; } = "";
+
+    [TagField("One of the level's object names. Whoever fills this is called that from then on, so that scripts can find them. The name is Halo's.")]
+    public string SetNewName { get; private set; } = "";
 
     [TagField("Only an actor of this encounter may fill it. Empty for any.")]
     public string EncounterName { get; private set; } = "";
@@ -689,6 +713,13 @@ public sealed class HudMessage : TagStruct
 
     [TagField("What the player reads.")]
     public string Text { get; private set; } = "";
+}
+
+/// <summary>A name that belongs to nothing placed, and is given to something while the level runs.</summary>
+public sealed class ObjectName : TagStruct
+{
+    [TagField("What scripts call whatever has it.")]
+    public string Name { get; private set; } = "";
 }
 
 /// <summary>A named place and direction, for scripts.</summary>
@@ -1076,6 +1107,8 @@ public enum SquadState
 {
     /// <summary>Stand where they are, looking around now and then.</summary>
     None,
+    /// <summary>Asleep where they are. They see nothing, and only a sound or a touch wakes them, as in Halo.</summary>
+    Sleeping,
     /// <summary>Stand where they are, on guard and facing forward.</summary>
     Alert,
     /// <summary>Walk the move positions in order, then start again from the first.</summary>

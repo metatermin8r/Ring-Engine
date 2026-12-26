@@ -314,6 +314,11 @@ public sealed class ActorSystem
                     continue;
                 }
 
+                if (actor.State == SquadState.Sleeping && Sleep(ref actor, ref biped))
+                {
+                    continue;
+                }
+
                 // A vehicle steers towards where its driver looks, so a driver's eyes stay on the road
                 // whatever else it would have turned to look at. Navigation points them where it is going.
                 bool isDriving = biped.IsSeated && _world.Vehicles.FindDriver(biped.Vehicle) == biped.Object;
@@ -350,9 +355,57 @@ public sealed class ActorSystem
 
     // ---- What it senses changes what it does ----
 
-    /// <summary>Wakes an actor up. It never goes back to suspecting nothing.</summary>
+    /// <summary>How near someone's side must come to a sleeper's for it to count as a touch, in meters.</summary>
+    private const float TouchGap = 0.15f;
+
+    /// <summary>True if a biped is an actor that is asleep.</summary>
+    internal bool IsAsleep(DatumHandle biped) => Get(biped) is { IsActive: true, State: SquadState.Sleeping };
+
+    /// <summary>
+    /// Keeps a sleeping actor asleep for a tick, as Halo: Combat Evolved's sleeping state has it: it sees
+    /// nothing, and only a sound or a touch wakes it. A sound has woken it already by the time this is
+    /// called, since hearing comes first. Here it stays down and still, unless someone who is awake has
+    /// walked into it. An enemy who does is known to it at once.
+    /// </summary>
+    /// <returns>True if it is still asleep.</returns>
+    private bool Sleep(ref ActorData actor, ref BipedData biped)
+    {
+        Vector3 place = _world.Objects.Get(biped.Object).Position;
+        Vector3 size = ((BipedTag)_world.Objects.GetDefinition(biped.Object)).Size;
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref readonly BipedData other = ref _world.State.Bipeds.Get(details);
+            if (other.Object == biped.Object || other.IsDead || other.IsSeated || Actors[details.Index] is { IsActive: true, State: SquadState.Sleeping })
+            {
+                continue;
+            }
+
+            Vector3 to = _world.Objects.Get(other.Object).Position - place;
+            Vector3 theirs = ((BipedTag)_world.Objects.GetDefinition(other.Object)).Size;
+            if (MathF.Abs(to.Y) < (size.Y + theirs.Y) / 2 && new Vector2(to.X, to.Z).Length() < (size.X + theirs.X) / 2 + TouchGap)
+            {
+                _senses.Reveal(ref actor, biped, other.Object);
+                Alarm(ref actor, Alertness.Guard);
+                return false;
+            }
+        }
+
+        // It lies low, which here is a crouch: there is no clip for sleeping.
+        biped.Buttons |= PlayerButtons.Crouch;
+        return true;
+    }
+
+    /// <summary>
+    /// Makes an actor at least this wary. It never goes back to suspecting nothing. One that was asleep
+    /// is awake from now on, and on guard, until its squad's return state puts it back to sleep.
+    /// </summary>
     internal static void Alarm(ref ActorData actor, Alertness least)
     {
+        if (actor.State == SquadState.Sleeping && least > Alertness.NonCombat)
+        {
+            Squads.SetState(ref actor, SquadState.Alert);
+        }
+
         if (actor.Alertness < least)
         {
             actor.Alertness = least;

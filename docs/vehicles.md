@@ -58,7 +58,7 @@ the middle of whoever sits there, an `entry_distance`, and:
 
 | Field | Meaning |
 |---|---|
-| `flags` | `allows_weapons`: whoever sits here can fire and reload the weapon in their hands. `fixed_in_place`: a gunner's seat that stays where it is while the weapon turns, for a gun worked from inside |
+| `flags` | `allows_weapons`: whoever sits here can fire and reload the weapon in their hands. `fixed_in_place`: a gunner's seat that stays where it is while the weapon turns, for a gun worked from inside. `gunner`, on a driver's seat: the driver works the vehicle's weapon too, which follows where they look within the seat's limits. Halo's seats can be both. An actor that drives does not fire it |
 | `yaw_rate`, `pitch_rate` | For a gunner's seat: how fast the vehicle's weapon turns to where its gunner looks. 0 for at once |
 | `pitch_range` | How far down and up it can point |
 | `yaw_minimum`, `yaw_maximum` | How far it can turn to the right and to the left. Both 0 for all the way round |
@@ -527,6 +527,7 @@ label, whatever the case, and `""` means every seat.
 | `(ai_vehicle_enterable_team buggy enemy)` | Opens it to one side only |
 | `(ai_vehicle_enterable_actors buggy crew)` | Opens it to one encounter or squad only |
 | `(ai_vehicle_enterable_disable buggy)` | Closes it again |
+| `(ai_vehicle_encounter buggy crew)` | Makes it belong to an encounter or squad, as in Halo: actors who get in join that, and so do those in it now. A vehicle more than one side may drive needs an encounter of its own |
 | `(unit_open transport)`, `(unit_close transport)` | Opens and shuts a vehicle's hatch, as Halo's do |
 | `(vehicle_hover transport true)` | Switches a flyer to the simple way of flying, or back |
 
@@ -636,14 +637,13 @@ with them in the same tick.
 |---|---|
 | Getting in from outside by a clip, and leaving where the clip for getting out ends | Clips that move a character across the ground |
 | A rider's hit volume that sits down with them | Hit volumes that follow clips |
-| A seat that both drives and fires, and more than one weapon on a vehicle | A vehicle that needs it |
-| A gun that overheats | A need for it: weapons have heat, and the buggy's gun spins up |
+| More than one weapon on a vehicle | A vehicle that needs it |
+| An actor at the wheel firing a weapon its seat works | Drivers that fight |
 | Drivers that get out for any other danger than a failing vehicle | A need for it |
-| A vehicle that belongs to an encounter, so that whoever gets in joins it | A need for it |
 | Opening a vehicle to one kind of actor | Kinds of actor |
 | A wreck with a model of its own, and pieces that fly off | Destroyed looks for models |
 | Vehicles that spin each other round when they hit off-centre | A need for it |
-| A crate that hurts by falling on someone, and dropped weapons that hurt | A need for it |
+| Dropped weapons that hurt whoever they land on | A need for it |
 | Halo's pass-through penalty on each damage effect | A need for it |
 | Wheels that turn and suspension that shows | Clips looked up by a mass point's depth, as in Halo |
 | An engine that revs with the throttle, and thrusters that grow with thrust | Halo's functions, which pass a vehicle's own numbers to what is attached to it |

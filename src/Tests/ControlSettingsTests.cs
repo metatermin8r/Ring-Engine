@@ -148,6 +148,23 @@ public sealed class ControlSettingsTests : IDisposable
         Assert.Equal((new Vector2(0.25f, 0.5f), new Vector2(1, 0)), (move, look));
     }
 
+    [Fact]
+    public void AControllerButtonThatWasPressed_HasAName_ThatItCanBeGivenAControlBy()
+    {
+        // The controls window gives the control that is waiting to whichever button was just pressed.
+        Assert.Null(Engine.Core.Editor.ControlsMenu.FindPressed(PadControls.None));
+        foreach (PadControls button in Enum.GetValues<PadControls>().Where(button => button != PadControls.None))
+        {
+            var controls = new ControlSettings();
+            string name = Engine.Core.Editor.ControlsMenu.FindPressed(button)!;
+            Assert.Null(controls.Bind("controller", name, "zoom"));
+            Assert.Equal(PlayerButtons.Zoom, controls.ReadPad(Pad(button), false).Buttons);
+        }
+
+        // Of two pressed on the same frame, the first in the list is taken.
+        Assert.Equal("a", Engine.Core.Editor.ControlsMenu.FindPressed(PadControls.A | PadControls.Y));
+    }
+
     [Theory]
     [InlineData("default", PlayerButtons.Fire, PlayerButtons.Grenade, PlayerButtons.Melee, PlayerButtons.Zoom)]
     [InlineData("southpaw", PlayerButtons.Grenade, PlayerButtons.Fire, PlayerButtons.Melee, PlayerButtons.Zoom)]

@@ -211,6 +211,56 @@ public sealed class ConversationTests : IDisposable
     private const int Conversations_NoLine = Engine.Core.Actors.Conversations.NoLine;
 
     [Fact]
+    public void AParticipant_CanGiveWhoeverFillsItAName_ThatScriptsAndLaterConversationsUse()
+    {
+        // The level lists the name, the first conversation gives it to its second speaker, and the second
+        // conversation asks for whoever has it.
+        AddTwoFriends();
+        _level.AddElement("object_names", ("name", "sarge"));
+        AddConversation("talk", [Participant(), Participant(("set_new_name", "sarge"))], [Line(0, "hello"), Line(1, "reply")]);
+        AddConversation("later", [Participant(("use_this_object", "sarge"))], [Line(0, "other")]);
+        World world = Start();
+
+        // Until it is given out, the name is nobody's.
+        Assert.True(world.Objects.FindPlaced(Level.FirstFreeName).IsNone);
+        Assert.False(IsTrue(world, "(ai_conversation later)"));
+        Assert.True(IsTrue(world, "(ai_conversation talk)"));
+        DatumHandle named = State(world).Speakers[1];
+        Assert.Equal(named, world.Objects.FindPlaced(Level.FirstFreeName));
+        Assert.Equal(named, world.Evaluate("(list_get sarge 0)").Value.AsHandle);
+
+        // It is kept in a snapshot, like everything else.
+        byte[] saved = new byte[world.SnapshotSize];
+        world.Save(saved);
+        RunUntil(world, () => Status(world) == ConversationStatus.Finished, 400);
+        Assert.True(IsTrue(world, "(ai_conversation later)"));
+        Assert.Equal(named, State(world, 1).Speakers[0]);
+        Assert.True(world.TryRestore(saved));
+        Assert.Equal(named, world.Objects.FindPlaced(Level.FirstFreeName));
+
+        // Gone, they no longer have it, and creating it by name makes nothing.
+        Tell(world, "(object_destroy sarge)");
+        Assert.True(world.Objects.FindPlaced(Level.FirstFreeName).IsNone);
+        Tell(world, "(object_create sarge)");
+        Tell(world, "(object_create_anew sarge)");
+        Assert.True(world.Objects.FindPlaced(Level.FirstFreeName).IsNone);
+    }
+
+    [Fact]
+    public void ANameToGive_MustBeListedInTheLevel()
+    {
+        AddTwoFriends();
+        AddConversation("talk", [Participant(), Participant(("set_new_name", "sarge"))], [Line(0, "hello")]);
+        Assert.Contains(_level.Scenario.FindProblems(), problem => problem.Field.EndsWith("set_new_name", StringComparison.Ordinal));
+        _level.AddElement("object_names", ("name", "sarge"));
+        Assert.DoesNotContain(_level.Scenario.FindProblems(), problem => problem.Field.EndsWith("set_new_name", StringComparison.Ordinal));
+
+        // It may not be the name of something placed as well.
+        _level.AddElement("object_names", ("name", "sarge"));
+        Assert.Contains(_level.Scenario.FindProblems(), problem => problem.Message.Contains("already called 'sarge'", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void AScript_CanWaitForAConversationToEnd()
     {
         AddTwoFriends();

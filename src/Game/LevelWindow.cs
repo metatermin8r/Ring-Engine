@@ -22,7 +22,8 @@ public class LevelWindow : EditorWindow
         """;
 
     private readonly TagLibrary _library;
-    private readonly TagSlot _scenario;
+    private TagSlot _scenario;
+    private readonly LevelEnding _ending = new();
     private readonly World _world;
     private readonly WorldClock _clock;
     private readonly byte[] _checkpoint;
@@ -95,18 +96,30 @@ public class LevelWindow : EditorWindow
         }
 
         // The game waits while the controls are being changed.
-        _menu.Draw(_controls);
-        if (!_isPaused && !_menu.IsOpen)
+        _menu.Draw(_controls, PlayerView.ReadPadButtons());
+        // A level that has been won is over. It waits a moment, and then the next one starts, if there is one.
+        bool isOver = LevelEnding.IsOver(_world);
+        if (!_isPaused && !_menu.IsOpen && !isOver)
         {
             _clock.Advance(_seconds, Player.IsActive ? Player.TakeInput : null);
+        }
+
+        if (_ending.Step(_world, _library, _seconds, Console.WriteLine) is TagSlot next)
+        {
+            _scenario = next;
+            _world.Reset(Level.Load(next), 0);
+            _clock.Jump();
+            Player.Enter();
+            Console.WriteLine($"Started {next.Path}.");
+            isOver = false;
         }
 
         ImDrawListPtr lines = ImGui.GetBackgroundDrawList();
         System.Numerics.Vector2 size = ImGui.GetIO().DisplaySize;
         Player.DrawDisplay(lines, System.Numerics.Vector2.Zero, size);
-        if (_isPaused || (Player.IsActive && !_wantsMouse))
+        if (isOver || _isPaused || (Player.IsActive && !_wantsMouse))
         {
-            string text = _isPaused ? "Paused" : "Click to play";
+            string text = isOver ? LevelEnding.Describe(_world) : _isPaused ? "Paused" : "Click to play";
             lines.AddText((size - ImGui.CalcTextSize(text)) / 2 + Ui.Size(0, 40), 0xFFFFFFFF, text);
         }
     }

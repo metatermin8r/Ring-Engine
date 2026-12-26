@@ -357,6 +357,9 @@ internal sealed class TestLevel : IDisposable
     /// <summary>Marks where each kind of crate in the level can be vaulted, mounted and hoisted onto, on its model.</summary>
     public ImportResult GenerateCrateMarkers() => Importer.GenerateCrateMarkers(_workspace.Library, "level");
 
+    /// <summary>The scenario as it has been built so far.</summary>
+    public ScenarioTag Scenario => (ScenarioTag)_document.Slot.Tag;
+
     /// <summary>Makes the level ready to run, after checking that nothing is wrong with it.</summary>
     public Level Load()
     {

@@ -129,7 +129,7 @@ safe.
 | `(game_lost)` | Goes back to the last checkpoint at the end of this tick |
 | `(game_revert)` | The same, for testing |
 | `(game_reverted)` | True during the first tick after going back |
-| `(game_won)` | Marks the level as won |
+| `(game_won)` | Ends the level as won. Game then starts the level its scenario names in `next_level`, if any |
 | `(game_difficulty_get)` | How hard the level is: `easy`, `normal`, `hard` or `impossible` |
 | `(game_difficulty_set hard)` | Sets it for the next time the level starts |
 

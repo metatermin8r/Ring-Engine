@@ -249,6 +249,15 @@ public sealed class Conversations
             return false;
         }
 
+        // Whoever was picked for a participant that gives a name has that name from now on, as in Halo.
+        for (int i = 0; i < info.Participants.Length; i++)
+        {
+            if (info.Participants[i].NewName >= 0 && !chosen[i].IsNone)
+            {
+                _world.Objects.SetName(info.Participants[i].NewName, chosen[i]);
+            }
+        }
+
         data = begun;
         GoToNext(tag, ref data);
         return true;

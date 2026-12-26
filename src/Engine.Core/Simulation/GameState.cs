@@ -77,7 +77,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 57;
+    private const int CurrentVersion = 58;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -94,7 +94,7 @@ public sealed class GameState
         // Physics comes last, because restoring it needs every object to be back already.
         _sections =
         [
-            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, BrokenSurfaces, ScriptSounds, LoopingSounds, Playbacks, _cinematic, Titles,
+            _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, BrokenSurfaces, FreeNames, ScriptSounds, LoopingSounds, Playbacks, _cinematic, Titles,
             .. Objects.Sections, CrateDamage, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Conversations, DeviceGroups, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
             .. Devices.Sections, MachineDamage, .. Vehicles.Sections,
             .. Scripts.Sections,
@@ -143,6 +143,12 @@ public sealed class GameState
 
     /// <summary>One bit for each breakable piece of the level: set once it has broken.</summary>
     internal StateArray<int> BrokenSurfaces { get; } = new(MaxBreakableSurfaces / 32);
+
+    /// <summary>The most names a level can give out while it runs.</summary>
+    public const int MaxFreeNames = 32;
+
+    /// <summary>Who has each of the level's free object names now, or none.</summary>
+    internal StateArray<DatumHandle> FreeNames { get; } = new(MaxFreeNames);
 
     /// <summary>Sounds that scripts have started.</summary>
     internal StateArray<ScriptSoundData> ScriptSounds { get; } = new(MaxScriptSounds);

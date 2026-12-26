@@ -2017,6 +2017,56 @@ constitution if it needs it, then delete the entry here.
     tracker and the first-person view, which was wrong for a worn battery.
   - *Not checked by anyone.* How zoom looks and feels. Playtest section 78.
 
+- **Review of the small buildable pieces.** Made on 2026-12-25, at the developer's
+  word: "do all the small buildable pieces". Every choice below was made without them.
+  - *Sleeping squads.* Halo: Combat Evolved's `sleeping` state, for a squad's first
+    and return states: woken only by a sound or a touch. Asleep, an actor is
+    unsuspecting from any side, as Halo's asleep units are. *Ours:* being hurt and a
+    shot passing close wake it too. A touch is anyone awake coming within 15 cm of its
+    side, and an enemy who does is known to it at once. Woken, its state becomes
+    `alert`, and a return state of `sleeping` puts it back. It lies low by crouching,
+    since there is no clip for sleeping. `ai_status` counts a sleeper as suspecting
+    nothing. A sleeper's hearing is as good as anyone's.
+  - *Two at a jump.* Ours entirely: whoever would take off where someone else is
+    about to land steps 1.4 m to one side and waits. Tested on one gap at three
+    timings, and nowhere else.
+  - *`set_new_name`, and names given while a level runs.* Halo's participant field.
+    To have somewhere to put the name, the scenario has an `object_names` block of up
+    to 32 names that belong to nothing placed, and the state block keeps who has each.
+    Halo keeps every object's name in such a list. Here placed things still carry
+    their own names, so this is a second place for a name to be. `use_this_object`
+    accepts one of these names too. Nothing in the repository uses either yet.
+  - *After `game_won`.* In Halo it ends the level and moves to the next. *Ours:* the
+    next level is a `next_level` tag path on the scenario, which Halo: Combat Evolved
+    does not have. It is a path and not a tag reference, so that opening a level does
+    not load every level after it: the tag browser's find-references and renames do
+    not follow it. Game stops the level, waits three seconds and starts the next one
+    in the same world. Nothing is carried over. Builder does not move on. Halo's
+    `map_name` and `map_reset` are not built.
+  - *The room now ends.* Reaching the crate on the porch calls `game_won`, and the
+    room names the yard as next. Playing the room in Game therefore leads into the
+    yard.
+  - *The controls window* takes a controller button, the right or middle mouse button
+    or the wheel when *Add* is waiting. The left mouse button is left out, since it
+    works the window. Nobody has seen this window.
+  - *Weapons.* `sticks_when_dropped`, Halo's flag: *ours* is that it fires the way it
+    lies, at its first rate, with its widest error, and that nobody is blamed for what
+    it hits. No weapon in the repository has it. A second trigger can spin up. The
+    scope is Halo's half-bright mask without its blur, which needs a shader. The
+    volley rifle uses `loads_multiple_primary_ammunition`, which is still this
+    engine's reading of the name.
+  - *Vehicles.* A driver's seat flagged `gunner` works the vehicle's weapon: Halo's
+    seats have a driver flag and a gunner flag, where ours have one type and now this
+    flag. An actor that drives does not fire it. `ai_vehicle_encounter`, Halo's verb:
+    those already in the vehicle join at once, and joining gives them the squad's
+    side and first state, as joining any squad does. The buggy's gun gets hot. A
+    crate now hurts whoever it lands on, by the same collision damage rules turned on
+    end: nobody is thrown, and the crate loses what it gives.
+  - *State.* `SquadState` gained a value, `VehicleData` an encounter, `WeaponData` a
+    second spin, and the block a table of 32 name holders. Version 58. The replay
+    baseline was recorded again.
+  - *Not checked by anyone.* How any of it looks or plays. Playtest section 79.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

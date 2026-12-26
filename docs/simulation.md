@@ -144,8 +144,12 @@ Editing the level in Builder, or reloading a tag, drops both checkpoints, becaus
 would bring the old level back. So does a reset.
 
 The player's view goes back to where it pointed at the checkpoint. Nothing is shown on
-screen but a line in the output. Nothing follows
-`game_won`, since there is no next level to go to.
+screen but a line in the output.
+
+`game_won` ends the level. Game stops running it, says so for three seconds, and starts
+the level its scenario names in `next_level`, in the same world. With none named it
+stays ended until Backspace starts it again. Builder only shows that it was won. The
+wait is real time, kept outside the state block by `LevelEnding`.
 
 ### Physics state
 

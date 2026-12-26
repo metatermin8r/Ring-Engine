@@ -120,6 +120,9 @@ public sealed class PlayerView(WorldClock clock)
     private Vector2 _stick;
     private (float Low, float High) _shaking;
 
+    /// <summary>Which of the first controller's buttons are down now, for a window that binds one by pressing it.</summary>
+    public static PadControls ReadPadButtons() => ReadPad().Down;
+
     /// <summary>Reads the first controller, raw: the player's own dead zone is taken out later. One that is not there reads as let go.</summary>
     private static PadState ReadPad()
     {
@@ -655,6 +658,16 @@ public sealed class PlayerView(WorldClock clock)
             return;
         }
 
+        if (IsZoomed)
+        {
+            // Through a weapon's zoom, everything outside its glass is at half brightness, as Halo's scopes have
+            // it, drawn before the rest of the display. Halo also blurs the view, which is not done here.
+            float glass = Math.Min(size.X, size.Y) * 0.42f;
+            float far = size.Length() / 2 + 2;
+            lines.AddCircle(middle, (glass + far) / 2, 0x80000000, 128, far - glass);
+            lines.AddCircle(middle, glass, 0xC0000000, 128, Ui.Size(3));
+        }
+
         DrawNavpoints(lines, position, size);
         if (hud.IsCrosshairShown)
         {
@@ -665,10 +678,7 @@ public sealed class PlayerView(WorldClock clock)
             lines.AddCircleFilled(middle, Ui.Size(2), cross);
             if (IsZoomed)
             {
-                // Through a weapon's zoom: the edge of its glass, and how much nearer it makes things look.
-                float glass = Math.Min(size.X, size.Y) * 0.42f;
-                lines.AddCircle(middle, glass, Shadow, 96, Ui.Size(4));
-                lines.AddCircle(middle, glass, 0x80FFFFFF, 96, Ui.Size(1.5f));
+                // How much nearer the weapon's zoom makes things look.
                 float times = world.Bipeds.FindMagnification(Biped);
                 if (times != _zoomWritten)
                 {

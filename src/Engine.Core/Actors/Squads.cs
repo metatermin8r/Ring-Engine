@@ -207,7 +207,7 @@ internal sealed partial class Squads(World world, ActorSystem system, Senses sen
         world.State.Squads.Items[Level.FindSquadNumber(encounter, squad)].Placed++;
     }
 
-    private static void SetState(ref ActorData actor, SquadState state)
+    internal static void SetState(ref ActorData actor, SquadState state)
     {
         actor.State = state;
         (actor.MovePosition, actor.MoveStep, actor.MoveEnd) = (0, 1, 0);
@@ -650,6 +650,41 @@ internal sealed partial class Squads(World world, ActorSystem system, Senses sen
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Moves one actor into an encounter or squad, where it is. Given an encounter, it joins its first
+    /// squad. This is how whoever gets into a vehicle that belongs to an encounter comes to be in it.
+    /// </summary>
+    /// <param name="to">The encounter or squad, as scripts number them.</param>
+    internal void Join(DatumHandle unit, int to)
+    {
+        int encounter = to >> 16;
+        if (!world.Bipeds.IsAlive(unit) || (uint)encounter >= (uint)world.Level.Encounters.Length)
+        {
+            return;
+        }
+
+        int squad = 0;
+        while (squad < world.Level.Encounters[encounter].Squads.Length && !Covers(to, encounter, squad))
+        {
+            squad++;
+        }
+
+        DatumHandle details = world.Objects.Get(unit).Details;
+        ref ActorData actor = ref Actors[details.Index];
+        if (squad == world.Level.Encounters[encounter].Squads.Length || !actor.IsActive
+            || (actor.Encounter == encounter + 1 && actor.Squad == squad))
+        {
+            return;
+        }
+
+        if (actor.Encounter != 0)
+        {
+            world.State.Squads.Items[Level.FindSquadNumber(actor.Encounter - 1, actor.Squad)].Placed--;
+        }
+
+        Enlist(ref actor, ref world.State.Bipeds.Get(details), encounter, squad);
     }
 
     /// <summary>Moves the actors of each squad into the squad it names to maneuver to.</summary>

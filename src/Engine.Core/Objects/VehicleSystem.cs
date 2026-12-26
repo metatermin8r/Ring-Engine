@@ -242,7 +242,7 @@ public sealed class VehicleSystem
 
         DatumHandle weapon = Get(rider.Vehicle).Weapon;
         var tag = (VehicleTag)_world.Objects.GetDefinition(rider.Vehicle);
-        return rider.Seat - 1 == tag.FindSeat(VehicleSeatType.Gunner) && _world.Objects.Exists(weapon) ? weapon : DatumHandle.None;
+        return rider.Seat - 1 == tag.FindGunnerSeat() && _world.Objects.Exists(weapon) ? weapon : DatumHandle.None;
     }
 
     /// <summary>True if a rider's seat lets them use the weapon in their hands.</summary>
@@ -269,7 +269,7 @@ public sealed class VehicleSystem
             return;
         }
 
-        int seat = tag.FindSeat(VehicleSeatType.Gunner);
+        int seat = tag.FindGunnerSeat();
         if (seat >= 0 && _world.Bipeds.IsAlive(vehicle.Riders[seat]))
         {
             const float Radians = MathF.PI / 180;
@@ -1123,6 +1123,12 @@ public sealed class VehicleSystem
 
         data.Riders[seat] = biped;
         _world.Bipeds.Seat(biped, vehicle, seat);
+        if (data.Encounter != 0)
+        {
+            // The vehicle belongs to an encounter, and whoever gets in joins it, as in Halo.
+            _world.Actors.Squads.Join(biped, data.Encounter - 1);
+        }
+
         return true;
     }
 
@@ -1325,6 +1331,13 @@ public sealed class VehicleSystem
 
         var tag = (VehicleTag)_world.Objects.GetDefinition(vehicle);
         VehicleData data = Get(vehicle);
+        if (type == VehicleSeatType.Gunner)
+        {
+            // Whoever works the weapon, which may be the driver.
+            int gunner = tag.FindGunnerSeat();
+            return gunner >= 0 && _world.Objects.Exists(data.Riders[gunner]) ? data.Riders[gunner] : DatumHandle.None;
+        }
+
         for (int i = 0; i < tag.Seats.Count; i++)
         {
             if (tag.Seats[i].Type == type)
@@ -1387,6 +1400,26 @@ public sealed class VehicleSystem
     /// <param name="distance">How near they must be, or null to leave that as it was.</param>
     /// <param name="team">Their side, or null to leave that as it was.</param>
     /// <param name="ai">Their encounter or squad as scripts number it, or null to leave that as it was.</param>
+    /// <summary>Makes a vehicle belong to an encounter or squad, so that actors who get in join it. The riders it has now join at once.</summary>
+    /// <param name="ai">The encounter or squad, as scripts number them.</param>
+    internal void SetEncounter(DatumHandle vehicle, int ai)
+    {
+        if (!IsVehicle(vehicle))
+        {
+            return;
+        }
+
+        ref VehicleData data = ref Pool.Get(_world.Objects.Get(vehicle).Details);
+        data.Encounter = ai + 1;
+        foreach (DatumHandle rider in data.Riders)
+        {
+            if (_world.Bipeds.IsAlive(rider))
+            {
+                _world.Actors.Squads.Join(rider, ai);
+            }
+        }
+    }
+
     internal void SetEnterable(DatumHandle vehicle, bool isEnterable, float? distance = null, Team? team = null, int? ai = null)
     {
         if (!IsVehicle(vehicle))

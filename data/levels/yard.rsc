@@ -97,6 +97,11 @@
   (damage_objects "globals/lava" (volume_return_objects lava))
   (sleep 15))
 
+; Type (sleepers) in the console for two enemies asleep in the west of the yard. They see nothing,
+; and only a sound or a touch wakes them. Once they have lost you, they go back to sleep.
+(script static void sleepers
+  (ai_place sleepers))
+
 ; Type (quiet) in the console to stop the music, which plays its end.
 (script static void quiet
   (sound_looping_stop "sound/music/yard"))

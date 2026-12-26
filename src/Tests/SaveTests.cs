@@ -396,6 +396,66 @@ public sealed class SaveTests : IDisposable
         Assert.True(world.Saves.IsWon);
     }
 
+    [Fact]
+    public void AWonLevel_IsOver_AndTheLevelItNamesIsStartedAfterAMoment()
+    {
+        // The first level names a second, which has two crates where the first has one.
+        TagSlot first = WriteLevel();
+        string folder = _folder;
+        string file = Path.Combine(folder, first.Path);
+        string text = File.ReadAllText(file);
+        File.WriteAllText(Path.Combine(folder, "second.scenario"), text.Replace(
+            "\"crates\": [", "\"crates\": [ { \"name\": \"more\", \"palette\": 0, \"position\": [-3, 0.5, 5] },", StringComparison.Ordinal));
+        File.WriteAllText(file, text.Replace("\"player\":", "\"next_level\": \"second.scenario\", \"player\":", StringComparison.Ordinal));
+        var library = new TagLibrary(folder, TagTypes.Engine);
+        using var world = new World(Level.Load(library.Load("level.scenario")!), _log);
+        Run(world, 10);
+        var ending = new LevelEnding();
+        var said = new List<string>();
+
+        // Nothing happens until it is won. Then it is over, and the next level comes after a few seconds.
+        Assert.Null(ending.Step(world, library, 10, said.Add));
+        Assert.False(LevelEnding.IsOver(world));
+        Value(world, "(game_won)");
+        Assert.True(LevelEnding.IsOver(world));
+        Assert.Equal("Level complete", LevelEnding.Describe(world));
+        Assert.Null(ending.Step(world, library, LevelEnding.SecondsShown - 0.5f, said.Add));
+        TagSlot next = ending.Step(world, library, 1, said.Add)!;
+        Assert.Equal("second.scenario", next.Path);
+
+        // The same world goes on with the new level, from its start.
+        world.Reset(Level.Load(next), 0);
+        Run(world, 10);
+        Assert.False(LevelEnding.IsOver(world));
+        Assert.True(IsTrue(world, "(object_exists more)"));
+        Assert.Equal(10, world.Tick);
+
+        // The second names none, so it stays ended, and says how to start again.
+        Value(world, "(game_won)");
+        Assert.Null(ending.Step(world, library, 100, said.Add));
+        Assert.Contains("Backspace", LevelEnding.Describe(world), StringComparison.Ordinal);
+        Assert.Empty(said);
+    }
+
+    [Fact]
+    public void ANextLevelThatCannotBeOpened_IsSaidOnce_AndTheWonLevelStays()
+    {
+        TagSlot first = WriteLevel();
+        string file = Path.Combine(_folder, first.Path);
+        File.WriteAllText(file, File.ReadAllText(file).Replace(
+            "\"player\":", "\"next_level\": \"nowhere.scenario\", \"player\":", StringComparison.Ordinal));
+        var library = new TagLibrary(_folder, TagTypes.Engine);
+        using var world = new World(Level.Load(library.Load("level.scenario")!), _log);
+        Run(world, 10);
+        Value(world, "(game_won)");
+        var ending = new LevelEnding();
+        var said = new List<string>();
+        Assert.Null(ending.Step(world, library, 10, said.Add));
+        Assert.Null(ending.Step(world, library, 10, said.Add));
+        Assert.Contains("nowhere.scenario", Assert.Single(said), StringComparison.Ordinal);
+        Assert.True(LevelEnding.IsOver(world));
+    }
+
     // ---- Snapshots, replays and edits ----
 
     [Fact]

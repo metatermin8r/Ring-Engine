@@ -222,6 +222,22 @@ will follow and the other agrees, both looking at the player. In `well_done`, a 
 the radio speaks when the porch is reached, and the script waits for it. Their voices are
 made on each computer: see [sound](sound.md).
 
+## What comes after a level
+
+A scenario's `next_level` is the tag path of the level that follows it, such as
+`levels/yard.scenario`. When a script calls `game_won`, Game shows that the level is
+complete and then starts that one. It is a path and not a reference, so that opening a
+level does not load every level after it. The test room names the yard: reaching the
+crate on the porch wins it.
+
+## Names given while the level runs
+
+A scenario's `object_names` are names that belong to nothing placed. One is given to
+something while the level runs, and a script then uses it like any other name. So far a
+conversation gives them: a participant's `set_new_name` names whoever was picked. Halo
+keeps every object's name in such a list. A level has up to 32, and who has each is in
+the state block.
+
 ## The yard
 
 `levels/yard.scenario` is open ground to [drive](vehicles.md) on: a floor 60 m square, a

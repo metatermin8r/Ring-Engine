@@ -160,13 +160,15 @@ is a slow projectile with `detonation_damage` and an explosion.
   | `use_error_when_unzoomed` | Its shots stray only while the weapon is not zoomed. Zoomed, they go exactly where it is aimed |
   | `locks_in_on_off_state` | The trigger is a switch: one pull turns it on, and it fires as if held until another turns it off. Dropping the weapon turns it off, which is not Halo's way |
   | `projectiles_use_weapon_origin` | Its shots start at the end of the barrel, not at the eyes |
+  | `sticks_when_dropped` | Dropped, the weapon goes on firing where it lies, the way it points, until it is empty. Its battery does not wear. Only for the first trigger |
 
   Halo's `does_not_repeat_automatically` is `is_automatic` here, the other way round.
 - **A rate of fire can spin up.** `shots_per_second` is the rate at the first shot and
   `final_shots_per_second` the rate once the trigger has been held for
   `acceleration_time`. Let go, it falls back over `deceleration_time`. These are
   Halo's pair of rates and two times. With no final rate, it fires at the one rate.
-  The buggy's gun does this. Only the first trigger can.
+  The buggy's gun does this, and it gets hot as well: held down it overheats, and has
+  to cool. A second trigger has the same three fields.
 - **A weapon can zoom**, as in Halo: Combat Evolved. `zoom_levels` is how many steps
   it has, and `zoom_magnification_range` how much nearer things look at the first
   step and at the last, with any between spread evenly. The zoom button (Z, or
@@ -181,9 +183,10 @@ is a slow projectile with `detonation_damage` and an explosion.
     the weapon is zoomed, as with Halo's sniper rifle.
   - `zoom_in_effect` appears with each step in and `zoom_out_effect` on the step
     back to none. Halo has a sound for each.
-  - The weapon is not drawn while its holder looks through it. The screen shows the
-    edge of the glass and the magnification under the crosshair. The view slides to
-    each step over a moment, which is only for looks.
+  - The weapon is not drawn while its holder looks through it. Everything outside the
+    glass is at half brightness, as in Halo's scopes, and the magnification shows
+    under the crosshair. Halo also blurs the view, which needs a shader and is not
+    done. The view slides to each step over a moment, which is only for looks.
   - `(players_unzoom_all)` takes the player out of zoom from a script.
 
   Actors do not zoom.
@@ -209,8 +212,9 @@ is a slow projectile with `detonation_damage` and an explosion.
   The last two are Halo's names with this engine's reading of them: nothing
   published says what Halo did with either. Loading takes the second trigger's time
   between pulls, shows its `charging_effect`, and stops when the magazine could not
-  pay for one more. The shots loaded show before the rounds, as `+2`. No weapon in
-  the repository uses either yet.
+  pay for one more. The shots loaded show before the rounds, as `+2`. The volley
+  rifle, rust red, by the start of the yard and the room, uses the second: the
+  grenade button loads up to three more rounds, and the next pull fires them all.
 
   A shot from the second trigger makes the first wait its usual time as well.
 
@@ -970,7 +974,9 @@ fourth is its script function. A change is written to the file straight away.
   and it is no longer any of the four.
 - **The controls window** shows all of this with sliders and lists: F1 in Game, and
   *View > Controls...* in Builder. The game waits while it is open. In it, *Add* puts
-  the next key you press on a control, and clicking a key takes it off.
+  the next key, mouse button or controller button you press on a control, and
+  clicking one takes it off. The left mouse button works the window, so it is given
+  a control from the mouse's own list.
 - `dead_zone` is how far a stick must be pushed before it does anything, from 0 to 0.9.
   Past it the stick works up from nothing, so there is no jump. Raise it for a worn
   stick that drifts.

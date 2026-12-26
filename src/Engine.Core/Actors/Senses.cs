@@ -95,7 +95,8 @@ public sealed class Senses
             Hear(ref actor, biped, tag);
         }
 
-        if (actor.IsBlind != 0 || isHeld)
+        // Asleep, its eyes are shut.
+        if (actor.IsBlind != 0 || isHeld || actor.State == SquadState.Sleeping)
         {
             foreach (ref Prop prop in (Span<Prop>)actor.Props)
             {

@@ -97,7 +97,9 @@ public sealed class ScriptSystem
             if (value.Type == ScriptType.ObjectName)
             {
                 // This also covers leftovers from finished expressions. Starting again because of one is rare and safe.
-                int number = value.Bits >= 0 && value.Bits < placements.Length ? placements[value.Bits] : -1;
+                // A name that is given out while the level runs keeps its number whatever was placed or taken away.
+                int number = value.Bits >= Level.FirstFreeName ? value.Bits
+                    : value.Bits >= 0 && value.Bits < placements.Length ? placements[value.Bits] : -1;
                 allFound &= number >= 0;
                 value = value with { Bits = number };
             }

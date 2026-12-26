@@ -641,6 +641,11 @@ public sealed class NavigationSystem
             return;
         }
 
+        if (walk.Corners[walk.NextCorner].IsJump != 0 && GiveWayAtJump(finder, ref walk, ref biped, tag, feet))
+        {
+            return;
+        }
+
         Vector3 to = _world.At(walk.Corners[walk.NextCorner].Position) - feet;
         while (Flat(to).Length() < FindReach(ref walk, habits.Extra) && MathF.Abs(to.Y) < tag.Size.Y / 2)
         {
@@ -2170,6 +2175,65 @@ public sealed class NavigationSystem
     }
 
     // ---- Jumping ----
+
+    /// <summary>
+    /// Makes room at a jump for someone coming the other way. Two that met at the same jump used to jump
+    /// into each other, or stand where the other meant to land, until both gave up. Now whoever is about
+    /// to take off where someone else is about to land steps to one side and waits for them to come down
+    /// and move on. Whoever started first goes first, and of two that start on the same tick, the one
+    /// earlier among the bipeds. This is this engine's own rule.
+    /// </summary>
+    /// <returns>True if it is waiting, and must not go on to the jump this tick.</returns>
+    private bool GiveWayAtJump(PathFinder finder, ref WalkData walk, ref BipedData biped, BipedTag tag, Vector3 feet)
+    {
+        const float Near = 3;
+        const float SameSpot = 1.2f;
+        const float Aside = 1.4f;
+        Vector3 start = _world.At(walk.Corners[walk.NextCorner].Position);
+        if (Flat(start - feet).Length() > Near)
+        {
+            return false;
+        }
+
+        foreach (DatumHandle details in _world.State.Bipeds)
+        {
+            ref readonly WalkData other = ref Walks[details.Index];
+            ref readonly BipedData jumper = ref _world.State.Bipeds.Get(details);
+            if (jumper.Object == biped.Object || other.State != WalkState.Walking || other.Jump == JumpStage.None
+                || other.NextCorner + 1 >= other.CornerCount)
+            {
+                continue;
+            }
+
+            Vector3 landing = _world.At(other.Corners[other.NextCorner + 1].Position);
+            if (Flat(landing - start).Length() > SameSpot || MathF.Abs(landing.Y - start.Y) > tag.Size.Y / 2)
+            {
+                continue;
+            }
+
+            // Step off their line, to whichever side it is already on, if there is ground there.
+            Vector3 line = Flat(start - _world.Objects.Get(jumper.Object).Position);
+            line = line.LengthSquared() < 1e-4f ? Vector3.UnitX : Vector3.Normalize(line);
+            var side = new Vector3(-line.Z, 0, line.X);
+            side *= Vector3.Dot(feet - start, side) >= 0 ? 1 : -1;
+            var reach = new Vector3(0.3f, 1, 0.3f);
+            if (finder.TryFindNearest(start + side * Aside, reach, out _, out Vector3 place)
+                || finder.TryFindNearest(start - side * Aside, reach, out _, out place))
+            {
+                Vector3 to = Flat(place - feet);
+                if (to.Length() > 0.25f)
+                {
+                    Steer(ref biped, tag, Vector3.Normalize(to), tag.RunSpeed * 0.6f, walk.KeepsFacing != 0);
+                }
+            }
+
+            // Waiting for someone is not being stuck.
+            walk.LastProgress = _world.Tick;
+            return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Runs up to a jump, takes off at just the right speed to land on the next

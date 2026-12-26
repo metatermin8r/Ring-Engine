@@ -34,6 +34,10 @@ only one way if *Is one way* is ticked. Use a one-way jump to let them drop off 
 
 Jumps that are too high or too far are left out, and the console says which.
 
+Two characters that meet at the same jump do not jump into each other. Whoever would take
+off where someone else is about to land steps to one side and waits for them to come down
+and move on. Whoever started first goes first.
+
 ### Generating the jumps
 
 The obvious ones need not be placed by hand. In Builder, choose **Scenario > Generate
@@ -432,4 +436,3 @@ the doorway can still plan a way out.
   is only ridden from one end to the other.
 - Jumps are not generated across a level's moving parts, or onto crates. A jump is a
   fixed link in the walkable area, and those move.
-- Two troopers that meet head-on at the same jump can block each other until both give up.

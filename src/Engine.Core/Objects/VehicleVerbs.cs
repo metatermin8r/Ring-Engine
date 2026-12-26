@@ -163,6 +163,14 @@ internal static class VehicleVerbs
                 context.World.Vehicles.SetEnterable(context.GetObject(arguments[0]), true, ai: arguments[1].Bits);
                 return ScriptValue.Void;
             }),
+        new("ai_vehicle_encounter", ScriptType.Void, [ScriptType.Object, ScriptType.Ai],
+            "Makes a vehicle belong to an encounter or squad, as in Halo: actors who get into it join that. "
+            + "A vehicle that more than one side may drive needs an encounter of its own.",
+            (context, arguments) =>
+            {
+                context.World.Vehicles.SetEncounter(context.GetObject(arguments[0]), arguments[1].Bits);
+                return ScriptValue.Void;
+            }),
         new("ai_vehicle_enterable_disable", ScriptType.Void, [ScriptType.Object],
             "Stops actors getting into a vehicle by themselves, which is how every vehicle starts.",
             (context, arguments) =>

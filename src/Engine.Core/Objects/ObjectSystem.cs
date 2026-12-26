@@ -33,8 +33,9 @@ public sealed class ObjectSystem
     public DatumHandle CreatePlaced(int placement)
     {
         DatumHandle existing = FindPlaced(placement);
-        if (!existing.IsNone)
+        if (!existing.IsNone || placement >= Level.FirstFreeName)
         {
+            // A name that is only given out while the level runs describes nothing to create.
             return existing;
         }
 
@@ -45,6 +46,11 @@ public sealed class ObjectSystem
     /// <summary>Creates what a placement describes once more, whether or not the last one is still there. Returns none if there is no room.</summary>
     internal DatumHandle CreateAnother(int placement)
     {
+        if (placement >= Level.FirstFreeName)
+        {
+            return DatumHandle.None;
+        }
+
         Placement source = _world.Level.Placements[placement];
         return Create(PickRank(source, out bool isMajor), placement, source.Position, source.Rotation, isMajor);
     }
@@ -154,9 +160,28 @@ public sealed class ObjectSystem
         _world.Player.FaceView(handle);
     }
 
-    /// <summary>The live object made from a placement, or none.</summary>
+    /// <summary>
+    /// Gives one of the level's free object names to something, as Halo's conversations do with whoever
+    /// they pick. Whoever had it before no longer does.
+    /// </summary>
+    /// <param name="name">Which of the scenario's object names.</param>
+    internal void SetName(int name, DatumHandle handle)
+    {
+        if (name >= 0 && name < GameState.MaxFreeNames)
+        {
+            _world.State.FreeNames.Items[name] = handle;
+        }
+    }
+
+    /// <summary>The live object made from a placement, or the one that has a free object name now. None if there is none.</summary>
     public DatumHandle FindPlaced(int placement)
     {
+        if (placement >= Level.FirstFreeName)
+        {
+            int name = placement - Level.FirstFreeName;
+            return name < GameState.MaxFreeNames && _world.State.FreeNames.Items[name] is var named && Exists(named) ? named : DatumHandle.None;
+        }
+
         foreach (DatumHandle handle in this)
         {
             if (Pool.Get(handle).Placement == placement)

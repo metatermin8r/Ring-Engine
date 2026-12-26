@@ -311,8 +311,9 @@ public struct WeaponData
     public int Spew;
     public int Spew2;
 
-    /// <summary>How far its first trigger has spun up towards its final rate of fire, from 0 to 1.</summary>
+    /// <summary>How far each trigger has spun up towards its final rate of fire, from 0 to 1.</summary>
     public float Spin;
+    public float Spin2;
 
     /// <summary>The tick either trigger last fired on, or 0 if neither ever has.</summary>
     public int LastShot;
@@ -505,6 +506,9 @@ public struct VehicleData
     public float EnterableDistance;
     public Team EnterableTeam;
     public int EnterableAi;
+
+    /// <summary>One more than the encounter or squad it belongs to, as scripts number them, or 0. Actors who get in join it.</summary>
+    public int Encounter;
 
     /// <summary>How much damage it has taken. One with health is destroyed when this reaches it.</summary>
     public float Damage;

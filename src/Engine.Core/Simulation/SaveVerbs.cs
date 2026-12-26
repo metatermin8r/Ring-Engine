@@ -46,7 +46,7 @@ internal static class SaveVerbs
 
                 return ScriptValue.Void;
             }),
-        new("game_won", ScriptType.Void, [], "Marks the level as won. Nothing else follows yet, since there is no next level to go to.",
+        new("game_won", ScriptType.Void, [], "Ends the level as won, as in Halo. The game then starts the level its scenario names as the next one, if it names one.",
             (context, arguments) =>
             {
                 context.World.Saves.Win();
