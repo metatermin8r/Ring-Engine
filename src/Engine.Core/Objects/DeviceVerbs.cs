@@ -59,6 +59,12 @@ internal static class DeviceVerbs
             "How open a named machine is, from 0 to 1. 0 if that is not a machine.",
             (context, arguments) => ScriptValue.FromReal(
                 context.World.Devices.IsDevice(Find(context, arguments[0])) ? context.World.Devices.Get(Find(context, arguments[0])).Position : 0)),
+        new("device_get_buckle", ScriptType.Real, [ScriptType.ObjectName],
+            "How far a named machine has buckled, from 0 for standing to 1 for all the way down. 0 if it is not one that can.",
+            (context, arguments) => ScriptValue.FromReal(context.World.Devices.GetBuckle(Find(context, arguments[0])))),
+        new("device_buckle", ScriptType.Boolean, [ScriptType.ObjectName],
+            "Makes a named machine buckle, as if one of its legs had given way. False if it is not one that can, or is down already.",
+            (context, arguments) => ScriptValue.FromBoolean(context.World.Devices.Buckle(Find(context, arguments[0])))),
         new("device_set_power", ScriptType.Void, [ScriptType.ObjectName, ScriptType.Real],
             "Sets the power of a named machine at once, from 0 to 1. With none, it stays where it is and does not open by itself.",
             (context, arguments) =>

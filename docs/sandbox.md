@@ -312,7 +312,7 @@ is a platform with three things set:
   dropship](vehicles.md#a-hull-to-stand-in). Those positions ride with it. Nobody on the
   ground uses them, nobody aboard uses any others, and nobody takes it as a lift.
   Nothing finds a way on foot between a deck and the ground: place its crew on it, and
-  let a player jump.
+  let a player jump once it [kneels](#giants).
 
 A script walks it. `(device_set_position walker 1)` sends it along its whole path in
 its tag's `position_transition_time`. `(device_animate_position walker 1 75 5 5 false)`,
@@ -327,7 +327,34 @@ at them, nobody walks through them, and a leg that comes up behind someone shove
 along. Someone a leg presses against a wall is caught, as by any platform. People on
 foot steer round a leg as they do round a vehicle. The boxes do not follow the model's
 bones, so a leg that swings far in its clip would leave its box behind: the walker's
-legs lift straight up and down. Nothing here has health, so a leg cannot be shot off.
+legs lift straight up and down.
+
+**Shoot a leg out and it kneels,** as Halo 3's Scarab does, so that it can be boarded.
+A collision box with `health` can be hurt, by shots that land on it and by explosions
+beside it. When one has taken all it can, the machine buckles:
+
+| Field | Meaning |
+|---|---|
+| `health`, on a collision box | How much it takes before it gives way. 0 for one that cannot be hurt |
+| `buckle_depth` | How far the machine sinks. 0 for one that never buckles |
+| `buckle_lower_time`, `buckle_pause_time`, `buckle_raise_time` | How long it takes to sink, how long it stays down, and how long it takes to get up |
+| `buckle_effect` | Appears at the leg that gave way |
+
+- It stops where it is along its path, and goes on from there once it is up.
+- Everyone aboard goes down with it and comes up with it. Anyone under it is caught
+  as under any platform, so the walker's `crush_damage` kills them.
+- Down, nothing more can be done to it. Its legs are whole again when it gets up.
+- `(device_get_buckle walker)` is how far down it is, from 0 to 1, and
+  `(device_buckle walker)` brings it down without a shot.
+- Its legs do not fold: they sink into the ground with the rest of it.
+
+The walker's legs each take 250, which is two grenades or most of a magazine. It
+sinks 3.2 m in two seconds, which brings its deck low enough to jump onto, stays down
+for twelve, and takes four to get up.
+
+**A rider is turned with it.** Whoever stands on something that turns is turned by as
+much, so what was ahead of them along its deck still is, and a player's view goes
+round with them. The same goes for someone standing in a dropship's bay.
 
 **It can go by more than one clip.** Every other clip on its animation graph that moves
 the first bone is a track, as Halo's position tracks are. `(device_set_position_track

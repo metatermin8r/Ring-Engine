@@ -76,6 +76,9 @@ public sealed class MachineCollisionBox : TagStruct
 
     [TagField("Its width, height and depth.", Unit = "m", Min = 0.01f, Max = 100)]
     public Vector3 Size { get; private set; } = Vector3.One;
+
+    [TagField("How much damage it takes before it gives way, and the machine buckles. 0 for one that cannot be hurt.", Min = 0, Max = 1_000_000)]
+    public float Health { get; private set; }
 }
 
 /// <summary>
@@ -133,6 +136,21 @@ public sealed class DeviceMachineTag : Tag, IAppearance
 
     [TagField("More boxes a platform is solid as, besides its own size: each fixed to it, going where it goes and turning as it turns. For the legs of a walking machine. Nobody fights from them as from its deck.", MaxCount = MaxCollisionBoxes)]
     public TagBlock<MachineCollisionBox> CollisionBoxes { get; private set; } = TagBlock<MachineCollisionBox>.Empty;
+
+    [TagField("How far it sinks when one of its legs gives way, as Halo 3's Scarab kneels. 0 for a machine that never buckles.", Unit = "m", Min = 0, Max = 100)]
+    public float BuckleDepth { get; private set; }
+
+    [TagField("How long it takes to sink that far.", Unit = "s", Min = 0, Max = 600)]
+    public float BuckleLowerTime { get; private set; } = 1.5f;
+
+    [TagField("How long it stays down.", Unit = "s", Min = 0, Max = 3_600)]
+    public float BucklePauseTime { get; private set; } = 10;
+
+    [TagField("How long it takes to get back up. Its legs are whole again once it has.", Unit = "s", Min = 0, Max = 600)]
+    public float BuckleRaiseTime { get; private set; } = 3;
+
+    [TagField("Appears at the leg that gave way.")]
+    public TagReference<EffectTag> BuckleEffect { get; private set; }
 
     /// <summary>The most boxes a platform can be solid as, besides its own.</summary>
     public const int MaxCollisionBoxes = 16;

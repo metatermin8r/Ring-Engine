@@ -79,6 +79,56 @@ public sealed class GiantTests(ITestOutputHelper report)
     }
 
     [Fact]
+    public void TheWalker_KneelsWhenALegGivesWay_LowEnoughToJumpOnto_AndKeepsItsCrew()
+    {
+        using World world = Start();
+        DatumHandle walker = Walker(world);
+        var tag = (DeviceMachineTag)world.Objects.GetDefinition(walker);
+        Assert.Null(world.Evaluate("(ai_erase near)").Error);
+        Assert.Null(world.Evaluate("(ai_erase far)").Error);
+
+        // Each leg can be shot out, and its belly cannot.
+        Assert.Equal(4, tag.CollisionBoxes.Count(box => box.Health > 0));
+        Assert.Contains(tag.CollisionBoxes, box => box.Health == 0);
+
+        // Under way, a leg takes all it can. The walker stops and sinks.
+        var still = PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.None);
+        for (int i = 0; i < 10 * 60; i++)
+        {
+            world.Update(still);
+        }
+
+        float standing = world.Objects.Get(walker).Position.Y;
+        float reached = world.Devices.Get(walker).Position;
+        Assert.True(reached > 0);
+        Vector3 leg = world.Objects.Get(walker).Position + Vector3.Transform(tag.CollisionBoxes[0].Position, world.Objects.Get(walker).Rotation);
+        Damage.Apply(world, walker, new DamageHit { Amount = tag.CollisionBoxes[0].Health, Point = leg, IsDirect = true });
+        for (int i = 0; i < Engine.Core.EngineInfo.ToTicks(tag.BuckleLowerTime) + 30; i++)
+        {
+            world.Update(still);
+        }
+
+        Assert.Equal(1, world.Evaluate("(device_get_buckle walker)").Value.AsReal);
+        Assert.Equal(reached, world.Devices.Get(walker).Position);
+
+        // Its deck is now lower than the player's biped can jump, so it can be boarded from the ground, as Halo 3's Scarab can.
+        float deck = world.Objects.Get(walker).Position.Y + tag.Size.Y / 2;
+        Assert.Equal(standing - tag.BuckleDepth, world.Objects.Get(walker).Position.Y, 3);
+        Assert.True(deck < ((BipedTag)world.Objects.GetDefinition(world.Player.Biped)).JumpHeight, $"Its deck is {deck} m up.");
+
+        // Everyone aboard went down with it, and comes up with it when it gets back on its feet and walks on.
+        Assert.Equal(3, CountAboard(world, walker));
+        for (int i = 0; i < Engine.Core.EngineInfo.ToTicks(tag.BucklePauseTime + tag.BuckleRaiseTime) + 120; i++)
+        {
+            world.Update(still);
+        }
+
+        Assert.Equal(0, world.Devices.Get(walker).BucklePhase);
+        Assert.Equal(3, CountAboard(world, walker));
+        Assert.True(world.Devices.Get(walker).Position > reached);
+    }
+
+    [Fact]
     public void SomeoneStandingStillOnItsDeck_IsStandingStill_HoweverFastItCarriesThem()
     {
         using World world = Start();
@@ -494,5 +544,200 @@ public sealed class GiantPartsTests : IDisposable
 
         // Either way, a place on it is kept as a place on it.
         Assert.Equal(machine, world.Keep(player).Frame);
+    }
+
+    // ---- Legs that give way ----
+
+    /// <summary>
+    /// A deck three meters up on one leg that takes 30 points, on a machine that sinks two meters in half a
+    /// second when the leg gives way, stays down a second, and takes half a second to get up. And a shot that
+    /// does 10, with a blast that does up to as much to whatever is within two meters.
+    /// </summary>
+    private (World World, DatumHandle Machine) StartFrail(Vector3 player)
+    {
+        _level.Write("hit.damage_effect", """{ "tag": "damage_effect", "version": 2, "damage_lower_bound": 10, "damage_upper_bound": [10, 10] }""");
+        _level.Write("blast.damage_effect", """{ "tag": "damage_effect", "version": 2, "damage_lower_bound": 0, "damage_upper_bound": [10, 10], "radius": 2 }""");
+        _level.Write("slug.projectile", """{ "tag": "projectile", "version": 1, "speed": 60, "lifetime": 2, "impact_damage": "hit.damage_effect" }""");
+
+        // The player carries what fires the shot, so that the level knows of it.
+        _level.Write("gun.weapon", """{ "tag": "weapon", "version": 3, "projectile": "slug.projectile" }""");
+        _level.Write("player.biped", """{ "tag": "biped", "version": 1, "health": 100, "shield": 0, "weapon": "gun.weapon" }""");
+        _level.Write("thud.effect", """{ "tag": "effect", "version": 1 }""");
+        Write("frail", "\"early_mover\"", """
+            , "travel": [0, 0, -6], "buckle_depth": 2, "buckle_lower_time": 0.5, "buckle_pause_time": 1, "buckle_raise_time": 0.5,
+            "buckle_effect": "thud.effect",
+            "collision_boxes": [ { "name": "leg", "position": [0, -1.5, 0], "size": [0.6, 2.6, 0.6], "health": 30 } ]
+            """);
+        return Start("frail", player, top: 3);
+    }
+
+    /// <summary>Fires a shot at the leg from the west, or over it at the deck, and lets it land.</summary>
+    private void Shoot(World world, float height = 1)
+    {
+        world.Projectiles.Fire(_level.FindTag("slug.projectile"), DatumHandle.None, new Vector3(-5, height, 0), Vector3.UnitX);
+        Run(world, 10);
+    }
+
+    [Fact]
+    public void AMachineWhoseLegGivesWay_Buckles_StaysDown_AndGetsUpWhole()
+    {
+        // The player stands on its deck, three meters up.
+        (World world, DatumHandle machine) = StartFrail(new Vector3(0, 3.1f, 1));
+        float deck = world.Objects.Get(machine).Position.Y;
+        float rider = world.Objects.Get(world.Player.Biped).Position.Y;
+
+        // Two shots at the leg do nothing to see. Nor does any number at the deck.
+        Shoot(world);
+        Shoot(world);
+        Shoot(world, height: 2.9f);
+        Shoot(world, height: 2.9f);
+        Assert.Equal(0, world.Devices.Get(machine).BucklePhase);
+        Assert.Equal(0, world.Evaluate("(device_get_buckle lift)").Value.AsReal);
+
+        // The third is all the leg can take. It sinks two meters in half a second, and whoever is on it goes down with it.
+        Shoot(world);
+        Assert.Equal(1, world.Devices.Get(machine).BucklePhase);
+        Run(world, 40);
+        Assert.Equal(1, world.Evaluate("(device_get_buckle lift)").Value.AsReal);
+        Assert.Equal(deck - 2, world.Objects.Get(machine).Position.Y, 3);
+        Assert.Equal(rider - 2, world.Objects.Get(world.Player.Biped).Position.Y, 1);
+
+        // Down, nothing more can be done to it, and it cannot be made to buckle again.
+        Shoot(world);
+        Assert.False(world.Evaluate("(device_buckle lift)").Value.AsBoolean);
+        Assert.Equal(deck - 2, world.Objects.Get(machine).Position.Y, 3);
+
+        // A second down, half a second getting up, and it stands as it did, with its rider.
+        Run(world, 100);
+        Assert.Equal((0, 0f), (world.Devices.Get(machine).BucklePhase, world.Devices.Get(machine).Buckle));
+        Assert.Equal(deck, world.Objects.Get(machine).Position.Y, 3);
+
+        // Getting up two meters in half a second tosses its rider, who comes down on the deck again.
+        Run(world, 60);
+        Assert.Equal(rider, world.Objects.Get(world.Player.Biped).Position.Y, 1);
+
+        // Its leg is whole again: it takes three more to bring it down.
+        Shoot(world);
+        Shoot(world);
+        Assert.Equal(0, world.Devices.Get(machine).BucklePhase);
+        Shoot(world);
+        Assert.Equal(1, world.Devices.Get(machine).BucklePhase);
+    }
+
+    [Fact]
+    public void OneThatBuckles_StopsWhereItIs_AndGoesOnOnceItIsUp()
+    {
+        (World world, DatumHandle machine) = StartFrail(new Vector3(8, 0, 8));
+        Tell(world, "(device_set_position lift 1)");
+        Run(world, 40);
+        float reached = world.Devices.Get(machine).Position;
+        Assert.InRange(reached, 0.1f, 0.5f);
+
+        // A script can bring it down too. It stays where it had got to along its way for the two seconds that takes.
+        Assert.True(world.Evaluate("(device_buckle lift)").Value.AsBoolean);
+        Run(world, 110);
+        Assert.Equal(reached, world.Devices.Get(machine).Position);
+        Assert.Equal(3, world.Devices.Get(machine).BucklePhase);
+
+        // Up again, it finishes its journey.
+        Run(world, 200);
+        Assert.Equal(1, world.Devices.Get(machine).Position);
+        Assert.True(Vector3.Distance(world.Objects.Get(machine).Position, new Vector3(0, 2.8f, -6)) < 0.001f);
+    }
+
+    [Fact]
+    public void AnExplosionBesideALeg_HurtsIt_AndALegWithNoHealthCannotBeHurt()
+    {
+        (World world, DatumHandle machine) = StartFrail(new Vector3(8, 0, 8));
+        var blast = (DamageEffectTag)_level.FindTag("blast.damage_effect").Tag;
+
+        // Out of reach, nothing. Right beside it each does nine of its ten, so the fourth is the one that brings it down.
+        Damage.Explode(world, blast, new Vector3(4, 1, 0), 1, DatumHandle.None, Team.None);
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(0, world.Devices.Get(machine).BucklePhase);
+            Damage.Explode(world, blast, new Vector3(0.4f, 1, 0), 1, DatumHandle.None, Team.None);
+        }
+
+        Assert.Equal(0, world.Devices.Get(machine).BucklePhase);
+        Damage.Explode(world, blast, new Vector3(0.4f, 1, 0), 1, DatumHandle.None, Team.None);
+        Assert.Equal(1, world.Devices.Get(machine).BucklePhase);
+
+        // The effect appeared at the leg.
+        Run(world, 1);
+        bool hasEffect = false;
+        foreach (DatumHandle handle in world.Objects)
+        {
+            hasEffect |= world.Objects.Get(handle).Type == ObjectType.EffectInstance;
+        }
+
+        Assert.True(hasEffect);
+
+        // A machine whose legs have no health never buckles, whatever is done to it, and a script cannot make it.
+        using var other = new GiantPartsTests();
+        (World plain, DatumHandle sturdy) = other.Start("legged", new Vector3(8, 0, 8), top: 3);
+        for (int i = 0; i < 10; i++)
+        {
+            Damage.Explode(plain, blast, new Vector3(0.4f, 1, 0), 1, DatumHandle.None, Team.None);
+        }
+
+        Assert.Equal(0, plain.Devices.Get(sturdy).BucklePhase);
+        Assert.False(plain.Evaluate("(device_buckle lift)").Value.AsBoolean);
+    }
+
+    // ---- A rider's view ----
+
+    [Fact]
+    public void WhoeverStandsOnSomethingThatTurns_IsTurnedWithIt_AndAPlayersViewGoesToo()
+    {
+        // The player stands a meter ahead of its middle, looking the way it faces, and never touches the controls.
+        (World world, DatumHandle machine) = Start("turner", new Vector3(0, 0.5f, -1));
+        var still = PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.None);
+        void Hold(int ticks)
+        {
+            for (int i = 0; i < ticks; i++)
+            {
+                world.Update(still);
+            }
+        }
+
+        Vector3 Looking() => Vector3.Transform(-Vector3.UnitZ, Quaternion.CreateFromYawPitchRoll(world.Bipeds.Get(world.Player.Biped).Yaw, 0, 0));
+        Hold(10);
+        Assert.True(Vector3.Dot(Looking(), Ahead(world, machine)) > 0.999f);
+
+        // It goes six meters and turns a quarter to its right. The player is still looking the way it faces: east.
+        Tell(world, "(device_set_position lift 1)");
+        Hold(150);
+        Assert.True(Vector3.Distance(Ahead(world, machine), Vector3.UnitX) < 0.001f);
+        Assert.True(Vector3.Dot(Looking(), Vector3.UnitX) > 0.999f, $"The player looks {Looking()}.");
+
+        // Their controls still say what they said. The turn is kept apart from them, where the view finds it.
+        Assert.Equal(0, world.Player.Look.Yaw);
+        Assert.Equal(-MathF.PI / 2, world.Player.AimKick.Yaw, 3);
+
+        // Looking a little to the left from there is a little to the left of east.
+        world.Update(PlayerInput.From(Vector2.Zero, 0.2f, 0, PlayerButtons.None));
+        Assert.Equal(-MathF.PI / 2 + 0.2f, world.Bipeds.Get(world.Player.Biped).Yaw, 3);
+
+        // Back it goes, and round they come again.
+        Tell(world, "(device_set_position lift 0)");
+        Hold(150);
+        Assert.True(Vector3.Dot(Looking(), -Vector3.UnitZ) > 0.999f, $"The player looks {Looking()}.");
+    }
+
+    [Fact]
+    public void SomeoneBesideIt_OnTheGround_IsNotTurned()
+    {
+        (World world, DatumHandle machine) = Start("turner", new Vector3(5, 0, 5));
+        var still = PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.None);
+        Tell(world, "(device_set_position lift 1)");
+        for (int i = 0; i < 150; i++)
+        {
+            world.Update(still);
+        }
+
+        Assert.True(Vector3.Distance(Ahead(world, machine), Vector3.UnitX) < 0.001f);
+        Assert.Equal(0, world.Bipeds.Get(world.Player.Biped).Yaw, 4);
+        Assert.Equal(0, world.Player.AimKick.Yaw);
     }
 }

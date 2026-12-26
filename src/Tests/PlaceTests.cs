@@ -412,6 +412,28 @@ public sealed class PlaceTests : IDisposable
         Run(world, "(object_set_facing none far)");
     }
 
+    [Fact]
+    public void APlayerTurnedByAScript_GoesOnLookingThatWay_AndLooksAboutFromThere()
+    {
+        // The flag faces a quarter turn to the left of the way the player starts. Their controls never move.
+        using World world = Start();
+        var still = PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.None);
+        world.Update(still);
+        Assert.Equal(0, world.Bipeds.Get(world.Player.Biped).Yaw, 4);
+        Run(world, "(object_set_facing (list_get (players) 0) far)");
+        for (int i = 0; i < 30; i++)
+        {
+            world.Update(still);
+        }
+
+        Assert.Equal(MathF.PI / 2, world.Bipeds.Get(world.Player.Biped).Yaw, 4);
+
+        // The controls go on from there: a little to the right with the mouse is a little to the right of where the script left them.
+        world.Update(PlayerInput.From(Vector2.Zero, -0.3f, 0.1f, PlayerButtons.None));
+        Assert.Equal(MathF.PI / 2 - 0.3f, MathF.IEEERemainder(world.Bipeds.Get(world.Player.Biped).Yaw, MathF.Tau), 3);
+        Assert.Equal(0.1f, world.Bipeds.Get(world.Player.Biped).Pitch, 3);
+    }
+
     // ---- Mistakes ----
 
     [Fact]

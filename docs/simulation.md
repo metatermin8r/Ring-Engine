@@ -50,7 +50,7 @@ unusable.
 
 ## The state block
 
-It is 1,214 KB, always, however busy the level is:
+It is 1,216 KB, always, however busy the level is:
 
 | Part | Holds | Size |
 |---|---|---|

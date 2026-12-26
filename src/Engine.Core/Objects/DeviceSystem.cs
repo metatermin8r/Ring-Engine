@@ -141,11 +141,156 @@ public sealed class DeviceSystem
     internal static bool IsAlwaysSolid(DeviceMachineTag tag) =>
         tag.ControlType != ControlType.None || tag.MachineType == MachineType.Platform;
 
-    /// <summary>Where a machine is for the position it has: at its home, or for a platform, that far along its travel.</summary>
+    /// <summary>
+    /// Where a machine is for the position it has: at its home, or for a platform, that far along its travel,
+    /// and as far down as it has buckled.
+    /// </summary>
     internal Vector3 FindPlace(in DeviceData device, DeviceMachineTag tag) =>
         tag.MachineType == MachineType.Platform
-            ? device.Home + Vector3.Transform(FindOffset(tag, device.Position, device.Track), device.HomeRotation)
+            ? device.Home + Vector3.Transform(FindOffset(tag, device.Position, device.Track), device.HomeRotation) - new Vector3(0, FindSink(device, tag), 0)
             : device.Home;
+
+    /// <summary>How far down a machine that has buckled is now, in meters. It eases into and out of each end.</summary>
+    public static float FindSink(in DeviceData device, DeviceMachineTag tag) =>
+        device.Buckle <= 0 ? 0 : tag.BuckleDepth * (device.Buckle * device.Buckle * (3 - 2 * device.Buckle));
+
+    // ---- Legs that give way ----
+
+    /// <summary>A shot that lands this near a leg, outside it, still counts as hitting it.</summary>
+    private const float LegMargin = 0.3f;
+
+    private Span<float> DamageOf(DatumHandle details) =>
+        _world.State.MachineDamage.Items.Slice(details.Index * DeviceMachineTag.MaxCollisionBoxes, DeviceMachineTag.MaxCollisionBoxes);
+
+    /// <summary>
+    /// Hurts a machine. Only its extra boxes with health of their own can be hurt, such as the legs of one that
+    /// walks, and when one has taken all it can the machine buckles: it sinks, stays down a while and gets
+    /// up again whole, as Halo 3's Scarab does when its legs are shot. A hit in one place hurts the box it
+    /// landed on or next to. Anything else hurts the nearest.
+    /// </summary>
+    internal void Hurt(DatumHandle machine, in DamageHit hit)
+    {
+        if (!_world.Objects.Exists(machine) || _world.Objects.GetDefinition(machine) is not DeviceMachineTag tag || tag.BuckleDepth <= 0)
+        {
+            return;
+        }
+
+        ObjectData body = _world.Objects.Get(machine);
+        ref DeviceData device = ref Pool.Get(body.Details);
+        if (device.BucklePhase != 0)
+        {
+            return;
+        }
+
+        Vector3 local = Vector3.Transform(hit.Point - body.Position, Quaternion.Conjugate(body.Rotation));
+        (int box, float nearest) = (-1, float.MaxValue);
+        for (int i = 0; i < tag.CollisionBoxes.Count; i++)
+        {
+            MachineCollisionBox leg = tag.CollisionBoxes[i];
+            Vector3 outside = Vector3.Max(Vector3.Abs(local - leg.Position) - leg.Size / 2, Vector3.Zero);
+            float distance = outside.Length();
+            if (leg.Health > 0 && distance < nearest && (!hit.IsDirect || distance <= LegMargin))
+            {
+                (box, nearest) = (i, distance);
+            }
+        }
+
+        if (box < 0)
+        {
+            return;
+        }
+
+        Span<float> damage = DamageOf(body.Details);
+        damage[box] += Math.Max(hit.Amount, 0);
+        if (damage[box] >= tag.CollisionBoxes[box].Health)
+        {
+            StartBuckle(ref device, tag, box);
+        }
+    }
+
+    /// <summary>Hurts each leg of every machine that an explosion reaches, by how near the leg is to it.</summary>
+    internal void Blast(DamageEffectTag effect, Vector3 center, float scale)
+    {
+        foreach (DatumHandle details in Pool)
+        {
+            DeviceData device = Pool.Get(details);
+            if (_world.Objects.GetDefinition(device.Object) is not DeviceMachineTag { BuckleDepth: > 0 } tag)
+            {
+                continue;
+            }
+
+            ObjectData body = _world.Objects.Get(device.Object);
+            for (int i = 0; i < tag.CollisionBoxes.Count; i++)
+            {
+                MachineCollisionBox leg = tag.CollisionBoxes[i];
+                Vector3 middle = body.Position + Vector3.Transform(leg.Position, body.Rotation);
+                float distance = Math.Max(Vector3.Distance(middle, center) - Math.Min(leg.Size.X, leg.Size.Z) / 2, 0);
+                if (leg.Health > 0 && distance < effect.Radius)
+                {
+                    Hurt(device.Object, new DamageHit { Effect = effect, Amount = Damage.Pick(_world, effect, 1 - distance / effect.Radius) * scale, Point = middle, IsDirect = true });
+                }
+            }
+        }
+    }
+
+    private void StartBuckle(ref DeviceData device, DeviceMachineTag tag, int box)
+    {
+        // It stops where it is, and goes on from there once it is up.
+        (device.BucklePhase, device.BuckleTicks, device.Speed) = (1, 0, 0);
+        if (box >= 0 && tag.BuckleEffect.Slot is TagSlot effect)
+        {
+            ObjectData body = _world.Objects.Get(device.Object);
+            _world.Effects.Create(effect, body.Position + Vector3.Transform(tag.CollisionBoxes[box].Position, body.Rotation), Vector3.UnitY);
+        }
+    }
+
+    /// <summary>Makes a machine buckle as if a leg had given way. False if it is not one that can, or is down already.</summary>
+    internal bool Buckle(DatumHandle machine)
+    {
+        if (!_world.Objects.Exists(machine) || _world.Objects.GetDefinition(machine) is not DeviceMachineTag { BuckleDepth: > 0 } tag)
+        {
+            return false;
+        }
+
+        ref DeviceData device = ref Pool.Get(_world.Objects.Get(machine).Details);
+        if (device.BucklePhase != 0)
+        {
+            return false;
+        }
+
+        StartBuckle(ref device, tag, -1);
+        return true;
+    }
+
+    /// <summary>How far a machine has buckled, from 0 for standing to 1 for all the way down.</summary>
+    public float GetBuckle(DatumHandle machine) =>
+        _world.Objects.Exists(machine) && _world.Objects.Get(machine).Type == ObjectType.DeviceMachine ? Get(machine).Buckle : 0;
+
+    /// <summary>Moves a machine that has buckled on by a tick: down, then waiting, then up, with its legs whole again at the end.</summary>
+    private void StepBuckle(ref DeviceData device, DeviceMachineTag tag, DatumHandle details)
+    {
+        const float Tick = EngineInfo.SecondsPerTick;
+        switch (device.BucklePhase)
+        {
+            case 1:
+                device.Buckle = tag.BuckleLowerTime > Tick ? Math.Min(device.Buckle + Tick / tag.BuckleLowerTime, 1) : 1;
+                (device.BucklePhase, device.BuckleTicks) = device.Buckle >= 1 ? (2, 0) : (1, 0);
+                break;
+            case 2:
+                device.BuckleTicks++;
+                device.BucklePhase = device.BuckleTicks >= EngineInfo.ToTicks(tag.BucklePauseTime) ? 3 : 2;
+                break;
+            case 3:
+                device.Buckle = tag.BuckleRaiseTime > Tick ? Math.Max(device.Buckle - Tick / tag.BuckleRaiseTime, 0) : 0;
+                if (device.Buckle <= 0)
+                {
+                    (device.BucklePhase, device.BuckleTicks) = (0, 0);
+                    DamageOf(details).Clear();
+                }
+
+                break;
+        }
+    }
 
     /// <summary>How fast a platform is moving through the level now, in meters a second: where it will be a moment on, less where it is.</summary>
     internal Vector3 FindVelocity(in DeviceData device, DeviceMachineTag tag)
@@ -201,7 +346,8 @@ public sealed class DeviceSystem
     /// still and hurts them until they are out of the way or dead, or it turns back.
     /// </summary>
     /// <param name="before">The position it had before this tick moved it.</param>
-    private void Travel(ref DeviceData device, DeviceMachineTag tag, float before)
+    /// <param name="sunk">How far it had buckled before this tick.</param>
+    private void Travel(ref DeviceData device, DeviceMachineTag tag, float before, float sunk)
     {
         ref ObjectData body = ref _world.State.Objects.Get(device.Object);
         Vector3 place = FindPlace(device, tag);
@@ -220,7 +366,7 @@ public sealed class DeviceSystem
         if (Crush(tag, body, place))
         {
             // It does not move this tick.
-            (device.Position, device.Speed) = (before, 0);
+            (device.Position, device.Speed, device.Buckle) = (before, 0, sunk);
             if (tag.CollisionResponse == CollisionResponse.ReverseDirections)
             {
                 // Back to whichever end it was coming from, and anything that shares its position goes with it.
@@ -237,6 +383,13 @@ public sealed class DeviceSystem
         }
 
         Vector3 from = body.Position;
+        float swing = MathF.IEEERemainder(BipedSystem.FindYaw(turned) - BipedSystem.FindYaw(body.Rotation), MathF.Tau);
+        if (swing != 0 && (tag.MachineFlags & MachineFlags.EarlyMover) != 0)
+        {
+            // Whoever it carries is turned with it, so a rider goes on facing the same way along its deck.
+            _world.Bipeds.TurnRiders(body.Position, body.Rotation, tag.Size, null, swing);
+        }
+
         (body.Position, body.Rotation) = (place, turned);
         if ((tag.MachineFlags & MachineFlags.EarlyMover) != 0)
         {
@@ -618,11 +771,21 @@ public sealed class DeviceSystem
                     OperatePlatform(ref device, tag, position);
                 }
 
+                // One that has buckled stays where it was along its way until it is up again.
                 float before = device.Position;
-                Move(ref device, tag);
+                float sunk = device.Buckle;
+                if (device.BucklePhase != 0)
+                {
+                    StepBuckle(ref device, tag, details);
+                }
+                else
+                {
+                    Move(ref device, tag);
+                }
+
                 if (tag.MachineType == MachineType.Platform)
                 {
-                    Travel(ref device, tag, before);
+                    Travel(ref device, tag, before, sunk);
                 }
 
                 MakeEffects(ref device, tag);

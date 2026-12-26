@@ -453,6 +453,43 @@ public sealed class BipedSystem
     private string FindLabel(in BipedData biped) =>
         biped.Weapon.IsNone ? Unarmed : ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).Label;
 
+    /// <summary>
+    /// Turns everyone standing on something that has just turned by as much as it turned, so that what was
+    /// in front of them still is. A player's view goes with them. Call it before the thing is moved: riders
+    /// are found by where it was.
+    /// </summary>
+    /// <param name="position">Where its middle was before it turned, and <paramref name="rotation"/> how it was turned then.</param>
+    /// <param name="swing">How far it has turned about the upright, in radians.</param>
+    /// <param name="vehicle">The vehicle it is, or null for a platform of this <paramref name="size"/>.</param>
+    internal void TurnRiders(Vector3 position, Quaternion rotation, Vector3 size, VehicleTag? vehicle, float swing)
+    {
+        Quaternion undo = Quaternion.Conjugate(rotation);
+        foreach (DatumHandle details in Pool)
+        {
+            ref BipedData biped = ref Pool.Get(details);
+            if (biped.IsDead || biped.IsSeated || biped.IsOnGround == 0)
+            {
+                continue;
+            }
+
+            var tag = (BipedTag)_world.Objects.GetDefinition(biped.Object);
+            Vector3 feet = _world.Objects.Get(biped.Object).Position - new Vector3(0, tag.Size.Y / 2, 0);
+            Vector3 local = Vector3.Transform(feet - position, undo);
+            if (vehicle is null ? Frames.IsOn(local, size) : Frames.IsOn(local, vehicle))
+            {
+                biped.Yaw = MathF.IEEERemainder(biped.Yaw + swing, MathF.Tau);
+                _world.Player.TurnView(biped.Object, swing);
+            }
+        }
+    }
+
+    /// <summary>Which way something faces, as an angle about the upright, in radians.</summary>
+    internal static float FindYaw(Quaternion rotation)
+    {
+        Vector3 forward = Vector3.Transform(-Vector3.UnitZ, rotation);
+        return MathF.Atan2(-forward.X, -forward.Z);
+    }
+
     /// <summary>Turns a biped to look some way, no faster than it is able to.</summary>
     /// <param name="yaw">In radians, like <paramref name="pitch"/>.</param>
     internal static void Turn(ref BipedData biped, BipedTag tag, float yaw, float pitch)

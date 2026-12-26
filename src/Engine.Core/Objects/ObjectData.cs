@@ -397,6 +397,15 @@ public struct DeviceData
     /// more than the place of another track on its animation graph. A script chooses.
     /// </summary>
     public int Track;
+
+    /// <summary>
+    /// How far a machine whose leg has given way has sunk, from 0 for standing to 1 for all the way down, as
+    /// Halo 3's Scarab kneels. Its phase is 0 for standing, 1 while it sinks, 2 while it stays down and 3
+    /// while it gets back up, and its ticks count how long it has been down.
+    /// </summary>
+    public float Buckle;
+    public int BucklePhase;
+    public int BuckleTicks;
 }
 
 /// <summary>What one of the level's device groups is at.</summary>

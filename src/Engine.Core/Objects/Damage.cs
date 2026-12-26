@@ -50,6 +50,12 @@ internal static class Damage
         }
         else
         {
+            if (world.Objects.Get(target).Type == ObjectType.DeviceMachine)
+            {
+                // Only the legs of one that walks take any harm.
+                world.Devices.Hurt(target, hit);
+            }
+
             world.Physics.Push(target, hit.Push, hit.Point);
             if (world.Objects.GetDefinition(target) is CrateTag { Health: > 0 })
             {
@@ -84,6 +90,7 @@ internal static class Damage
         // A grenade thrown by someone who is only playfighting throws things about and hurts nobody.
         scale = world.Actors.Squads.IsPlayfighting(owner) ? 0 : scale;
         world.Breakables.Blast(damage, center, scale);
+        world.Devices.Blast(damage, center, scale);
 
         foreach (DatumHandle handle in world.Objects)
         {

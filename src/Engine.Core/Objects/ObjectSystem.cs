@@ -149,6 +149,9 @@ public sealed class ObjectSystem
         ref BipedData biped = ref _world.State.Bipeds.Get(data.Details);
         (biped.Yaw, biped.Pitch) = BipedSystem.FindLook(rotation);
         data.Rotation = Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0);
+
+        // A player goes on looking that way, whatever their controls last said.
+        _world.Player.FaceView(handle);
     }
 
     /// <summary>The live object made from a placement, or none.</summary>
@@ -599,6 +602,9 @@ public sealed class ObjectSystem
                 });
                 if (!data.Details.IsNone)
                 {
+                    // Whatever stood in this place before may have left damage on its legs.
+                    state.MachineDamage.Items.Slice(data.Details.Index * DeviceMachineTag.MaxCollisionBoxes, DeviceMachineTag.MaxCollisionBoxes).Clear();
+
                     // One that starts open starts at the far end of its travel.
                     DeviceData made = state.Devices.Get(data.Details);
                     data.Position = _world.Devices.FindPlace(made, (DeviceMachineTag)tag);

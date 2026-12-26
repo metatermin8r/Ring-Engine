@@ -1870,6 +1870,42 @@ constitution if it needs it, then delete the entry here.
     effects, a material effects table for the buggy. The dropship has none.
   - *Nothing was added to the state block.*
 
+- **Review of a giant that kneels, and riders that turn with it.** Made on
+  2026-12-25, at the developer's word. The fields and every rule were chosen without
+  them.
+  - *Asked for as "handle the giant". Three things were on the list, and two were
+    built.* Legs with health and a rider's view that turns are in. **Walking between
+    a deck and the ground is not,** for actors: the constitution puts pathfinding
+    across moving frames in Phase 11, and the developer said the same of vehicles. A
+    player gets aboard Halo 3's way, by bringing it to its knees.
+  - *Kneeling is Halo 3's, on a machine that is Halo 2's.* Halo 3's giant is its own
+    kind of object, with damage sections that buckle it, lower and raise times with
+    ease curves, a pause time for each difficulty, and a search that fits its body to
+    the ground. Ours is still a platform machine: `health` on a collision box, and
+    on the machine `buckle_depth`, three times and an effect. One pause time, no
+    fitting to the ground, and no difficulty row.
+  - *Ours, where Halo is silent or does more:* any one leg brings it down. Down, it
+    cannot be hurt. Its legs are whole again when it gets up. It stops along its
+    path and goes on afterwards. A hit counts for a leg within 30 cm of it, and an
+    explosion by how near the leg is. Its legs do not fold: they sink into the ground.
+  - *`device_get_buckle` and `device_buckle` are our names.* Halo 3 lets scripts read
+    the buckle amount and has a debug switch to force one, but what it calls them is
+    not in our sources.
+  - *Nobody on the ground aims at a leg.* Actors shoot at people. A leg gives way to
+    them only by stray shots and grenades.
+  - *A rider turned with what carries it is ours.* Our sources say Halo 2 carries
+    riders on early movers and nothing about their view. It applies to platforms and
+    to vehicles that carry people, such as the dropship.
+  - *The turn is kept with the jolts to a player's aim,* which the view already adds
+    to where the controls point. So no state was added for it, and a mouse's own idea
+    of where it points is left alone.
+  - *Two script gaps are closed by the same means.* A player turned by
+    `object_set_facing` stays turned. And the view goes back with a checkpoint: the
+    view itself notices the revert and takes up where the controls pointed then.
+    That last is in the view, not the simulation, and has no test.
+  - *The state block grew:* three numbers on each machine and sixteen for its boxes'
+    damage. Version 55.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

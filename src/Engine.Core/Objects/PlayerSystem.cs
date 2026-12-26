@@ -51,6 +51,35 @@ public sealed class PlayerSystem
         Data.KickYaw += angle * (_world.State.Random.NextUnit() - 0.5f);
     }
 
+    /// <summary>
+    /// Turns the player's view by something other than the controls, for good: what they stand on turning
+    /// under them. It is kept with the jolts, which the view already adds to where the controls point.
+    /// Nothing happens for anyone but the player's own biped.
+    /// </summary>
+    /// <param name="yaw">How far to turn it, in radians.</param>
+    internal void TurnView(DatumHandle biped, float yaw)
+    {
+        if (biped == Data.Biped && !biped.IsNone)
+        {
+            Data.KickYaw = MathF.IEEERemainder(Data.KickYaw + yaw, MathF.Tau);
+        }
+    }
+
+    /// <summary>
+    /// Points the player's view the way their biped has just been turned by a script, and keeps it there. The
+    /// controls go on from that: where a mouse points is the player's own business, so the difference is kept
+    /// here, with the jolts.
+    /// </summary>
+    internal void FaceView(DatumHandle biped)
+    {
+        if (biped == Data.Biped && _world.Objects.Exists(biped))
+        {
+            BipedData turned = _world.Bipeds.Get(biped);
+            Data.KickYaw = MathF.IEEERemainder(turned.Yaw - Data.LookYaw, MathF.Tau);
+            Data.KickPitch = turned.Pitch - Data.LookPitch;
+        }
+    }
+
     /// <summary>Turns taking over whoever the player walks into on or off.</summary>
     public void SetBumpPossession(bool isOn) => Data.BumpPossession = isOn ? 1 : 0;
 

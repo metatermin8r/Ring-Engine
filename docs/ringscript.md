@@ -106,8 +106,8 @@ keep out of it.
 A placed object marked *not placed: automatically* is left out of the level until a
 script makes it with `object_create`.
 
-Not built yet: turning the player with `object_set_facing` lasts one tick, because where
-the player looks comes from the mouse each tick.
+A player turned with `object_set_facing` goes on looking that way, and looks about
+from there.
 
 ## Saving, winning and losing
 
@@ -147,7 +147,8 @@ needs no quotes. What each one changes is in [the sandbox](sandbox.md).
 
 Going back to a checkpoint takes the scripts back with everything else. A script that
 was asleep at the save is asleep again, with the same time left, and globals have the
-values they had. `(game_time)` goes back too.
+values they had. `(game_time)` goes back too. The player's view goes back to where it
+pointed at the save.
 
 ## The display
 

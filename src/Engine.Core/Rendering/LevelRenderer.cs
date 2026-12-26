@@ -528,7 +528,7 @@ public sealed partial class LevelRenderer : IDisposable
                 // The object has gone where the clip takes the model's first bone, and turned as it turns, and the
                 // clip moves that bone too. So the model is drawn from where the machine was placed, as it was
                 // turned then, or it would go twice as far and turn twice as much.
-                System.Numerics.Vector3 home = device.Home;
+                System.Numerics.Vector3 home = device.Home - new System.Numerics.Vector3(0, DeviceSystem.FindSink(device, machine), 0);
                 System.Numerics.Quaternion turn = device.HomeRotation;
                 world = Matrix.CreateFromQuaternion(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)) * Matrix.CreateTranslation(home.X, home.Y, home.Z);
             }

@@ -34,6 +34,9 @@ public sealed class PlayerView(WorldClock clock)
 
     private DatumHandle _biped;
     private float _yaw;
+
+    // How many times the level had gone back to a checkpoint when it was last looked at.
+    private int _reverts;
     private float _pitch;
     private Vector3 _eye;
     private Vector2 _move;
@@ -164,6 +167,13 @@ public sealed class PlayerView(WorldClock clock)
         }
 
         FollowBiped();
+        if (clock.World.Saves.Reverts != _reverts && !Biped.IsNone)
+        {
+            // The level has gone back to a checkpoint. The view goes back to where the controls had it then.
+            _reverts = clock.World.Saves.Reverts;
+            (_yaw, _pitch) = clock.World.Player.Look;
+        }
+
         CinematicSystem cinematics = clock.World.Cinematics;
         if (cinematics.IsInProgress && ImGui.IsKeyPressed(ImGuiKey.Enter, false) && !ImGui.GetIO().WantTextInput)
         {

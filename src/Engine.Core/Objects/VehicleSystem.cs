@@ -338,7 +338,19 @@ public sealed class VehicleSystem
 
             DropRiders(ref vehicle, tag);
             LeaveWithTheDriver(ref vehicle);
+            ObjectData was = _world.Objects.Get(vehicle.Object);
             Step(ref vehicle, tag, out Crash crash);
+            if ((tag.Flags & VehicleFlags.EarlyMover) != 0)
+            {
+                // Whoever stands in one that carries people is turned with it, as on a platform.
+                float swing = MathF.IEEERemainder(
+                    BipedSystem.FindYaw(_world.Objects.Get(vehicle.Object).Rotation) - BipedSystem.FindYaw(was.Rotation), MathF.Tau);
+                if (swing != 0)
+                {
+                    _world.Bipeds.TurnRiders(was.Position, was.Rotation, tag.Size, tag, swing);
+                }
+            }
+
             RunInto(ref vehicle, tag);
             AimWeapon(ref vehicle, tag);
 
