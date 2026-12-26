@@ -158,9 +158,9 @@ public sealed class ShadowTests
         var walker = (ModelTag)library.Load("objects/machines/walker/walker.model")!.Tag;
         ShadowCatcher?[] surfaces = ShadowCatcher.ForModel(walker);
 
-        // A hull and four legs, each with surfaces of its own.
+        // A hull and four legs of three bones, each bone with surfaces of its own.
         Assert.Equal(walker.Nodes.Count, surfaces.Length);
-        Assert.Equal(5, surfaces.Length);
+        Assert.Equal(13, surfaces.Length);
         Assert.All(surfaces, one => Assert.False(one is null || one.IsEmpty));
 
         // Something a meter over the middle of its deck, lit from above, shades the hull and no leg. The deck has a rim a little higher than it.

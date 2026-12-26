@@ -47,22 +47,22 @@
     {
       "material": 0,
       "first_triangle": 0,
-      "triangle_count": 72
+      "triangle_count": 168
     },
     {
       "material": 1,
-      "first_triangle": 72,
+      "first_triangle": 168,
       "triangle_count": 12
     },
     {
       "material": 2,
-      "first_triangle": 84,
-      "triangle_count": 48
+      "first_triangle": 180,
+      "triangle_count": 96
     }
   ],
   "size": [6, 4.51, 9],
-  "vertex_count": 264,
-  "triangle_count": 132,
+  "vertex_count": 552,
+  "triangle_count": 276,
   "nodes": [
     {
       "name": "hull",
@@ -83,9 +83,70 @@
     {
       "name": "leg_back_right",
       "parent": 0
+    },
+    {
+      "name": "leg_front_left_shin",
+      "parent": 1
+    },
+    {
+      "name": "leg_front_right_shin",
+      "parent": 2
+    },
+    {
+      "name": "leg_back_left_shin",
+      "parent": 3
+    },
+    {
+      "name": "leg_back_right_shin",
+      "parent": 4
+    },
+    {
+      "name": "leg_front_left_foot",
+      "parent": 5
+    },
+    {
+      "name": "leg_front_right_foot",
+      "parent": 6
+    },
+    {
+      "name": "leg_back_left_foot",
+      "parent": 7
+    },
+    {
+      "name": "leg_back_right_foot",
+      "parent": 8
     }
   ],
   "turn_around": false,
-  "markers": [],
-  "geometry": { "bytes": 12664, "hash": "9cea7e36ae580a36" }
+  "markers": [
+    {
+      "name": "foot_front_left",
+      "node": 9,
+      "position": [0, -0.2, 0],
+      "rotation": [0, 0, 0],
+      "from_source": true
+    },
+    {
+      "name": "foot_front_right",
+      "node": 10,
+      "position": [0, -0.2, 0],
+      "rotation": [0, 0, 0],
+      "from_source": true
+    },
+    {
+      "name": "foot_back_left",
+      "node": 11,
+      "position": [0, -0.2, 0],
+      "rotation": [0, 0, 0],
+      "from_source": true
+    },
+    {
+      "name": "foot_back_right",
+      "node": 12,
+      "position": [0, -0.2, 0],
+      "rotation": [0, 0, 0],
+      "from_source": true
+    }
+  ],
+  "geometry": { "bytes": 26744, "hash": "2d701d5a738ded42" }
 }

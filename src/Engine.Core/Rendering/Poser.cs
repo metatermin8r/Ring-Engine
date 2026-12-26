@@ -311,15 +311,47 @@ public sealed class Poser
         Matrix4x4 last = Place(endScale, endTurn, goal);
         ReadOnlySpan<ModelNodeData> nodes = model.NodeData;
         bones[root] = nodes[root].InverseBind * _world[root];
+        Span<bool> hangs = stackalloc bool[nodes.Length];
+        hangs[root] = true;
         for (int i = root + 1; i < nodes.Length; i++)
         {
-            // Whatever hangs from them, such as fingers, goes along.
+            // Whatever hangs from them, such as fingers, goes along. Nothing else is touched, so that one limb
+            // reaching does not undo another that reached before it.
             int parent = model.Nodes[i].Parent;
-            _world[i] = i == mid ? middle : i == end ? last : parent < 0 ? _local[i] : _local[i] * _world[parent];
-            bones[i] = nodes[i].InverseBind * _world[i];
+            hangs[i] = parent >= 0 && hangs[parent];
+            if (hangs[i])
+            {
+                _world[i] = i == mid ? middle : i == end ? last : _local[i] * _world[parent];
+                bones[i] = nodes[i].InverseBind * _world[i];
+            }
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Keeps a machine's feet where they are while the rest of it has sunk, as when a
+    /// walking machine kneels: every marker whose name starts with
+    /// <see cref="ModelTag.FootMarker"/> is put back up by as much as the model has
+    /// gone down, and the two bones above its bone bend to let it. So the legs fold
+    /// and the feet stay on the ground. Call after
+    /// <see cref="FindBones(ModelTag, in Playing, Span{Matrix4x4})"/> for the model.
+    /// </summary>
+    /// <param name="lift">How far the model has sunk, as the way back up, measured in the model's own directions.</param>
+    /// <returns>How many feet were planted.</returns>
+    public int PlantFeet(ModelTag model, Vector3 lift, Span<Matrix4x4> bones)
+    {
+        int planted = 0;
+        for (int i = 0; i < model.Markers.Count; i++)
+        {
+            if (model.Markers[i].Name.StartsWith(ModelTag.FootMarker, StringComparison.Ordinal)
+                && Reach(model, i, FindMarker(model, i) * Matrix4x4.CreateTranslation(lift), bones))
+            {
+                planted++;
+            }
+        }
+
+        return planted;
     }
 
     /// <summary>How much of a limb's reach is left to it, from 0 to 1, by what the last pose laid over its three bones.</summary>

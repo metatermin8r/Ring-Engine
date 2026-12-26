@@ -23,6 +23,38 @@
     {
       "name": "leg_back_right",
       "parent": 0
+    },
+    {
+      "name": "leg_front_left_shin",
+      "parent": 1
+    },
+    {
+      "name": "leg_front_right_shin",
+      "parent": 2
+    },
+    {
+      "name": "leg_back_left_shin",
+      "parent": 3
+    },
+    {
+      "name": "leg_back_right_shin",
+      "parent": 4
+    },
+    {
+      "name": "leg_front_left_foot",
+      "parent": 5
+    },
+    {
+      "name": "leg_front_right_foot",
+      "parent": 6
+    },
+    {
+      "name": "leg_back_left_foot",
+      "parent": 7
+    },
+    {
+      "name": "leg_back_right_foot",
+      "parent": 8
     }
   ],
   "animations": [
@@ -1507,5 +1539,5 @@
       ]
     }
   ],
-  "frames": { "bytes": 72432, "hash": "d0e11575396152fb" }
+  "frames": { "bytes": 188272, "hash": "bb41fdc2218f421d" }
 }

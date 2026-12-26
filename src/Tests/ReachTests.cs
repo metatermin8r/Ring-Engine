@@ -138,6 +138,63 @@ public sealed class ReachTests
     }
 
     [Fact]
+    public void AMachineThatHasSunk_KeepsItsFeetWhereTheyWere_AndFoldsItsLegs()
+    {
+        var walker = Load<ModelTag>("objects/machines/walker/walker.model");
+        var walk = Load<AnimationGraphTag>("objects/machines/walker/walker.animation_graph");
+        string[] legs = ["leg_front_left", "leg_front_right", "leg_back_left", "leg_back_right"];
+        int[] feet = [.. Enumerable.Range(0, walker.Markers.Count).Where(i => walker.Markers[i].Name.StartsWith(ModelTag.FootMarker, StringComparison.Ordinal))];
+        Assert.Equal(4, feet.Length);
+
+        // Part of the way along its walk, with two of its legs lifted, and sunk by a little, by half and all the way.
+        foreach (float sunk in new[] { 0.4f, 1.6f, 3.2f })
+        {
+            _poser.FindBones(walker, Poser.FindDevicePlaying(walk, 0.31f), _bones);
+            Vector3[] before = [.. feet.Select(foot => _poser.FindMarker(walker, foot).Translation)];
+            var joints = legs.Select(leg => (
+                Hip: _poser.FindNode(Node(walker, leg)).Translation,
+                Knee: _poser.FindNode(Node(walker, leg + "_shin")).Translation,
+                Ankle: _poser.FindNode(Node(walker, leg + "_foot")).Translation)).ToArray();
+            Matrix4x4 hull = _bones[0];
+
+            Assert.Equal(4, _poser.PlantFeet(walker, new Vector3(0, sunk, 0), _bones));
+            Assert.Equal(hull, _bones[0]);
+            for (int i = 0; i < 4; i++)
+            {
+                // Every foot is up by as much as the model went down, flat as it was, and so is back on the ground.
+                Matrix4x4 foot = _poser.FindMarker(walker, feet[i]);
+                Assert.True(Vector3.Distance(before[i] + new Vector3(0, sunk, 0), foot.Translation) < 0.002f, $"Foot {i} was {foot.Translation} after sinking {sunk}.");
+                Assert.True(Vector3.Transform(Vector3.UnitY, Quaternion.CreateFromRotationMatrix(foot)).Y > 0.999f);
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                // The hip is where it was, the bones are as long as they were, and the knee has gone in under the
+                // hull: towards its middle, which is behind a front leg and ahead of a back one.
+                Vector3 hip = _poser.FindNode(Node(walker, legs[i])).Translation;
+                Vector3 knee = _poser.FindNode(Node(walker, legs[i] + "_shin")).Translation;
+                Vector3 ankle = _poser.FindNode(Node(walker, legs[i] + "_foot")).Translation;
+                Assert.Equal(joints[i].Hip, hip);
+                Assert.Equal(Vector3.Distance(joints[i].Hip, joints[i].Knee), Vector3.Distance(hip, knee), 0.001f);
+                Assert.Equal(Vector3.Distance(joints[i].Knee, joints[i].Ankle), Vector3.Distance(knee, ankle), 0.001f);
+                float inward = Vector3.Dot(knee - hip, Vector3.Normalize((Matrix4x4.Identity.Translation - (hip - _poser.FindNode(0).Translation)) with { X = 0, Y = 0 }));
+                float was = Vector3.Dot(joints[i].Knee - joints[i].Hip, Vector3.Normalize((-(joints[i].Hip - _poser.FindNode(0).Translation)) with { X = 0, Y = 0 }));
+                Assert.True(inward > was + sunk * 0.2f, $"Leg {i}'s knee went {inward} m in, from {was}, after sinking {sunk}.");
+            }
+        }
+    }
+
+    [Fact]
+    public void AModelWithNoFeet_IsLeftAsItWas()
+    {
+        ModelTag body = Trooper;
+        _poser.FindBones(body, Idle(0), _bones);
+        Matrix4x4[] before = [.. _bones];
+        Assert.Equal(0, _poser.PlantFeet(body, new Vector3(0, 1, 0), _bones));
+        Assert.Equal(before, _bones);
+    }
+
+    [Fact]
     public void AMarkerWithTooFewBonesAboveIt_OrNoSuchMarker_ChangesNothing()
     {
         ModelTag body = Trooper;

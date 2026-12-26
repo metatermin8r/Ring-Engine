@@ -415,7 +415,14 @@ beside it. When one has taken all it can, the machine buckles:
 - Down, nothing more can be done to it. Its legs are whole again when it gets up.
 - `(device_get_buckle walker)` is how far down it is, from 0 to 1, and
   `(device_buckle walker)` brings it down without a shot.
-- Its legs do not fold: they sink into the ground with the rest of it.
+- Its legs fold. A marker on its model whose name starts with `foot` is kept where it
+  was as the rest goes down, and the two bones above that marker's bone bend to let it.
+  So a leg needs a thigh, a shin and a foot, with the marker under the foot, and a knee
+  that is already a little bent the way it should fold. A model with no such markers
+  sinks into the ground, legs and all.
+- That is only what is drawn. The boxes it is solid as go down with it, as before, so
+  what is solid of a leg is the part of its box still above the ground. The walker's
+  knees fold in under its hull, where nobody can stand.
 
 The walker's legs each take 250, which is two grenades or most of a magazine. It
 sinks 3.2 m in two seconds, which brings its deck low enough to jump onto, stays down

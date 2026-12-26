@@ -310,7 +310,8 @@ that a player could not do: nobody can climb, so it is thrown. That is ours. Hal
 a clip that pulls the character up.
 
 An actor with none of these flags still jumps onto any crate it can when it is stuck,
-unless its leap sizes rule the crate out, as before.
+unless its leap sizes rule the crate out, as before. The same rules decide how someone
+gets up who means to: see [onto crates](#onto-crates).
 
 **Knocking over and destroying** are Halo 2's other two last resorts. They come after
 the ones above, in this order, each time someone has been stuck for half a second:
@@ -382,12 +383,59 @@ A model's markers were only for drawing until now. A crate's vault markers are r
 the simulation when a level starts, so importing a crate's model again with its markers
 moved changes what happens in the level, as changing any tag does.
 
+## Onto crates
+
+The walkable area knows nothing of crates, because they move. But the flat top of a box
+that is lying still is somewhere to stand, and characters use it in three ways.
+
+- **Sent to a place on a crate, they get up onto it.** That is `biped_walk_to`, a
+  Ctrl+click in Builder, or an actor going after an enemy who is standing on one. The way
+  leads to the ground beside the crate, at whichever side is nearest that they can get up
+  by, and from there up onto its top and across it to the place.
+- **From a crate's top, they get down by the side that leaves the shortest way** to
+  wherever they are going next. Down is a step off the edge. Where that side is a ledge
+  above the crate, it is a jump.
+- **A crate between two heights is a way over.** With no way to somewhere on foot, or
+  only a long way round, they look at the crates within 15 m of them. One that stands
+  against a ledge, with a way up onto it from where they are and a way off it onto the
+  ledge, is taken if that is shorter, counting 4 m for the trouble. A crate on open ground
+  leads nowhere that walking round it does not, and is never taken.
+
+How they get up is decided as it is when they are [stuck against a crate](#vaulting):
+
+| The top is | They |
+|---|---|
+| no higher than a step | walk onto it |
+| low enough to jump onto, on a crate with a `hint_mount_crouch` marker, and their actor has `mount_crouch` | jump, with the `mount` clip laid over |
+| low enough to jump onto, and their actor's leap sizes allow the crate | jump |
+| within a hoist range, with the marker and the flag for it | are thrown up, with that clip laid over |
+| anything else | cannot get up. Sent to a place on it, they go to the ground nearest it |
+
+- **A top** is one side of a `box` crate facing straight up, on a crate that is not
+  moving, with room for whoever it is: three quarters of their width each way at least.
+- **Each side has one way on and off:** the ground or the ledge beside it. That can be as
+  far down as a fall does no harm, which is the globals' `harmful_falling_distance`, or
+  5 m in a level with no fall damage. It can be as far up as they can jump. Nothing that
+  never moves may be in the way. Other crates are not looked for.
+- **Nothing is kept.** Every search works the tops out again, once a second, so a crate
+  that is knocked away stops being a way at the next search. Someone sent to a place on a
+  crate that has since gone goes to the ground under it.
+- **Actors do not choose to fight from a crate.** Firing positions and places to hide are
+  on the walkable area.
+- Drivers and flyers have no use for any of this.
+
+Halo 3 gives a crate a pathfinding policy, and its usual one adds the crate's own
+surfaces to the walkable area. This is our smaller version of that, with no setting:
+every box does it, while it is still. Getting up by a mount or a hoist is Halo 2's.
+Planning one, where Halo 2 keeps them for a last resort, and the plain jump, are ours.
+
 ## Worth knowing
 
 - **One size for everyone of the usual size.** The walkable area has room for the biggest
   biped in the level that is not [marked as big](#big-characters), and only goes where
   the least able one can follow.
-- **Only scenery counts.** Crates can move, so characters walk around them as they go.
+- **Only scenery counts.** Crates can move, so characters walk around them as they go,
+  or [get onto them](#onto-crates).
   A crate is walked round as a circle as wide as it is long. Someone whose way ends
   beside a long crate, inside that circle but outside the crate, walks right up to it.
 - **If there is no way,** they go as near as they can and stop. If something blocks them
@@ -434,5 +482,5 @@ the doorway can still plan a way out.
 
 - Walkable areas on things that move, such as a big lift's deck or a dropship's. A lift
   is only ridden from one end to the other.
-- Jumps are not generated across a level's moving parts, or onto crates. A jump is a
-  fixed link in the walkable area, and those move.
+- Jumps are not generated across a level's moving parts. A jump is a fixed link in the
+  walkable area, and those move. Crates need none: see [onto crates](#onto-crates).

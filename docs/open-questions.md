@@ -2125,6 +2125,59 @@ constitution if it needs it, then delete the entry here.
   - *Not checked by anyone.* Builder opening the next level has not been seen, and
     there is no test of the window itself. Playtest section 81.
 
+- **Review of jumps onto crates, and legs that fold.** Made on 2026-12-26, at the
+  developer's word: "jumps onto crates, and legs that fold as a giant kneels next".
+  Every choice below was made without them.
+  - *Onto crates is Halo 3's idea, made smaller.* Halo 3 gives a crate a pathfinding
+    policy, and its usual one adds the crate's surfaces to the walkable area. Ours is
+    the top of a box, and only while the crate is still. It is worked out at each
+    search and never kept, so the baked walkable area is never changed, as the
+    constitution asks. **There is no setting for it:** every box crate does it. Halo's
+    policy field was not added. Say if a crate should be able to refuse.
+  - *Three uses.* Someone sent to a place on a crate gets up onto it. Someone on a
+    crate gets down by the side that leaves the shortest way. And a crate between two
+    heights is a way over when there is no way on foot, or only a long one.
+  - *How they get up is the rule for being stuck, now planned.* A mount or a hoist
+    where the crate is marked and the actor has the flag, as in Halo 2, and failing
+    that a plain jump onto a crate the actor's leap sizes allow. Halo 2 keeps mount
+    and hoist for a last resort. Planning them, and the plain jump, are ours.
+  - *Numbers that are ours:* 15 m for how far off a crate is looked at as a way over,
+    4 m of walking for what going over one costs, 0.2 m between someone and the
+    crate's side before they jump, and a top at least three quarters of their width.
+    The deepest drop is the one generated jumps use.
+  - *What changes in play.* An actor going after an enemy on a crate now goes to the
+    crate's side and jumps, where it used to walk into the crate until it was stuck.
+    A place asked for over a crate now means the top of it, for anyone who can get
+    up. On all four levels the old and new builds end with every object in the same
+    place after 1,500 ticks, so nothing in them steps onto a crate in that time.
+  - *Not done.* Actors do not choose to fight from a crate's top, or climb onto cover
+    to look over it: firing positions and hiding places are still on the walkable
+    area. Jumps are still not generated across a level's moving parts. Crates on
+    other crates are not looked for, and nor is another crate in the way.
+  - *No state was added.* A corner of someone's way already kept whether it was left
+    by a jump. That number now also says which kind: mount, hoist or plain. The state
+    block's version and size are unchanged.
+  - *Legs that fold is drawing only.* A marker on a machine's model whose name starts
+    with `foot` is kept where it was while the machine is down, and the two bones
+    above it bend, by the same means an arm reaches a weapon. **The name is ours,** and
+    so is choosing feet by a marker's name: nothing found says which bones Halo 3's
+    walking machine treats as legs. Halo 3 places its feet on the ground wherever it
+    walks. Ours only keeps them still while it kneels.
+  - *What is solid did not change.* A machine's boxes are part of its physics shape,
+    which is built once from its tag, so they still go down into the ground with it.
+    The walker's knees fold in under its hull so that what is drawn but not solid is
+    where nobody can stand. Determinism impact: none.
+  - *The walker's model was made again:* three bones a leg, a knee bent 0.4 m towards
+    the middle of the hull, and four foot markers. Its walk is the same clip as
+    before, so it goes where it went.
+  - *One fix on the way.* A limb that reached used to work out every later bone
+    again, which undid a limb that had reached before it if their bones were not in
+    order. It now touches only what hangs from it. The trooper's one reaching hand
+    is unaffected.
+  - *Checked:* the walker standing, half down and down was looked at in rendered
+    frames, and so was a trooper sent onto one of the yard's crates, standing on it.
+    Nobody has watched either happen. Playtest section 82.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

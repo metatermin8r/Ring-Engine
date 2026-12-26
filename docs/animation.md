@@ -240,6 +240,16 @@ half open, with nothing extra saved.
   from where the machine was placed, since the clip already carries it along. A door's
   frame does not move, so a door has no path.
 
+**Feet that stay on the ground.** A machine that [kneels](sandbox.md#giants) sinks, and
+its legs fold. Give each foot a marker whose name starts with `foot`: a node such as
+`#foot_front_left` under the foot's bone, where the foot meets the ground. While the
+machine is down, each of those markers is put back up by as far as the machine has sunk,
+and the two bones above its bone bend, as an arm does to
+[reach a weapon](#hands-that-reach-the-weapon). The knee bends the way it is already
+bent, so make it a little bent at rest. This is ours. Halo 3's walking machine places
+its feet on the ground wherever it walks, and its tag has limits for how far a leg
+reaches. Ours only keeps them still while it kneels.
+
 The demo's door is made by `scripts/make-door.cs`, as the trooper is by its script: a
 frame and two leaves on three bones, with one clip that slides the leaves apart. The
 yard's lift is made by `scripts/make-lift.cs`: a deck on one bone, which its clip raises

@@ -113,6 +113,12 @@ public sealed class ModelTag : Tag
     /// <summary>The same, with open ground to their right.</summary>
     public const string CornerRightMarker = "hint_corner_right";
 
+    /// <summary>
+    /// What the name of a marker under a machine's foot starts with, where the foot meets the ground. When the machine
+    /// kneels, each of these stays at the height it had and the two bones above its bone bend. The name is ours.
+    /// </summary>
+    public const string FootMarker = "foot";
+
     /// <summary>The marker with a name, or -1.</summary>
     public int FindMarker(string name)
     {

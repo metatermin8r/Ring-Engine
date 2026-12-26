@@ -534,6 +534,17 @@ public sealed partial class LevelRenderer : IDisposable
                 System.Numerics.Quaternion turn = device.HomeRotation;
                 world = Matrix.CreateFromQuaternion(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)) * Matrix.CreateTranslation(home.X, home.Y, home.Z);
             }
+
+            float sunk = FindDrawnSink(clock, handle, device, machine, world);
+            if (sunk > 0)
+            {
+                // One that has knelt keeps its feet on the ground: its legs fold, and do not sink in.
+                _poser.FindBones(model, playing, _bones);
+                Matrix upright = Matrix.Invert(world);
+                Vector3 up = Vector3.TransformNormal(Vector3.Up * sunk, upright);
+                _poser.PlantFeet(model, new System.Numerics.Vector3(up.X, up.Y, up.Z), _bones);
+                return world;
+            }
         }
 
         if (tag is VehicleTag flyer)
@@ -551,6 +562,19 @@ public sealed partial class LevelRenderer : IDisposable
         }
 
         return world;
+    }
+
+    /// <summary>
+    /// How far down a machine that has buckled is drawn, in meters. One that follows a clip is drawn as far down as
+    /// it is this tick. Any other is drawn part of the way from where it was a tick ago, so it is by that much less
+    /// or more.
+    /// </summary>
+    private static float FindDrawnSink(WorldClock clock, DatumHandle handle, in DeviceData device, DeviceMachineTag machine, Matrix world)
+    {
+        float sunk = DeviceSystem.FindSink(device, machine);
+        return sunk <= 0 || DeviceSystem.FollowsClip(machine)
+            ? sunk
+            : Math.Max(sunk + clock.World.Objects.Get(handle).Position.Y - world.Translation.Y, 0);
     }
 
     /// <summary>Has a biped's limbs reach the weapon in its hands, where its clips for that kind of weapon say they do. Its bones have just been worked out.</summary>

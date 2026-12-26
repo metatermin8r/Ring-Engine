@@ -9,7 +9,7 @@ namespace Engine.Core.Navigation;
 /// Walks bipeds to places. It works their controls just as a player would, so they
 /// can do nothing that a player could not.
 /// </summary>
-public sealed class NavigationSystem
+public sealed partial class NavigationSystem
 {
     /// <summary>How near counts as being there.</summary>
     private const float CloseEnough = 0.3f;
@@ -125,9 +125,10 @@ public sealed class NavigationSystem
     /// <param name="place">A place on the ground.</param>
     public bool WalkTo(DatumHandle biped, Vector3 place)
     {
-        // A flyer goes to the place itself, wherever it is. Anyone else goes to the nearest place they can stand.
+        // A flyer goes to the place itself, wherever it is. Anyone else goes to the nearest place they can stand,
+        // which may be the top of a crate.
         Vector3 goal = place;
-        return (Flies(biped) || TryFindPlace(place, out goal)) && (!_world.Actors.TrySend(biped, goal) || Walk(biped, goal));
+        return (Flies(biped) || TryFindGoal(biped, place, out goal)) && (!_world.Actors.TrySend(biped, goal) || Walk(biped, goal));
     }
 
     private bool Flies(DatumHandle biped) =>
@@ -163,7 +164,7 @@ public sealed class NavigationSystem
 
         // A flyer goes only where it can fly straight to, or get to along a flight hint: the swept test of the design.
         // Someone standing in a vehicle that carries people walks straight to anywhere else in it.
-        if (flies ? !CanFlyTo(biped, goal, FindEntry(biped, goal)) : !IsAboardWith(biped, place) && !TryFindPlace(place, out goal))
+        if (flies ? !CanFlyTo(biped, goal, FindEntry(biped, goal)) : !IsAboardWith(biped, place) && !TryFindGoal(biped, place, out goal))
         {
             return false;
         }
@@ -614,13 +615,13 @@ public sealed class NavigationSystem
         {
             if (!Search(
                 finder, ref walk, feet, under, (tag.Flags & BipedFlags.CannotUseSwitches) == 0 ? tag.Size.Y / 2 : 0, habits: habits,
-                walker: biped.Object))
+                walker: biped.Object, body: tag))
             {
                 Finish(ref walk, ref biped, WalkState.GaveUp);
                 return;
             }
 
-            visited += finder.Visited;
+            visited += finder.Visited + _triedPieces;
         }
 
         if (walk.CornerCount == 0)
@@ -710,9 +711,11 @@ public sealed class NavigationSystem
             Vault(ref biped, tag, feet, Flat(to) / distance);
         }
 
+        // Where it stops, or gets up onto a crate, may be right beside the crate, which is not then steered round.
+        bool isClimb = walk.Corners[walk.NextCorner].IsJump > (int)JumpKind.Jump;
         Vector3 direction = Avoid(
             finder, biped, tag, feet, Flat(to) / distance, speed, distance, habits, out bool isCrateAhead,
-            isLast ? _world.At(walk.Corners[walk.NextCorner].Position) : null);
+            isLast || isClimb ? _world.At(walk.Corners[walk.NextCorner].Position) : null);
         Steer(ref biped, tag, direction, speed, walk.KeepsFacing != 0);
         if (walk.IsStuck != 0 && biped.IsOnGround != 0)
         {
@@ -762,9 +765,10 @@ public sealed class NavigationSystem
     /// <param name="isDriver">True for a vehicle's driver, who takes no lifts.</param>
     /// <param name="habits">What is particular to whoever this is for, if they are on foot.</param>
     /// <param name="walker">Whoever this is for, if they are on foot.</param>
+    /// <param name="body">Their tag, if they are on foot. Only someone on foot gets onto crates.</param>
     private bool Search(
         PathFinder finder, ref WalkData walk, Vector3 feet, DatumHandle under = default, float halfHeight = 0, bool isDriver = false,
-        Habits habits = default, DatumHandle walker = default)
+        Habits habits = default, DatumHandle walker = default, BipedTag? body = null)
     {
         float extra = habits.Extra;
         (walk.Errand, walk.ErrandDoor) = (DatumHandle.None, DatumHandle.None);
@@ -774,33 +778,98 @@ public sealed class NavigationSystem
         // that only just fits can look that much too narrow. It is let through.
         finder.SetNarrowest(extra > 0 ? 2 * extra - NavmeshSource.FindCellSize(_meshRadius) : 0);
         walk.NextSearch = _world.Tick + EngineInfo.ToTicks(SecondsBetweenSearches);
-        if (!finder.TryFindNearest(_world.At(walk.Goal), new Vector3(0.5f, 1, 0.5f), out long goalPiece, out Vector3 goal))
+        Array.Clear(_kinds);
+        _triedPieces = 0;
+
+        // Someone on foot may be going to the top of a crate, or be standing on one.
+        Vector3 wanted = _world.At(walk.Goal);
+        CrateTop goalTop = default;
+        CrateTop startTop = default;
+        Vector3 onTop = default;
+        bool hasGoalTop = body is not null && TryFindTopAt(wanted, body.Radius, OnTop, out goalTop, out onTop);
+        bool hasStartTop = body is not null && under.IsNone && TryFindTopAt(feet, body.Radius, OnTop, out startTop, out _);
+        if (hasGoalTop && hasStartTop && goalTop.Crate == startTop.Crate)
         {
-            // The level was edited, and the goal is not there any more.
+            // Across the top it is standing on, there is nothing to find: it walks straight there.
+            _found[0] = new PathCorner(onTop, false);
+            return TakeWay(ref walk, new FoundPath(1, PathEnd.Goal, Flat(onTop - feet).Length(), true));
+        }
+
+        // For a place on a crate, the way ends on the ground beside it, at whichever side it can get up by that is
+        // nearest to where it stands.
+        Span<TopWay> ways = stackalloc TopWay[4];
+        int wayCount = hasGoalTop ? ListWays(finder, goalTop, body!, habits, onTop, ways, WayUp) : 0;
+        for (int i = 1; i < wayCount; i++)
+        {
+            for (int j = i; j > 0 && Flat(ways[j].Ground - feet).LengthSquared() < Flat(ways[j - 1].Ground - feet).LengthSquared(); j--)
+            {
+                (ways[j], ways[j - 1]) = (ways[j - 1], ways[j]);
+            }
+        }
+
+        hasGoalTop = wayCount > 0;
+        TopWay onto = hasGoalTop ? ways[0] : default;
+        (long goalPiece, Vector3 goal) = (onto.Piece, onto.Ground);
+        if (!hasGoalTop && !finder.TryFindNearest(wanted, new Vector3(0.5f, 1, 0.5f), out goalPiece, out goal)
+            && !(body is not null && finder.TryFindNearest(wanted, new Vector3(1, 3, 1), out goalPiece, out goal)))
+        {
+            // The level was edited, and the goal is not there any more. For a place that was on a crate which has
+            // since gone, the ground under it does.
             return false;
         }
 
-        // From a lift, the way starts where the lift lets people off at the end it is at.
+        // From a lift, the way starts where the lift lets people off at the end it is at. From the top of a crate,
+        // it starts on the ground beside it, at the side that leaves the shortest way.
         bool isOnLift = !under.IsNone;
         Vector3 from = isOnLift && TryFindStep(under, out Vector3 step) ? step : feet;
         isOnLift &= from != feet;
-        if (!finder.TryFindNearest(from, isOnLift ? new Vector3(0.5f, 1, 0.5f) : new Vector3(1.5f, 3, 1.5f), out long piece, out Vector3 start))
+        int first = isOnLift ? 1 : 0;
+        long piece;
+        Vector3 start;
+        if (hasStartTop && TryFindWayOff(finder, startTop, body!, habits, goalPiece, goal, out TopWay off))
+        {
+            (piece, start) = (off.Piece, off.Ground);
+            if (off.Down != 0)
+            {
+                // Up to a ledge: from the edge of the top, by a jump. Down to the ground it only has to walk off.
+                (_found[first], _kinds[first]) = (new PathCorner(off.Edge, true), off.Down);
+                first++;
+            }
+
+            _found[first++] = new PathCorner(off.Ground, false);
+        }
+        else if (!finder.TryFindNearest(from, isOnLift ? new Vector3(0.5f, 1, 0.5f) : new Vector3(1.5f, 3, 1.5f), out piece, out start))
         {
             // It is standing somewhere odd. Something may yet push it off.
             walk.CornerCount = walk.NextCorner = 0;
             return true;
         }
+        else if (isOnLift)
+        {
+            _found[0] = new PathCorner(start, false);
+        }
 
-        int first = isOnLift ? 1 : 0;
         FoundPath path = FindUnderRoom(finder, piece, start, goalPiece, goal, first, habits, walker);
-        _found[0] = isOnLift ? new PathCorner(start, false) : _found[0];
+        for (int i = 1; i < wayCount && !path.Reaches; i++)
+        {
+            // No way to that side of the crate. Another side may do.
+            FoundPath other = FindUnderRoom(finder, piece, start, ways[i].Piece, ways[i].Ground, first, habits, walker);
+            _triedPieces += finder.Visited;
+            if (other.Reaches || i == wayCount - 1)
+            {
+                (path, onto) = other.Reaches ? (other, ways[i]) : (FindUnderRoom(finder, piece, start, goalPiece, goal, first, habits, walker), onto);
+                (goalPiece, goal) = (onto.Piece, onto.Ground);
+            }
+        }
+
         path = path with { CornerCount = path.CornerCount + first };
 
         // With no way through, or only a long way round, a shut door that a switch would open may be the better
         // way: then the switch is where to go first.
         float direct = path.Reaches ? path.Length : float.MaxValue;
         bool isRoundabout = direct > Vector3.Distance(start, goal) * LongWayRound + SwitchCost;
-        if (isRoundabout && halfHeight > 0 && !isOnLift && _world.Devices.ListSwitchedDoors(_doors) > 0)
+        bool isCrossing = false;
+        if (isRoundabout && halfHeight > 0 && first == 0 && _world.Devices.ListSwitchedDoors(_doors) > 0)
         {
             if (TryFindErrand(
                 finder, piece, start, goalPiece, goal, halfHeight, direct, out DatumHandle control, out DatumHandle door, out FoundPath errand))
@@ -812,6 +881,15 @@ public sealed class NavigationSystem
                 // Looking for a switch used the list of corners, so the way it had is found again.
                 path = finder.Find(piece, start, goalPiece, goal, _found);
             }
+        }
+
+        // Or a crate that stands between two heights may be a way over: then the side of it to get up by is
+        // where to go first, and the way on is found from its top.
+        if ((isRoundabout || !path.Reaches) && body is not null && first == 0 && walk.Errand.IsNone && !hasGoalTop && !hasStartTop
+            && TryFindWayOver(finder, body, habits, piece, start, goalPiece, goal, direct, out TopWay over))
+        {
+            path = FindUnderRoom(finder, piece, start, over.Piece, over.Ground, 0, habits, walker);
+            (hasGoalTop, isCrossing, onto) = (true, true, over);
         }
 
         // Where the way still leads under something too low, after trying to go round, it stops short of it.
@@ -830,12 +908,49 @@ public sealed class NavigationSystem
             Widen(finder, start, path.CornerCount, extra);
         }
 
+        // Once the whole way to the side of a crate is in hand, getting up onto it is added: up from the ground,
+        // onto the top just in from its edge, and across the top to the place itself.
+        if (hasGoalTop && walk.Errand.IsNone && path is { Reaches: true, End: PathEnd.Goal })
+        {
+            int count = path.CornerCount;
+            if (count == 0)
+            {
+                _found[count++] = new PathCorner(onto.Ground, false);
+            }
+
+            if (count + (isCrossing ? 1 : 2) > WalkCorners.Count)
+            {
+                // No room for it yet. It is added once the way there is shorter.
+                path = path with { End = PathEnd.More };
+            }
+            else
+            {
+                (_found[count - 1], _kinds[count - 1]) = (_found[count - 1] with { IsJump = onto.Up != 0 }, onto.Up);
+                _found[count++] = new PathCorner(onto.Edge, false);
+                float length = path.Length + Vector3.Distance(onto.Ground, onto.Edge);
+                if (!isCrossing)
+                {
+                    _found[count++] = new PathCorner(onTop, false);
+                    length += Vector3.Distance(onto.Edge, onTop);
+                }
+
+                // From a crate that is only a way over, the rest is found once it is up there.
+                path = new FoundPath(count, isCrossing ? PathEnd.More : PathEnd.Goal, length, true);
+            }
+        }
+
+        return TakeWay(ref walk, path);
+    }
+
+    /// <summary>Has someone take the way that was just found, which is in the list of corners.</summary>
+    private bool TakeWay(ref WalkData walk, FoundPath path)
+    {
         for (int i = 0; i < path.CornerCount; i++)
         {
             walk.Corners[i] = new WalkCorner
             {
                 Position = _world.Keep(_found[i].Position),
-                IsJump = _found[i].IsJump ? 1 : 0,
+                IsJump = _kinds[i] != 0 ? _kinds[i] : _found[i].IsJump ? 1 : 0,
                 Lift = _found[i].Lift + 1,
             };
         }
@@ -1149,12 +1264,16 @@ public sealed class NavigationSystem
     }
 
     /// <summary>True if the line someone is walking passes one of a crate's markers, ahead of them.</summary>
-    private static bool PassesMarker(in Obstacle other, Vector3[] markers, Vector3 feet, Vector3 wanted)
+    private static bool PassesMarker(in Obstacle other, Vector3[] markers, Vector3 feet, Vector3 wanted) =>
+        PassesMarker(other.Position, other.Rotation, markers, feet, wanted);
+
+    /// <summary>The same, for a crate that is where and turned as given.</summary>
+    private static bool PassesMarker(Vector3 position, Quaternion rotation, Vector3[] markers, Vector3 feet, Vector3 wanted)
     {
         var right = new Vector3(-wanted.Z, 0, wanted.X);
         foreach (Vector3 marker in markers)
         {
-            Vector3 to = Flat(other.Position + Vector3.Transform(marker, other.Rotation) - feet);
+            Vector3 to = Flat(position + Vector3.Transform(marker, rotation) - feet);
             if (Vector3.Dot(to, wanted) > 0 && MathF.Abs(Vector3.Dot(to, right)) <= VaultAside)
             {
                 return true;
@@ -2260,7 +2379,10 @@ public sealed class NavigationSystem
             return;
         }
 
-        float up = walk.Jump == JumpStage.RunUp ? MathF.Sqrt(2 * gravity * tag.JumpHeight) : biped.Velocity.Y;
+        // A hoist throws it just high enough to land on the crate, since nobody can climb. Anything else is a jump.
+        var kind = (JumpKind)walk.Corners[walk.NextCorner].IsJump;
+        bool isHoist = kind is JumpKind.HoistCrouch or JumpKind.HoistStand;
+        float up = walk.Jump != JumpStage.RunUp ? biped.Velocity.Y : MathF.Sqrt(2 * gravity * (isHoist ? to.Y + HoistClearance : tag.JumpHeight));
         float time = Math.Max(Jumping.FindAirTime(up, to.Y, gravity), Tick);
         float speed = Math.Min(distance / time, tag.RunSpeed);
         Steer(ref biped, tag, direction, speed, walk.KeepsFacing != 0);
@@ -2274,7 +2396,20 @@ public sealed class NavigationSystem
         bool isReady = along >= speed * 0.9f && sideways < 0.5f;
         if (!isOnGround || isReady || _world.Tick >= walk.JumpStart + LongestRunUp)
         {
-            biped.Buttons |= PlayerButtons.Jump;
+            if (isHoist)
+            {
+                _world.Bipeds.Launch(biped.Object, direction * HoistSpeed + new Vector3(0, up, 0));
+                _world.Bipeds.PlayOver(biped.Object, kind == JumpKind.HoistCrouch ? AnimationAction.HoistCrouch : AnimationAction.HoistStand);
+            }
+            else
+            {
+                biped.Buttons |= PlayerButtons.Jump;
+                if (kind == JumpKind.Mount)
+                {
+                    _world.Bipeds.PlayOver(biped.Object, AnimationAction.Mount);
+                }
+            }
+
             (walk.Jump, walk.JumpStart) = (JumpStage.InAir, _world.Tick);
         }
     }

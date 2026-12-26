@@ -280,6 +280,9 @@ further by its second clip. Six enemies wait on the ground along the way, two of
 with the [seeker](sandbox.md), whose bolts curve up at the deck, and your friends fight
 them from the deck.
 
+Each leg is a thigh, a shin and a foot. Shoot a leg out, or type `(device_buckle
+walker)`, and it kneels with its legs folding in under it.
+
 Its model and its walk are made by `scripts/make-walker.cs`. Its tag is
 `objects/machines/walker/walker.device_machine`, and its script is
 `data/levels/walker.rsc`. It has its own determinism check.

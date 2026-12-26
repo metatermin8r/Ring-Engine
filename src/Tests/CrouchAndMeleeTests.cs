@@ -245,6 +245,29 @@ public sealed class CrouchAndMeleeTests : IDisposable
         }
     }
 
+    [Fact]
+    public void AnEnemyStandingOnACrate_IsComeUpAfter()
+    {
+        // The player is on a crate too heavy to shove, and the brawler starts on the ground.
+        _level.Write("box.crate", """{ "tag": "crate", "version": 1, "size": [3, 1, 3], "mass": 90000 }""");
+        _level.Place("crates", "box.crate", new Vector3(0, 0.5f, 0));
+        _level.AddSquad("foes", "one", "brawler.actor_variant", [(new Vector3(0, HalfHeight, -5.5f), 0f)]);
+        World world = Start(new Vector3(0, 1, 0));
+        float before = Player(world).Health;
+        DatumHandle foe = First(world, "foes");
+        int up = -1;
+        for (int i = 0; i < 300 && up < 0; i++)
+        {
+            world.Update();
+            up = world.Objects.Get(foe).Position.Y - HalfHeight > 0.9f && world.Bipeds.Get(foe).IsOnGround != 0 ? i : -1;
+        }
+
+        // It makes for the side of the crate and jumps, with no time spent pushing at it first.
+        Assert.True(up is >= 0 and < 150, $"It was up there after {up} ticks.");
+        Run(world, 200);
+        Assert.True(Player(world).Health <= before - 20, $"The player has {Player(world).Health} of {before}.");
+    }
+
     [Theory]
     [InlineData("leaper", true)]
     [InlineData("runner", false)]

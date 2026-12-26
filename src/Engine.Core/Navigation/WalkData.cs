@@ -22,6 +22,30 @@ internal enum JumpStage
 }
 
 /// <summary>
+/// How a corner of someone's way is left, when it is not by walking on. Kept in
+/// <see cref="WalkCorner.IsJump"/> as a number.
+/// </summary>
+internal enum JumpKind
+{
+    None,
+
+    /// <summary>An ordinary jump, as placed in a level, or from a crate's top to a ledge.</summary>
+    Jump,
+
+    /// <summary>A jump up onto a crate at one of its mount markers, with the mount clip laid over.</summary>
+    Mount,
+
+    /// <summary>Thrown up onto a crate too tall to jump onto, at a hoist marker for one of middling height.</summary>
+    HoistCrouch,
+
+    /// <summary>The same, for a tall crate.</summary>
+    HoistStand,
+
+    /// <summary>A plain jump up onto a crate.</summary>
+    Leap,
+}
+
+/// <summary>
 /// Where someone is in taking a lift. The steps are the ones Halo 2's design gives a lift
 /// link: walk to a point, press a button, wait for the lift, step on, wait to arrive, walk off.
 /// </summary>
@@ -47,7 +71,7 @@ public struct WalkData
 {
     public WalkState State;
 
-    /// <summary>A place on the navmesh.</summary>
+    /// <summary>A place on the navmesh, or on the top of a crate.</summary>
     public FramedPosition Goal;
 
     /// <summary>The next few corners of its path, and which of them it is heading for.</summary>
@@ -99,7 +123,7 @@ public struct WalkCorner
 {
     public FramedPosition Position;
 
-    /// <summary>1 if the next corner is reached by jumping from this one.</summary>
+    /// <summary>0 if the next corner is walked to. Otherwise how it is reached from this one: 1 for a jump, and more for the ways up onto a crate.</summary>
     public int IsJump;
 
     /// <summary>If the next corner is reached by riding a lift from this one: 1 more than the lift's place among the level's machines. Otherwise 0.</summary>

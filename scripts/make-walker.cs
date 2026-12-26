@@ -15,6 +15,12 @@
 // it stays over the box that the machine's tag makes solid for it. A second clip, "walk on",
 // is ten meters straight ahead: a track that a script can send it along afterwards.
 //
+// A leg is three bones: a thigh from the hull to a knee, a shin from the knee to an ankle,
+// and a foot. The knee sits a little towards the middle of the hull, so the leg is bent
+// before anything bends it. Each foot carries a marker whose name starts with "foot". When
+// the machine kneels, the engine keeps those markers on the ground and bends the two bones
+// above each, which folds the legs in under the hull.
+//
 // The hull is 6 meters wide, 1 thick and 9 long, made around its middle, which is where a
 // machine is placed. Its top is the deck. Running it again writes the same file.
 // Everything is in meters.
@@ -34,34 +40,59 @@ const float Lift = 0.5f;
 string target = args.Length > 0 ? args[0] : Path.Combine("data", "objects", "machines", "walker", "walker.glb");
 
 // ---- The skeleton: each bone, what it hangs from, and where it is measured from that ----
-(string Name, int Parent, Vector3 Offset)[] bones =
+// A leg hangs 3.5 m from the underside of the hull. Its ankle is 0.2 m off the ground, and its knee is half way down
+// and 0.4 m towards the middle of the hull.
+const float HipHeight = -0.5f;
+const float KneeDrop = 1.65f;
+const float KneeIn = 0.4f;
+const float FootHeight = 0.2f;
+(string Name, float X, float Z)[] legs =
 [
-    ("hull", -1, Vector3.Zero),
-    ("leg_front_left", 0, new(-2.4f, -0.5f, -3.4f)),
-    ("leg_front_right", 0, new(2.4f, -0.5f, -3.4f)),
-    ("leg_back_left", 0, new(-2.4f, -0.5f, 3.4f)),
-    ("leg_back_right", 0, new(2.4f, -0.5f, 3.4f)),
+    ("leg_front_left", -2.4f, -3.4f), ("leg_front_right", 2.4f, -3.4f), ("leg_back_left", -2.4f, 3.4f), ("leg_back_right", 2.4f, 3.4f),
 ];
+var bones = new List<(string Name, int Parent, Vector3 Offset)> { ("hull", -1, Vector3.Zero) };
+foreach ((string leg, float x, float z) in legs)
+{
+    // The thigh keeps the name the whole leg had, so the clips that lift it still do.
+    float inward = z < 0 ? KneeIn : -KneeIn;
+    bones.Add((leg, 0, new Vector3(x, HipHeight, z)));
+    bones.Add((leg + "_shin", bones.Count - 1, new Vector3(0, -KneeDrop, inward)));
+    bones.Add((leg + "_foot", bones.Count - 1, new Vector3(0, -KneeDrop, -inward)));
+}
 
-// ---- The boxes, each carried by one bone. Middle, size, and which paint. ----
-(string Bone, Vector3 Middle, Vector3 Size, int Paint)[] boxes =
-[
-    ("hull", new(0, 0, 0), new(6, 1, 9), 0),
-    ("hull", new(0, 0.48f, 0), new(5.4f, 0.06f, 8.4f), 1),
-    ("hull", new(-2.85f, 0.48f, 0), new(0.3f, 0.06f, 9), 2),
-    ("hull", new(2.85f, 0.48f, 0), new(0.3f, 0.06f, 9), 2),
-    ("hull", new(0, 0.48f, -4.35f), new(5.4f, 0.06f, 0.3f), 2),
-    ("hull", new(0, 0.48f, 4.35f), new(5.4f, 0.06f, 0.3f), 2),
-    ("hull", new(0, -0.9f, 0), new(3, 0.8f, 5), 0),
-    ("leg_front_left", new(-2.4f, -2.25f, -3.4f), new(0.7f, 3.5f, 0.7f), 0),
-    ("leg_front_right", new(2.4f, -2.25f, -3.4f), new(0.7f, 3.5f, 0.7f), 0),
-    ("leg_back_left", new(-2.4f, -2.25f, 3.4f), new(0.7f, 3.5f, 0.7f), 0),
-    ("leg_back_right", new(2.4f, -2.25f, 3.4f), new(0.7f, 3.5f, 0.7f), 0),
-];
+// ---- The boxes, each carried by one bone. Middle, size, how it is turned, and which paint. ----
+var boxes = new List<(string Bone, Vector3 Middle, Vector3 Size, Quaternion Turn, int Paint)>
+{
+    ("hull", new(0, 0, 0), new(6, 1, 9), Quaternion.Identity, 0),
+    ("hull", new(0, 0.48f, 0), new(5.4f, 0.06f, 8.4f), Quaternion.Identity, 1),
+    ("hull", new(-2.85f, 0.48f, 0), new(0.3f, 0.06f, 9), Quaternion.Identity, 2),
+    ("hull", new(2.85f, 0.48f, 0), new(0.3f, 0.06f, 9), Quaternion.Identity, 2),
+    ("hull", new(0, 0.48f, -4.35f), new(5.4f, 0.06f, 0.3f), Quaternion.Identity, 2),
+    ("hull", new(0, 0.48f, 4.35f), new(5.4f, 0.06f, 0.3f), Quaternion.Identity, 2),
+    ("hull", new(0, -0.9f, 0), new(3, 0.8f, 5), Quaternion.Identity, 0),
+};
 (string Name, Vector3 Color)[] paints = [("hull_metal", new(0.24f, 0.22f, 0.3f)), ("deck_metal", new(0.4f, 0.38f, 0.48f)), ("stripe", new(0.75f, 0.3f, 0.85f))];
 
-int Bone(string name) => Array.FindIndex(bones, bone => bone.Name == name);
+int Bone(string name) => bones.FindIndex(bone => bone.Name == name);
 Vector3 Rest(int bone) => bones[bone].Parent < 0 ? bones[bone].Offset : bones[bone].Offset + Rest(bones[bone].Parent);
+
+// A beam from one place to another: a box as long as the way between them, turned to lie along it. The legs only
+// lean forwards and back, so the turn is about the axis that runs across the hull.
+void Beam(string bone, Vector3 from, Vector3 to, float thick, int paint)
+{
+    Vector3 along = to - from;
+    boxes.Add((bone, (from + to) / 2, new Vector3(thick, along.Length(), thick), Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.Atan2(along.Z, along.Y)), paint));
+}
+
+foreach ((string leg, _, _) in legs)
+{
+    Vector3 hip = Rest(Bone(leg)), knee = Rest(Bone(leg + "_shin")), ankle = Rest(Bone(leg + "_foot"));
+    Beam(leg, hip, knee, 0.6f, 0);
+    Beam(leg + "_shin", knee, ankle, 0.5f, 0);
+    boxes.Add((leg + "_shin", knee, new Vector3(0.7f, 0.7f, 0.7f), Quaternion.Identity, 2));
+    // The foot is a pad from the ground to a little above the ankle.
+    boxes.Add((leg + "_foot", ankle + new Vector3(0, (0.15f - FootHeight) / 2, 0), new Vector3(1, 0.15f + FootHeight, 1), Quaternion.Identity, 0));
+}
 
 // ---- Writing the file ----
 var data = new List<byte>();
@@ -94,7 +125,7 @@ for (int paint = 0; paint < paints.Length; paint++)
     var carried = new List<byte>();
     var shares = new List<float>();
     var corners = new List<ushort>();
-    foreach ((string bone, Vector3 middle, Vector3 size, _) in boxes.Where(box => box.Paint == paint))
+    foreach ((string bone, Vector3 middle, Vector3 size, Quaternion turn, _) in boxes.Where(box => box.Paint == paint))
     {
         foreach (Vector3 side in (Vector3[])[Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ])
         {
@@ -104,8 +135,8 @@ for (int paint = 0; paint < paints.Length; paint++)
             ushort first = (ushort)places.Count;
             foreach ((int a, int b) in ((int, int)[])[(-1, -1), (1, -1), (1, 1), (-1, 1)])
             {
-                places.Add(middle + (side + along * a + across * b) * size / 2);
-                normals.Add(side);
+                places.Add(middle + Vector3.Transform((side + along * a + across * b) * size / 2, turn));
+                normals.Add(Vector3.Transform(side, turn));
                 carried.AddRange([(byte)Bone(bone), 0, 0, 0]);
                 shares.AddRange([1, 0, 0, 0]);
             }
@@ -125,14 +156,27 @@ for (int paint = 0; paint < paints.Length; paint++)
 
 // What takes a corner to each bone: back by wherever the bone is, since no bone is turned at rest.
 float[] binds = [.. bones.SelectMany((_, bone) => (float[])[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -Rest(bone).X, -Rest(bone).Y, -Rest(bone).Z, 1])];
-int bind = Add<float>(binds, "MAT4", 5126, bones.Length);
-int body = bones.Length;
+int bind = Add<float>(binds, "MAT4", 5126, bones.Count);
+
+// After the bones come the model itself, and then a marker under each foot: a node whose name starts with #, where
+// the foot meets the ground.
+int body = bones.Count;
+int Marker(string leg) => body + 1 + Array.FindIndex(legs, other => other.Name == leg);
 var nodes = bones.Select((bone, index) =>
 {
-    var children = Enumerable.Range(0, bones.Length).Where(other => bones[other].Parent == index).ToList();
+    var children = Enumerable.Range(0, bones.Count).Where(other => bones[other].Parent == index).ToList();
+    if (bone.Name.EndsWith("_foot"))
+    {
+        children.Add(Marker(bone.Name[..^"_foot".Length]));
+    }
+
     return $"{{\"name\":\"{bone.Name}\",\"translation\":{V(bone.Offset)}{(children.Count > 0 ? $",\"children\":[{string.Join(',', children)}]" : "")}}}";
 }).ToList();
 nodes.Add("{\"name\":\"walker\",\"mesh\":0,\"skin\":0}");
+foreach ((string leg, _, _) in legs)
+{
+    nodes.Add($"{{\"name\":\"#foot{leg["leg".Length..]}\",\"translation\":{V(new Vector3(0, -FootHeight, 0))}}}");
+}
 
 // The one clip. The hull goes along its path at an even pace and faces the way it is going: ahead, round a
 // quarter of a circle to its right, and on. How it eases is the engine's business. Each leg lifts straight
@@ -201,7 +245,7 @@ string materials = string.Join(',', paints.Select(paint =>
     $"{{\"name\":\"{paint.Name}\",\"pbrMetallicRoughness\":{{\"baseColorFactor\":[{N(MathF.Pow(paint.Color.X, 2.2f))},{N(MathF.Pow(paint.Color.Y, 2.2f))},{N(MathF.Pow(paint.Color.Z, 2.2f))},1],\"metallicFactor\":0}}}}"));
 string json = $"{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"Ring Engine make-walker\"}},\"scene\":0,\"scenes\":[{{\"nodes\":[0,{body}]}}],"
     + $"\"nodes\":[{string.Join(',', nodes)}],\"meshes\":[{{\"name\":\"walker\",\"primitives\":[{string.Join(',', parts)}]}}],"
-    + $"\"skins\":[{{\"joints\":[{string.Join(',', Enumerable.Range(0, bones.Length))}],\"inverseBindMatrices\":{bind}}}],"
+    + $"\"skins\":[{{\"joints\":[{string.Join(',', Enumerable.Range(0, bones.Count))}],\"inverseBindMatrices\":{bind}}}],"
     + $"\"materials\":[{materials}],\"animations\":[{string.Join(',', clipsWritten)}],"
     + $"\"buffers\":[{{\"byteLength\":{data.Count}}}],\"bufferViews\":[{string.Join(',', views)}],\"accessors\":[{string.Join(',', accessors)}]}}";
 byte[] text = Encoding.UTF8.GetBytes(json);
@@ -222,4 +266,4 @@ using (var writer = new BinaryWriter(File.Create(target)))
     writer.Write(CollectionsMarshal.AsSpan(data));
 }
 
-Console.WriteLine($"wrote {target}: {bones.Length} bones, {boxes.Length} boxes, {clipsWritten.Count} clips");
+Console.WriteLine($"wrote {target}: {bones.Count} bones, {boxes.Count} boxes, {clipsWritten.Count} clips");
