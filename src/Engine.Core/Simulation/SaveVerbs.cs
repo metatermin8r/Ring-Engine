@@ -60,8 +60,8 @@ internal static class SaveVerbs
                 return ScriptValue.Void;
             }),
         new("map_name", ScriptType.Void, [ScriptType.String],
-            "Asks the game to start another level, by its tag path, such as \"levels/yard\". As in Halo, it is for testing. "
-            + "Only Game does it: anything else says so and carries on.",
+            "Asks for another level to be started, by its tag path, such as \"levels/yard\". As in Halo, it is for testing. "
+            + "Game starts it and Builder opens it. Anything else says it cannot and carries on.",
             (context, arguments) =>
             {
                 context.Output.LoadLevel(context.GetString(arguments[0]));

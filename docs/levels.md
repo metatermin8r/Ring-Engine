@@ -228,7 +228,7 @@ A scenario's `next_level` is the tag path of the level that follows it, such as
 `levels/yard.scenario`. When a script calls `game_won`, Game shows that the level is
 complete and then starts that one. It is a path and not a reference, so that opening a
 level does not load every level after it. The test room names the yard: reaching the
-crate on the porch wins it.
+crate on the porch wins it. Played in Builder, the next level is opened for editing.
 
 ## Names given while the level runs
 

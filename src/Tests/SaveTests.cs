@@ -423,6 +423,9 @@ public sealed class SaveTests : IDisposable
         TagSlot next = ending.Step(world, library, 1, said.Add)!;
         Assert.Equal("second.scenario", next.Path);
 
+        // It is given once for a win. A program that does not start it at once, as an editor may not, is not given it again.
+        Assert.Null(ending.Step(world, library, 100, said.Add));
+
         // The same world goes on with the new level, from its start.
         world.Reset(Level.Load(next), 0);
         Run(world, 10);

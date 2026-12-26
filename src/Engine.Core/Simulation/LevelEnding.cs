@@ -19,6 +19,10 @@ public sealed class LevelEnding
     private float _seconds;
     private bool _hasFailed;
 
+    // True once the next level has been given for this win. A program that does not start it at once, such
+    // as an editor that asks about unsaved changes first, is not given it again.
+    private bool _isGiven;
+
     /// <summary>True if the level is over, and should not be run any further.</summary>
     public static bool IsOver(World world) => world.Saves.IsWon;
 
@@ -47,20 +51,20 @@ public sealed class LevelEnding
 
         if (!IsOver(world))
         {
-            (_seconds, _hasFailed) = (0, false);
+            (_seconds, _hasFailed, _isGiven) = (0, false, false);
             return null;
         }
 
         _seconds += seconds;
         string path = world.Level.Scenario.NextLevel;
-        if (path.Length == 0 || _hasFailed || _seconds < SecondsShown)
+        if (path.Length == 0 || _hasFailed || _isGiven || _seconds < SecondsShown)
         {
             return null;
         }
 
         if (library.Load(path) is { State: TagState.Loaded, Tag: ScenarioTag } next)
         {
-            (_seconds, _hasFailed) = (0, false);
+            (_seconds, _hasFailed, _isGiven) = (0, false, true);
             return next;
         }
 

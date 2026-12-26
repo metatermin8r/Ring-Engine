@@ -169,6 +169,32 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public void InTheYard_WhoeverRidesWithThePlayer_IsWhoSpeaks_AndCoilBoltsAreHalfKeptFromRiders()
+    {
+        using World world = Start("levels/yard.scenario");
+        for (int i = 0; i < 30; i++)
+        {
+            world.Update();
+        }
+
+        // On foot there is nobody in the player's vehicle, so it cannot begin.
+        Assert.False(world.Evaluate("(ai_conversation ride)").Value.AsBoolean);
+        Assert.Null(world.Evaluate("(vehicle_load_magic buggy \"driver\" (players))").Error);
+        Assert.Null(world.Evaluate("(vehicle_load_magic buggy \"passenger\" (list_get (ai_actors crew) 0))").Error);
+        DatumHandle rider = world.Evaluate("(list_get (vehicle_riders buggy) 1)").Value.AsHandle;
+        Assert.True(world.Evaluate("(ai_conversation ride)").Value.AsBoolean);
+        int talk = world.Level.Scenario.AiConversations.ToList().FindIndex(item => item.Name == "ride");
+        DatumHandle speaker = world.Actors.Conversations.States[talk].Speakers[0];
+        Assert.False(speaker.IsNone);
+        Assert.Equal(world.State.Player.Biped, world.Vehicles.FindDriver(world.Bipeds.Get(speaker).Vehicle));
+        Assert.NotEqual(world.State.Player.Biped, speaker);
+        Assert.False(rider.IsNone);
+
+        var bolt = (DamageEffectTag)Library.Load("objects/weapons/coil/coil_bolt.damage_effect")!.Tag;
+        Assert.Equal(0.5f, bolt.VehiclePassthroughPenalty);
+    }
+
+    [Fact]
     public void TheJammedRifle_HasATriggerThatSticks_AndLiesInTheYard()
     {
         var rifle = (WeaponTag)Library.Load("objects/weapons/rifle/jammed.weapon")!.Tag;

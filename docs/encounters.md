@@ -156,7 +156,7 @@ edited in Lifeworker. A level has up to 128, each with up to 8 participants and 
 
 | Field | Meaning |
 |---|---|
-| `selection_type` | `friendly_actor`: the actor nearest the player who is not the player's enemy. `any_actor`: on any side. `disembodied`: nobody, a voice from nowhere. `radio_unit`: a friendly actor anywhere in the level, heard over a radio. `in_player_s_vehicle`: a friendly actor riding in the vehicle the player is in. `not_in_a_vehicle`: one on foot. `prefer_sergeant`: a sergeant if one is near, and otherwise anyone. `radio_sergeant`: a friendly sergeant anywhere, heard over a radio. A sergeant is an actor of a kind that some other kind in the level names as its `leader_type` |
+| `selection_type` | `friendly_actor`: the actor nearest the player who is not the player's enemy. `any_actor`: on any side. `disembodied`: nobody, a voice from nowhere. `radio_unit`: a friendly actor anywhere in the level, heard over a radio. `in_players_vehicle`: a friendly actor riding in the vehicle the player is in. `not_in_a_vehicle`: one on foot. `prefer_sergeant`: a sergeant if one is near, and otherwise anyone. `radio_sergeant`: a friendly sergeant anywhere, heard over a radio. A sergeant is an actor of a kind that some other kind in the level names as its `leader_type` |
 | `actor_type` | Only this entry of the actor palette will do. -1 for any |
 | `encounter_name` | Only an actor of this encounter will do |
 | `use_this_object` | The name of something placed in the level, which takes the part whoever else is about. It need not be a biped. It can also be one of the level's `object_names`: whoever has that name then |

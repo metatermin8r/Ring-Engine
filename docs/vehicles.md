@@ -478,7 +478,7 @@ counts. Each driver is blamed for what happens to the other vehicle.
 |---|---|
 | `health` | Damage it can take before it is destroyed. 0 for one that cannot be destroyed, as Halo's jeep cannot |
 | `material` | What it is made of, which picks the damage effect's modifier for whatever it takes |
-| `rider_damage_fraction` | How much of a hit that lands on it is passed on to its driver, and to any player riding in it, as in Halo. A damage effect's `vehicle_passthrough_penalty` keeps a share of that back first: 1 keeps all of it |
+| `rider_damage_fraction` | How much of a hit that lands on it is passed on to its driver, and to any player riding in it, as in Halo. A damage effect's `vehicle_passthrough_penalty` keeps a share of that back first: 1 keeps all of it. The coil's bolts keep back half |
 | `destroyed_effect` | Appears where it is destroyed |
 | `destroyed_damage` | Done to whoever and whatever is near when it is destroyed, as an explosion |
 

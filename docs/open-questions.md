@@ -2106,6 +2106,25 @@ constitution if it needs it, then delete the entry here.
     open to. Version 59. The replay baseline was recorded again.
   - *Not checked by anyone.* How any of it plays. Playtest section 80.
 
+- **Review of the third round of small pieces.** Made on 2026-12-25, at the
+  developer's word: "do all the small buildable pieces". Every choice below was made
+  without them.
+  - *Builder moves on.* When a level is won while someone is playing it, Builder opens
+    the level it names as next after the same three seconds, for editing, and asks
+    about anything unsaved first. A level won while nobody is at the controls stays
+    open, so that a running level cannot take the document away from someone editing
+    it. `map_name` typed in Builder's console opens the level it names.
+  - *Sleeping clips for other weapons* needed nothing. All the trooper's clips carry
+    one weapon label, and a label that is not there is answered with that set, so
+    every sleeper already plays the asleep clip.
+  - *Content.* The yard has a conversation, `ride`, for someone in the player's
+    vehicle: once the player drives the buggy, the script waits up to ten seconds for
+    a friend to be in it and has them speak. Its line is one of the room's, which is
+    one of the developer's own recordings and is not in the repository. The coil's
+    bolt keeps half of a hit on a vehicle from its riders: the number is ours.
+  - *Not checked by anyone.* Builder opening the next level has not been seen, and
+    there is no test of the window itself. Playtest section 81.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

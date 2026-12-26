@@ -148,12 +148,15 @@ screen but a line in the output.
 
 `game_won` ends the level. Game stops running it, says so for three seconds, and starts
 the level its scenario names in `next_level`, in the same world. With none named it
-stays ended until Backspace starts it again. Builder only shows that it was won. The
-wait is real time, kept outside the state block by `LevelEnding`.
+stays ended until Backspace starts it again. Builder shows that it was won, and if
+someone is playing it, opens the next level after the same wait, asking first about
+anything unsaved. A level won while nobody is at the controls stays open. The wait is
+real time, kept outside the state block by `LevelEnding`.
 
 `map_reset` is done by the level itself once the tick is over, with the seed it started
 with, which the state block keeps. So a replay goes through it the same way. `map_name`
-only leaves the level, as a request to the program running it.
+only leaves the level, as a request to the program running it: Game starts the level
+and Builder opens it.
 
 ### Physics state
 

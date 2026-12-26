@@ -13,6 +13,10 @@
   (ai_go_to_vehicle patrol patrol_buggy "driver")
   (ai_go_to_vehicle patrol patrol_buggy "gunner")
   (sleep_until (vehicle_test_seat_list buggy "driver" (players)) 15)
+
+  ; Whoever is riding with you says so. The conversation asks for someone in the player's vehicle, so it
+  ; waits until one of your friends has got in, and gives up after ten seconds if neither has.
+  (sleep_until (ai_conversation ride) 15 300)
   (ai_place raiders))
 
 ; The gate behind where you start leads into a walled pen, and is worked by the switch on either side of

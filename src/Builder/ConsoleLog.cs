@@ -41,6 +41,19 @@ internal sealed class ConsoleLog : IScriptOutput
 
     public void Error(string script, int line, string message) => AddTimed($"Error in {script}, line {line}: {message}", true);
 
+    private string? _askedLevel;
+
+    /// <summary>A script asked for another level. Builder opens it, after asking about anything unsaved.</summary>
+    public void LoadLevel(string path) => _askedLevel = path;
+
+    /// <summary>The level a script last asked for, once. Null if none has been asked for since.</summary>
+    public string? TakeAskedLevel()
+    {
+        string? asked = _askedLevel;
+        _askedLevel = null;
+        return asked;
+    }
+
     /// <summary>Adds a message from Builder itself.</summary>
     public void Add(string text, bool isError = false)
     {

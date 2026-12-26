@@ -94,6 +94,7 @@ public sealed class BuilderInterface
     /// <summary>The player's own controls, kept in a file that Game shares. The console can change them.</summary>
     private ControlSettings? _controls;
     private readonly ControlsMenu _controlsMenu = new();
+    private readonly LevelEnding _ending = new();
     private readonly PanelLayout _layout;
 
     private LevelEditor? _editor;
@@ -211,6 +212,7 @@ public sealed class BuilderInterface
 
         Player?.ReadControls(look);
         _editor?.Update(seconds, Player is null ? null : Player.TakeInput);
+        FollowLevelEnding(seconds);
         ImGuizmo.BeginFrame();
         if (ImGui.GetTime() - _pathsReadAt > 1)
         {
@@ -2440,6 +2442,27 @@ public sealed class BuilderInterface
     }
 
     /// <summary>Does something that would lose unsaved changes, asking about them first.</summary>
+    /// <summary>
+    /// Opens the level that follows the one being run, once it has been won, and any level a script asks for
+    /// by name, as Game does. Here it is opened for editing, and anything unsaved is asked about first.
+    /// </summary>
+    private void FollowLevelEnding(float seconds)
+    {
+        // A level that is won while nobody is playing it is left open: only someone at the controls is moved on.
+        string? asked = _log.TakeAskedLevel();
+        if (_editor is null || (Player is null && asked is null))
+        {
+            return;
+        }
+
+        if (_ending.Step(_editor.World, _workspace.Library, seconds, message => _log.Add(message, isError: true), asked) is TagSlot next)
+        {
+            string path = next.Path;
+            _log.Add($"Opening {path}.");
+            AfterUnsaved(() => Open(path));
+        }
+    }
+
     private void AfterUnsaved(Action action)
     {
         if (_editor?.IsDirty == true)
