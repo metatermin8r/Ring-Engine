@@ -17,6 +17,7 @@ public class LevelWindow : EditorWindow
         Tab switches between playing and flying. Esc lets go of the mouse, then quits.
         Flying: hold the right mouse button to look. W A S D move, E and Q go up and down, Shift is faster.
         P pauses. F5 saves a checkpoint and F9 goes back to it. Backspace starts the level again.
+        F1 opens the controls: how fast looking is, and what each key and button does.
         F8 reloads every tag from disk and starts again.
         """;
 
@@ -31,6 +32,7 @@ public class LevelWindow : EditorWindow
     private bool _hasCheckpoint;
     private bool _isPaused;
     private bool _wantsMouse = true;
+    private readonly ControlsMenu _menu = new();
     private float _seconds;
 
     /// <param name="difficulty">How hard the level is. Starting it again keeps this.</param>
@@ -75,7 +77,7 @@ public class LevelWindow : EditorWindow
     protected override void Draw(GameTime gameTime)
     {
         _seconds = (float)gameTime.ElapsedGameTime.TotalSeconds;
-        CapturesMouse = Player.IsActive && _wantsMouse && !_isPaused;
+        CapturesMouse = Player.IsActive && _wantsMouse && !_isPaused && !_menu.IsOpen;
         base.Draw(gameTime);
     }
 
@@ -92,7 +94,9 @@ public class LevelWindow : EditorWindow
             Player.ReadControls(MouseLook.ToNumerics());
         }
 
-        if (!_isPaused)
+        // The game waits while the controls are being changed.
+        _menu.Draw(_controls);
+        if (!_isPaused && !_menu.IsOpen)
         {
             _clock.Advance(_seconds, Player.IsActive ? Player.TakeInput : null);
         }
@@ -159,6 +163,17 @@ public class LevelWindow : EditorWindow
 
     private void HandleKeys()
     {
+        if (WasPressed(ImGuiKey.F1))
+        {
+            _menu.IsOpen = !_menu.IsOpen;
+        }
+
+        if (_menu.IsOpen)
+        {
+            // Every other key is the menu's while it is open: it may be waiting for one to bind.
+            return;
+        }
+
         if (WasPressed(ImGuiKey.Escape))
         {
             if (!CapturesMouse)

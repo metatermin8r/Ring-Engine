@@ -1671,7 +1671,18 @@ public sealed class BipedSystem
 
         ref int charge = ref (index == 0 ? ref weapon.Charge : ref weapon.Charge2);
         ref int chargeTick = ref (index == 0 ? ref weapon.ChargeTick : ref weapon.ChargeTick2);
+        ref int spew = ref (index == 0 ? ref weapon.Spew : ref weapon.Spew2);
         bool firesSecond = index == 0 && tag.HasSecondaryTrigger && tag.SecondaryTriggerMode == SecondaryTriggerMode.Normal;
+        if (_world.Tick < spew)
+        {
+            // It discharged by itself and is spewing, as Halo has it: it goes on firing whether or not it is held,
+            // at its rate of fire, or every tick if its flag says so. It still counts as having gone off.
+            (charge, chargeTick) = (-1, _world.Tick);
+            int from = firesSecond ? 1 : index;
+            TriggerSpec spewed = tag.GetTrigger(from);
+            return !CanFire(weapon, tag, from, spewed, ignoresRate: trigger.Has(TriggerFlags.DischargingSpews))
+                || Shoot(use, ref weapon, tag, from, spewed, isCharged: true);
+        }
 
         // Only what it had a tick ago counts. A weapon put away while it charged starts again from nothing.
         int had = chargeTick == _world.Tick - 1 ? charge : 0;
@@ -1703,6 +1714,12 @@ public sealed class BipedSystem
         }
 
         (charge, chargeTick) = (had + 1, _world.Tick);
+        if (charge >= trigger.ChargingTicks && weapon.HeatTick < _world.Tick)
+        {
+            // A charged weapon does not cool, as in Halo: the time it is held charged does not count.
+            weapon.HeatTick++;
+        }
+
         if (trigger.OverchargedAction == OverchargedAction.None || charge < trigger.ChargingTicks + EngineInfo.ToTicks(trigger.ChargedTime))
         {
             return true;
@@ -1716,13 +1733,16 @@ public sealed class BipedSystem
             return false;
         }
 
+        spew = trigger.SpewTime > 0 ? _world.Tick + 1 + EngineInfo.ToTicks(trigger.SpewTime) : 0;
         return ShootCharged(use, ref weapon, tag, index, firesSecond);
     }
 
     /// <summary>True if a trigger could fire this tick: it has the rounds, the battery and the time, and the weapon is not too hot.</summary>
-    private bool CanFire(in WeaponData weapon, WeaponTag tag, int index, in TriggerSpec trigger) =>
-        !(tag.Magazine > 0 && weapon.Rounds < trigger.RoundsPerShot) && !(tag.HasBattery && weapon.Age >= 1) && !FindHeat(weapon, tag).IsOverheated
-        && _world.Tick >= (index == 0 ? weapon.NextShot : weapon.NextShot2) && trigger.Projectile is not null;
+    /// <param name="ignoresRate">True to leave out the wait since its last shot.</param>
+    private bool CanFire(in WeaponData weapon, WeaponTag tag, int index, in TriggerSpec trigger, bool ignoresRate = false) =>
+        !(tag.Magazine > 0 && weapon.Rounds < (trigger.Has(TriggerFlags.CanFireWithPartialAmmo) ? 1 : trigger.RoundsPerShot))
+        && !(tag.HasBattery && weapon.Age >= 1) && !FindHeat(weapon, tag).IsOverheated
+        && (ignoresRate || _world.Tick >= (index == 0 ? weapon.NextShot : weapon.NextShot2)) && trigger.Projectile is not null;
 
     /// <summary>Fires what a charged trigger fires: the second trigger's shot, or its own.</summary>
     /// <returns>False if the weapon blew up, and is gone.</returns>
@@ -1768,7 +1788,7 @@ public sealed class BipedSystem
         }
 
         // The battery wears with each shot, and a worn one fires more slowly. An actor's never wears, as its ammunition never runs out.
-        weapon.Rounds -= weaponTag.Magazine > 0 ? trigger.RoundsPerShot : 0;
+        weapon.Rounds -= weaponTag.Magazine > 0 ? Math.Min(trigger.RoundsPerShot, weapon.Rounds) : 0;
         weapon.Age = mind is null ? Math.Min(weapon.Age + trigger.AgeGeneratedPerRound, 1) : weapon.Age;
         float slowed = 1 + weaponTag.AgeRateOfFirePenalty * weapon.Age;
         int wait = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / weaponTag.ShotsPerSecond * slowed), 1);
@@ -1818,9 +1838,11 @@ public sealed class BipedSystem
         DatumHandle target = mind is not null
             ? _world.Actors.FindHomingTarget(use.Biped, eye, Vector3.Transform(-Vector3.UnitZ, aim))
             : _world.Player.FindHomingTarget(use.Biped);
+        Vector3 together = trigger.Has(TriggerFlags.ProjectilesHaveIdenticalError) ? Scatter(spread) : default;
         for (int i = 0; i < trigger.ProjectilesPerShot; i++)
         {
-            _world.Projectiles.Fire(trigger.Projectile!, use.Biped, eye, Vector3.Transform(Scatter(spread), aim), damageScale: scale, target: target);
+            Vector3 strayed = trigger.Has(TriggerFlags.ProjectilesHaveIdenticalError) ? together : Scatter(spread);
+            _world.Projectiles.Fire(trigger.Projectile!, use.Biped, eye, Vector3.Transform(strayed, aim), damageScale: scale, target: target);
         }
 
         if (use.Biped == _world.State.Player.Biped)

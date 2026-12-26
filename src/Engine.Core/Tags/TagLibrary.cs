@@ -263,6 +263,35 @@ public sealed partial class TagLibrary
         }
     }
 
+    /// <summary>Moves a tag's file, and its data file, to a file outside the tags folder. One already there is replaced.</summary>
+    internal void MoveFilesOut(string from, string target)
+    {
+        string source = FileName(from);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
+        File.Move(source, target, overwrite: true);
+        if (File.Exists(source + DataSuffix))
+        {
+            File.Move(source + DataSuffix, target + DataSuffix, overwrite: true);
+        }
+        else if (File.Exists(target + DataSuffix))
+        {
+            // An older copy's data must not be taken for this one's.
+            File.Delete(target + DataSuffix);
+        }
+    }
+
+    /// <summary>Puts back a tag's file, and its data file, from outside the tags folder.</summary>
+    internal void MoveFilesIn(string source, string to)
+    {
+        string target = FileName(to);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
+        File.Move(source, target);
+        if (File.Exists(source + DataSuffix))
+        {
+            File.Move(source + DataSuffix, target + DataSuffix);
+        }
+    }
+
     /// <summary>Removes the folder a tag was in if nothing is left in it, and the folders above for as long as they are empty.</summary>
     internal void RemoveEmptyFolders(string path)
     {

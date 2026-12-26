@@ -127,6 +127,89 @@ public sealed class LevelEditor
     }
 
     /// <summary>
+    /// Starts the level again with the player put back where they were. The walls and floors have changed
+    /// under whoever was standing on them, and that is what the constitution says happens then.
+    /// </summary>
+    private void RestartWhereTheyAre()
+    {
+        DatumHandle player = World.Player.Biped;
+        (Vector3 Position, Quaternion Rotation)? place = World.Objects.Exists(player)
+            ? (World.Objects.Get(player).Position, World.Objects.Get(player).Rotation) : null;
+        Reset();
+        if (place is var (position, rotation) && World.Objects.Exists(World.Player.Biped))
+        {
+            World.Objects.SetTransform(World.Player.Biped, position, rotation);
+        }
+    }
+
+    /// <summary>A source written this recently may still be being written, so it is left for the next look.</summary>
+    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
+
+    // When the file the level's walls and floors came from was written, the last time it was looked at. 0 before the first look.
+    private long _structureWritten;
+    private bool _structureIsWaiting;
+
+    /// <summary>
+    /// Imports the level's walls and floors again when the file they came from has been written since the
+    /// last look, as when a level editor exports over it, and starts the level again with the player where
+    /// they were. It is what Tool's import-level does, done here so that nobody has to run it. Call it about
+    /// once a second. Nothing is imported while the level has unsaved changes, which an import would write over.
+    /// </summary>
+    /// <returns>What to tell whoever is using the editor. Nothing if nothing happened.</returns>
+    public List<EditorMessage> FollowStructureSource(TagWorkspace workspace)
+    {
+        if (((ScenarioTag)Document.Slot.Tag).Structure is not { Slot: { State: TagState.Loaded } slot, Tag: StructureTag { Source.Length: > 0 } structure })
+        {
+            return [];
+        }
+
+        string source = Path.GetFullPath(Path.Combine(Importer.FindDataFolder(workspace.Library), structure.Source));
+        if (!File.Exists(source))
+        {
+            return [];
+        }
+
+        long written = File.GetLastWriteTimeUtc(source).Ticks;
+        if (_structureWritten == 0 || written == _structureWritten)
+        {
+            // The first sight of it, or nothing new. Only a change from now on counts.
+            _structureWritten = written;
+            return [];
+        }
+
+        if (written > DateTime.UtcNow.Ticks - Settle.Ticks)
+        {
+            return [];
+        }
+
+        if (IsDirty)
+        {
+            // Said once, and looked at again every time until the level is saved.
+            bool wasWaiting = _structureIsWaiting;
+            _structureIsWaiting = true;
+            return wasWaiting ? [] : [new EditorMessage($"{structure.Source} has changed. Save the level, and its walls and floors will be imported again.", IsError: true)];
+        }
+
+        (_structureWritten, _structureIsWaiting) = (written, false);
+        try
+        {
+            ImportResult result = Importer.ImportLevel(workspace.Library, source, Path.ChangeExtension(slot.Path, null), structure.Source, Document.Path);
+            workspace.Accept(result.Tags);
+            workspace.ReloadChanged();
+            RestartWhereTheyAre();
+            return
+            [
+                new EditorMessage($"Imported the level's walls and floors again from {structure.Source}. The level has started again, and you are where you were."),
+                .. result.Warnings.Select(warning => new EditorMessage(warning)),
+            ];
+        }
+        catch (ImportException exception)
+        {
+            return [new EditorMessage($"{structure.Source} changed and could not be imported. {exception.Message}", IsError: true)];
+        }
+    }
+
+    /// <summary>
     /// Picks up tags that another program has changed on disk, such as a model saved in
     /// Lifeworker, and carries on with the level as it is: nothing starts again. Halo's
     /// later tools do the same. A tag that is open here with unsaved changes is left alone.
@@ -138,16 +221,7 @@ public sealed class LevelEditor
         List<TagSlot> reloaded = workspace.ReloadChanged();
         if (reloaded.Exists(slot => slot.Tag is StructureTag) && World.Tick > 0)
         {
-            // The walls and floors have changed under whoever was standing on them. As the constitution
-            // says, the level then starts again, and the player is put back where they were.
-            DatumHandle player = World.Player.Biped;
-            (Vector3 Position, Quaternion Rotation)? place = World.Objects.Exists(player)
-                ? (World.Objects.Get(player).Position, World.Objects.Get(player).Rotation) : null;
-            Reset();
-            if (place is var (position, rotation) && World.Objects.Exists(World.Player.Biped))
-            {
-                World.Objects.SetTransform(World.Player.Biped, position, rotation);
-            }
+            RestartWhereTheyAre();
         }
         else if (reloaded.Count > 0)
         {

@@ -32,6 +32,16 @@ public enum VehicleBoxFlags
     OnHatch = 1 << 0,
 }
 
+/// <summary>Somewhere a flier pushes from: where its thruster effect appears.</summary>
+public sealed class VehicleThruster : TagStruct
+{
+    [TagField("What to call it, such as left engine.")]
+    public string Name { get; private set; } = "";
+
+    [TagField("Where it is, from the middle of the vehicle: to the right, up and back.", Unit = "m", Min = -100, Max = 100)]
+    public Vector3 Position { get; private set; }
+}
+
 /// <summary>
 /// One of the boxes a vehicle is solid as. A vehicle with none is solid as one box of
 /// its size. With some, it is these and nothing else, so it can be hollow: a floor to
@@ -292,6 +302,12 @@ public sealed class VehicleTag : Tag, IAppearance
 
     [TagField("What its wheels throw up from the ground when they slip, by what the ground is made of, as in Halo.")]
     public TagReference<MaterialEffectsTag> MaterialEffects { get; private set; }
+
+    [TagField("Appears at each of its thrusters, over and over, while it is flown. Halo calls this field effect, and puts it at markers on the model.")]
+    public TagReference<EffectTag> ThrusterEffect { get; private set; }
+
+    [TagField("Where its thrusters are, from its middle: to the right, up and back. Halo marks these on the model.", MaxCount = 8, Unit = "m", Min = -100, Max = 100)]
+    public TagBlock<VehicleThruster> Thrusters { get; private set; } = TagBlock<VehicleThruster>.Empty;
 
     [TagField("The sound of its engine, which goes round while it has a driver. Halo attaches a looping sound to the vehicle and scales it by its speed: the loop's sound says how that changes its volume and pitch.")]
     public TagReference<SoundLoopingTag> EngineSound { get; private set; }

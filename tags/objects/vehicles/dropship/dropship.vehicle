@@ -35,7 +35,18 @@
   "suspension_effect": null,
   "crash_effect": null,
   "material_effects": null,
-  "engine_sound": null,
+  "thruster_effect": "effects/thruster.effect",
+  "thrusters": [
+    {
+      "name": "left engine",
+      "position": [-4.6, -0.3, 1.8]
+    },
+    {
+      "name": "right engine",
+      "position": [4.6, -0.3, 1.8]
+    }
+  ],
+  "engine_sound": "sound/vehicles/dropship/engine.sound_looping",
   "destroyed_damage": null,
   "mass_points": [
     {

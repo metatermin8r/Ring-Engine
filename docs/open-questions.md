@@ -1906,6 +1906,62 @@ constitution if it needs it, then delete the entry here.
   - *The state block grew:* three numbers on each machine and sixteen for its boxes'
     damage. Version 55.
 
+- **Review of the smaller pieces cleaned up together.** Made on 2026-12-25, at the
+  developer's word: "clean up all the smaller pieces". Every choice below was made
+  without them. Eight groups, in the order they were done.
+  - *Weapons.* Three of Halo's trigger flags, as `trigger_flags` on the weapon and
+    `flags` on its second trigger: `can_fire_with_partial_ammo`,
+    `projectiles_have_identical_error` and `discharging_spews`. Halo's others have
+    nothing here to act on, or need a zoom. `spew_time`, on both triggers. A charged
+    weapon does not cool. The difficulty rows `overcharge_chance` and
+    `special_fire_delay`. *Ours:* the overcharge row scales only a rank whose special
+    fire is overcharge, and what spews is the charged shot.
+  - *The motion tracker* goes by how fast someone moves over what they stand on, so
+    riders standing still on a moving deck do not show. Halo's rule is speed, and
+    says nothing of decks.
+  - *A giant's pause by difficulty.* Three more times on the machine, 0 for "as
+    normal". Halo 3 has one for each.
+  - *Actors shoot a leg.* An actor with `destroy_cover` whose enemy is out of sight
+    up on a machine that can buckle shoots its nearest leg. **Ours alone,** and no
+    actor in the repository has that flag, so nothing does it yet. It has no test of
+    its own beyond finding the leg.
+  - *One test was changed to let this through.* It says every effect in the
+    repository has a sound. The thruster's glow has none, on purpose: it appears
+    several times a second, and the engine's sound goes with it. It is now named
+    beside the one effect already excepted.
+  - *The dropship* has an engine sound and a `thruster_effect` at two `thrusters`.
+    Halo puts the effect at markers on the model. The simulation may not read a
+    model, which is art, so ours are positions typed into the vehicle tag.
+  - *Diving off ledges.* The actor flag `dive_off_ledges`, Halo's name. With it a
+    dive needs only a clear way, not ground to land on that it could have walked to.
+  - *Keeping out of ground that hurts.* A trigger volume's `keeps_actors_out`.
+    **Ours alone.** Nobody plans a way through it, as through a shut door, and
+    people steer round it as round a parked vehicle, by a row of circles a fifth
+    wider than the box. The second is what works on open ground, where a plan is one
+    straight line. The yard's lava has it. A player is not stopped.
+  - *The trooper's melee and landing clips.* Three more stand-ins. When a melee
+    lands comes from the weapon's first-person clip, so these change only what is
+    seen. An earlier note here said adding a melee clip would change fights: that
+    was wrong.
+  - *Halo 2's button layouts,* from Halopedia's table: default, southpaw, boxer and
+    green thumb. Green thumb's B is zoom in Halo 2, and does nothing here. A layout
+    is not kept by name: it is kept as what each button does.
+  - *A controls window.* F1 in Game, and under View in Builder. Ours in every
+    detail. Keys are bound by pressing them, and mouse and controller buttons are
+    picked from lists. **Nobody has seen it on screen.**
+  - *Lifeworker: rename, delete and picking several.* A rename is a move. **Delete
+    moves files to `deleted_tags` beside the tags folder** and never destroys them,
+    and is refused while anything still refers to the tag. Ours: Halo's tag editor
+    has no delete that we know of. The window's part of it has no test.
+  - *Builder follows the level's `.glb`.* It imports the walls and floors again
+    when the file is written over, and starts the level again with the player where
+    they were. Not while the level has unsaved changes. Pathfinding and baked light
+    are left out of date, and say so.
+  - *Not done, and why:* jumps onto crates, walking between a deck and the ground,
+    and legs that fold. The first is not small and the others belong to Phase 11
+    and to foot placement.
+  - *The state block grew:* two numbers on each weapon. Version 56.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

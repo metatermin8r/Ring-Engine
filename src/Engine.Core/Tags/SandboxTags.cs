@@ -255,6 +255,22 @@ public enum OverchargedAction
     Discharge,
 }
 
+/// <summary>Things to turn on for one of a weapon's triggers. The names are Halo's, which has more.</summary>
+[Flags]
+public enum TriggerFlags
+{
+    None = 0,
+
+    /// <summary>It fires with fewer rounds left than a shot takes, and takes what there is.</summary>
+    CanFireWithPartialAmmo = 1 << 0,
+
+    /// <summary>Every projectile of one shot strays the same way, so they fly together.</summary>
+    ProjectilesHaveIdenticalError = 1 << 1,
+
+    /// <summary>After it discharges by itself, it fires every tick for its spew time, not at its rate of fire.</summary>
+    DischargingSpews = 1 << 2,
+}
+
 /// <summary>How a weapon's second trigger goes with its first. The names are Halo's.</summary>
 public enum SecondaryTriggerMode
 {
@@ -315,6 +331,12 @@ public sealed class WeaponTrigger : TagStruct
 
     [TagField("How loud each shot is.")]
     public NoiseVolume FiringNoise { get; private set; } = NoiseVolume.Loud;
+
+    [TagField("Things to turn on.")]
+    public TriggerFlags Flags { get; private set; }
+
+    [TagField("After it discharges by itself, it goes on firing for this long whether or not it is held.", Unit = "s", Min = 0, Max = 60)]
+    public float SpewTime { get; private set; }
 }
 
 /// <summary>
@@ -324,8 +346,10 @@ public sealed class WeaponTrigger : TagStruct
 public readonly record struct TriggerSpec(
     TagSlot? Projectile, int ProjectilesPerShot, float ShotsPerSecond, bool IsAutomatic, TagBounds ErrorAngle, int RoundsPerShot,
     float HeatGeneratedPerRound, float AgeGeneratedPerRound, float ChargingTime, float ChargedTime, OverchargedAction OverchargedAction,
-    TagSlot? ChargingEffect, TagSlot? FiringEffect, NoiseVolume FiringNoise)
+    TagSlot? ChargingEffect, TagSlot? FiringEffect, NoiseVolume FiringNoise, TriggerFlags Flags, float SpewTime)
 {
+    public bool Has(TriggerFlags flag) => (Flags & flag) != 0;
+
     /// <summary>True if it has to be held for a while before it fires.</summary>
     public bool Charges => ChargingTime > 0;
 
@@ -384,6 +408,12 @@ public sealed class WeaponTag : Tag, IAppearance
 
     [TagField("Appears when it starts to charge.")]
     public TagReference<EffectTag> ChargingEffect { get; private set; }
+
+    [TagField("Things to turn on for its first trigger.")]
+    public TriggerFlags TriggerFlags { get; private set; }
+
+    [TagField("After its first trigger discharges by itself, it goes on firing for this long whether or not it is held.", Unit = "s", Min = 0, Max = 60)]
+    public float SpewTime { get; private set; }
 
     [TagField("How far shots can stray from where it is aimed: at first, and after firing for a while.",
         Unit = "°", Min = 0, Max = 45, OldNames = ["spread"])]
@@ -543,14 +573,14 @@ public sealed class WeaponTag : Tag, IAppearance
         {
             return new TriggerSpec(
                 Projectile.Slot, ProjectilesPerShot, ShotsPerSecond, IsAutomatic, ErrorAngle, 1, HeatGeneratedPerRound, AgeGeneratedPerRound,
-                ChargingTime, ChargedTime, OverchargedAction, ChargingEffect.Slot, FiringEffect.Slot, FiringNoise);
+                ChargingTime, ChargedTime, OverchargedAction, ChargingEffect.Slot, FiringEffect.Slot, FiringNoise, TriggerFlags, SpewTime);
         }
 
         WeaponTrigger second = SecondaryTrigger[0];
         return new TriggerSpec(
             second.Projectile.Slot, second.ProjectilesPerShot, second.ShotsPerSecond, second.IsAutomatic, second.ErrorAngle, second.RoundsPerShot,
             second.HeatGeneratedPerRound, second.AgeGeneratedPerRound, second.ChargingTime, second.ChargedTime, second.OverchargedAction,
-            second.ChargingEffect.Slot, second.FiringEffect.Slot, second.FiringNoise);
+            second.ChargingEffect.Slot, second.FiringEffect.Slot, second.FiringNoise, second.Flags, second.SpewTime);
     }
 
     /// <summary>

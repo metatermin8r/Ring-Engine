@@ -453,4 +453,3 @@ Evolved. Much of what they mean in detail is our reading:
 | Listing and editing conversations in Builder | A need for it: Lifeworker edits them |
 | Allies and vehicles: who may get in, and gunners | Vehicles |
 | Command lists | A need for them |
-| `major_upgrade` | Ranks worth upgrading to |

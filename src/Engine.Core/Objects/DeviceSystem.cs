@@ -233,6 +233,33 @@ public sealed class DeviceSystem
         }
     }
 
+    /// <summary>
+    /// The nearest leg that can still be shot out of a machine that is standing, as somewhere to shoot: the
+    /// middle of the box. False for a machine that cannot buckle, or is down already.
+    /// </summary>
+    internal bool TryFindLeg(DatumHandle machine, Vector3 from, out Vector3 leg)
+    {
+        leg = default;
+        if (!_world.Objects.Exists(machine) || _world.Objects.GetDefinition(machine) is not DeviceMachineTag { BuckleDepth: > 0 } tag
+            || Get(machine).BucklePhase != 0)
+        {
+            return false;
+        }
+
+        ObjectData body = _world.Objects.Get(machine);
+        float nearest = float.MaxValue;
+        for (int i = 0; i < tag.CollisionBoxes.Count; i++)
+        {
+            Vector3 middle = body.Position + Vector3.Transform(tag.CollisionBoxes[i].Position, body.Rotation);
+            if (tag.CollisionBoxes[i].Health > 0 && Vector3.DistanceSquared(middle, from) < nearest)
+            {
+                (leg, nearest) = (middle, Vector3.DistanceSquared(middle, from));
+            }
+        }
+
+        return nearest < float.MaxValue;
+    }
+
     private void StartBuckle(ref DeviceData device, DeviceMachineTag tag, int box)
     {
         // It stops where it is, and goes on from there once it is up.
@@ -278,7 +305,7 @@ public sealed class DeviceSystem
                 break;
             case 2:
                 device.BuckleTicks++;
-                device.BucklePhase = device.BuckleTicks >= EngineInfo.ToTicks(tag.BucklePauseTime) ? 3 : 2;
+                device.BucklePhase = device.BuckleTicks >= EngineInfo.ToTicks(tag.FindBucklePause(_world.Difficulty)) ? 3 : 2;
                 break;
             case 3:
                 device.Buckle = tag.BuckleRaiseTime > Tick ? Math.Max(device.Buckle - Tick / tag.BuckleRaiseTime, 0) : 0;
@@ -744,6 +771,28 @@ public sealed class DeviceSystem
                 across.LengthSquared() < 1e-6f ? Vector2.UnitX : Vector2.Normalize(across),
                 tag.Size.X / 2 + MathF.Abs(gone.X) / 2 + margin, tag.Size.Z / 2 + MathF.Abs(gone.Z) / 2 + 0.05f,
                 middle.Y - reach - tag.Size.Y / 2 - 0.5f, middle.Y + reach + tag.Size.Y / 2);
+        }
+
+        // And the trigger volumes that keep actors out, such as one laid over ground that hurts. Nothing owns those.
+        TagBlock<TriggerVolume> volumes = _world.Level.Scenario.TriggerVolumes;
+        int kept = 0;
+        for (int i = 0; i < volumes.Count && count < blocks.Length && kept < Navigation.NavigationSystem.MostKeepOuts; i++)
+        {
+            TriggerVolume volume = volumes[i];
+            if (!volume.KeepsActorsOut)
+            {
+                continue;
+            }
+
+            Quaternion turn = Angles.ToQuaternion(volume.Rotation);
+            Vector3 middle = volume.Position + Vector3.Transform(volume.Size / 2, turn);
+            Vector3 along = Vector3.Transform(Vector3.UnitX, turn);
+            var across = new Vector2(along.X, along.Z);
+            owners[count] = DatumHandle.None;
+            blocks[count++] = new Navigation.PathBlock(
+                new Vector2(middle.X, middle.Z), across.LengthSquared() < 1e-6f ? Vector2.UnitX : Vector2.Normalize(across),
+                volume.Size.X / 2 + margin, volume.Size.Z / 2 + margin, middle.Y - volume.Size.Y / 2 - 0.5f, middle.Y + volume.Size.Y / 2);
+            kept++;
         }
 
         return count;

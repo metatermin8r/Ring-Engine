@@ -317,6 +317,44 @@ var clips = new List<(string Name, int Frames, Func<float, (Dictionary<string, Q
         }, 0);
     }),
 
+    // A melee: the rifle is swung butt first, round from the right and back. The time the blow lands comes from the
+    // weapon's first-person clip, so this is only what is seen.
+    ("stand rifle melee", 22, part =>
+    {
+        float swing = Swell(Math.Min(part * 1.4f, 1));
+        var hold = Hold();
+        return (new()
+        {
+            ["spine"] = Turn(8 * swing, 38 * Wave(Math.Min(part * 1.4f, 1) * 0.5f)),
+            ["r upperarm"] = Quaternion.Concatenate(hold["r upperarm"], Turn(-34 * swing, 26 * swing)),
+            ["l upperarm"] = Quaternion.Concatenate(hold["l upperarm"], Turn(-22 * swing, 18 * swing)),
+            ["head"] = Turn(0, -12 * swing),
+        }, 0);
+    }),
+
+    // Coming down from a jump or a fall: the knees give and the back bends, a little for a soft landing and
+    // a lot for a hard one. The names are Halo's.
+    ("stand rifle land-soft", 12, part =>
+    {
+        float give = Swell(part);
+        return (new()
+        {
+            ["spine"] = Turn(-10 * give), ["r thigh"] = Turn(22 * give), ["l thigh"] = Turn(22 * give),
+            ["r calf"] = Turn(-40 * give), ["l calf"] = Turn(-40 * give),
+        }, 0);
+    }),
+    ("stand rifle land-hard", 24, part =>
+    {
+        float give = Swell(MathF.Sqrt(part));
+        var hold = Hold();
+        return (new()
+        {
+            ["spine"] = Turn(-34 * give), ["head"] = Turn(-14 * give), ["r thigh"] = Turn(58 * give), ["l thigh"] = Turn(58 * give),
+            ["r calf"] = Turn(-104 * give), ["l calf"] = Turn(-104 * give),
+            ["r upperarm"] = Quaternion.Concatenate(hold["r upperarm"], Turn(-20 * give)), ["l upperarm"] = Quaternion.Concatenate(hold["l upperarm"], Turn(-20 * give)),
+        }, 0);
+    }),
+
     // Being hit and living. A flinch is laid over whatever else is playing, so it turns only the back and the
     // head. A stagger is the whole body, and stops the trooper while it plays. Hit from in front it goes back.
     ("stand s-ping front gut", 9, part => (new() { ["spine"] = Turn(11 * Swell(part)), ["head"] = Turn(7 * Swell(part)) }, 0)),

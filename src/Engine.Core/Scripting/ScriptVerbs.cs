@@ -201,6 +201,11 @@ public sealed class ScriptVerbs
             (context, arguments) => Say(context, context.Output.Controls is ControlSettings controls
                 ? controls.SetSticks(context.GetString(arguments[0]))
                 : NoControls)),
+        new("controller_button_layout", ScriptType.Void, [ScriptType.String],
+            "Sets what every button of a controller does, by one of Halo 2's layouts: default, southpaw, boxer or green_thumb. It only changes the player's settings.",
+            (context, arguments) => Say(context, context.Output.Controls is ControlSettings controls
+                ? controls.SetButtons(context.GetString(arguments[0]))
+                : NoControls)),
         new("print", ScriptType.Void, [ScriptType.String], "Writes a message to the console.",
             (context, arguments) =>
             {

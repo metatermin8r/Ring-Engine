@@ -1,0 +1,25 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/vehicles/dropship/engine.wav",
+  "sound_class": "vehicle_engine",
+  "minimum_distance": 8,
+  "maximum_distance": 70,
+  "random_pitch_bounds": [1, 1],
+  "gain": 0.7,
+  "zero_gain_modifier": 0.6,
+  "zero_pitch_modifier": 0.85,
+  "one_gain_modifier": 1,
+  "one_pitch_modifier": 1.35,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "engine",
+      "gain": 1,
+      "start": 0,
+      "length": 88200
+    }
+  ],
+  "samples": { "bytes": 88200, "hash": "16aef0ca4972cf97" }
+}

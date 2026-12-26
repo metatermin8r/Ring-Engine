@@ -112,7 +112,7 @@ internal sealed class Combat
         else if (canShoot && _world.Tick >= attack.NextBurst && IsFacing(biped, eye, _world.At(prop.Position)))
         {
             StartBurst(ref attack, variant, pattern, _world.At(prop.Position), hardness);
-            ChooseSpecial(ref attack, weaponTag, variant, isMoving, isBlind);
+            ChooseSpecial(ref attack, biped, weaponTag, variant, isMoving, isBlind);
             attack.BlindBursts -= isBlind ? 1 : 0;
         }
     }
@@ -218,9 +218,15 @@ internal sealed class Combat
     /// Decides whether the burst that has just started is the actor's special fire, as in Halo: a charged
     /// shot or its weapon's second trigger, in the situation its rank names, as often as its rank says.
     /// </summary>
-    private void ChooseSpecial(ref AttackData attack, WeaponTag weapon, ActorVariantTag variant, bool isMoving, bool isBlind)
+    private void ChooseSpecial(ref AttackData attack, in BipedData biped, WeaponTag weapon, ActorVariantTag variant, bool isMoving, bool isBlind)
     {
         attack.IsSpecial = 0;
+
+        // Against the player, how hard the game is scales how often a charged shot comes and how long before the next special fire.
+        bool isHard = _world.Actors.Allegiances.AreEnemies(biped.Team, Team.Player);
+        float chance = variant.SpecialFireChance
+            * (isHard && variant.SpecialFireMode == SpecialFireMode.Overcharge ? _world.Level.Globals.FindOverchargeChance(_world.Difficulty) : 1);
+        float delay = variant.SpecialFireDelay * (isHard ? _world.Level.Globals.FindSpecialFireDelay(_world.Difficulty) : 1);
         bool isTime = variant.SpecialFireSituation switch
         {
             SpecialFireSituation.EnemyVisible => !isBlind,
@@ -235,14 +241,13 @@ internal sealed class Combat
             SpecialFireMode.SecondaryTrigger => weapon.HasSecondaryTrigger && weapon.SecondaryTriggerMode != SecondaryTriggerMode.SlavedToPrimary,
             _ => false,
         };
-        if (!isTime || !can || variant.SpecialFireChance <= 0 || _world.Tick < attack.NextSpecial
-            || _world.State.Random.NextUnit() >= variant.SpecialFireChance)
+        if (!isTime || !can || chance <= 0 || _world.Tick < attack.NextSpecial || _world.State.Random.NextUnit() >= chance)
         {
             return;
         }
 
         attack.IsSpecial = 1;
-        attack.NextSpecial = attack.BurstEnd + EngineInfo.ToTicks(variant.SpecialFireDelay);
+        attack.NextSpecial = attack.BurstEnd + EngineInfo.ToTicks(delay);
     }
 
     /// <summary>
@@ -744,7 +749,9 @@ internal sealed class Combat
                 _actors.Speech.Say(biped.Object, DialogueSlot.GrenadeSighted);
 
                 // It throws itself the way it is going, which is wherever it found to run to.
-                Dive(biped, _world.Navigation.FindGoal(biped.Object) ?? place + (place - _world.Objects.Get(attack.Danger).Position));
+                Dive(
+                    biped, _world.Navigation.FindGoal(biped.Object) ?? place + (place - _world.Objects.Get(attack.Danger).Position),
+                    (tag.Flags & ActorFlags.DiveOffLedges) != 0);
             }
             else if (attack.Danger.IsNone && !biped.IsSeated)
             {
@@ -771,10 +778,11 @@ internal sealed class Combat
     /// ahead and for each side. How far and how fast is ours.
     ///
     /// It only dives where it will come down on ground it could have walked to, so
-    /// nobody dives off a ledge. Halo has a flag for those who may. A flyer, someone in
-    /// a seat and someone already in the air do not dive.
+    /// nobody dives off a ledge, unless it has Halo's flag for those who may. A flyer,
+    /// someone in a seat and someone already in the air do not dive.
     /// </summary>
-    internal void Dive(in BipedData biped, Vector3 toward)
+    /// <param name="mayLeaveGround">True for one that dives off ledges.</param>
+    internal void Dive(in BipedData biped, Vector3 toward, bool mayLeaveGround = false)
     {
         var body = (BipedTag)_world.Objects.GetDefinition(biped.Object);
         Vector3 place = _world.Objects.Get(biped.Object).Position;
@@ -791,8 +799,9 @@ internal sealed class Combat
         // Where its feet would come down, which has to be ground it could walk on, at about the height it is at now.
         float reach = Math.Min(speed * inAir, distance);
         Vector3 landing = place + to * reach - new Vector3(0, body.Size.Y / 2, 0);
-        if (!_world.Navigation.TryFindPlace(biped.Object, landing, out Vector3 found)
-            || new Vector2(found.X - landing.X, found.Z - landing.Z).Length() > 0.75f || MathF.Abs(found.Y - landing.Y) > 0.6f
+        bool landsOnGround = _world.Navigation.TryFindPlace(biped.Object, landing, out Vector3 found)
+            && new Vector2(found.X - landing.X, found.Z - landing.Z).Length() <= 0.75f && MathF.Abs(found.Y - landing.Y) <= 0.6f;
+        if ((!landsOnGround && !mayLeaveGround)
             || RayCaster.Cast(_world, place, to, reach + body.Radius, RayTarget.Solid, body.Radius * 0.5f, biped.Object) is not null)
         {
             // Nowhere to come down, or something in the way. It runs.

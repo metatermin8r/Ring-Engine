@@ -91,6 +91,12 @@ public enum ActorFlags
     /// design calls this knocking an object onto a target.
     /// </summary>
     KnockOntoTarget = 1 << 18,
+
+    /// <summary>
+    /// It dives from a grenade or into cover even where that takes it over an edge, and comes down wherever it
+    /// comes down. Halo calls this dive off ledges.
+    /// </summary>
+    DiveOffLedges = 1 << 19,
 }
 
 [Flags]

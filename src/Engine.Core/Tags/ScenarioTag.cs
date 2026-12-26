@@ -481,6 +481,9 @@ public sealed class TriggerVolume : TagStruct, IPlacement
     [TagField("Yaw, pitch and roll. The box turns about its corner.", Unit = "°", Min = -360, Max = 360)]
     public Vector3 Rotation { get; private set; }
 
+    [TagField("Nobody on foot plans a way through it, as through a shut door. For ground that a script makes hurt. Someone already inside can still walk out.")]
+    public bool KeepsActorsOut { get; private set; }
+
     int IPlacement.Palette => -1;
 }
 

@@ -1057,4 +1057,45 @@ public sealed class StructureTests : IDisposable
         Assert.True(floor.IsStructure && floor.Triangle >= 0);
         Assert.Equal(MaterialType.Stone, MaterialFinder.Find(world, floor));
     }
+
+    // ---- An editor that follows the level's file ----
+
+    [Fact]
+    public void AnEditor_ImportsTheLevelsWallsAgain_WhenTheFileTheyCameFromIsWrittenOver()
+    {
+        var workspace = new Engine.Core.Tags.Editing.TagWorkspace(_library);
+        var editor = new Engine.Core.Editor.LevelEditor(
+            workspace.Open("levels/room/quiet.scenario", out _)!, new Engine.Core.Scripting.TextScriptOutput(TextWriter.Null));
+        for (int i = 0; i < 30; i++)
+        {
+            editor.World.Update();
+        }
+
+        // The first look only notes when the file was written. Nothing new, nothing done.
+        Assert.Empty(editor.FollowStructureSource(workspace));
+        Assert.Empty(editor.FollowStructureSource(workspace));
+        Assert.Equal(30, editor.World.Tick);
+
+        // Written this instant, it may still be being written, so it is left for the next look.
+        File.SetLastWriteTimeUtc(File_, DateTime.UtcNow);
+        Assert.Empty(editor.FollowStructureSource(workspace));
+        Assert.Equal(30, editor.World.Tick);
+
+        // Written a moment ago: it is imported, and the level starts again.
+        File.SetLastWriteTimeUtc(File_, DateTime.UtcNow.AddSeconds(-5));
+        List<Engine.Core.Editor.EditorMessage> said = editor.FollowStructureSource(workspace);
+        Assert.Contains(said, message => message.Text.StartsWith("Imported the level's walls and floors again", StringComparison.Ordinal) && !message.IsError);
+        Assert.Equal(0, editor.World.Tick);
+        Assert.NotNull(editor.World.Level.Structure);
+
+        // And only once for each time it is written.
+        Assert.Empty(editor.FollowStructureSource(workspace));
+
+        // A file that cannot be read is reported, and the level is left as it is.
+        File.WriteAllText(File_, "not a level");
+        File.SetLastWriteTimeUtc(File_, DateTime.UtcNow.AddSeconds(-3));
+        said = editor.FollowStructureSource(workspace);
+        Assert.Contains(said, message => message.IsError && message.Text.Contains("could not be imported", StringComparison.Ordinal));
+        Assert.NotNull(editor.World.Level.Structure);
+    }
 }

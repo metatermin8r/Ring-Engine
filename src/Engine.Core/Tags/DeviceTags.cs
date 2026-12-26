@@ -146,11 +146,33 @@ public sealed class DeviceMachineTag : Tag, IAppearance
     [TagField("How long it stays down.", Unit = "s", Min = 0, Max = 3_600)]
     public float BucklePauseTime { get; private set; } = 10;
 
+    [TagField("How long it stays down on easy, as Halo 3's giant has a pause for each difficulty. 0 for the same as above.", Unit = "s", Min = 0, Max = 3_600)]
+    public float EasyBucklePauseTime { get; private set; }
+
+    [TagField("The same on hard.", Unit = "s", Min = 0, Max = 3_600)]
+    public float HardBucklePauseTime { get; private set; }
+
+    [TagField("The same on impossible.", Unit = "s", Min = 0, Max = 3_600)]
+    public float ImpossibleBucklePauseTime { get; private set; }
+
     [TagField("How long it takes to get back up. Its legs are whole again once it has.", Unit = "s", Min = 0, Max = 600)]
     public float BuckleRaiseTime { get; private set; } = 3;
 
     [TagField("Appears at the leg that gave way.")]
     public TagReference<EffectTag> BuckleEffect { get; private set; }
+
+    /// <summary>How long it stays down once it has buckled, for how hard the game is.</summary>
+    public float FindBucklePause(Difficulty difficulty)
+    {
+        float own = difficulty switch
+        {
+            Difficulty.Easy => EasyBucklePauseTime,
+            Difficulty.Hard => HardBucklePauseTime,
+            Difficulty.Impossible => ImpossibleBucklePauseTime,
+            _ => 0,
+        };
+        return own > 0 ? own : BucklePauseTime;
+    }
 
     /// <summary>The most boxes a platform can be solid as, besides its own.</summary>
     public const int MaxCollisionBoxes = 16;

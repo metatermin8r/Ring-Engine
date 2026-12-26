@@ -257,8 +257,10 @@ public sealed class SoundTests : IDisposable
         Assert.Superset(
             new HashSet<string> { "sound/weapons/rifle/fire.sound", "sound/weapons/rifle/reload.sound", "sound/effects/bullet_impact.sound" }, heard);
 
-        // Every weapon moment and every effect in the demo has a sound that can be played.
-        foreach (string path in library.ListFiles().Where(path => path.EndsWith(".effect", StringComparison.Ordinal) && path != "effects/death.effect"))
+        // Every weapon moment and every effect in the demo has a sound that can be played. All but a death, and a thruster's
+        // glow: that appears several times a second, and the engine's own sound is what goes with it.
+        foreach (string path in library.ListFiles().Where(path => path.EndsWith(".effect", StringComparison.Ordinal)
+            && path is not ("effects/death.effect" or "effects/thruster.effect")))
         {
             var effect = (EffectTag)library.Load(path)!.Tag;
             Assert.True(effect.Sound.Tag is { Permutations.Count: > 0 } sound && sound.FindDataProblem() is null, path);

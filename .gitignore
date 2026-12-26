@@ -50,3 +50,6 @@ Thumbs.db
 /data/objects/vehicles/kestrel/
 /tags/objects/vehicles/kestrel/
 /tags/levels/kestrel_test.*
+
+# Tags deleted in Lifeworker are moved here, not destroyed, so that one can be put back.
+/deleted_tags/

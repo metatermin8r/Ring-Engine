@@ -57,6 +57,22 @@ public enum ControlAction
     MoveRight,
 }
 
+/// <summary>
+/// Which button does what, as a named set. These are Halo 2's four. Each is the default with a few buttons
+/// changed. Where Halo 2 puts zoom, which there is none of here, the button does nothing.
+/// </summary>
+public enum ButtonLayout
+{
+    /// <summary>The right trigger fires, the left throws a grenade, and B is a melee.</summary>
+    Default,
+    /// <summary>The triggers the other way round.</summary>
+    Southpaw,
+    /// <summary>The left trigger is a melee, and B throws a grenade.</summary>
+    Boxer,
+    /// <summary>Clicking the right stick is a melee, and B is left for zoom.</summary>
+    GreenThumb,
+}
+
 /// <summary>Which stick does what. These are the four that Halo: Combat Evolved offers on a controller.</summary>
 public enum StickLayout
 {
@@ -171,6 +187,15 @@ public sealed class ControlSettings
     /// <summary>The keys that do something.</summary>
     public IReadOnlyList<(ImGuiKey Key, ControlAction Action)> Keys => _keys;
 
+    /// <summary>The names of a controller's buttons, in the order <see cref="FindPad"/> counts them.</summary>
+    public static IReadOnlyList<string> PadButtonNames => PadNames;
+
+    /// <summary>The names of a mouse's buttons, in the order <see cref="FindMouse"/> counts them.</summary>
+    public static IReadOnlyList<string> MouseButtonNames => MouseNames;
+
+    /// <summary>What a controller's button does, by its place in <see cref="PadButtonNames"/>.</summary>
+    public ControlAction FindPad(int button) => _pad[button];
+
     /// <summary>What a mouse button does: 0 is the left, 1 the right, 2 the middle and 3 the wheel.</summary>
     public ControlAction FindMouse(int button) => _mouse[button];
 
@@ -192,17 +217,9 @@ public sealed class ControlSettings
     {
         (MouseSensitivity, StickSensitivity) = (new Vector2(UsualSensitivity), new Vector2(UsualSensitivity));
         (IsMouseInverted, IsStickInverted, Sticks, DeadZone) = (false, false, StickLayout.Default, UsualDeadZone);
-        Array.Clear(_pad);
+        FillPad(_pad, ButtonLayout.Default);
         Array.Clear(_mouse);
         _keys.Clear();
-        Set(PadControls.A, ControlAction.Jump);
-        Set(PadControls.B, ControlAction.Melee);
-        Set(PadControls.X, ControlAction.Action);
-        Set(PadControls.Y, ControlAction.SwapWeapon);
-        Set(PadControls.LeftStick, ControlAction.Crouch);
-        Set(PadControls.RightShoulder, ControlAction.Flashlight);
-        Set(PadControls.RightTrigger, ControlAction.Fire);
-        Set(PadControls.LeftTrigger, ControlAction.Grenade);
         (_mouse[0], _mouse[1], _mouse[3]) = (ControlAction.Fire, ControlAction.Grenade, ControlAction.SwapWeapon);
         _keys.AddRange(
         [
@@ -215,8 +232,6 @@ public sealed class ControlSettings
             (ImGuiKey.V, ControlAction.Flashlight),
         ]);
         IsUnsaved = true;
-
-        void Set(PadControls control, ControlAction action) => _pad[BitOperations.TrailingZeroCount((int)control)] = action;
     }
 
     // ---- Changing them ----
@@ -338,6 +353,59 @@ public sealed class ControlSettings
         }
 
         return $"There is no stick layout called '{layout}'. They are: {string.Join(", ", Enum.GetValues<StickLayout>().Select(ToName))}.";
+    }
+
+    /// <summary>
+    /// Sets what every button of a controller does, by the name of one of Halo 2's layouts: <c>default</c>,
+    /// <c>southpaw</c>, <c>boxer</c> or <c>green_thumb</c>. Keys and the mouse are left as they are.
+    /// </summary>
+    public string? SetButtons(string layout)
+    {
+        string simple = Simplify(layout);
+        foreach (ButtonLayout candidate in Enum.GetValues<ButtonLayout>())
+        {
+            if (Simplify(candidate.ToString()) == simple)
+            {
+                FillPad(_pad, candidate);
+                IsUnsaved = true;
+                return null;
+            }
+        }
+
+        return $"There is no button layout called '{layout}'. They are: {string.Join(", ", Enum.GetValues<ButtonLayout>().Select(ToName))}.";
+    }
+
+    /// <summary>Which of Halo 2's layouts the controller's buttons are set to now, or null if they have been changed one by one into something else.</summary>
+    public ButtonLayout? FindButtons()
+    {
+        Span<ControlAction> named = stackalloc ControlAction[_pad.Length];
+        foreach (ButtonLayout candidate in Enum.GetValues<ButtonLayout>())
+        {
+            FillPad(named, candidate);
+            if (named.SequenceEqual(_pad))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Writes out what each button does in one of Halo 2's layouts.</summary>
+    private static void FillPad(Span<ControlAction> pad, ButtonLayout layout)
+    {
+        pad.Clear();
+        Set(pad, PadControls.A, ControlAction.Jump);
+        Set(pad, PadControls.B, layout switch { ButtonLayout.Boxer => ControlAction.Grenade, ButtonLayout.GreenThumb => ControlAction.None, _ => ControlAction.Melee });
+        Set(pad, PadControls.X, ControlAction.Action);
+        Set(pad, PadControls.Y, ControlAction.SwapWeapon);
+        Set(pad, PadControls.LeftStick, ControlAction.Crouch);
+        Set(pad, PadControls.RightStick, layout == ButtonLayout.GreenThumb ? ControlAction.Melee : ControlAction.None);
+        Set(pad, PadControls.RightShoulder, ControlAction.Flashlight);
+        Set(pad, PadControls.RightTrigger, layout == ButtonLayout.Southpaw ? ControlAction.Grenade : ControlAction.Fire);
+        Set(pad, PadControls.LeftTrigger, layout switch { ButtonLayout.Southpaw => ControlAction.Fire, ButtonLayout.Boxer => ControlAction.Melee, _ => ControlAction.Grenade });
+
+        static void Set(Span<ControlAction> pad, PadControls control, ControlAction action) => pad[BitOperations.TrailingZeroCount((int)control)] = action;
     }
 
     /// <summary>Makes up look down, or not, for the mouse and the stick alike, as Halo's one setting does.</summary>
@@ -700,6 +768,8 @@ public sealed class ControlSettings
 
     /// <summary>A stick layout's name as it is written: <c>legacy_southpaw</c>.</summary>
     public static string ToName(StickLayout layout) => ToName(layout.ToString());
+
+    public static string ToName(ButtonLayout layout) => ToName(layout.ToString());
 
     private static string ToName(string words)
     {

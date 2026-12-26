@@ -165,6 +165,10 @@ public sealed class GiantTests(ITestOutputHelper report)
 
         Assert.Equal(3, checkedCount);
 
+        // Nor does the motion tracker show any of them: it shows who moves, and they are only being carried.
+        Span<Blip> blips = stackalloc Blip[16];
+        Assert.Equal(0, MotionTracker.FindBlips(world, world.Player.Biped, blips));
+
         // Nobody's feet came down in the last second, so no footstep was made.
         int steps = 0;
         for (int i = 0; i < 60; i++)
@@ -523,6 +527,46 @@ public sealed class GiantPartsTests : IDisposable
         Assert.True(nearest > 0.75f, $"It came within {nearest} m of the middle of the leg.");
     }
 
+    // ---- Ground to keep out of ----
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SomeoneOnFoot_GoesRoundAVolumeThatKeepsActorsOut_AndCanWalkOutOfOne(bool keepsOut)
+    {
+        // A pit four meters square at the middle. Someone is sent from one side of it straight to the other.
+        _level.Place("actors", "soldier.actor_variant", new Vector3(-6, 0.97f, 0), "walker");
+        _level.Place("actors", "soldier.actor_variant", new Vector3(0, 0.97f, 0), "caught");
+        _level.AddElement("trigger_volumes", ("name", "pit"), ("position", new Vector3(-2, 0, -2)), ("size", new Vector3(4, 3, 4)), ("keeps_actors_out", keepsOut));
+        _level.GeneratePathfinding();
+        _level.SetPlayer("player.biped", new Vector3(12, 0, 12));
+        World world = _level.Start();
+        Run(world, 30);
+        DatumHandle soldier = _level.FindHandle(world, "walker");
+        Assert.True(world.Navigation.WalkTo(soldier, new Vector3(6, 0, 0)));
+        bool wentIn = false;
+        for (int i = 0; i < 900 && world.Navigation.Get(soldier).State == WalkState.Walking; i++)
+        {
+            Run(world, 1);
+            Vector3 place = world.Objects.Get(soldier).Position;
+            wentIn |= MathF.Abs(place.X) < 1.8f && MathF.Abs(place.Z) < 1.8f;
+        }
+
+        // Either way it gets there. Kept out, it goes round. Not kept out, straight through is the way.
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(soldier).State);
+        Assert.Equal(!keepsOut, wentIn);
+
+        // Someone who starts inside one can always walk out of it.
+        DatumHandle caught = _level.FindHandle(world, "caught");
+        Assert.True(world.Navigation.WalkTo(caught, new Vector3(0, 0, 6)));
+        for (int i = 0; i < 600 && world.Navigation.Get(caught).State == WalkState.Walking; i++)
+        {
+            Run(world, 1);
+        }
+
+        Assert.Equal(WalkState.Arrived, world.Navigation.Get(caught).State);
+    }
+
     // ---- A deck ----
 
     [Theory]
@@ -683,6 +727,50 @@ public sealed class GiantPartsTests : IDisposable
 
         Assert.Equal(0, plain.Devices.Get(sturdy).BucklePhase);
         Assert.False(plain.Evaluate("(device_buckle lift)").Value.AsBoolean);
+    }
+
+    [Theory]
+    [InlineData(Difficulty.Normal, 60)]
+    [InlineData(Difficulty.Easy, 180)]
+    [InlineData(Difficulty.Hard, 60)]
+    public void HowLongItStaysDown_CanDifferByHowHardTheGameIs(Difficulty difficulty, int ticksDown)
+    {
+        // Down for a second, or for three on easy. Hard says nothing of its own, so it is as normal.
+        Write("patient", "\"early_mover\"", """
+            , "travel": [0, 0, -6], "buckle_depth": 1, "buckle_lower_time": 0.5, "buckle_pause_time": 1, "easy_buckle_pause_time": 3,
+            "buckle_raise_time": 0.5, "collision_boxes": [ { "name": "leg", "position": [0, -1.5, 0], "size": [0.6, 2.6, 0.6], "health": 30 } ]
+            """);
+        int index = _level.Place("machines", "patient.device_machine", new Vector3(0, 2.8f, 0), "lift");
+        _level.SetElement("machines", index, "flags", MachinePlacementFlags.DoesNotOperateAutomatically);
+        _level.SetPlayer("player.biped", new Vector3(8, 0, 8));
+        World world = _level.Start(difficulty: difficulty);
+        Run(world, 30);
+        DatumHandle machine = _level.FindHandle(world, "lift");
+        Assert.True(world.Evaluate("(device_buckle lift)").Value.AsBoolean);
+        int down = 0;
+        for (int i = 0; i < 600 && world.Devices.Get(machine).BucklePhase != 0; i++)
+        {
+            Run(world, 1);
+            down += world.Devices.Get(machine).BucklePhase == 2 ? 1 : 0;
+        }
+
+        Assert.Equal(ticksDown, down);
+    }
+
+    [Fact]
+    public void TheNearestLegThatCanBeShotOut_IsSomewhereToShoot_WhileItStands()
+    {
+        // Its one leg stands on the floor under its middle.
+        (World world, DatumHandle machine) = StartFrail(new Vector3(8, 0, 8));
+        Assert.True(world.Devices.TryFindLeg(machine, new Vector3(5, 1, 0), out Vector3 leg));
+        Assert.True(Vector3.Distance(leg, new Vector3(0, 1.3f, 0)) < 0.01f, $"The leg is at {leg}.");
+
+        // Down, there is nothing left to shoot at. Nor on a machine whose legs cannot be hurt.
+        Assert.True(world.Evaluate("(device_buckle lift)").Value.AsBoolean);
+        Assert.False(world.Devices.TryFindLeg(machine, new Vector3(5, 1, 0), out _));
+        using var other = new GiantPartsTests();
+        (World plain, DatumHandle sturdy) = other.Start("legged", new Vector3(8, 0, 8), top: 3);
+        Assert.False(plain.Devices.TryFindLeg(sturdy, new Vector3(5, 1, 0), out _));
     }
 
     // ---- A rider's view ----

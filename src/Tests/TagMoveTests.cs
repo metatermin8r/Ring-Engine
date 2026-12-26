@@ -445,4 +445,90 @@ public sealed class TagMoveTests : IDisposable
             TagFollower.Describe(Move(workspace, "props/crate.scenery", "")));
         Assert.Empty(follower.Follow());
     }
+
+    // ---- Renaming, several at once, and deleting ----
+
+    [Fact]
+    public void ATagGivenAnotherName_KeepsItsFolderAndItsKind_AndWhatUsesItFollows()
+    {
+        WriteLevel();
+        TagWorkspace workspace = NewWorkspace();
+        List<TagMove>? moves = workspace.PlanRename(Crate, "box", out string? error);
+        Assert.Null(error);
+        Assert.Equal([new TagMove(Crate, "objects/box.scenery")], moves);
+        Assert.NotNull(workspace.Move(moves!, out error));
+        Assert.Null(error);
+        Assert.True(File.Exists(FileOf("objects/box.scenery")));
+        Assert.False(File.Exists(FileOf(Crate)));
+        Assert.Contains("objects/box.scenery", Read(Level), StringComparison.Ordinal);
+
+        // The name it has, no name, and a name with a folder or a kind in it are all refused, with a reason.
+        Assert.Null(workspace.PlanRename("objects/box.scenery", "box", out error));
+        Assert.Contains("name it has", error);
+        Assert.Null(workspace.PlanRename(Ball, " ", out error));
+        Assert.Null(workspace.PlanRename(Ball, "props/ball", out error));
+        Assert.Null(workspace.PlanRename(Ball, "ball.crate", out error));
+        Assert.Contains("no dot", error);
+    }
+
+    [Fact]
+    public void AFolderGivenAnotherName_TakesEverythingInItAlong()
+    {
+        WriteLevel("objects/deep/rock.scenery");
+        TagWorkspace workspace = NewWorkspace();
+        List<TagMove>? moves = workspace.PlanRename("objects", "things", out string? error);
+        Assert.Null(error);
+        Assert.Equal(
+            [new TagMove(Ball, "things/ball.scenery"), new TagMove(Crate, "things/crate.scenery"), new TagMove("objects/deep/rock.scenery", "things/deep/rock.scenery")],
+            moves!.OrderBy(move => move.From, StringComparer.Ordinal));
+        Assert.NotNull(workspace.Move(moves!, out error));
+        Assert.False(Directory.Exists(FileOf("objects")));
+        Assert.Contains("things/deep/rock.scenery", Read(Level), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SeveralTagsMovedAtOnce_AllGo_AndOneAlreadyThereIsLeftOut()
+    {
+        WriteLevel("props/rock.scenery");
+        TagWorkspace workspace = NewWorkspace();
+        List<TagMove>? moves = workspace.PlanMoves([Crate, Ball, "props/rock.scenery"], "props", out string? error);
+        Assert.Null(error);
+        Assert.Equal([new TagMove(Ball, "props/ball.scenery"), new TagMove(Crate, "props/crate.scenery")], moves);
+        Assert.NotNull(workspace.Move(moves!, out error));
+        Assert.Equal(3, Directory.GetFiles(FileOf("props")).Length);
+        Assert.Null(workspace.PlanMoves(["props/rock.scenery"], "props", out error));
+        Assert.Contains("already", error);
+    }
+
+    [Fact]
+    public void ATagThatSomethingStillUses_CannotBeDeleted_AndOneThatNothingUsesIsMovedAside()
+    {
+        WriteLevel();
+        TagWorkspace workspace = NewWorkspace();
+        Create(workspace, "objects/spare.scenery").Save();
+
+        // The level uses the crate, so it stays.
+        Assert.Equal([Level], workspace.FindReferrers([Crate]));
+        Assert.Null(workspace.Delete([Crate], out string? error));
+        Assert.Contains("still used by levels/test.scenario", error);
+        Assert.True(File.Exists(FileOf(Crate)));
+
+        // Nothing uses the spare. It is open, and is closed. Its file is not destroyed: it is beside the tags folder.
+        Assert.Empty(workspace.FindReferrers(["objects/spare.scenery"]));
+        Assert.Contains(workspace.Documents, document => document.Path == "objects/spare.scenery");
+        TagMoveResult? result = workspace.Delete(["objects/spare.scenery"], out error);
+        Assert.Null(error);
+        Assert.Contains("deleted_tags", result!.Notes[0]);
+        Assert.False(File.Exists(FileOf("objects/spare.scenery")));
+        Assert.True(File.Exists(Path.Combine(_root, TagWorkspace.DeletedFolder, "objects", "spare.scenery")));
+        Assert.DoesNotContain(workspace.Documents, document => document.Path == "objects/spare.scenery");
+        Assert.DoesNotContain("objects/spare.scenery", workspace.ListPaths());
+
+        // The level and both things it uses can go together, since nothing outside them uses any of them.
+        Assert.NotNull(workspace.Delete([Level, Crate, Ball], out error));
+        Assert.Null(error);
+        Assert.Empty(workspace.ListPaths());
+        Assert.Null(workspace.Delete(["objects/never.scenery"], out error));
+        Assert.Contains("no tag", error);
+    }
 }

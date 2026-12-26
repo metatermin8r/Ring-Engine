@@ -102,6 +102,23 @@ asks first, and says how many other tags it will change. Then:
   lists them.
 - A folder left empty is removed.
 
+**Several at once.** Hold Ctrl and click tags to pick several. Dragging one of them
+moves them all.
+
+**Rename.** Right-click a tag or a folder and choose *Rename...*. A tag keeps its
+folder and its kind, and a folder keeps its place and everything in it. A rename is a
+move, so it is asked about and done in the same way, and everything that refers to
+what was renamed is saved again.
+
+**Delete.** Right-click a tag, or one of several picked, and choose *Delete...*.
+
+- A tag that any other tag still refers to cannot be deleted. The question lists what
+  uses it: change those first. Several picked together can go together if nothing
+  outside them uses any of them.
+- Nothing is destroyed. Each file, with its data file, goes to `deleted_tags` beside
+  `/tags`, under the path it had, and can be put back by hand. Git ignores that folder.
+- One that is open is closed, with whatever was typed in it.
+
 It is all checked before anything is touched. If a file cannot be moved, the ones
 already moved are put back, and nothing is changed.
 

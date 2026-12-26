@@ -30,6 +30,9 @@ public sealed class ActorSystem
     private readonly Senses _senses;
     private readonly Combat _combat;
 
+    /// <summary>How actors fight. For tests.</summary>
+    internal Combat Fighting => _combat;
+
     /// <summary>How many more may pick a firing position this tick. Not game state: it starts afresh every tick.</summary>
     private int _turns;
 
@@ -524,6 +527,20 @@ public sealed class ActorSystem
                 behind.Position = _world.Keep(cover);
                 actor.Attack.BlindBursts = Math.Max(actor.Attack.BlindBursts, 1);
                 _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, behind, isMoving: false, isBlind: true);
+                actor.WatchEnd = Math.Max(actor.WatchEnd, _world.Tick + 1);
+            }
+            else if ((tag.Flags & ActorFlags.DestroyCover) != 0 && prop.Knowledge == Knowledge.Known
+                && (variant.Flags & ActorVariantFlags.CannotUseRangedWeapons) == 0
+                && _world.Tick - prop.LastSensed < EngineInfo.ToTicks(SecondsOnCover)
+                && Frames.FindShip(_world, _world.At(prop.Position)) is { IsNone: false } ship && Frames.FindShip(_world, eye) != ship
+                && _world.Devices.TryFindLeg(ship, eye, out Vector3 leg))
+            {
+                // They are out of sight up on a machine that can be brought to its knees, so it shoots the nearest leg, in
+                // the same way and for as long. This one is ours: nothing we know of says Halo's actors do it.
+                Prop above = prop;
+                above.Position = _world.Keep(leg);
+                actor.Attack.BlindBursts = Math.Max(actor.Attack.BlindBursts, 1);
+                _combat.Attack(ref actor, ref biped, bodyTag, variant, tag, eye, above, isMoving: false, isBlind: true);
                 actor.WatchEnd = Math.Max(actor.WatchEnd, _world.Tick + 1);
             }
             else if (actor.Attack.BlindBursts > 0 || _world.Tick < actor.Attack.BurstEnd)

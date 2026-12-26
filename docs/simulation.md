@@ -50,7 +50,7 @@ unusable.
 
 ## The state block
 
-It is 1,216 KB, always, however busy the level is:
+It is 1,218 KB, always, however busy the level is:
 
 | Part | Holds | Size |
 |---|---|---|
@@ -143,8 +143,8 @@ it.
 Editing the level in Builder, or reloading a tag, drops both checkpoints, because they
 would bring the old level back. So does a reset.
 
-Not built: what the player sees is not put back. The view still points where the mouse
-left it, and nothing is shown on screen but a line in the output. Nothing follows
+The player's view goes back to where it pointed at the checkpoint. Nothing is shown on
+screen but a line in the output. Nothing follows
 `game_won`, since there is no next level to go to.
 
 ### Physics state

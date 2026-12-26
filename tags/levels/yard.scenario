@@ -889,7 +889,8 @@
       "name": "lava",
       "position": [-7.5, 0, 6.5],
       "size": [5, 2, 5],
-      "rotation": [0, 0, 0]
+      "rotation": [0, 0, 0],
+      "keeps_actors_out": true
     }
   ],
   "cutscene_flags": [

@@ -158,6 +158,7 @@ once each time.
 | actor | `hide_shield_fraction` | It is in trouble when its shield is below this | 0.3 |
 | actor | `cover_damage_threshold` | So is losing about this much health and shield within two seconds | 0.4 |
 | actor | `dive_into_cover_chance` | The chance that it then hides. It throws itself the first couple of meters, if the way is clear | 0.8 |
+| actor | `dive_off_ledges`, a flag | It dives even where that takes it over an edge. Without it, only onto ground it could have walked to. Halo's name | off |
 | actor | `max_seek_cover_distance` | The furthest it goes to hide | 12 m |
 | actor | `hide_behind_cover_time` | How long it stays hidden | 3–6 s |
 | actor | `attack_shield_fraction` | It also waits for its shield to be above this | 0.8 |
@@ -218,6 +219,9 @@ behind a crate that can be destroyed shoots the crate until it is gone.
   seen, or up to 3 m beyond, struck within 3 m of that place.
 - It fires burst after burst at the crate's middle, and does not go looking while it
   has that to do, for up to 12 seconds after it last saw or heard them.
+- The same actor, whose enemy is out of sight up on a [machine that can be brought to
+  its knees](sandbox.md#giants), shoots the nearest leg of it instead. This one is
+  ours: nothing we know of says Halo's actors do.
 
 **Making cover.** With `knock_to_make_cover`, an actor in trouble that finds nowhere to
 hide looks for a crate to make somewhere out of. Halo 2's design has actors knock
@@ -365,6 +369,4 @@ Evolved, by name where possible. The values are our own.
 
 | Not here yet | Waiting for |
 |---|---|
-| Diving, and crouching to move | Clips for them |
-| A clip for leaping into a melee | A character that has one |
 | Noticing vehicles as dangerous, and getting out of one when danger nears | Later in Phase 10. Getting in, driving and firing from seats are in [vehicles](vehicles.md) |

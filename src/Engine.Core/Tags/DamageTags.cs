@@ -479,6 +479,30 @@ public sealed class GlobalsTag : Tag
     [TagField("The same on impossible.", Min = 0, Max = Most)]
     public float ImpossibleBurstSeparation { get; private set; } = 1;
 
+    [TagField("How likely an enemy actor is to fire a charged shot, when its rank lets it, is multiplied by this on easy. The names of this row and the next are Halo's.", Min = 0, Max = Most)]
+    public float EasyOverchargeChance { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalOverchargeChance { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardOverchargeChance { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleOverchargeChance { get; private set; } = 1;
+
+    [TagField("How long an enemy actor waits after its special fire before it may use it again is multiplied by this on easy.", Min = 0, Max = Most)]
+    public float EasySpecialFireDelay { get; private set; } = 1;
+
+    [TagField("The same on normal.", Min = 0, Max = Most)]
+    public float NormalSpecialFireDelay { get; private set; } = 1;
+
+    [TagField("The same on hard.", Min = 0, Max = Most)]
+    public float HardSpecialFireDelay { get; private set; } = 1;
+
+    [TagField("The same on impossible.", Min = 0, Max = Most)]
+    public float ImpossibleSpecialFireDelay { get; private set; } = 1;
+
     [TagField("This is added to how closely an enemy actor's bursts follow someone who moves, which runs from 0 to 1 on easy.", Min = -1, Max = 1)]
     public float EasyTargetTracking { get; private set; }
 
@@ -793,6 +817,12 @@ public sealed class GlobalsTag : Tag
 
     public float FindGuidanceVsPlayer(Difficulty difficulty) =>
         Pick(difficulty, EasyGuidanceVsPlayer, NormalGuidanceVsPlayer, HardGuidanceVsPlayer, ImpossibleGuidanceVsPlayer);
+
+    public float FindOverchargeChance(Difficulty difficulty) =>
+        Pick(difficulty, EasyOverchargeChance, NormalOverchargeChance, HardOverchargeChance, ImpossibleOverchargeChance);
+
+    public float FindSpecialFireDelay(Difficulty difficulty) =>
+        Pick(difficulty, EasySpecialFireDelay, NormalSpecialFireDelay, HardSpecialFireDelay, ImpossibleSpecialFireDelay);
 
     public float FindBurstSeparation(Difficulty difficulty) =>
         Pick(difficulty, EasyBurstSeparation, NormalBurstSeparation, HardBurstSeparation, ImpossibleBurstSeparation);

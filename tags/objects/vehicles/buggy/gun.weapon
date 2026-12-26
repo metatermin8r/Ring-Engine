@@ -17,6 +17,8 @@
   "charged_time": 0,
   "overcharged_action": "none",
   "charging_effect": null,
+  "trigger_flags": [],
+  "spew_time": 0,
   "error_angle": [0.8, 2.4],
   "minimum_error": 0.4,
   "error_acceleration_time": 1.5,

@@ -193,6 +193,45 @@ public sealed class VehicleEffectTests : IDisposable
         Assert.False(made.ContainsKey(effect == "bang.effect" ? "crunch.effect" : "bang.effect"));
     }
 
+    // ---- Thrusters ----
+
+    [Fact]
+    public void AFliersThrusters_ShowWhileSomeoneFliesIt_WhereItsTagPutsThem()
+    {
+        // A ship with a thruster on each side, three meters out, and the player beside its pilot's seat.
+        _level.Write("glow.effect", """{ "tag": "effect", "version": 1, "bursts": [ { "lifetime": 0.4 } ] }""");
+        _level.Write("ship.vehicle", DropshipTests.Ship.Replace("\"seats\":", """
+            "thruster_effect": "glow.effect", "engine_sound": "engine.sound_looping",
+            "thrusters": [ { "name": "left", "position": [-3, 0, 2] }, { "name": "right", "position": [3, 0, 2] } ],
+            "seats":
+            """, StringComparison.Ordinal));
+        (World world, DatumHandle ship) = Start(vehicle: "ship.vehicle", height: 2.2f);
+        Assert.Empty(Watch(world, 90));
+
+        // With a pilot, each shows about seven times a second, at its own place beside the hull.
+        Assert.Null(world.Evaluate($"(unit_enter_vehicle {Player} buggy \"pilot\")").Error);
+        Dictionary<string, int> made = Watch(world, 60);
+        Assert.InRange(made.GetValueOrDefault("glow.effect"), 12, 16);
+        Vector3 hull = world.Objects.Get(ship).Position;
+        var sides = new HashSet<int>();
+        foreach (DatumHandle handle in world.Objects)
+        {
+            ObjectData data = world.Objects.Get(handle);
+            if (data.Type == ObjectType.EffectInstance)
+            {
+                Assert.Equal(3, MathF.Abs(data.Position.X - hull.X), 0.2f);
+                sides.Add(MathF.Sign(data.Position.X - hull.X));
+            }
+        }
+
+        Assert.Equal(2, sides.Count);
+
+        // And its engine is heard, as a buggy's is.
+        var listener = new SoundListener { Position = hull };
+        listener.HearVehicles(world);
+        Assert.NotNull(listener.GetEngine(0).Sound);
+    }
+
     // ---- The engine ----
 
     [Fact]

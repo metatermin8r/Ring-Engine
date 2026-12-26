@@ -64,6 +64,10 @@ the level places them, and leaves out the dead, who are removed as they die.
 of a list are inside, which means their centers are. All of an empty list is true, so
 test `volume_test_objects` if nobody being left should not count.
 
+A volume marked `keeps_actors_out` is one nobody on foot plans a way through or walks
+into: they go round it as round a parked vehicle. Lay one over ground that a script
+makes hurt. Someone already inside can walk out, and a player goes where they like.
+
 `(volume_return_objects pit)` is a list of the characters, vehicles and crates inside,
 in the order they were made. It is Halo 2's.
 
@@ -89,8 +93,8 @@ it. A script does, to whatever is in a volume laid over it:
   (sleep 15))
 ```
 
-The yard's orange slab past the pillars is lava made this way. Actors do not know to
-keep out of it.
+The yard's orange slab past the pillars is lava made this way, and the volume over it
+keeps actors out.
 
 ```
 (global object_list squad none)

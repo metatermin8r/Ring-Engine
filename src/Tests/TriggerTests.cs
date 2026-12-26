@@ -109,12 +109,20 @@ public sealed class TriggerTests : IDisposable
 
     public void Dispose() => _level.Dispose();
 
-    private World Start(string player)
+    private World Start(string player, Difficulty difficulty = Difficulty.Normal)
     {
         _level.SetPlayer(player, Vector3.Zero);
-        World world = _level.Start();
+        World world = _level.Start(difficulty: difficulty);
         Run(world, 5);
         return world;
+    }
+
+    /// <summary>Starts a level whose player carries a weapon written here, with these fields besides a bolt to fire and no error.</summary>
+    private World StartWith(string fields)
+    {
+        _level.Write("own.weapon", $$"""{ "tag": "weapon", "version": 3, "projectile": "bolt.projectile", "error_angle": [0, 0], {{fields}} }""");
+        _level.Write("own.biped", """{ "tag": "biped", "version": 1, "weapon": "own.weapon", "health": 1000, "shield": 0 }""");
+        return Start("own.biped");
     }
 
     private static void Run(World world, int ticks, PlayerButtons buttons = PlayerButtons.None)
@@ -314,10 +322,10 @@ public sealed class TriggerTests : IDisposable
     // ---- Actors ----
 
     /// <summary>Stands an actor of a rank 12 m from the player, facing them, and counts the most of each kind of shot seen in flight over some seconds.</summary>
-    private (int Bolts, int Bigs) Watch(string rank, int ticks = 600)
+    private (int Bolts, int Bigs) Watch(string rank, int ticks = 600, Difficulty difficulty = Difficulty.Normal)
     {
         _level.Place("actors", $"{rank}.actor_variant", new Vector3(0, 0.97f, 12), "guard");
-        World world = Start("charger.biped");
+        World world = Start("charger.biped", difficulty);
         (int bolts, int bigs) = (0, 0);
         for (int i = 0; i < ticks; i++)
         {
@@ -358,6 +366,116 @@ public sealed class TriggerTests : IDisposable
     {
         (_, int bigs) = Watch("second");
         Assert.True(bigs > 0);
+    }
+
+    [Fact]
+    public void HowHardTheGameIs_ScalesHowOftenAnEnemyOvercharges()
+    {
+        // On impossible these globals say never, and on easy as often as its rank says.
+        _level.Write("game.globals", """{ "tag": "globals", "version": 1, "impossible_overcharge_chance": 0, "easy_special_fire_delay": 1 }""");
+        _level.Set("globals", _level.Field("globals").MakeReference(_level.FindTag("game.globals")));
+        (int bolts, int bigs) = Watch("overcharger", difficulty: Difficulty.Impossible);
+        Assert.True(bolts > 0);
+        Assert.Equal(0, bigs);
+
+        using var other = new TriggerTests();
+        other._level.Write("game.globals", """{ "tag": "globals", "version": 1, "impossible_overcharge_chance": 0 }""");
+        other._level.Set("globals", other._level.Field("globals").MakeReference(other._level.FindTag("game.globals")));
+        Assert.True(other.Watch("overcharger", difficulty: Difficulty.Easy).Bigs > 0);
+    }
+
+    // ---- Trigger flags, spewing and heat ----
+
+    [Theory]
+    [InlineData(false, 20)]
+    [InlineData(true, 0)]
+    public void ATriggerThatCanFireWithPartialAmmo_FiresWithFewerRoundsThanAShotTakes(bool canFire, int left)
+    {
+        // Twenty rounds, and each shot takes twelve. The second shot has eight to take.
+        World world = StartWith($$"""
+            "magazine": 20, "spare_ammo": 0, "is_automatic": false, "shots_per_second": 10, "secondary_trigger_overrides_grenades": true,
+            "secondary_trigger": [ { "projectile": "big.projectile", "shots_per_second": 10, "rounds_per_shot": 12{{(canFire ? ", \"flags\": [\"can_fire_with_partial_ammo\"]" : "")}} } ]
+            """);
+        Run(world, 1, PlayerButtons.Grenade);
+        Run(world, 10);
+        Assert.Equal(8, world.Bipeds.GetWeaponInUse(world.State.Player.Biped)!.Value.Data.Rounds);
+        Run(world, 1, PlayerButtons.Grenade);
+        Assert.Equal(canFire ? 2 : 1, Count(world, "big.projectile"));
+        Assert.Equal(canFire ? 0 : 8, world.Bipeds.GetWeaponInUse(world.State.Player.Biped)!.Value.Data.Rounds);
+        Assert.Equal(left == 0 ? 0 : 8, world.Bipeds.GetWeaponInUse(world.State.Player.Biped)!.Value.Data.Rounds);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProjectilesWithIdenticalError_FlyTogether_AndOthersScatter(bool isTogether)
+    {
+        // Six to a shot, each free to stray ten degrees.
+        _level.Write("own.weapon", $$"""
+            {
+              "tag": "weapon", "version": 3, "projectile": "bolt.projectile", "error_angle": [10, 10], "minimum_error": 10, "magazine": 0,
+              "projectiles_per_shot": 6{{(isTogether ? ", \"trigger_flags\": [\"projectiles_have_identical_error\"]" : "")}}
+            }
+            """);
+        _level.Write("own.biped", """{ "tag": "biped", "version": 1, "weapon": "own.weapon", "health": 1000, "shield": 0 }""");
+        World world = Start("own.biped");
+        Run(world, 1, PlayerButtons.Fire);
+        var ways = new HashSet<Vector3>();
+        foreach (DatumHandle details in world.State.Projectiles)
+        {
+            ways.Add(world.State.Projectiles.Get(details).Velocity);
+        }
+
+        Assert.Equal(6, Count(world, "bolt.projectile"));
+        Assert.Equal(isTogether ? 1 : 6, ways.Count);
+    }
+
+    [Theory]
+    [InlineData(false, 4, 7)]
+    [InlineData(true, 28, 32)]
+    public void ATriggerThatDischarges_GoesOnFiringForItsSpewTime_AtItsRate_OrEveryTick(bool spews, int least, int most)
+    {
+        // Charged in a quarter of a second, it goes off by itself a quarter later, and then spews for half a second.
+        // Its rate is ten a second, so that is five more shots, or thirty if it spews every tick.
+        World world = StartWith($$"""
+            "magazine": 0, "is_automatic": false, "shots_per_second": 10, "charging_time": 0.25, "charged_time": 0.25,
+            "overcharged_action": "discharge", "spew_time": 0.5{{(spews ? ", \"trigger_flags\": [\"discharging_spews\"]" : "")}}
+            """);
+        Run(world, 29, PlayerButtons.Fire);
+        Assert.Equal(0, Count(world, "bolt.projectile"));
+        Run(world, 1, PlayerButtons.Fire);
+        Assert.Equal(1, Count(world, "bolt.projectile"));
+
+        // The trigger is let go, and it goes on by itself until its time is up.
+        Run(world, 45);
+        Assert.InRange(Count(world, "bolt.projectile") - 1, least, most);
+        int fired = Count(world, "bolt.projectile");
+        Run(world, 20);
+        Assert.Equal(fired, Count(world, "bolt.projectile"));
+    }
+
+    [Fact]
+    public void AChargedWeapon_DoesNotCool_WhileItIsHeldCharged()
+    {
+        // The first tap puts it at half its heat. It loses a tenth a second.
+        const string Fields = """
+            "magazine": 0, "is_automatic": false, "shots_per_second": 10, "charging_time": 0.25, "heat_generated_per_round": 0.5,
+            "heat_loss_per_second": 0.1, "secondary_trigger": [ { "projectile": "big.projectile", "shots_per_second": 2 } ]
+            """;
+        World world = StartWith(Fields);
+        float Heat() => world.Bipeds.FindHeat(world.Bipeds.GetWeaponInUse(world.State.Player.Biped)!.Value.Data, (WeaponTag)_level.FindTag("own.weapon").Tag).Heat;
+        Run(world, 1, PlayerButtons.Fire);
+        Run(world, 1);
+        Assert.Equal(0.5f, Heat(), 2);
+
+        // A second with nothing held: it has lost a tenth.
+        Run(world, 60);
+        float cooled = Heat();
+        Assert.Equal(0.4f, cooled, 2);
+
+        // Held for two seconds. It cools for the quarter of a second it takes to charge, and not at all after that.
+        Run(world, 120, PlayerButtons.Fire);
+        Assert.InRange(Heat(), cooled - 0.035f, cooled - 0.015f);
     }
 
     // ---- Saving ----

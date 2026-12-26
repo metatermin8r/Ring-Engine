@@ -93,6 +93,7 @@ public sealed class BuilderInterface
 
     /// <summary>The player's own controls, kept in a file that Game shares. The console can change them.</summary>
     private ControlSettings? _controls;
+    private readonly ControlsMenu _controlsMenu = new();
     private readonly PanelLayout _layout;
 
     private LevelEditor? _editor;
@@ -203,6 +204,11 @@ public sealed class BuilderInterface
         // Tab means play here, and Space means jump, so neither may also move around the panels.
         ImGui.GetIO().ConfigFlags &= ~ImGuiConfigFlags.NavEnableKeyboard;
         _controls?.Keep(message => _log.Add(message));
+        if (_controls is not null)
+        {
+            _controlsMenu.Draw(_controls);
+        }
+
         Player?.ReadControls(look);
         _editor?.Update(seconds, Player is null ? null : Player.TakeInput);
         ImGuizmo.BeginFrame();
@@ -212,6 +218,12 @@ public sealed class BuilderInterface
             _paths = _workspace.ListPaths();
             _pathsReadAt = ImGui.GetTime();
             ReloadChangedTags();
+
+            // And the file the level's walls and floors came from, which a level editor may have exported over.
+            foreach (EditorMessage message in _editor?.FollowStructureSource(_workspace) ?? [])
+            {
+                _log.Add(message.Text, isError: message.IsError);
+            }
         }
 
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Ui.Size(8, 6));
@@ -475,6 +487,13 @@ public sealed class BuilderInterface
             }
 
             ImGui.Separator();
+            if (ImGui.MenuItem("Controls..."))
+            {
+                // The same settings the game uses, from the same file.
+                _controls ??= ControlSettings.Open(ControlSettings.FindFile(), problem => _log.Add(problem));
+                _controlsMenu.IsOpen = true;
+            }
+
             if (ImGui.MenuItem("Reset layout"))
             {
                 _layout.Reset();

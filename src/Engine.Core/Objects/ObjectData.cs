@@ -304,6 +304,10 @@ public struct WeaponData
     public int Charge2;
     public int ChargeTick2;
 
+    /// <summary>For each trigger: the tick until which it goes on firing by itself, after discharging. Halo calls this spewing.</summary>
+    public int Spew;
+    public int Spew2;
+
     /// <summary>When it will finish reloading, or 0 if it is not.</summary>
     public int ReloadDone;
 

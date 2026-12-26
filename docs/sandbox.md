@@ -82,7 +82,8 @@ is a slow projectile with `detonation_damage` and an explosion.
   or throwing, by Halo: Combat Evolved's rules. You are the dot in the middle, facing
   up. Enemies are red. A vehicle is a larger dot, on the side of whoever rides it, and
   one with nobody in it counts as a friend. Standing still, or creeping slower than
-  `motion_sensor_speed` in `globals`, shows nothing. It reaches `motion_sensor_range`
+  `motion_sensor_speed` in `globals`, shows nothing. Moving means moving over what
+  someone stands on: riders standing still on a deck that carries them do not show. It reaches `motion_sensor_range`
   along the ground, and height does not count. It looks twice a second, shows sixteen
   at most, and the fainter dots are where each was at its last few looks.
 - **An arrow at the edge of the view** shows which side a hit came from, for a second.
@@ -143,6 +144,16 @@ is a slow projectile with `detonation_damage` and an explosion.
   - A charge is lost by anything that takes the hands off the weapon: a reload, a
     melee, a swap, a dive.
   - `charging_effect` appears when it starts to charge.
+  - A charged weapon does not cool, as in Halo: the time it is held charged does
+    not count towards its cooling.
+  - With a `spew_time`, a trigger that has discharged by itself goes on firing for
+    that long, held or not, at its rate of fire. The flag `discharging_spews`
+    makes that every tick.
+- **A trigger has flags**, three of Halo's: `can_fire_with_partial_ammo` fires with
+  fewer rounds left than a shot takes, and takes what there is.
+  `projectiles_have_identical_error` makes every projectile of one shot stray the
+  same way, so they fly together. `discharging_spews` is above. The first trigger's
+  are the weapon's `trigger_flags`, and the second's are its own `flags`.
 - **A weapon can have a second trigger**, in its `secondary_trigger`, with a shot,
   rate, heat, battery use and effects of its own. `rounds_per_shot` is how many
   rounds each of its shots takes from the magazine, and it will not fire with fewer.
@@ -338,6 +349,7 @@ beside it. When one has taken all it can, the machine buckles:
 | `health`, on a collision box | How much it takes before it gives way. 0 for one that cannot be hurt |
 | `buckle_depth` | How far the machine sinks. 0 for one that never buckles |
 | `buckle_lower_time`, `buckle_pause_time`, `buckle_raise_time` | How long it takes to sink, how long it stays down, and how long it takes to get up |
+| `easy_buckle_pause_time`, `hard_...`, `impossible_...` | How long it stays down on that difficulty, as Halo 3's giant has. 0 for the same |
 | `buckle_effect` | Appears at the leg that gave way |
 
 - It stops where it is along its path, and goes on from there once it is up.
@@ -593,6 +605,8 @@ itself, as in Halo.
 | `burst_error` | How far to one side of its target each burst starts. Halo names the row and does not say what it scales, so this is our reading |
 | `new_target_delay` | How long it waits before its first burst at someone new |
 | `burst_separation` | How long it waits between bursts |
+| `overcharge_chance` | How likely it is to fire a charged shot, when its rank lets it |
+| `special_fire_delay` | How long it waits after its special fire before the next |
 | `target_tracking`, `target_leading` | Added to how closely its bursts follow someone who moves, and how well it aims ahead |
 | `melee_delay_base`, `melee_delay_scale` | How long it waits between one try at a [melee](actors.md) and the next: its own tag's time, times the scale, plus the base in seconds |
 | `grenade_chance_scale` | Its chance of throwing a grenade |
@@ -869,6 +883,7 @@ fourth is its script function. A change is written to the file straight away.
 | `(player0_look_invert_pitch true)` | Makes pushing up look down, for the mouse and the stick |
 | `(look_sensitivity "controller" 5 4)` | Sets how fast a device turns the view, across and then up and down |
 | `(controller_stick_layout "legacy")` | Sets which stick moves and which looks |
+| `(controller_button_layout "boxer")` | Sets what every button of a controller does, by one of Halo 2's layouts |
 | `(controller_dead_zone 0.2)` | Sets how far a stick must be pushed before it does anything |
 
 - **Sensitivity** goes from 1 to 10 and starts at 3, as Halo's does. 3 turns at the
@@ -890,6 +905,21 @@ fourth is its script function. A change is written to the file straight away.
   left stick and looks with the right. `southpaw` is the other way round. `legacy` walks
   and turns with the left stick, and looks up and down and steps sideways with the
   right. `legacy_southpaw` is legacy the other way round.
+- **Button layouts** are Halo 2's four. Each is the usual one with a few buttons
+  changed, and choosing one sets every controller button at once:
+
+  | Layout | What differs from `default` |
+  |---|---|
+  | `default` | Right trigger fires, left trigger throws a grenade, B is a melee |
+  | `southpaw` | The triggers the other way round |
+  | `boxer` | Left trigger is a melee, and B throws a grenade |
+  | `green_thumb` | Clicking the right stick is a melee. B is zoom in Halo 2, so here it does nothing |
+
+  A layout is kept in the file as what each button does. Change one button by hand
+  and it is no longer any of the four.
+- **The controls window** shows all of this with sliders and lists: F1 in Game, and
+  *View > Controls...* in Builder. The game waits while it is open. In it, *Add* puts
+  the next key you press on a control, and clicking a key takes it off.
 - `dead_zone` is how far a stick must be pushed before it does anything, from 0 to 0.9.
   Past it the stick works up from nothing, so there is no jump. Raise it for a worn
   stick that drifts.

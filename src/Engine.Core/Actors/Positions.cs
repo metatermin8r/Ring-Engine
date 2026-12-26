@@ -329,7 +329,7 @@ internal sealed class Positions
             (actor.Position, actor.Action, actor.CoverEnd) = (0, ActorAction.Cover, 0);
             _system.Speech.Say(biped.Object, DialogueSlot.Cover);
             Go(ref actor, biped, feet, behind);
-            _combat.Dive(biped, behind);
+            _combat.Dive(biped, behind, (tag.Flags & ActorFlags.DiveOffLedges) != 0);
             return true;
         }
 
@@ -352,7 +352,7 @@ internal sealed class Positions
         (actor.Action, actor.CoverEnd) = (ActorAction.Cover, 0);
         _system.Speech.Say(biped.Object, DialogueSlot.Cover);
         Go(ref actor, biped, feet, _world.At(positions[best]));
-        _combat.Dive(biped, _world.At(positions[best]));
+        _combat.Dive(biped, _world.At(positions[best]), (tag.Flags & ActorFlags.DiveOffLedges) != 0);
         return true;
     }
 

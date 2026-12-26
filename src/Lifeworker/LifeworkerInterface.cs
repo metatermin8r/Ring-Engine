@@ -17,6 +17,8 @@ public sealed class LifeworkerInterface
     private const string UnsavedPopup = "Unsaved changes";
     private const string FailedPopup = "Something went wrong";
     private const string MovePopup = "Move tags";
+    private const string RenamePopup = "Rename";
+    private const string DeletePopup = "Delete tags";
     private const int MaxOutput = 200;
 
     private readonly TagWorkspace _workspace;
@@ -50,6 +52,16 @@ public sealed class LifeworkerInterface
     private string _movingTo = "";
     private int _movingReferrers;
     private List<TagDocument> _movingUnsaved = [];
+
+    // The tags picked out in the browser, with Ctrl held: what a move or a delete is done to.
+    private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
+
+    // What is being given another name, and what has been typed for it. And what is about to be deleted.
+    private string _renaming = "";
+    private string _renameTo = "";
+    private string? _renameError;
+    private List<string> _deleting = [];
+    private List<string> _deletingUsers = [];
 
     private List<TagIssue>? _issues;
     private string? _referencesTo;
@@ -306,7 +318,15 @@ public sealed class LifeworkerInterface
             {
                 if (_dropFolder is not null)
                 {
-                    StartMove(_dragged, _dropFolder);
+                    // Dragging one of several picked tags takes them all.
+                    if (_selected.Count > 1 && _selected.Contains(_dragged))
+                    {
+                        StartMoves([.. _selected], _dropFolder);
+                    }
+                    else
+                    {
+                        StartMove(_dragged, _dropFolder);
+                    }
                 }
 
                 _dragged = null;
@@ -344,6 +364,16 @@ public sealed class LifeworkerInterface
             bool isOpen = ImGui.TreeNodeEx(child.Key, ImGuiTreeNodeFlags.DefaultOpen | ImGuiTreeNodeFlags.SpanAvailWidth);
             NoteDragSource(folder + child.Key);
             NoteDropTarget(folder + child.Key);
+            if (ImGui.BeginPopupContextItem())
+            {
+                if (ImGui.MenuItem("Rename..."))
+                {
+                    StartRename(folder + child.Key);
+                }
+
+                ImGui.EndPopup();
+            }
+
             if (isOpen)
             {
                 DrawFolder([.. child], $"{folder}{child.Key}/");
@@ -353,18 +383,43 @@ public sealed class LifeworkerInterface
 
         foreach (string path in paths.Where(path => path.IndexOf('/', folder.Length) < 0))
         {
-            if (ImGui.Selectable(path[folder.Length..], path == _current?.Path) && _dragged is null)
+            if (ImGui.Selectable(path[folder.Length..], path == _current?.Path || _selected.Contains(path)) && _dragged is null)
             {
-                Open(path);
+                if (ImGui.GetIO().KeyCtrl)
+                {
+                    // With Ctrl held, a click picks a tag or lets it go, and opens nothing.
+                    if (!_selected.Remove(path))
+                    {
+                        _selected.Add(path);
+                    }
+                }
+                else
+                {
+                    _selected.Clear();
+                    _selected.Add(path);
+                    Open(path);
+                }
             }
 
             NoteDragSource(path);
 
             if (ImGui.BeginPopupContextItem())
             {
+                // What it is done to: every picked tag if this is one of several, and otherwise this one.
+                bool isMany = _selected.Count > 1 && _selected.Contains(path);
                 if (ImGui.MenuItem("Find references"))
                 {
                     FindReferences(path);
+                }
+
+                if (ImGui.MenuItem("Rename...", "", false, !isMany))
+                {
+                    StartRename(path);
+                }
+
+                if (ImGui.MenuItem(isMany ? $"Delete these {_selected.Count} tags..." : "Delete..."))
+                {
+                    StartDelete(isMany ? [.. _selected.Order(StringComparer.Ordinal)] : [path]);
                 }
 
                 ImGui.EndPopup();
@@ -658,6 +713,18 @@ public sealed class LifeworkerInterface
             ImGui.EndPopup();
         }
 
+        if (ImGui.BeginPopupModal(RenamePopup, Flags))
+        {
+            DrawRename();
+            ImGui.EndPopup();
+        }
+
+        if (ImGui.BeginPopupModal(DeletePopup, Flags))
+        {
+            DrawDelete();
+            ImGui.EndPopup();
+        }
+
         if (ImGui.BeginPopupModal(FailedPopup, Flags))
         {
             ImGui.TextUnformatted(_failure);
@@ -682,6 +749,129 @@ public sealed class LifeworkerInterface
         (_moving, _movingFrom, _movingTo) = (moves, from, toFolder.Length == 0 ? "the top folder" : toFolder);
         (_movingReferrers, _movingUnsaved) = (_workspace.CountReferrers(moves), _workspace.FindUnsaved(moves));
         _popup = MovePopup;
+    }
+
+    /// <summary>The same, for several tags and folders at once.</summary>
+    private void StartMoves(List<string> from, string toFolder)
+    {
+        if (_workspace.PlanMoves(from, toFolder, out string? error) is not List<TagMove> moves)
+        {
+            Fail(error!);
+            return;
+        }
+
+        (_moving, _movingFrom, _movingTo) = (moves, $"{from.Count} things", toFolder.Length == 0 ? "the top folder" : toFolder);
+        (_movingReferrers, _movingUnsaved) = (_workspace.CountReferrers(moves), _workspace.FindUnsaved(moves));
+        _popup = MovePopup;
+    }
+
+    // ---- Renaming and deleting ----
+
+    private void StartRename(string path)
+    {
+        // Its name alone: the last part, without its kind if it is a tag.
+        string name = path[(path.LastIndexOf('/') + 1)..];
+        (_renaming, _renameTo, _renameError) = (path, name.Contains('.') ? name[..name.IndexOf('.')] : name, null);
+        _popup = RenamePopup;
+    }
+
+    private void DrawRename()
+    {
+        ImGui.TextUnformatted($"A new name for {_renaming}:");
+        bool isEntered = ImGui.InputText("##name", ref _renameTo, 128, ImGuiInputTextFlags.EnterReturnsTrue);
+        if (_renameError is not null)
+        {
+            ImGui.TextUnformatted(_renameError);
+        }
+
+        bool rename = ImGui.Button("Rename") || isEntered;
+        ImGui.SameLine();
+        if (!rename && !ImGui.Button("Cancel"))
+        {
+            return;
+        }
+
+        if (rename)
+        {
+            if (_workspace.PlanRename(_renaming, _renameTo, out _renameError) is not List<TagMove> moves)
+            {
+                return;
+            }
+
+            // A rename is a move, and is asked about as one: it changes the same files.
+            ImGui.CloseCurrentPopup();
+            (_moving, _movingFrom, _movingTo) = (moves, _renaming, moves.Count == 1 ? moves[0].To : _renaming[..(_renaming.LastIndexOf('/') + 1)] + _renameTo.Trim());
+            (_movingReferrers, _movingUnsaved) = (_workspace.CountReferrers(moves), _workspace.FindUnsaved(moves));
+            _popup = MovePopup;
+            return;
+        }
+
+        ImGui.CloseCurrentPopup();
+    }
+
+    private void StartDelete(List<string> paths)
+    {
+        (_deleting, _deletingUsers) = (paths, _workspace.FindReferrers(paths));
+        _popup = DeletePopup;
+    }
+
+    private void DrawDelete()
+    {
+        ImGui.TextUnformatted(_deleting.Count == 1 ? $"Delete {_deleting[0]}?" : $"Delete these {_deleting.Count} tags?");
+        if (_deleting.Count > 1)
+        {
+            foreach (string path in _deleting.Take(12))
+            {
+                ImGui.BulletText(path);
+            }
+
+            if (_deleting.Count > 12)
+            {
+                ImGui.TextDisabled($"and {_deleting.Count - 12} more");
+            }
+        }
+
+        ImGui.Spacing();
+        if (_deletingUsers.Count > 0)
+        {
+            // Nothing can go while something still names it.
+            ImGui.TextUnformatted(_deleting.Count == 1 ? "It cannot be deleted, because these still use it:" : "They cannot be deleted, because these still use them:");
+            foreach (string user in _deletingUsers.Take(12))
+            {
+                ImGui.BulletText(user);
+            }
+
+            if (ImGui.Button("OK"))
+            {
+                ImGui.CloseCurrentPopup();
+            }
+
+            return;
+        }
+
+        ImGui.TextUnformatted($"Nothing is destroyed: the files go to the {TagWorkspace.DeletedFolder} folder beside the tags.");
+        bool delete = ImGui.Button("Delete");
+        ImGui.SameLine();
+        if (!delete && !ImGui.Button("Cancel"))
+        {
+            return;
+        }
+
+        ImGui.CloseCurrentPopup();
+        if (!delete)
+        {
+            return;
+        }
+
+        if (_workspace.Delete(_deleting, out string? error) is not TagMoveResult result)
+        {
+            Fail(error!);
+            return;
+        }
+
+        _selected.ExceptWith(_deleting);
+        Report(TagFollower.Describe(result));
+        (_pathsReadAt, _select) = (double.MinValue, _current);
     }
 
     private void DrawMove()

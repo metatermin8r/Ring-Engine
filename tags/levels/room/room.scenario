@@ -514,13 +514,15 @@
       "name": "middle",
       "position": [-8, 0, -1],
       "size": [16, 3, 2],
-      "rotation": [0, 0, 0]
+      "rotation": [0, 0, 0],
+      "keeps_actors_out": false
     },
     {
       "name": "porch",
       "position": [-3, 0, -13],
       "size": [6, 3, 4.5],
-      "rotation": [0, 0, 0]
+      "rotation": [0, 0, 0],
+      "keeps_actors_out": false
     }
   ],
   "cutscene_flags": [

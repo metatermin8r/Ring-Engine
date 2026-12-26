@@ -590,3 +590,43 @@ public sealed class CombatTests : IDisposable
         _report.WriteLine($"{watch.Elapsed.TotalMilliseconds / ticks:F3} ms a tick");
     }
 }
+
+/// <summary>
+/// Diving where there is no ground to come down on. An actor dives only where it would
+/// land on ground it could have walked to, unless it has Halo's flag to dive off ledges.
+/// This level has no pathfinding at all, so nowhere counts as such ground.
+/// </summary>
+public sealed class DiveTests : IDisposable
+{
+    private readonly TestLevel _level = new();
+
+    public void Dispose() => _level.Dispose();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnlyOneThatDivesOffLedges_DivesWhereThereIsNoGroundItCouldWalkTo(bool mayLeaveGround)
+    {
+        _level.Write("soldier.biped", """{ "tag": "biped", "version": 1 }""");
+        _level.AddFloor();
+        _level.Place("bipeds", "soldier.biped", new Vector3(0, 0.97f, 0), "soldier");
+        _level.SetPlayer("soldier.biped", new Vector3(10, 0, 10));
+        World world = _level.Start();
+        for (int i = 0; i < 20; i++)
+        {
+            world.Update();
+        }
+
+        DatumHandle soldier = _level.FindHandle(world, "soldier");
+        Assert.NotEqual(0, world.Bipeds.Get(soldier).IsOnGround);
+        world.Actors.Fighting.Dive(world.Bipeds.Get(soldier), new Vector3(0, 0, -6), mayLeaveGround);
+        bool left = false;
+        for (int i = 0; i < 10; i++)
+        {
+            world.Update();
+            left |= world.Bipeds.Get(soldier).IsOnGround == 0;
+        }
+
+        Assert.Equal(mayLeaveGround, left);
+    }
+}

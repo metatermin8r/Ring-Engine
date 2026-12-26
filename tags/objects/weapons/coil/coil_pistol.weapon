@@ -17,6 +17,8 @@
   "charged_time": 0,
   "overcharged_action": "none",
   "charging_effect": "effects/coil_charging.effect",
+  "trigger_flags": [],
+  "spew_time": 0,
   "error_angle": [0.3, 1.5],
   "minimum_error": 0.2,
   "error_acceleration_time": 1,
@@ -75,7 +77,9 @@
       "overcharged_action": "none",
       "charging_effect": null,
       "firing_effect": "effects/coil_fire.effect",
-      "firing_noise": "loud"
+      "firing_noise": "loud",
+      "flags": [],
+      "spew_time": 0
     }
   ],
   "secondary_trigger_mode": "normal",

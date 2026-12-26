@@ -443,11 +443,17 @@ Where Halo names a sound, ours names an effect, which brings its own sound.
   standing still, and `one_gain_modifier` and `one_pitch_modifier` for flat out. A
   loop with an `end` plays it when the driver gets out.
 
+- **A flier's thrusters** show its `thruster_effect` while someone flies it, at each
+  place in its `thrusters`, about seven times a second each. Halo calls the field
+  `effect` and puts it at markers on the model. Here the places are typed into the
+  tag, from the vehicle's middle.
+
 The engine is only heard. Nothing about it is in the level, so it is not saved and
-cannot change what happens. The other three are effects like any other.
+cannot change what happens. The rest are effects like any other.
 
 The buggy has all but a crash effect of its own: dust from its wheels, a pale spray on
-ice and snow, more dust on sand and dirt, a thump when it lands, and an engine.
+ice and snow, more dust on sand and dirt, a thump when it lands, and an engine. The
+dropship has an engine of its own and a blue thruster under each wing.
 
 ## Vehicles running into things
 
@@ -640,7 +646,7 @@ with them in the same tick.
 | A crate that hurts by falling on someone, and dropped weapons that hurt | A need for it |
 | Halo's pass-through penalty on each damage effect | A need for it |
 | Wheels that turn and suspension that shows | Clips looked up by a mass point's depth, as in Halo |
-| An engine that revs with the throttle, and thrusters that show on a flier | Halo's functions, which pass a vehicle's own numbers to what is attached to it |
+| An engine that revs with the throttle, and thrusters that grow with thrust | Halo's functions, which pass a vehicle's own numbers to what is attached to it |
 | Tread marks | Decals |
 | Tanks, hover vehicles, fliers, boats and turrets | A need for each |
 | Mass points made from markers at import | A need for it |

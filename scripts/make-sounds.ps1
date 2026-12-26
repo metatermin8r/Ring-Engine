@@ -158,7 +158,14 @@ $recipes = @(
     @{ File = 'vehicles/suspension'; Seconds = 0.35; Versions = 2; Layers = @(
         @{ Gain = 1.0; Decay = 0.050; Tone = 90; ToneEnd = 45 },
         @{ Gain = 0.4; Decay = 0.030; LowPass = 1200 },
-        @{ Gain = 0.3; Decay = 0.015; Start = 0.07; Tone = 420 }) }
+        @{ Gain = 0.3; Decay = 0.015; Start = 0.07; Tone = 420 }) },
+
+    # The dropship's engines: a higher, thinner note than the buggy's, which also goes round without a click.
+    @{ File = 'vehicles/dropship/engine'; Seconds = 2.0; Versions = 1; Layers = @(
+        @{ Gain = 0.4; Decay = 60; Tone = 98 },
+        @{ Gain = 0.3; Decay = 60; Tone = 147 },
+        @{ Gain = 0.25; Decay = 60; Tone = 294 },
+        @{ Gain = 0.12; Decay = 60; Tone = 441 }) }
 )
 
 # Adds up the layers of a recipe. Pitch makes every tone and filter that much higher.

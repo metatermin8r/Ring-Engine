@@ -64,9 +64,12 @@ public sealed class NavigationSystem
     private readonly PathCorner[] _found = new PathCorner[WalkCorners.Count];
     private readonly Obstacle[] _obstacles = new Obstacle[GameState.MaxObjects];
     private readonly int[] _near = new int[64];
-    private readonly PathBlock[] _blocks = new PathBlock[GameState.MaxDevices];
+    private readonly PathBlock[] _blocks = new PathBlock[GameState.MaxDevices + MostKeepOuts];
     private readonly PathBlock[] _otherBlocks = new PathBlock[GameState.MaxDevices];
-    private readonly DatumHandle[] _blockOwners = new DatumHandle[GameState.MaxDevices];
+    private readonly DatumHandle[] _blockOwners = new DatumHandle[GameState.MaxDevices + MostKeepOuts];
+
+    /// <summary>How many of a level's trigger volumes can keep actors out. Any more are not counted.</summary>
+    internal const int MostKeepOuts = 16;
     private int _blockCount;
     private readonly DatumHandle[] _doors = new DatumHandle[GameState.MaxDevices];
     private readonly DatumHandle[] _switches = new DatumHandle[GameState.MaxDevices];
@@ -2243,6 +2246,7 @@ public sealed class NavigationSystem
     private void FindObstacles()
     {
         _obstacleCount = 0;
+        AddKeepOuts();
         foreach (DatumHandle handle in _world.Objects)
         {
             ObjectData data = _world.Objects.Get(handle);
@@ -2295,6 +2299,44 @@ public sealed class NavigationSystem
                 Hints: data.Type == ObjectType.Crate && _crateHints.TryGetValue(definition, out CrateHints? hints) ? hints : null);
         }
     }
+
+    /// <summary>
+    /// A trigger volume that keeps actors out is walked round as a parked vehicle is: a row of cylinders as
+    /// wide as it is, set along its length. The way is never planned through it either, but on open ground a
+    /// plan is one straight line, so this is what turns someone aside. Someone inside is pushed out the
+    /// nearest way, like anyone standing where a vehicle is.
+    /// </summary>
+    private void AddKeepOuts()
+    {
+        TagBlock<TriggerVolume> volumes = _world.Level.Scenario.TriggerVolumes;
+        int kept = 0;
+        for (int i = 0; i < volumes.Count && kept < MostKeepOuts; i++)
+        {
+            TriggerVolume volume = volumes[i];
+            if (!volume.KeepsActorsOut)
+            {
+                continue;
+            }
+
+            kept++;
+            Quaternion turn = Angles.ToQuaternion(volume.Rotation);
+            Vector3 middle = volume.Position + Vector3.Transform(volume.Size / 2, turn);
+            bool isLong = volume.Size.Z >= volume.Size.X;
+            (float length, float width) = isLong ? (volume.Size.Z, volume.Size.X) : (volume.Size.X, volume.Size.Z);
+            int count = Math.Clamp((int)MathF.Ceiling(length / Math.Max(width, 0.1f)), 1, 6);
+            Vector3 along = Vector3.Transform(isLong ? Vector3.UnitZ : Vector3.UnitX, turn);
+            for (int at = 0; at < count && _obstacleCount < _obstacles.Length; at++)
+            {
+                // A little wider than the box, so that its corners are covered too.
+                float place = count == 1 ? 0 : (length - width) * (at / (float)(count - 1) - 0.5f);
+                _obstacles[_obstacleCount++] = new Obstacle(
+                    DatumHandle.None, middle + along * place, Vector3.Zero, width / 2 * KeepOutWidth, volume.Size.Y / 2, IsBiped: false, IsVehicle: true);
+            }
+        }
+    }
+
+    /// <summary>How much wider than itself a volume that keeps actors out is walked round as.</summary>
+    private const float KeepOutWidth = 1.2f;
 
     /// <summary>
     /// The boxes a platform is solid as besides its own, such as a walking machine's

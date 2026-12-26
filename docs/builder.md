@@ -41,6 +41,14 @@ It reads them again and the level carries on: nothing starts over, and the Outpu
 says what was reloaded. A tag that can no longer be read is reported there and replaced
 by a stand-in. A level with unsaved changes here is never overwritten by its file.
 
+**So is the file the level's walls and floors came from.** When a level editor exports
+over it, Builder imports it again, as Tool's `import-level` would, and the level starts
+again with you where you were. Save the level first if it has unsaved changes: until
+then the Output window says the file is waiting. Pathfinding and baked light are not
+made again by this: the level says when they are out of date.
+
+**Your controls** are under *View > Controls...*: the same window as F1 in Game.
+
 ## Editing
 
 - **Find:** click a folder in the Hierarchy view to list what is in it. *Level* lists

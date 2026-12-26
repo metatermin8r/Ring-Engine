@@ -457,6 +457,20 @@ public sealed class VehicleSystem
         bool isFlown = vehicle.DestroyedAt == 0 & TryFindControls(vehicle, out BipedData controls);
         float slideSpeed = Math.Max(tag.MaximumLeftSlide, tag.MaximumRightSlide);
         (float go, float slide, float rise, float wantedHeading) = (0, 0, 0, heading);
+        if (isFlown && tag.ThrusterEffect.Slot is TagSlot thrust)
+        {
+            // Its thrusters show while someone flies it, a few times a second each, and they take turns.
+            ObjectData hull = _world.Objects.Get(vehicle.Object);
+            for (int i = 0; i < tag.Thrusters.Count; i++)
+            {
+                if ((_world.Tick + i * TicksBetweenWheels) % TicksBetweenSlips == 0)
+                {
+                    _world.Effects.Create(
+                        thrust, hull.Position + Vector3.Transform(tag.Thrusters[i].Position, hull.Rotation), Vector3.Transform(-Vector3.UnitY, hull.Rotation));
+                }
+            }
+        }
+
         if (isFlown)
         {
             go = Math.Clamp(controls.Move.Y, -1, 1);

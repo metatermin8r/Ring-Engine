@@ -223,6 +223,30 @@
       "key_frame_index": -1
     },
     {
+      "name": "stand rifle melee",
+      "frame_count": 22,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "stand rifle land-soft",
+      "frame_count": 12,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
+      "name": "stand rifle land-hard",
+      "frame_count": 24,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
       "name": "stand s-ping front gut",
       "frame_count": 9,
       "frames_per_second": 30,
@@ -485,12 +509,24 @@
               "animation": 18
             },
             {
+              "action": "melee",
+              "animation": 19
+            },
+            {
+              "action": "land_soft",
+              "animation": 20
+            },
+            {
+              "action": "land_hard",
+              "animation": 21
+            },
+            {
               "action": "airborne_dead",
-              "animation": 27
+              "animation": 30
             },
             {
               "action": "landing_dead",
-              "animation": 28
+              "animation": 31
             }
           ],
           "ik_points": [
@@ -506,49 +542,49 @@
           "kind": "soft_ping",
           "direction": "front",
           "region": "gut",
-          "animation": 19
+          "animation": 22
         },
         {
           "kind": "soft_ping",
           "direction": "back",
           "region": "gut",
-          "animation": 20
-        },
-        {
-          "kind": "hard_ping",
-          "direction": "front",
-          "region": "gut",
-          "animation": 21
-        },
-        {
-          "kind": "hard_ping",
-          "direction": "back",
-          "region": "gut",
-          "animation": 22
-        },
-        {
-          "kind": "soft_kill",
-          "direction": "front",
-          "region": "gut",
           "animation": 23
         },
         {
+          "kind": "hard_ping",
+          "direction": "front",
+          "region": "gut",
+          "animation": 24
+        },
+        {
+          "kind": "hard_ping",
+          "direction": "back",
+          "region": "gut",
+          "animation": 25
+        },
+        {
+          "kind": "soft_kill",
+          "direction": "front",
+          "region": "gut",
+          "animation": 26
+        },
+        {
           "kind": "soft_kill",
           "direction": "back",
           "region": "gut",
-          "animation": 24
+          "animation": 27
         },
         {
           "kind": "soft_kill",
           "direction": "front",
           "region": "head",
-          "animation": 25
+          "animation": 28
         },
         {
           "kind": "hard_kill",
           "direction": "front",
           "region": "gut",
-          "animation": 26
+          "animation": 29
         }
       ]
     },
@@ -562,11 +598,11 @@
           "animations": [
             {
               "action": "idle",
-              "animation": 30
+              "animation": 33
             },
             {
               "action": "move_front",
-              "animation": 31
+              "animation": 34
             }
           ],
           "ik_points": []
@@ -584,15 +620,15 @@
           "animations": [
             {
               "action": "idle",
-              "animation": 32
-            },
-            {
-              "action": "enter",
               "animation": 35
             },
             {
+              "action": "enter",
+              "animation": 38
+            },
+            {
               "action": "exit",
-              "animation": 36
+              "animation": 39
             }
           ],
           "ik_points": []
@@ -610,15 +646,15 @@
           "animations": [
             {
               "action": "idle",
-              "animation": 33
+              "animation": 36
             },
             {
               "action": "enter",
-              "animation": 37
+              "animation": 40
             },
             {
               "action": "exit",
-              "animation": 38
+              "animation": 41
             }
           ],
           "ik_points": []
@@ -636,15 +672,15 @@
           "animations": [
             {
               "action": "idle",
-              "animation": 34
+              "animation": 37
             },
             {
               "action": "enter",
-              "animation": 39
+              "animation": 42
             },
             {
               "action": "exit",
-              "animation": 40
+              "animation": 43
             }
           ],
           "ik_points": []
@@ -660,5 +696,5 @@
   "vehicle_landing": -1,
   "device_path": [],
   "device_tracks": [],
-  "frames": { "bytes": 655376, "hash": "89cbb683409d935c" }
+  "frames": { "bytes": 692544, "hash": "1498b74857c489d9" }
 }

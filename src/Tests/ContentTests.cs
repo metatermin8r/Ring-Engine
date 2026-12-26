@@ -180,6 +180,25 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public void TheTrooper_HasAClipForAMelee_AndForLandingSoftAndHard()
+    {
+        var graph = (AnimationGraphTag)Library.Load("objects/characters/trooper/trooper.animation_graph")!.Tag;
+        foreach ((AnimationAction action, string name) in ((AnimationAction, string)[])
+            [(AnimationAction.Melee, "stand rifle melee"), (AnimationAction.LandSoft, "stand rifle land-soft"), (AnimationAction.LandHard, "stand rifle land-hard")])
+        {
+            int clip = graph.FindExactly(AnimationGraphTag.Standing, "rifle", action);
+            Assert.True(clip >= 0, $"The trooper has no clip for {action}.");
+            Assert.Equal(name, graph.Animations[clip].Name);
+            Assert.InRange(graph.GetDuration(clip), 0.3f, 1);
+        }
+
+        // A hard landing takes longer to get up from than a soft one.
+        Assert.True(
+            graph.GetDuration(graph.FindExactly(AnimationGraphTag.Standing, "rifle", AnimationAction.LandHard))
+            > graph.GetDuration(graph.FindExactly(AnimationGraphTag.Standing, "rifle", AnimationAction.LandSoft)));
+    }
+
+    [Fact]
     public void TheTrooper_HasAClipForEachWayItThrowsItselfAbout()
     {
         var graph = (AnimationGraphTag)Library.Load("objects/characters/trooper/trooper.animation_graph")!.Tag;
