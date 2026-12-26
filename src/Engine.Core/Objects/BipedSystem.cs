@@ -119,14 +119,23 @@ public sealed class BipedSystem
     /// <summary>
     /// Takes a biped down while its crouch button is held and back up when it is let
     /// go, over its tag's transition time, as in Halo. Crouched, it is slower, its
-    /// eyes are lower and it is a smaller thing to hit. What it bumps into does
-    /// not change: it cannot yet get under anything by crouching.
+    /// eyes are lower and it is a smaller thing to hit. Once it is all the way down it
+    /// is as short as its crouching height to whatever it bumps into, so it fits under
+    /// what it could not walk under. And as in Halo it stays down, whatever its
+    /// button says, for as long as there is no room above it to stand.
     /// </summary>
-    private static void UpdateCrouch(ref BipedData biped, BipedTag tag)
+    private void UpdateCrouch(ref BipedData biped, BipedTag tag)
     {
         bool wants = (biped.Buttons & PlayerButtons.Crouch) != 0 && tag.CrouchingHeight > 0 && !biped.IsSeated;
         float step = tag.CrouchTransitionTime > 0 ? EngineInfo.SecondsPerTick / tag.CrouchTransitionTime : 1;
-        biped.Crouch = Math.Clamp(biped.Crouch + (wants ? step : -step), 0, 1);
+        bool isKeptDown = !wants && biped.Crouch >= 1 && !_world.Physics.SetCrouched(biped.Object, false, onlyIfItFits: true);
+        if (!isKeptDown)
+        {
+            biped.Crouch = Math.Clamp(biped.Crouch + (wants ? step : -step), 0, 1);
+        }
+
+        // Its shape goes by how far down it is and nothing else, so that it is the same after a restore.
+        _world.Physics.SetCrouched(biped.Object, biped.Crouch >= 1);
     }
 
     /// <summary>Which way something looks, in radians.</summary>

@@ -387,8 +387,8 @@ Halo never says what these do, so the rules are Ring's own:
 - A camera cut during a blend starts from where the blend has got to.
 
 **Full pools, as in Halo: Combat Evolved.** **Built**: see
-[simulation](simulation.md#when-there-is-no-room), which lists every pool's rule. What
-is left: decals reuse the place least recently used, when there are decals.
+[simulation](simulation.md#when-there-is-no-room), which lists every pool's rule,
+decals included.
 
 ## Lifeworker
 

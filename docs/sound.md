@@ -7,7 +7,7 @@ calls those lines dialogue, and so do we. The tags and their fields follow Halo:
 Evolved. The words and the sounds are our own.
 
 Footsteps come from a character's clips: see [animation](animation.md). Music and
-anything that loops are not here yet.
+anything that loops is [further down](#looping-sounds-and-music).
 
 ## The tags
 

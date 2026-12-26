@@ -70,6 +70,9 @@ public sealed class GameState
     internal const int MaxProjectiles = 256;
     internal const int MaxEffects = 256;
 
+    /// <summary>The most marks on surfaces at once, as in Halo. When they are all taken, a new one takes the place of the oldest.</summary>
+    public const int MaxDecals = 2048;
+
     /// <summary>The most noises that can be heard in one tick.</summary>
     private const int MaxNoises = 64;
 
@@ -77,7 +80,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 59;
+    private const int CurrentVersion = 60;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -95,7 +98,7 @@ public sealed class GameState
         _sections =
         [
             _identity, _header, _player, _saveRequest, _saves, _hud, Navpoints, BrokenSurfaces, FreeNames, ScriptSounds, LoopingSounds, Playbacks, _cinematic, Titles,
-            .. Objects.Sections, CrateDamage, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Conversations, DeviceGroups, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections,
+            .. Objects.Sections, CrateDamage, .. Bipeds.Sections, Walks, Actors, Encounters, Squads, Platoons, Allegiances, Conversations, DeviceGroups, Noises, Speech, .. Weapons.Sections, .. Projectiles.Sections, .. Effects.Sections, Decals,
             .. Devices.Sections, MachineDamage, .. Vehicles.Sections,
             .. Scripts.Sections,
             physics,
@@ -217,6 +220,9 @@ public sealed class GameState
     internal DatumPool<ProjectileData> Projectiles { get; } = new(MaxProjectiles);
 
     internal DatumPool<EffectData> Effects { get; } = new(MaxEffects);
+
+    /// <summary>Marks left on surfaces. Not objects: nothing in the game can find one or is changed by one.</summary>
+    internal StateArray<DecalData> Decals { get; } = new(MaxDecals);
 
     internal DatumPool<DeviceData> Devices { get; } = new(MaxDevices);
 

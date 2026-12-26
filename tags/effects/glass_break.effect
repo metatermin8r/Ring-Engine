@@ -26,5 +26,6 @@
       "lifetime": 0.7
     }
   ],
-  "sound": "sound/effects/glass_break.sound"
+  "sound": "sound/effects/glass_break.sound",
+  "decal": null
 }

@@ -26,5 +26,6 @@
       "lifetime": 0.6
     }
   ],
-  "sound": "sound/effects/bullet_impact.sound"
+  "sound": "sound/effects/bullet_impact.sound",
+  "decal": "effects/bullet_hole.decal"
 }

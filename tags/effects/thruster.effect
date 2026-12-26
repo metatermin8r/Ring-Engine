@@ -15,5 +15,6 @@
       "lifetime": 0.25
     }
   ],
-  "sound": null
+  "sound": null,
+  "decal": null
 }

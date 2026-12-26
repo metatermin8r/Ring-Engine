@@ -414,6 +414,92 @@ public sealed class LevelEditorTests : IDisposable
     }
 
     [Fact]
+    public void Decals_ArePutOnASurface_FacingTheWayItDoes_AndAreEditedLikeObjects()
+    {
+        File.WriteAllText(Path.Combine(_folder, "sign.decal"), """{ "tag": "decal", "version": 1 }""");
+        File.WriteAllText(Path.Combine(_folder, "stain.decal"), """{ "tag": "decal", "version": 1 }""");
+        LevelEditor editor = NewLevel();
+        TagSlot sign = _workspace.Library.Load("sign.decal")!;
+        Assert.Null(editor.PlaceDecal(sign, new Vector3(1, 0, 2), Vector3.UnitY));
+        Assert.Null(editor.PlaceDecal(sign, new Vector3(4, 1.5f, 0), -Vector3.UnitX));
+        Assert.Null(editor.PlaceDecal(_workspace.Library.Load("stain.decal")!, new Vector3(0, 3, 0), -Vector3.UnitY));
+        editor.Update(0);
+
+        // One palette entry for each kind, however many are placed.
+        var scenario = (ScenarioTag)editor.Document.Slot.Tag;
+        Assert.Equal(["sign.decal", "stain.decal"], scenario.DecalPalette.Select(entry => entry.Decal.Slot!.Path));
+        Assert.Equal([0, 0, 1], scenario.Decals.Select(decal => decal.Palette));
+
+        // Each faces out of what it was put on: a floor, a wall, a ceiling.
+        Vector3[] faces = [.. scenario.Decals.Select(decal => Vector3.Transform(-Vector3.UnitZ, Angles.ToQuaternion(decal.Rotation)))];
+        Assert.Equal(Vector3.UnitY, faces[0], (a, b) => Vector3.Distance(a, b) < 0.001f);
+        Assert.Equal(-Vector3.UnitX, faces[1], (a, b) => Vector3.Distance(a, b) < 0.001f);
+        Assert.Equal(-Vector3.UnitY, faces[2], (a, b) => Vector3.Distance(a, b) < 0.001f);
+
+        // Nothing is made from one, and it is listed with what it is.
+        Assert.Equal(0, editor.World.Objects.Count);
+        Assert.Equal(new PlacedObject("decals", 2), editor.Selection);
+        Assert.True(LevelEditor.IsMarker(editor.Selection!.Value));
+        Assert.Contains(editor.ListObjects(), item => item is { Name: "decal 2 - sign", Tag: "sign.decal" });
+        Assert.Equal(new Vector3(0, 3, 0), editor.GetSelected()!.Value.Position);
+        Assert.Same(scenario, editor.World.Level.Scenario);
+
+        // Moved, turned, copied and removed like anything else.
+        editor.Selection = new PlacedObject("decals", 1);
+        editor.MoveSelected(new Vector3(4, 2, 1), Angles.ToQuaternion(new Vector3(90, 0, 45)), false);
+        Assert.Null(editor.DuplicateSelected());
+        scenario = (ScenarioTag)editor.Document.Slot.Tag;
+        Assert.Equal(4, scenario.Decals.Count);
+        Assert.Equal((new Vector3(4, 2, 1), new Vector3(90, 0, 45)), (scenario.Decals[1].Position, scenario.Decals[1].Rotation));
+        Assert.Equal(new Vector3(4.5f, 2, 1.5f), scenario.Decals[2].Position);
+        editor.DeleteSelected();
+        Assert.Equal(3, ((ScenarioTag)editor.Document.Slot.Tag).Decals.Count);
+
+        // Only a decal can be placed as one.
+        Assert.Contains("is not a decal", editor.PlaceDecal(_workspace.Library.Load("rock.scenery")!, Vector3.Zero, Vector3.UnitY));
+
+        // Saved with the level.
+        editor.Save();
+        var saved = (ScenarioTag)new TagLibrary(_folder, TagTypes.Engine).Load("level.scenario")!.Tag;
+        Assert.Equal(3, saved.Decals.Count);
+        Assert.Equal("sign.decal", saved.DecalPalette[saved.Decals[1].Palette].Decal.Slot!.Path);
+    }
+
+    [Fact]
+    public void Conversations_AreAddedCopiedAndRemoved_AndAreNotAnywhere()
+    {
+        LevelEditor editor = NewLevel();
+        Assert.Null(editor.AddConversation());
+        Assert.Null(editor.AddConversation());
+        var scenario = (ScenarioTag)editor.Document.Slot.Tag;
+        Assert.Equal(["conversation_1", "conversation_2"], scenario.AiConversations.Select(talk => talk.Name));
+        Assert.Equal(new PlacedObject("ai_conversations", 1), editor.Selection);
+        Assert.True(LevelEditor.IsMarker(editor.Selection!.Value));
+        Assert.Contains(editor.ListObjects(), item => item.Name == "conversation_1 - 0 lines");
+
+        // It has no place, so there is nothing to move it by, and moving it does nothing.
+        Assert.Null(editor.GetSelected());
+        editor.MoveSelected(new Vector3(1, 2, 3), Quaternion.Identity, false);
+        Assert.Same(scenario, editor.Document.Slot.Tag);
+
+        // A copy gets a name of its own, and goes after the one it was made from.
+        editor.Selection = new PlacedObject("ai_conversations", 0);
+        Assert.Null(editor.DuplicateSelected());
+        scenario = (ScenarioTag)editor.Document.Slot.Tag;
+        Assert.Equal(["conversation_1", "conversation_3", "conversation_2"], scenario.AiConversations.Select(talk => talk.Name));
+        Assert.Equal(new PlacedObject("ai_conversations", 1), editor.Selection);
+
+        // The running level knows them as soon as they are made, so the console can name one.
+        editor.Update(0);
+        Assert.Null(editor.World.Evaluate("(ai_conversation_status conversation_3)").Error);
+
+        editor.DeleteSelected();
+        editor.Update(0);
+        Assert.Equal(["conversation_1", "conversation_2"], ((ScenarioTag)editor.Document.Slot.Tag).AiConversations.Select(talk => talk.Name));
+        Assert.NotNull(editor.World.Evaluate("(ai_conversation_status conversation_3)").Error);
+    }
+
+    [Fact]
     public void EditingWhilePlaying_LeavesThePlayerAlone()
     {
         LevelEditor editor = NewPlayableLevel();

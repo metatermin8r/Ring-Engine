@@ -41,6 +41,9 @@ public sealed class BuilderInterface
     private const string TriggerVolume = "trigger volume";
     private const string CutsceneFlag = "cutscene flag";
 
+    /// <summary>What a decal tag's path ends in. A decal is placed on a surface, facing the way the surface does.</summary>
+    private const string DecalType = ".decal";
+
     /// <summary>How far above the clicked ground a new cutscene flag goes: about the middle of a person.</summary>
     private const float FlagHeight = 0.95f;
 
@@ -79,7 +82,10 @@ public sealed class BuilderInterface
             new Folder("Weapons", FindBlock("weapon")),
             new Folder("Machines", FindBlock("device_machine")),
             new Folder("Vehicles", FindBlock("vehicle"))),
-        new Folder("AI", Encounters, new Folder("Jumps", LevelEditor.JumpBlock), new Folder("Flight hints", LevelEditor.FlightPointBlock)),
+        new Folder("Decals", LevelEditor.DecalBlock),
+        new Folder(
+            "AI", Encounters, new Folder("Jumps", LevelEditor.JumpBlock), new Folder("Flight hints", LevelEditor.FlightPointBlock),
+            new Folder("Conversations", LevelEditor.ConversationBlock)),
         new Folder(
             "Script",
             new Folder("Trigger volumes", LevelEditor.VolumeBlock),
@@ -987,6 +993,18 @@ public sealed class BuilderInterface
             ImGui.SameLine();
         }
 
+        if (_folder.Blocks.Contains(LevelEditor.ConversationBlock))
+        {
+            // A conversation is not put anywhere. It is made empty, and filled in beside the list.
+            if (ImGui.Button("New conversation", new Vector2(-1, 0)))
+            {
+                Report(_editor!.AddConversation());
+                _shownSelection = _editor.Selection;
+            }
+
+            return;
+        }
+
         ImGui.SetNextItemWidth(-1);
 
         // The list gives whole paths. Once one is picked, its name is enough.
@@ -1067,6 +1085,11 @@ public sealed class BuilderInterface
             choices.Add(CutsceneFlag);
         }
 
+        if (_folder.Blocks.Contains(LevelEditor.DecalBlock))
+        {
+            choices.AddRange(_paths.Where(path => path.EndsWith(DecalType, StringComparison.Ordinal)));
+        }
+
         foreach (string path in _paths)
         {
             if (LevelEditor.FindBlock(Path.GetExtension(path).TrimStart('.')) is string block && _folder.Blocks.Contains(block))
@@ -1116,6 +1139,7 @@ public sealed class BuilderInterface
         DrawStarts(lines, view * projection);
         DrawVolumes(lines, view * projection);
         DrawFlags(lines, view * projection);
+        DrawDecalMarks(lines, view * projection);
         DrawCameraPoints(lines, view * projection);
         DrawSquads(lines, view * projection);
         DrawPositions(lines, view * projection);
@@ -1295,6 +1319,26 @@ public sealed class BuilderInterface
             {
                 lines.AddText(ToScreen(clip) + Ui.Size(8, 8), Color, point.Name);
             }
+        }
+    }
+
+    /// <summary>
+    /// Marks every decal that was placed by hand with a dot and a line out of its surface, while the Decals folder
+    /// is open or one is selected. A decal that has been moved off every surface shows nothing else to find it by.
+    /// </summary>
+    private void DrawDecalMarks(ImDrawListPtr lines, Matrix4x4 camera)
+    {
+        const uint Color = 0xFF60D0FF;
+        if (!_folder.Blocks.Contains(LevelEditor.DecalBlock) && _editor!.Selection?.Block != LevelEditor.DecalBlock)
+        {
+            return;
+        }
+
+        foreach (DecalPlacement decal in ((ScenarioTag)_editor!.Document.Slot.Tag).Decals)
+        {
+            Vector3 forward = Vector3.Transform(-Vector3.UnitZ, Angles.ToQuaternion(decal.Rotation));
+            DrawLine(lines, camera, decal.Position, decal.Position + forward * 0.3f, Color, 2);
+            DrawDot(lines, camera, decal.Position, Color);
         }
     }
 
@@ -1836,6 +1880,19 @@ public sealed class BuilderInterface
             return;
         }
 
+        if (_placing is not null && _placing.EndsWith(DecalType, StringComparison.Ordinal))
+        {
+            // It goes on what was clicked, and nowhere else. The grid would only pull it off the spot that was picked.
+            if (hit is RayHit wall && _workspace.Library.Load(_placing) is { State: TagState.Loaded } decal)
+            {
+                bool neverMoves = wall.IsStructure || _editor.World.Objects.Get(wall.Handle).Type == ObjectType.Scenery;
+                Report(neverMoves ? _editor.PlaceDecal(decal, wall.Point, wall.Normal)
+                    : "A decal goes on the level's walls and floors or on scenery. Anything else can move, and would leave it behind.");
+            }
+
+            return;
+        }
+
         if (_placing is null)
         {
             // The level's own walls and floors are not an object, so clicking one selects nothing.
@@ -1960,7 +2017,8 @@ public sealed class BuilderInterface
             return;
         }
 
-        ImGui.SeparatorText("Starting place");
+        bool isTalk = placed.Block == LevelEditor.ConversationBlock;
+        ImGui.SeparatorText(isTalk ? "Conversation" : "Starting place");
         string? open = _grid.DrawElement(_editor.Document, LevelEditor.FindPath(placed));
         if (open is not null)
         {
@@ -1977,6 +2035,12 @@ public sealed class BuilderInterface
         if (ImGui.Button("Delete"))
         {
             _editor.DeleteSelected();
+            return;
+        }
+
+        if (isTalk)
+        {
+            DrawConversationButtons(placed);
             return;
         }
 
@@ -2501,6 +2565,49 @@ public sealed class BuilderInterface
     }
 
     private void Duplicate() => Report(_editor?.DuplicateSelected());
+
+    /// <summary>Buttons to try a conversation in the running level, as a script would start and stop it.</summary>
+    private void DrawConversationButtons(PlacedObject placed)
+    {
+        TagBlock<Conversation> talks = ((ScenarioTag)_editor!.Document.Slot.Tag).AiConversations;
+        if (placed.Index >= talks.Count)
+        {
+            return;
+        }
+
+        string name = talks[placed.Index].Name;
+        ImGui.SameLine();
+        ImGui.BeginDisabled(name.Length == 0);
+        if (ImGui.Button("Start it"))
+        {
+            RunForConversation($"(ai_conversation {name})", "It started.", "It could not start: see what each line needs.");
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Stop it"))
+        {
+            RunForConversation($"(ai_conversation_stop {name})", "", "");
+        }
+
+        ImGui.EndDisabled();
+        if (name.Length == 0)
+        {
+            ImGui.TextDisabled("Give it a name, and scripts can start it.");
+        }
+    }
+
+    private void RunForConversation(string command, string yes, string no)
+    {
+        var result = _editor!.World.Evaluate(command);
+        if (result.Error is not null)
+        {
+            _log.Add(result.Error, isError: true);
+        }
+        else if (result.Value.Type == ScriptType.Boolean)
+        {
+            _log.Add(result.Value.AsBoolean ? yes : no);
+        }
+    }
 
     private void LookAtSelected()
     {

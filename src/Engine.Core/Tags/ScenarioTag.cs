@@ -39,6 +39,12 @@ public sealed partial class ScenarioTag : Tag
     [TagField("Scenery placed in the level.", MaxCount = 2048)]
     public TagBlock<SceneryPlacement> Scenery { get; private set; } = TagBlock<SceneryPlacement>.Empty;
 
+    [TagField("The kinds of decal placed in this level by hand.", MaxCount = 128)]
+    public TagBlock<DecalPaletteEntry> DecalPalette { get; private set; } = TagBlock<DecalPaletteEntry>.Empty;
+
+    [TagField("Decals placed in the level by hand, such as a painted sign or an old stain. They are there from the start and never fade.", MaxCount = 2048)]
+    public TagBlock<DecalPlacement> Decals { get; private set; } = TagBlock<DecalPlacement>.Empty;
+
     [TagField("The kinds of crate this level can use.", MaxCount = 256)]
     public TagBlock<CratePaletteEntry> CratePalette { get; private set; } = TagBlock<CratePaletteEntry>.Empty;
 
@@ -535,6 +541,17 @@ public sealed class ScenarioReference : TagStruct
     [TagField("A damage effect the script does to something.", IsImported = true)]
     public TagReference<DamageEffectTag> DamageEffect { get; private set; }
 
+    /// <summary>What an effect tag's path ends in.</summary>
+    public const string EffectType = ".effect";
+
+    [TagField("An effect the script makes somewhere.", IsImported = true)]
+    public TagReference<EffectTag> Effect { get; private set; }
+
+    /// <summary>What the script calls the effect, in the same way as a sound. Empty if there is none.</summary>
+    public string EffectName => Effect.Slot?.Path is string path && path.EndsWith(EffectType, StringComparison.Ordinal)
+        ? path[..^EffectType.Length]
+        : "";
+
     /// <summary>What the script calls the damage effect, in the same way as a sound. Empty if there is none.</summary>
     public string DamageName => DamageEffect.Slot?.Path is string path && path.EndsWith(DamageType, StringComparison.Ordinal)
         ? path[..^DamageType.Length]
@@ -825,6 +842,32 @@ public sealed class PlayerStart : TagStruct, IPlacement
     string IPlacement.Name => "";
 
     int IPlacement.Palette => -1;
+}
+
+public sealed class DecalPaletteEntry : TagStruct
+{
+    [TagField("The decal this entry stands for.")]
+    public TagReference<DecalTag> Decal { get; private set; }
+}
+
+/// <summary>
+/// A decal put in a level by hand, as Halo's editor does. It is part of the level and
+/// not of the game as it runs: it is only drawn, it never fades, and nothing takes
+/// its place. Halo keeps a yaw and a pitch for each. Ours has a roll as well, which
+/// turns it on its surface.
+/// </summary>
+public sealed class DecalPlacement : TagStruct, IPlacement
+{
+    [TagField("Which palette entry to place.", IndexOf = nameof(ScenarioTag.DecalPalette))]
+    public int Palette { get; private set; } = -1;
+
+    [TagField("Where its middle is, on the surface it marks.", Unit = "m", Min = -10_000, Max = 10_000)]
+    public Vector3 Position { get; private set; }
+
+    [TagField("Yaw and pitch say which way it faces, which is out of its surface: a pitch of 90 for a floor. Roll turns it on the surface.", Unit = "°", Min = -360, Max = 360)]
+    public Vector3 Rotation { get; private set; }
+
+    string IPlacement.Name => "";
 }
 
 public sealed class SceneryPaletteEntry : TagStruct

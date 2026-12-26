@@ -21,6 +21,9 @@ internal sealed class ShadowCatcher
     /// <summary>A surface turned less than this toward the light takes no shadow: it is in its own.</summary>
     private const float LeastFacing = 0.02f;
 
+    /// <summary>A surface turned further than this from the way a mark faces is not part of what the mark lies on: 60 degrees.</summary>
+    private const float MarkFacing = 0.5f;
+
     private readonly Vector3[] _corners;
     private readonly Vector3[] _normals;
     private readonly int[] _owners;
@@ -162,9 +165,24 @@ internal sealed class ShadowCatcher
         List<ShadowCorner> corners) =>
         Catch(isMoved: true, place, center, across, up, toward, half, near, full, far, strength, owner: -1, corners);
 
+    /// <summary>
+    /// Finds the surfaces a flat mark lies on, such as a bullet hole, and adds three corners
+    /// for each triangle of it. The mark is a square, and whatever it lies on is cut to that
+    /// square, so it bends over a step and stops at an edge. A surface that faces well away
+    /// from the mark, such as the wall at the end of a floor, is left out.
+    /// </summary>
+    /// <param name="center">The middle of the mark, on a surface.</param>
+    /// <param name="across">Along the mark, one meter long.</param>
+    /// <param name="up">Along the mark and square to <paramref name="across"/>.</param>
+    /// <param name="toward">The way the mark faces: out of the surface.</param>
+    /// <param name="half">Half the width of the mark.</param>
+    /// <param name="depth">How far in front of the middle, or behind it, a surface may be and still take the mark.</param>
+    public void Lay(Vector3 center, Vector3 across, Vector3 up, Vector3 toward, float half, float depth, List<ShadowCorner> corners) =>
+        Catch(isMoved: false, Matrix4x4.Identity, center, across, up, toward, half, -depth, depth, depth, 1, owner: -1, corners, MarkFacing);
+
     private void Catch(
         bool isMoved, in Matrix4x4 place, Vector3 center, Vector3 across, Vector3 up, Vector3 toward, float half, float near, float full, float far,
-        float strength, int owner, List<ShadowCorner> corners)
+        float strength, int owner, List<ShadowCorner> corners, float leastFacing = LeastFacing)
     {
         // Surfaces that were carried are looked for where they were made, so the box is taken back there.
         Matrix4x4 back = Matrix4x4.Identity;
@@ -207,7 +225,7 @@ internal sealed class ShadowCatcher
                 normal = cross.LengthSquared() > 1e-12f ? Vector3.Normalize(cross) : Vector3.Zero;
             }
 
-            if (Vector3.Dot(normal, toward) < LeastFacing || (owner >= 0 && _owners[triangle] == owner))
+            if (Vector3.Dot(normal, toward) < leastFacing || (owner >= 0 && _owners[triangle] == owner))
             {
                 continue;
             }

@@ -484,3 +484,5 @@ the doorway can still plan a way out.
   is only ridden from one end to the other.
 - Jumps are not generated across a level's moving parts. A jump is a fixed link in the
   walkable area, and those move. Crates need none: see [onto crates](#onto-crates).
+- Ways under what someone must [crouch](sandbox.md#crouching) to pass. The walkable
+  area is made for someone standing.

@@ -53,6 +53,14 @@ public sealed class LevelEditor
     /// <summary>Places that scripts put the camera.</summary>
     public const string CameraBlock = "camera_points";
 
+    /// <summary>Decals put in the level by hand. They are drawn, and nothing is made from them.</summary>
+    public const string DecalBlock = "decals";
+
+    /// <summary>Talk that scripts start by name. A conversation is not anywhere, so it cannot be moved.</summary>
+    public const string ConversationBlock = "ai_conversations";
+
+    private const string DecalPalette = "decal_palette";
+
     private const string EncounterBlock = "encounters";
     private const string SquadBlock = "squads";
     private const string ActorPalette = "actor_palette";
@@ -899,6 +907,19 @@ public sealed class LevelEditor
             yield return (new PlacedObject(CameraBlock, i), DescribeNamed(scenario.CameraPoints[i].Name, "camera point"), "");
         }
 
+        for (int i = 0; i < scenario.Decals.Count; i++)
+        {
+            string tag = GetPaletteSlot(DecalPalette, scenario.Decals[i].Palette)?.Path ?? "";
+            yield return (new PlacedObject(DecalBlock, i), $"decal {i + 1} - {(tag.Length > 0 ? Path.GetFileNameWithoutExtension(tag) : "(nothing chosen)")}", tag);
+        }
+
+        for (int i = 0; i < scenario.AiConversations.Count; i++)
+        {
+            Conversation talk = scenario.AiConversations[i];
+            string size = $"{talk.Lines.Count} {(talk.Lines.Count == 1 ? "line" : "lines")}";
+            yield return (new PlacedObject(ConversationBlock, i), $"{(talk.Name.Length > 0 ? talk.Name : "(no name)")} - {size}", "");
+        }
+
         for (int i = 0; i < scenario.Encounters.Count; i++)
         {
             TagBlock<FiringPosition> positions = scenario.Encounters[i].FiringPositions;
@@ -935,7 +956,7 @@ public sealed class LevelEditor
     /// <summary>True for things that only mark a place, and never exist in the running level.</summary>
     public static bool IsMarker(PlacedObject placed) =>
         placed.Block is StartBlock or JumpBlock or FlightPointBlock or MovePositionBlock or FiringPositionBlock or VolumeBlock or FlagBlock
-            or CameraBlock;
+            or CameraBlock or DecalBlock or ConversationBlock;
 
     /// <summary>Where a placement, encounter or squad is in the scenario: each block to go into, and which of its elements.</summary>
     /// <param name="placed">For an encounter or squad, anything with its numbers and an empty block name.</param>
@@ -1021,6 +1042,17 @@ public sealed class LevelEditor
             return (camera.Position, Angles.ToQuaternion(camera.Rotation), MarkerSize);
         }
 
+        if (element is DecalPlacement decal)
+        {
+            return (decal.Position, Angles.ToQuaternion(decal.Rotation), MarkerSize);
+        }
+
+        if (element is Conversation)
+        {
+            // It is not anywhere.
+            return null;
+        }
+
         DatumHandle handle = FindLive(placed);
         if (!handle.IsNone)
         {
@@ -1045,7 +1077,7 @@ public sealed class LevelEditor
     /// <param name="continues">True to undo this together with the last move, as when dragging.</param>
     public void MoveSelected(Vector3 position, Quaternion rotation, bool continues)
     {
-        if (Selection is not PlacedObject placed || GetElement(placed) is not TagStruct element)
+        if (Selection is not PlacedObject placed || GetElement(placed) is not TagStruct element || element is Conversation)
         {
             return;
         }
@@ -1147,14 +1179,54 @@ public sealed class LevelEditor
         return Add(Document.Slot.Tag, field, GetBlock(CameraBlock).Count, element);
     }
 
+    /// <summary>
+    /// Puts a decal on a surface, facing the way the surface does, and selects it. Adds
+    /// its tag to the level's palette if needed.
+    /// </summary>
+    /// <param name="position">A point on the surface.</param>
+    /// <param name="normal">Which way the surface faces there. Must have a length of 1.</param>
+    /// <returns>Why it could not be placed, or null.</returns>
+    public string? PlaceDecal(TagSlot what, Vector3 position, Vector3 normal)
+    {
+        if (what.Tag is not DecalTag)
+        {
+            return $"{what.Path} is not a decal.";
+        }
+
+        if (AddToPalette(Document.Slot.Tag, DecalPalette, what, out int entry) is not Tag tag)
+        {
+            return $"The level already uses {entry} kinds of decal, which is the most allowed.";
+        }
+
+        // A decal faces along its rotation's forward, as a flag or a camera does.
+        const float Degrees = 180 / MathF.PI;
+        bool isLevel = MathF.Abs(normal.Y) > 0.9999f;
+        var angles = new Vector3(isLevel ? 0 : MathF.Atan2(-normal.X, -normal.Z) * Degrees, MathF.Asin(Math.Clamp(normal.Y, -1, 1)) * Degrees, 0);
+        TagField field = GetField(DecalBlock);
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "palette", entry);
+        element = TagEdits.Set(field.Element!, element, "position", Round(position, 3));
+        element = TagEdits.Set(field.Element!, element, "rotation", Round(angles, 1));
+        return Add(tag, field, GetBlock(DecalBlock).Count, element);
+    }
+
+    /// <summary>Adds a conversation with a name of its own and nothing in it, and selects it.</summary>
+    /// <returns>Why it could not be added, or null.</returns>
+    public string? AddConversation()
+    {
+        TagField field = GetField(ConversationBlock);
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "name", FindFreeName(ConversationBlock, "conversation"));
+        return Add(Document.Slot.Tag, field, GetBlock(ConversationBlock).Count, element);
+    }
+
     /// <summary>The first of volume_1, volume_2 and so on that nothing in the block is called yet.</summary>
     private string FindFreeName(string blockName, string kind)
     {
         ITagBlock block = GetBlock(blockName);
+        TagField name = GetField(blockName).Element!.Fields.First(field => field.Name == "name");
         var taken = new HashSet<string>();
         for (int i = 0; i < block.Count; i++)
         {
-            taken.Add(((IPlacement)block[i]).Name);
+            taken.Add((string)name.Get(block[i])!);
         }
 
         int number = 1;
@@ -1410,6 +1482,11 @@ public sealed class LevelEditor
         }
 
         TagField field = GetField(placed.Block);
+        if (element is Conversation)
+        {
+            return Add(Document.Slot.Tag, field, placed.Index + 1, TagEdits.Set(
+                field.Element!, element, "name", FindFreeName(ConversationBlock, "conversation")));
+        }
 
         // Names must be different, so the copy starts without one. Volumes and flags cannot do without, so they get a new one.
         Vector3 position = ((IPlacement)element).Position;

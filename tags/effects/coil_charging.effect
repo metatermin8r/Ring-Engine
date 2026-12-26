@@ -15,5 +15,6 @@
       "lifetime": 0.5
     }
   ],
-  "sound": "sound/weapons/ready.sound"
+  "sound": "sound/weapons/ready.sound",
+  "decal": null
 }

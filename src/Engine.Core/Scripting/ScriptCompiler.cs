@@ -28,6 +28,7 @@ public sealed class ScriptCompiler
     private readonly Dictionary<string, int> _graphNames;
     private readonly Dictionary<string, int> _loopingNames;
     private readonly Dictionary<string, int> _damageNames;
+    private readonly Dictionary<string, int> _effectNames;
     private readonly bool _collectsReferences;
     private readonly List<ScriptNode> _nodes = [];
     private readonly List<string> _strings = [];
@@ -45,8 +46,10 @@ public sealed class ScriptCompiler
         ImmutableDictionary<string, int> cameraNames, ImmutableDictionary<string, int> titleNames,
         ImmutableDictionary<string, int> graphNames, ImmutableDictionary<string, int> conversationNames,
         ImmutableDictionary<string, int> deviceGroupNames, ImmutableDictionary<string, int> loopingNames,
-        ImmutableDictionary<string, int> recordingNames, ImmutableDictionary<string, int> damageNames)
+        ImmutableDictionary<string, int> recordingNames, ImmutableDictionary<string, int> damageNames,
+        ImmutableDictionary<string, int> effectNames)
     {
+        _effectNames = new Dictionary<string, int>(effectNames);
         _damageNames = new Dictionary<string, int>(damageNames);
         _recordingNames = recordingNames;
         _loopingNames = new Dictionary<string, int>(loopingNames);
@@ -92,7 +95,7 @@ public sealed class ScriptCompiler
         IReadOnlyDictionary<string, int>? titleNames = null, IReadOnlyDictionary<string, int>? graphNames = null,
         IReadOnlyDictionary<string, int>? conversationNames = null, IReadOnlyDictionary<string, int>? deviceGroupNames = null,
         IReadOnlyDictionary<string, int>? loopingNames = null, IReadOnlyDictionary<string, int>? recordingNames = null,
-        IReadOnlyDictionary<string, int>? damageNames = null)
+        IReadOnlyDictionary<string, int>? damageNames = null, IReadOnlyDictionary<string, int>? effectNames = null)
     {
         var errors = new List<ScriptError>();
         ScriptProgram? program = null;
@@ -100,7 +103,7 @@ public sealed class ScriptCompiler
             verbs, Keep(objectNames), Keep(aiNames), Keep(volumeNames), Keep(flagNames), Keep(messageNames),
             navpointNames is null ? ImmutableDictionary<string, int>.Empty.Add(Tags.NavpointType.Default, 0) : Keep(navpointNames),
             Keep(soundNames), collectsReferences, Keep(cameraNames), Keep(titleNames), Keep(graphNames), Keep(conversationNames),
-            Keep(deviceGroupNames), Keep(loopingNames), Keep(recordingNames), Keep(damageNames));
+            Keep(deviceGroupNames), Keep(loopingNames), Keep(recordingNames), Keep(damageNames), Keep(effectNames));
         Collect(errors, () => program = compiler.CompileFile(source, errors));
         return new ScriptCompileResult(
             errors.Count == 0 ? program : null, [.. errors.OrderBy(error => error.Line)]);
@@ -129,7 +132,7 @@ public sealed class ScriptCompiler
                 program.Verbs, program.ObjectNames, program.AiNames, program.VolumeNames, program.FlagNames,
                 program.MessageNames, program.NavpointNames, program.SoundNames, collectsReferences: false,
                 program.CameraNames, program.TitleNames, program.GraphNames, program.ConversationNames, program.DeviceGroupNames,
-                program.LoopingNames, program.RecordingNames, program.DamageNames);
+                program.LoopingNames, program.RecordingNames, program.DamageNames, program.EffectNames);
             compiler.LoadFrom(program);
             root = compiler.Expression(items[0]);
             return new ScriptCompileResult(compiler.Build(program.Fingerprint), []);
@@ -144,7 +147,7 @@ public sealed class ScriptCompiler
         new([.. _nodes], [.. _strings], [.. _globals], [.. _scripts], _verbs, _objectNames, _aiNames, _volumeNames, _flagNames,
             _messageNames, _navpointNames, _soundNames.ToImmutableDictionary(), _cameraNames, _titleNames,
             _graphNames.ToImmutableDictionary(), _conversationNames, _deviceGroupNames, _loopingNames.ToImmutableDictionary(), _recordingNames,
-            _damageNames.ToImmutableDictionary(), fingerprint);
+            _damageNames.ToImmutableDictionary(), _effectNames.ToImmutableDictionary(), fingerprint);
 
     private void LoadFrom(ScriptProgram program)
     {
@@ -286,6 +289,11 @@ public sealed class ScriptCompiler
             identity.Append('\0').Append(name).Append('+').Append(number);
         }
 
+        foreach ((string name, int number) in _effectNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            identity.Append('\0').Append(name).Append('*').Append(number);
+        }
+
         return Build(StateHash.Compute(Encoding.UTF8.GetBytes(identity.ToString())));
     }
 
@@ -416,6 +424,7 @@ public sealed class ScriptCompiler
         ScriptType.AnimationGraph => TagName(syntax, _graphNames, type, "animation graph", "objects/characters/trooper/trooper"),
         ScriptType.LoopingSound => TagName(syntax, _loopingNames, type, "looping sound", "sound/music/yard"),
         ScriptType.DamageEffect => TagName(syntax, _damageNames, type, "damage effect", "objects/weapons/grenade/frag"),
+        ScriptType.Effect => TagName(syntax, _effectNames, type, "effect", "effects/explosion"),
         ScriptType.Team => TeamName(syntax),
         ScriptType.CameraPoint => PlaceName(syntax, _cameraNames, type, "camera point"),
         ScriptType.CutsceneTitle => PlaceName(syntax, _titleNames, type, "cutscene title"),
@@ -850,6 +859,7 @@ public sealed class ScriptCompiler
         ScriptType.Recording => "a recording",
         ScriptType.LoopingSound => "a looping sound",
         ScriptType.DamageEffect => "a damage effect",
+        ScriptType.Effect => "an effect",
         _ => $"a {type.ToString().ToLowerInvariant()}",
     };
 

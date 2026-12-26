@@ -15,5 +15,6 @@
       "lifetime": 0.35
     }
   ],
-  "sound": "sound/effects/footstep.sound"
+  "sound": "sound/effects/footstep.sound",
+  "decal": null
 }

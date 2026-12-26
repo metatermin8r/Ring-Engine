@@ -303,6 +303,9 @@ public sealed partial class LevelRenderer : IDisposable
             SetLights(_skinned, _sky);
         }
 
+        // Marks on the level lie under the shadows that cross them.
+        DrawDecals(clock);
+
         // Over the level and under whatever is see-through. They were made ready by Prepare, and are used once.
         DrawShadows();
         (_casterCount, _takerCount) = (0, 0);
@@ -418,6 +421,7 @@ public sealed partial class LevelRenderer : IDisposable
         _lit.Dispose();
         _shadowEffect?.Dispose();
         _shadows?.Dispose();
+        DisposeDecals();
         _skinned.Dispose();
         _white.Dispose();
         _particles.Dispose();
@@ -1112,6 +1116,12 @@ public sealed partial class LevelRenderer : IDisposable
         foreach (BitmapTag tag in _textures.Keys.Where(tag => !_used.Contains(tag)).ToList())
         {
             _textures.Remove(tag, out Texture2D? texture);
+            texture!.Dispose();
+        }
+
+        foreach (BitmapTag tag in _decalTextures.Keys.Where(tag => !_used.Contains(tag)).ToList())
+        {
+            _decalTextures.Remove(tag, out Texture2D? texture);
             texture!.Dispose();
         }
 

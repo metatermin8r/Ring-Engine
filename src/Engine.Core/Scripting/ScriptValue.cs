@@ -54,6 +54,8 @@ public enum ScriptType
     Any,
     /// <summary>A corner of the screen: top_left, top_right, bottom_left, bottom_right or center, written as a bare word. Halo's hud_corner.</summary>
     HudCorner,
+    /// <summary>One of the effects the level's script names, as an index. Written as its path in quotes.</summary>
+    Effect,
 }
 
 /// <summary>

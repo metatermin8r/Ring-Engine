@@ -151,6 +151,73 @@ public sealed class CrouchAndMeleeTests : IDisposable
         Assert.NotNull(RayCaster.Cast(world, low, Vector3.UnitX, 12, RayTarget.Solid));
     }
 
+    /// <summary>A beam across the way ahead, 3 m deep, with 1.55 m under it: less than the player stands and more than it crouches.</summary>
+    private World StartAtABeam()
+    {
+        _level.Write("beam.scenery", """{ "tag": "scenery", "version": 1, "size": [8, 1, 3] }""");
+        _level.Place("scenery", "beam.scenery", new Vector3(0, 2.05f, -4));
+        return Start();
+    }
+
+    private static float Along(World world) => world.Objects.Get(world.Player.Biped).Position.Z;
+
+    [Fact]
+    public void Crouched_ItGetsUnderWhatItCouldNotWalkUnder()
+    {
+        World world = StartAtABeam();
+
+        // Standing, it is stopped at the beam's near edge.
+        Run(world, 180, Input(PlayerButtons.None, 1));
+        Assert.InRange(Along(world), -2.5f, -1.5f);
+
+        // Crouched, it goes under and out the far side.
+        Run(world, 240, Input(PlayerButtons.Crouch, 1));
+        Assert.True(Along(world) < -6, $"It got to {Along(world)}.");
+    }
+
+    [Fact]
+    public void UnderSomethingLow_ItStaysDownUntilThereIsRoomToStand()
+    {
+        World world = StartAtABeam();
+        Run(world, 100, Input(PlayerButtons.Crouch, 1));
+        Assert.InRange(Along(world), -5, -3);
+
+        // The button is let go, and it stays as it is.
+        Run(world, 30);
+        Assert.Equal(1, Player(world).Crouch);
+        Assert.True(BipedSystem.IsCrouching(Player(world)));
+
+        // It creeps out from under, and stands by itself.
+        Run(world, 150, Input(PlayerButtons.None, 1));
+        Assert.True(Along(world) < -6, $"It got to {Along(world)}.");
+        Assert.Equal(0, Player(world).Crouch);
+    }
+
+    [Fact]
+    public void ItsShapeGoesByHowFarDownItIs_SoARestoreCarriesOnTheSame()
+    {
+        World world = StartAtABeam();
+        var standing = new byte[world.SnapshotSize];
+        world.Save(standing);
+        Run(world, 100, Input(PlayerButtons.Crouch, 1));
+        ulong under = world.Checksum();
+        var crouched = new byte[world.SnapshotSize];
+        world.Save(crouched);
+        Run(world, 150, Input(PlayerButtons.None, 1));
+        ulong beyond = world.Checksum();
+
+        // From standing in the open, back to crouched under the beam.
+        Assert.True(world.TryRestore(crouched));
+        Run(world, 150, Input(PlayerButtons.None, 1));
+        Assert.Equal(beyond, world.Checksum());
+
+        // And from crouched under the beam, back to standing in the open.
+        Assert.True(world.TryRestore(crouched));
+        Assert.True(world.TryRestore(standing));
+        Run(world, 100, Input(PlayerButtons.Crouch, 1));
+        Assert.Equal(under, world.Checksum());
+    }
+
     [Fact]
     public void ABipedWhoseTagSaysItCannot_DoesNotCrouch()
     {

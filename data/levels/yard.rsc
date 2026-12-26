@@ -117,3 +117,8 @@
   (ai_exit_vehicle crew)
   (ai_exit_vehicle patrol)
   (vehicle_unload buggy ""))
+
+; Type (bang) in the console for an explosion a little way in front of where you start. It is only
+; seen and heard, and hurts nobody. It leaves its scorch on the floor.
+(script static void bang
+  (effect_new "effects/explosion" blast))

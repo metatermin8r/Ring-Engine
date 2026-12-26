@@ -38,6 +38,9 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     private const int Headroom = 96 * 1024;
 
     private const int MaxBodyPairs = 8192;
+
+    /// <summary>A biped may stand up where the top of its standing shape would be this far inside something, and no further.</summary>
+    private const float MostOverlap = 0.03f;
     private const int MaxContacts = 4096;
     private const uint SaveEverything = 15;
 
@@ -63,6 +66,12 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     private readonly Entry[] _entries = new Entry[GameState.MaxObjects];
     private readonly Dictionary<Tag, IntPtr> _shapes = [];
     private readonly Dictionary<(Tag Tag, int Box), IntPtr> _boxes = [];
+
+    /// <summary>
+    /// The shorter shape of each kind of biped that has one, and the part of its standing shape that is above
+    /// that: what there must be room for before it can stand. Each is a plain shape moved to where it belongs.
+    /// </summary>
+    private readonly Dictionary<Tag, CrouchShapes> _crouchShapes = [];
     private readonly byte[] _buffer = new byte[Capacity];
     private readonly uint* _ignoredBody = (uint*)NativeMemory.AllocZeroed(sizeof(uint));
 
@@ -497,6 +506,67 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
             JoltPhysics.CharacterVirtual_GetGroundState(character) == GroundState.OnGround);
     }
 
+    /// <summary>
+    /// Gives a biped the shape it has when it is fully crouched, or its standing one
+    /// back. Crouched, it is as tall as its tag's crouching height, with its feet where
+    /// they were, so it fits under what it could not walk under: Halo's crouching
+    /// collision height. Which of the two it should have follows from the state block
+    /// alone, so nothing about it is saved: it is put right every tick, and after a restore.
+    /// </summary>
+    /// <param name="onlyIfItFits">True to leave it as it is where the other shape would be inside something.</param>
+    /// <returns>False if it was left as it was, for want of room.</returns>
+    public bool SetCrouched(DatumHandle handle, bool isCrouched, bool onlyIfItFits = false)
+    {
+        ref Entry entry = ref _entries[handle.Index];
+        if (entry.Handle != handle || entry.Kind != BodyKind.Biped || entry.IsCrouched == isCrouched)
+        {
+            return true;
+        }
+
+        var tag = (BipedTag)entry.Tag;
+        CrouchShapes crouch = GetCrouchShapes(tag);
+        if (crouch.Shape == IntPtr.Zero)
+        {
+            // It is no shorter crouched than standing, as some of Halo's are not.
+            return true;
+        }
+
+        // Only what is above it can keep it down. A crate pushed up against its legs is no reason to stay crouched.
+        *_ignoredBody = BodyId(handle);
+        IntPtr character = entry.Character;
+        if (onlyIfItFits && !isCrouched && !JoltPhysics.CharacterVirtual_SetShape_WithFilters(
+            character, crouch.Above, MostOverlap, _walkingBroadFilter, _walkingFilter, _bodyFilter, _shapeFilter, _memory))
+        {
+            return false;
+        }
+
+        IntPtr shape = isCrouched ? crouch.Shape : GetShape(tag);
+        JoltPhysics.CharacterVirtual_SetShape_WithFilters(
+            character, shape, float.MaxValue, _walkingBroadFilter, _walkingFilter, _bodyFilter, _shapeFilter, _memory);
+        if (onlyIfItFits)
+        {
+            // What it touches was last found for the part above it. This finds it again for all of it.
+            JoltPhysics.CharacterVirtual_RefreshContacts_WithFilters(character, _walkingBroadFilter, _walkingFilter, _bodyFilter, _shapeFilter, _memory);
+        }
+
+        JoltPhysics.BodyInterface_SetShape(Bodies, BodyId(handle), shape, false, Activation.Activate);
+        entry.IsCrouched = isCrouched;
+        return true;
+    }
+
+    /// <summary>Gives every biped the shape the state block says it has. For after a restore.</summary>
+    private void MatchCrouches()
+    {
+        for (int i = 0; i < _entries.Length; i++)
+        {
+            if (_entries[i].Kind == BodyKind.Biped)
+            {
+                DatumHandle handle = _entries[i].Handle;
+                SetCrouched(handle, _world.State.Bipeds.Get(_world.State.Objects.Get(handle).Details).Crouch >= 1);
+            }
+        }
+    }
+
     // ---- The state block ----
 
     /// <summary>Starts again with nothing in it, exactly as if it were new.</summary>
@@ -521,6 +591,7 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
     {
         MatchBodiesToObjects();
         MatchSurfaces();
+        MatchCrouches();
         var length = (int)MemoryMarshal.Read<long>(source);
         fixed (byte* bytes = source[sizeof(long)..])
         {
@@ -903,6 +974,38 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         return JoltPhysics.CharacterVirtual_Create(&settings, ToJoltPosition(position), new Quat { W = 1 }, 0, _system);
     }
 
+    /// <summary>
+    /// The shape of a biped that is fully crouched: its standing capsule made as short as
+    /// its crouching height, and moved down so that its feet are where they were. With it,
+    /// the part of the standing capsule from the crouched one's top up. Nothing for one
+    /// that is no shorter crouched, or that is not a capsule taller than it is wide.
+    /// </summary>
+    private CrouchShapes GetCrouchShapes(BipedTag tag)
+    {
+        if (_crouchShapes.TryGetValue(tag, out CrouchShapes made))
+        {
+            return made;
+        }
+
+        Vector3 size = tag.Size;
+        float radius = size.X / 2;
+        float height = Math.Max(tag.CrouchingHeight, size.X);
+        if (tag.Shape == ObjectShape.Capsule && size.X == size.Z && size.Y > size.X && tag.CrouchingHeight > 0 && height < size.Y - 0.01f)
+        {
+            made.Inside = height - size.X > 0.01f
+                ? JoltPhysics.CapsuleShape_Create((height - size.X) / 2, radius)
+                : JoltPhysics.SphereShape_Create(radius);
+            made.Shape = JoltPhysics.RotatedTranslatedShape_Create(new Vec3 { Y = -(size.Y - height) / 2 }, new Quat { W = 1 }, made.Inside);
+
+            // From the middle of the crouched one's rounded top to the middle of the standing one's.
+            made.AboveInside = JoltPhysics.CapsuleShape_Create((size.Y - height) / 2, radius);
+            made.Above = JoltPhysics.RotatedTranslatedShape_Create(new Vec3 { Y = height / 2 - radius }, new Quat { W = 1 }, made.AboveInside);
+        }
+
+        _crouchShapes.Add(tag, made);
+        return made;
+    }
+
     /// <summary>Tags never change, so each needs its shape made only once.</summary>
     private IntPtr GetShape(Tag tag)
     {
@@ -1011,6 +1114,18 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         }
 
         _shapes.Clear();
+        foreach (CrouchShapes crouch in _crouchShapes.Values)
+        {
+            if (crouch.Shape != IntPtr.Zero)
+            {
+                JoltPhysics.Shape_Destroy(crouch.Shape);
+                JoltPhysics.Shape_Destroy(crouch.Inside);
+                JoltPhysics.Shape_Destroy(crouch.Above);
+                JoltPhysics.Shape_Destroy(crouch.AboveInside);
+            }
+        }
+
+        _crouchShapes.Clear();
         foreach (IntPtr box in _boxes.Values)
         {
             JoltPhysics.Shape_Destroy(box);
@@ -1054,8 +1169,20 @@ internal sealed unsafe class PhysicsSystem : IStateSection, IDisposable
         public Tag Tag;
         public IntPtr Character;
 
+        /// <summary>True while a biped has its crouched shape.</summary>
+        public bool IsCrouched;
+
         /// <summary>The shape that is this body's alone, or nothing if it uses one that every object of its tag shares.</summary>
         public IntPtr OwnShape;
+    }
+
+    /// <summary>The shapes one kind of biped needs for crouching. All nothing for one that is no shorter crouched.</summary>
+    private struct CrouchShapes
+    {
+        public IntPtr Shape;
+        public IntPtr Inside;
+        public IntPtr Above;
+        public IntPtr AboveInside;
     }
 
     /// <summary>Jolt needs setting up once for the whole program.</summary>

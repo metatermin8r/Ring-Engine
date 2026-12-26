@@ -39,6 +39,7 @@ they use.
 | `crate` | A loose object that can be moved around |
 | `biped`, `weapon`, `projectile`, `damage_effect`, `effect`, `device_machine` | See [the sandbox](sandbox.md) |
 | `material_effects` | What something makes on each kind of surface, such as a biped's footsteps. See [materials](sandbox.md#materials). |
+| `decal` | A mark an effect leaves on a surface, such as a bullet hole. See [decals](sandbox.md#decals). |
 | `vehicle`, `collision_damage` | Something to drive, and what it does to whoever it runs into. See [vehicles](vehicles.md). |
 | `actor`, `actor_variant` | How a character thinks, and its rank. See [actors](actors.md). |
 | `navmesh` | Where characters can walk in a level. [Generated](navigation.md), never edited by hand. |

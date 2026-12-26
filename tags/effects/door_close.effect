@@ -3,5 +3,6 @@
   "version": 1,
   "flags": [],
   "bursts": [],
-  "sound": "sound/effects/door_close.sound"
+  "sound": "sound/effects/door_close.sound",
+  "decal": null
 }

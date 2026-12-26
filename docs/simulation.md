@@ -189,6 +189,7 @@ watched.
 | Crates and loose weapons | 512 moving at once | Something loose that no player is near gives up its place. With nothing, the new one is refused, and a weapon that was being dropped is removed |
 | Projectiles | 256 | The new one is refused, and the console says so |
 | Effects | 256 | One the game needs takes the place of one it does not. Any other is left out, and nothing is said: that is ordinary in a firefight |
+| [Decals](sandbox.md#decals) | 2,048 | The new one takes the place of the one made longest ago, as in Halo |
 | Machines, vehicles | 32, 16 | The new one is refused, and the console says so |
 | The physics state | 672 KB | Loose things are cleared away before it gets there: see below |
 | Breakable pieces of the level | 256 | Any more are solid for good |
@@ -229,8 +230,7 @@ cleared away and the rest stay. Measuring takes about a millisecond with that mu
 moving, so it is skipped while the level holds too few bodies for the state to be
 anywhere near its limit, which is nearly always.
 
-Not here yet: decals, which do not exist. When they do, the least recently used one is
-to make way. [Sounds](sound.md) are not in the state block, and have their own rule.
+[Sounds](sound.md) are not in the state block, and have their own rule.
 
 ### Handles
 

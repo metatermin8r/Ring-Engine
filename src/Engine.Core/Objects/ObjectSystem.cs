@@ -422,6 +422,12 @@ public sealed class ObjectSystem
 
         _world.Physics.Add(handle);
         _world.State.CrateDamage.Items[handle.Index] = 0;
+        if (tag is EffectTag { Decal.Tag: DecalTag } marks)
+        {
+            // An effect that could not be made leaves no mark either.
+            _world.Decals.Leave(marks, definition, position, rotation, _world.State.Effects.Get(Pool.Get(handle).Details).Seed);
+        }
+
         if (type == ObjectType.Biped)
         {
             Placement? source = placement < 0 ? null : _world.Level.Placements[placement];

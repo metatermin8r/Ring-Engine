@@ -74,6 +74,15 @@ in the order they were made. It is Halo 2's.
 **A cutscene flag** is a place and a direction. `object_teleport` puts an object's center
 there, and `object_set_facing` turns it the way the flag faces.
 
+**Making an effect.** A script names an `effect` by its path in quotes, as it names a
+sound, and importing the script lists it in the level.
+
+| Verb | What it does |
+|---|---|
+| `(effect_new "effects/explosion" spot)` | Makes the effect at a cutscene flag: its bursts, its sound, and its [decal](sandbox.md#decals) if there is a surface within half a meter under the flag. It hurts nothing: that is `damage_new`. Halo: Combat Evolved's |
+
+Halo also has `effect_new_on_object_marker`, which is not here.
+
 **Hurting things.** A script names a `damage_effect` by its path in quotes, as it names a
 sound, and importing the script lists it in the level.
 

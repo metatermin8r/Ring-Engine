@@ -367,6 +367,31 @@ public struct EffectData
     public uint Seed;
 }
 
+/// <summary>
+/// A mark left on a surface. What it looks like follows from its seed and its
+/// effect's decal tag, so none of that is stored. A place in the list is free once
+/// the tick has reached <see cref="End"/>, which is so for one that was never used.
+/// </summary>
+public struct DecalData
+{
+    /// <summary>Where it is, on the surface.</summary>
+    public Vector3 Position;
+
+    /// <summary>Which way the surface faces there.</summary>
+    public Vector3 Normal;
+
+    /// <summary>The effect that left it: an index into the level's definitions. Its tag names the decal.</summary>
+    public int Definition;
+
+    /// <summary>The tick it was made.</summary>
+    public int Start;
+
+    /// <summary>The tick the last of it is gone, or the largest number there is for one that stays.</summary>
+    public int End;
+
+    public uint Seed;
+}
+
 /// <summary>The rest of a device: a door, for now. Position and power each run from 0 to 1, as in Halo.</summary>
 public struct DeviceData
 {

@@ -650,7 +650,7 @@ with them in the same tick.
 | Dropped weapons that hurt whoever they land on | Not planned: nothing found says Halo's do |
 | Wheels that turn and suspension that shows | Clips looked up by a mass point's depth, as in Halo |
 | An engine that revs with the throttle, and thrusters that grow with thrust | Halo's functions, which pass a vehicle's own numbers to what is attached to it |
-| Tread marks | Decals |
+| Tread marks | A [decal](sandbox.md#decals) on the tyre effects, and a way to lay one along the way the wheel is going |
 | Tanks, hover vehicles, fliers, boats and turrets | A need for each |
 | Mass points made from markers at import | A need for it |
 | Sleeping when at rest | A level with enough vehicles to need it |

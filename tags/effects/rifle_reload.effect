@@ -3,5 +3,6 @@
   "version": 1,
   "flags": [],
   "bursts": [],
-  "sound": "sound/weapons/rifle/reload.sound"
+  "sound": "sound/weapons/rifle/reload.sound",
+  "decal": null
 }

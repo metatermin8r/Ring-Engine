@@ -15,5 +15,6 @@
       "lifetime": 0.45
     }
   ],
-  "sound": "sound/effects/vehicle_hit.sound"
+  "sound": "sound/effects/vehicle_hit.sound",
+  "decal": null
 }

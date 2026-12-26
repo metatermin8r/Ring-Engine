@@ -15,5 +15,6 @@
       "lifetime": 0.35
     }
   ],
-  "sound": "sound/vehicles/tire_slip.sound"
+  "sound": "sound/vehicles/tire_slip.sound",
+  "decal": null
 }

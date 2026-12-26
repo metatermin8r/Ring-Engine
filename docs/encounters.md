@@ -206,6 +206,14 @@ a fight it goes on fighting and says its lines anyway, unless a flag stops the c
 In Builder, the *Speech* checkbox writes each line above whoever says it, while you are
 not playing.
 
+**Editing them in Builder.** Conversations are under **AI > Conversations** in the
+Hierarchy view. *New conversation* adds an empty one with a name of its own, such as
+`conversation_1`. Select one to change its name, its settings, who takes part and its
+lines in the Properties palette. *Duplicate* and *Delete* work as for anything else.
+*Start it* and *Stop it* do what `ai_conversation` and `ai_conversation_stop` would in
+the running level, and the console says if it could not begin. A conversation is not
+anywhere in the level, so it has no handles and cannot be moved.
+
 ## Topping up
 
 With `respawn_enabled` on its encounter, a squad that has fewer than `respawn_min_actors`
@@ -449,5 +457,4 @@ Evolved. Much of what they mean in detail is our reading:
 
 | Not here yet | Waiting for |
 |---|---|
-| Listing and editing conversations in Builder | A need for it: Lifeworker edits them |
 | Command lists | A need for them |

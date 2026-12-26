@@ -3,5 +3,6 @@
   "version": 1,
   "flags": [],
   "bursts": [],
-  "sound": "sound/weapons/ready.sound"
+  "sound": "sound/weapons/ready.sound",
+  "decal": null
 }

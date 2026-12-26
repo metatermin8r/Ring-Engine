@@ -15,5 +15,6 @@
       "lifetime": 0.06
     }
   ],
-  "sound": "sound/weapons/rifle/fire.sound"
+  "sound": "sound/weapons/rifle/fire.sound",
+  "decal": null
 }

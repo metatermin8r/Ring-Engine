@@ -94,6 +94,13 @@ All three are for [scripts](ringscript.md), and are under *Script* in the Hierar
 - **A cutscene flag** is a place and a direction. Pick *cutscene flag* and click the
   ground. It goes at the height of a person's middle and faces the way you are looking,
   because a script that moves someone to a flag puts their center there.
+- **A decal** is a mark on a surface that is part of the level: see
+  [decals](sandbox.md#decals). Open the *Decals* folder, pick a `decal` tag and click a
+  wall or a floor. It goes exactly where you click, facing out of that surface, and
+  the grid does not move it. It is refused on anything but the level and scenery. While the folder is open each one has a dot and a short
+  line out of its surface. Move it with the handles along its surface: it shows only
+  where there is a surface within its radius. Roll, in the Properties palette, turns
+  it round. Clicking a decal in the level does not select it: use its name in the list.
 - **A camera point** is where a script puts the camera for a cutscene. As in Halo's
   editor, it is made from the view: fly to what you want to see, open *Camera points*
   and press *Add a camera point from this view*. It is drawn as the corners of what it

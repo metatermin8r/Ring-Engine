@@ -27,6 +27,7 @@ dotnet run --project src/Game
 biped ── weapon ── projectile ──┬── damage_effect   what it does
   │         │                   └── effect          what it looks like
   │         └── effect (firing, empty, reloading, ready)
+  │                    └── decal                    the mark it leaves
   └── projectile (its grenade)
 ```
 
@@ -37,6 +38,7 @@ biped ── weapon ── projectile ──┬── damage_effect   what it do
 | `projectile` | How it flies, and whether it goes off on impact or on a timer |
 | `damage_effect` | How much it hurts, what it does more or less to, how hard it pushes, and how far an explosion reaches |
 | `effect` | Bursts of particles, a [sound](sound.md), or both. Its `required_for_gameplay` flag keeps it from being [left out](simulation.md#when-there-is-no-room) when there are too many |
+| `decal` | A mark an effect leaves on a surface, such as a bullet hole. See [decals](#decals) |
 | `device_machine` | A door: how fast it opens, when it opens by itself, and what it sounds like |
 | `globals` | Values for the whole game: so far, what each difficulty changes, how far a fall hurts, the motion tracker, what breaks glass, and kinds of marker |
 | `damage_response` | What a player who is hit sees and feels: a flash over the picture and a shake of the view |
@@ -762,6 +764,74 @@ The yard has one: type `(wake replay)` to see the dropship flown in by a recordi
 Recordings are kept in the level, and their controls in a `.data` file beside it. Keep
 the two together.
 
+## Decals
+
+A decal is a flat mark left on a surface: a bullet hole, a scorch. An `effect` names
+the `decal` it leaves. The tag and its field names are Halo: Combat Evolved's.
+
+| Field | What it does |
+|---|---|
+| `radius` | How far it reaches from its middle. Each decal picks its own between the two numbers |
+| `intensity` | How strongly it shows, from 0 to 1, picked the same way |
+| `color_lower_bounds`, `color_upper_bounds` | Its image is tinted a color picked between these two |
+| `lifetime` | How long it stays. 0 stays until its place is needed |
+| `decay_time` | How long it takes to fade, at the end of its lifetime and not after it |
+| `framebuffer_blend_function` | `alpha_blend` paints over the surface, `multiply` darkens it, `add` brightens it |
+| `map` | Its image, a `bitmap`. With none it is a round mark that is soft at the edge |
+| `next_decal_in_chain` | Another decal left in the same place at the same time |
+| `flags` | `no_random_rotation`: each one lies the same way round. Otherwise each is turned a random amount |
+
+**Where one is left.** When the effect appears, the nearest surface behind it is looked
+for, back along the way its particles fly, no further than half a meter. A mark is left
+if that surface is the level's own walls and floors, or solid scenery.
+
+- **Never on anything that moves.** Not a crate, a door, a lift, a vehicle or a person.
+  A shot that hits someone standing against a wall leaves nothing on the wall.
+- **Never on glass that can break**, whether or not it has broken yet.
+- Halo marks only the level itself. Here scenery takes marks too, because it never
+  moves and most of our levels are built from it.
+
+**How it lies.** It is cut to fit what it is on. It bends over a step, stops at an
+edge, and does not climb the wall at the end of a floor.
+
+**Chains.** A decal can name a next one, and that one another, up to four. All are made
+in one place at one moment. The game's explosion leaves a glow that fades in three
+seconds over a scorch that stays a minute and a half.
+
+**Room.** There is room for 2,048, which is Halo's number. A new one takes the place of
+one that has gone. When none has, it takes the place of the one made longest ago.
+
+Decals are in the state block, as Halo's are. A checkpoint keeps them, a replay makes
+the same ones, and starting the level again clears them. Nothing in the game reads them
+back: they are only drawn.
+
+The game has `effects/bullet_hole.decal`, on both bullet impacts, and
+`effects/scorch_glow.decal`, which chains to `effects/scorch.decal`, on the explosion.
+
+**Placed by hand.** A level can have decals of its own: a painted mark, an old stain.
+As in Halo, the scenario has a `decal_palette` of the kinds it uses and a list of
+`decals`, each with a place and a way to face. [Builder](builder.md) puts them there.
+
+- They are part of the level and not of the game as it runs. They are not in the state
+  block, they do not count toward the 2,048, and nothing takes their place.
+- **They never fade.** A placed decal's `lifetime` and `decay_time` are not used.
+- Each faces along its `rotation`, and its roll turns it on its surface. Nothing about
+  where it lies is random. Its size and tint are still picked from its tag's ranges,
+  by its number in the level, so each is the same every time.
+- It reaches a little further for a surface than one left by a shot: as far as its
+  radius, between 10 and 50 cm.
+- Halo keeps a yaw and a pitch for each. The roll is ours.
+
+A script can leave one too: [`effect_new`](ringscript.md) makes an effect at a flag,
+and the effect leaves its decal as it would anywhere.
+
+| Not here | Why |
+|---|---|
+| Halo's `type` and `layer`, and images that play as a film | Every decal here bends to fit, and all are drawn in one pass |
+| Halo's other five blend functions | These three are the ones its notes give a use for |
+| Light on a decal that paints over the surface | It is drawn at full brightness, wherever it is. One that darkens or brightens needs none |
+| Tyre marks | No tyre effect names a decal |
+
 ## Crouching
 
 A biped crouches for as long as its crouch button is held, which for a player is Left
@@ -774,8 +844,20 @@ Ctrl or C. It takes `crouch_transition_time` to get down or up. Crouched:
 - and it plays its character's `crouch` set of clips, as Halo names it.
 
 A biped with a `crouching_height` of 0 cannot crouch. One as tall crouched as standing is
-only slowed, as some of Halo's are. What a biped bumps into does not change: it cannot
-yet get under anything by crouching. Nobody crouches in a seat.
+only slowed, as some of Halo's are. Nobody crouches in a seat.
+
+**Getting under things.** Once a biped is all the way down, it is `crouching_height` tall
+to whatever it bumps into as well, with its feet where they were. So it fits under
+anything lower than it stands and higher than it crouches. Halo has a field of its own
+for this, the crouching collision height. Ours is the one height for both.
+
+- It is its standing height until it is fully down, and again from the moment it
+  starts to get up. There is no height in between.
+- **It stays down while there is no room to stand.** Under something low, letting go of
+  the button does nothing: it creeps, at `crouch_speed`, until it is out from under,
+  and then gets up by itself. Halo keeps a crouched biped down the same way.
+- Actors do not go looking for ways under things. The walkable area is made for someone
+  standing, so a gap only a croucher fits is not on it.
 
 Actors crouch when their `actor` tag says to: see [actors](actors.md).
 
@@ -1036,6 +1118,6 @@ Characters [fight back](actors.md) and take cover, and [move their limbs](animat
 and aim, flinch when they are hit, and leave a [body](#dying-and-bodies) when they die.
 Bodies are stiff: there are no ragdolls.
 There is a [vehicle](vehicles.md) to drive and fight from, for the player and for actors.
-Crouching does not get anyone under anything. Of Halo's damage rules,
+Of Halo's damage rules,
 shields that fail as they weaken and parts that can be shot off are not built. Of Halo's devices there are doors, switches and
 platforms: no lights.

@@ -44,8 +44,10 @@ public sealed class ScriptProgram
         ImmutableDictionary<string, int> loopingNames,
         ImmutableDictionary<string, int> recordingNames,
         ImmutableDictionary<string, int> damageNames,
+        ImmutableDictionary<string, int> effectNames,
         ulong fingerprint)
     {
+        EffectNames = effectNames;
         DamageNames = damageNames;
         RecordingNames = recordingNames;
         Nodes = nodes;
@@ -125,6 +127,9 @@ public sealed class ScriptProgram
 
     /// <summary>The damage effects the script names, by path without the type, and the number each stands for. See <see cref="Simulation.Level.ScriptDamage"/>.</summary>
     public ImmutableDictionary<string, int> DamageNames { get; }
+
+    /// <summary>The effects the script names, by path without the type, and the number each stands for. See <see cref="Simulation.Level.ScriptEffects"/>.</summary>
+    public ImmutableDictionary<string, int> EffectNames { get; }
 
     /// <summary>The level's recordings, and the number of each.</summary>
     public ImmutableDictionary<string, int> RecordingNames { get; }

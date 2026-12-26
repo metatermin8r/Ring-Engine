@@ -15,5 +15,6 @@
       "lifetime": 0.9
     }
   ],
-  "sound": "sound/weapons/coil/overheat.sound"
+  "sound": "sound/weapons/coil/overheat.sound",
+  "decal": null
 }

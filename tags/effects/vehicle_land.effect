@@ -15,5 +15,6 @@
       "lifetime": 0.5
     }
   ],
-  "sound": "sound/vehicles/suspension.sound"
+  "sound": "sound/vehicles/suspension.sound",
+  "decal": null
 }

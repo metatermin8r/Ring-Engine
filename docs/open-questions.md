@@ -2178,6 +2178,97 @@ constitution if it needs it, then delete the entry here.
     frames, and so was a trooper sent onto one of the yard's crates, standing on it.
     Nobody has watched either happen. Playtest section 82.
 
+- **Review of decals, and crouching under things.** Made on 2026-12-26, at the
+  developer's word: "Do decals and crouching under things next". Every choice below
+  was made without them.
+  - *A new tag, `decal`, and a `decal` field on `effect`.* The tag has nine of Halo:
+    Combat Evolved's fields under its names: `flags`, `next_decal_in_chain`, `radius`,
+    `intensity`, the two color bounds, `lifetime`, `decay_time`,
+    `framebuffer_blend_function` and `map`. Left out: `type` and `layer`, the fields
+    for an image that plays as a film, every flag but `no_random_rotation`, and five
+    of its eight blend functions. Halo lists decals among an effect's parts. Ours is
+    one field, since our effect has no parts.
+  - *Decals are in the state block,* as Halo: Combat Evolved's are. 2,048 places, which
+    is Halo's number, at 40 bytes each: 80 KB. The block goes from 1,224 KB to 1,304 KB
+    and its version from 59 to 60. Halving the number is one constant. Where a decal
+    is, which effect left it, when, and a seed are stored. Its size, turn, tint and
+    lifetime follow from the seed and are never stored.
+  - *Not a new kind of object.* A decal is a row in a list, as Halo's is. Nothing can
+    find one or be changed by one, and only `ObjectSystem` makes them, as it makes the
+    effect. Laws 2, 4 and 5 were read with this in mind.
+  - *Scenery takes decals. Halo's does not.* Halo marks only the level itself. Three of
+    our four levels have no walls of their own and are built from scenery, so a rule
+    like Halo's would show nothing in them. Nothing that moves takes one, and nor does
+    glass that can break, as in Halo.
+  - *Ours, where Halo says nothing or we chose otherwise.* A mark is left on a surface
+    within half a meter behind the effect. A chain stops after four. "Least recently
+    used" is read as "made longest ago", and a place whose decal has gone is used
+    before any other. Halo's random locking of one decal in ten is left out. A decal
+    bends over surfaces within half its radius of where it was put, between 2 and
+    15 cm, and not onto one turned more than 60 degrees from it. One with no image is
+    a round soft mark. One that paints over the surface is not lit. Decals are drawn
+    under shadows and not in the order they were made, which only shows for those
+    that paint over.
+  - *The three decals in the game,* and every number in them, are ours.
+  - *Crouching uses the one height.* `crouching_height` was how tall a crouched biped
+    is to shots. It is now how tall it is to what it bumps into as well. Halo's
+    crouching collision height is a field of its own.
+  - *Its shape changes only when it is fully down,* and back the moment it starts up.
+    It may stand where the top of its standing shape would be up to 3 cm inside
+    something. Only what is above it keeps it down. All ours.
+  - *No state was added for crouching.* Which shape a biped has follows from how far
+    down it is, which was already kept. The physics library does not save a shape, so
+    it is set again after a restore.
+  - *Actors do not crouch to get under things.* The walkable area is baked for someone
+    standing. Nothing found says Halo's actors do.
+  - *Determinism impact: re-baseline required.* The block is bigger, so
+    `src/Tests/Replays/busy.txt` was recorded again. Play changes too: with the same
+    tags, the demo level, the room and the walker level end 1,500 ticks with things
+    in other places than before, and the yard does not. The cause is that a crouched
+    actor is now shorter to what it touches. All four levels match themselves at 100
+    runs of 1,000 ticks and 10 of 6,000, half from a snapshot.
+  - *Not done.* Tyre marks. Decals placed in a level by hand and `effect_new` were not
+    done here: see the next review.
+  - *Not checked by anyone.* Frames were rendered of bullet holes and a scorch on the
+    yard's floor. Nobody has seen them fade, or lie on a wall or a step, and no level
+    has anything to crouch under. Playtest section 83.
+
+- **Review of decals placed by hand, `effect_new`, and conversations in Builder.** Made
+  on 2026-12-26, at the developer's word: "Lets do by hand decal placement and the
+  small pieces". Every choice below was made without them.
+  - *Two new scenario fields,* `decal_palette` and `decals`, which are Halo: Combat
+    Evolved's blocks under its names. Halo allows 128 kinds and 65,536 decals. Ours
+    allows 128 and 2,048. A placed decal has `palette`, `position` and `rotation`, as
+    every other placement here has. Halo calls the first `decal_type` and keeps a
+    `yaw` and a `pitch` in a byte each. **The roll is ours:** Halo says nothing about
+    which way round a placed decal lies.
+  - *Placed decals are not in the state block.* They are part of the level, like
+    scenery placements, and the game never changes one. They are drawn straight from
+    the scenario. So they cost no room, a checkpoint has nothing to keep, and they do
+    not count toward the 2,048. Laws 1 and 2.
+  - *Ours.* A placed decal never fades, whatever its tag's lifetime says. Its size and
+    tint are picked by its number in the level. It reaches as far as its radius for a
+    surface, between 10 and 50 cm, which is further than one left by a shot.
+  - *In Builder a decal is found in the list, not by clicking it,* as a cutscene flag
+    is. It is put exactly where the click lands, and the grid does not move it.
+  - *`effect_new` is Halo: Combat Evolved's verb.* Effects join sounds, animation
+    graphs, looping sounds and damage effects as tags a script names by path: the
+    `references` block has an `effect` field, which importing a script fills in.
+    The effect's particles fly the way the flag's top points. Halo does not say which
+    way its effect faces at a flag. Its sibling `effect_new_on_object_marker` is not
+    built: the game does not know where a marker is on a body that is moving.
+  - *Conversations in Builder* are a folder under AI. Halo's editor has nothing like
+    the *Start it* and *Stop it* buttons, which run the two script verbs.
+  - *Content.* `effects/paint_mark.decal`, two decals placed by the yard's start, a
+    flag called `blast`, and `(bang)` in the yard's script. The numbers are ours.
+  - *Determinism impact: none beyond the yard.* Nothing new is in the state block.
+    The yard's scenario and script changed, so its checksums did. The scenario gained
+    two fields and its references one, so the four level tags were saved again.
+  - *Not checked by anyone.* A frame was rendered of the yard's two placed decals and
+    the scorch that `(bang)` leaves. Nothing in Builder's window has been seen: the
+    two folders, placing a decal by clicking, and the conversation buttons are covered
+    only by tests of the editor underneath. Playtest section 84.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

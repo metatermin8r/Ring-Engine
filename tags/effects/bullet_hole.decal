@@ -1,0 +1,14 @@
+{
+  "tag": "decal",
+  "version": 1,
+  "flags": [],
+  "next_decal_in_chain": null,
+  "radius": [0.035, 0.05],
+  "intensity": [0.75, 0.95],
+  "color_lower_bounds": [0.12, 0.11, 0.1],
+  "color_upper_bounds": [0.2, 0.18, 0.16],
+  "lifetime": [40, 60],
+  "decay_time": [5, 5],
+  "framebuffer_blend_function": "multiply",
+  "map": null
+}

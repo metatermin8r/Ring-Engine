@@ -27,6 +27,7 @@ public sealed class World : IDisposable
         Bipeds = new BipedSystem(this);
         Projectiles = new ProjectileSystem(this);
         Effects = new EffectSystem(this);
+        Decals = new DecalSystem(this);
         Devices = new DeviceSystem(this);
         Vehicles = new VehicleSystem(this);
         Player = new PlayerSystem(this);
@@ -57,6 +58,8 @@ public sealed class World : IDisposable
     public ProjectileSystem Projectiles { get; }
 
     public EffectSystem Effects { get; }
+
+    public DecalSystem Decals { get; }
 
     public DeviceSystem Devices { get; }
 

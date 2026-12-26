@@ -15,5 +15,6 @@
       "lifetime": 0.35
     }
   ],
-  "sound": "sound/effects/grenade_bounce.sound"
+  "sound": "sound/effects/grenade_bounce.sound",
+  "decal": null
 }

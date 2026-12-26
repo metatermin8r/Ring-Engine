@@ -56,7 +56,7 @@ public sealed class BipedTag : Tag, IAppearance
     [TagField("How far its eyes are from the ground.", Unit = "m", Min = 0.1f, Max = 10)]
     public float EyeHeight { get; private set; } = 1.7f;
 
-    [TagField("How tall it is crouched, for what shots and blows land on. 0 for one that cannot crouch. As tall as it stands for one that crouching only slows, as in Halo.", Unit = "m", Min = 0, Max = 10)]
+    [TagField("How tall it is crouched: to shots and blows, and to whatever it bumps into, so it fits under what is lower than it stands. 0 for one that cannot crouch. As tall as it stands for one that crouching only slows, as in Halo.", Unit = "m", Min = 0, Max = 10)]
     public float CrouchingHeight { get; private set; } = 1.3f;
 
     [TagField("How far its eyes are from the ground when it is crouched.", Unit = "m", Min = 0.1f, Max = 10)]
@@ -932,6 +932,9 @@ public sealed class EffectTag : Tag
 
     [TagField("Heard where it appears. Actors do not hear this: what they hear is set where the noise is made.")]
     public TagReference<SoundTag> Sound { get; private set; }
+
+    [TagField("A mark it leaves on the level or on solid scenery, if it appears within half a meter of either. Halo lists decals among an effect's parts.")]
+    public TagReference<DecalTag> Decal { get; private set; }
 
     /// <summary>How long until every particle is gone, in seconds.</summary>
     public float Duration

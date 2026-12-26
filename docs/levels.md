@@ -270,6 +270,10 @@ console send one of them up, down or into the pen. They stop the friends keeping
 first, and `(follow)` starts that again. Type them once the level is running: before
 that, the level's own script has yet to run and will undo them.
 
+By the start are two [decals placed by hand](sandbox.md#decals): a yellow paint mark
+and an old scorch. `(bang)` in the console makes the explosion effect a little way
+ahead, by `effect_new`, which leaves a scorch of its own and hurts nobody.
+
 ## The walker
 
 `levels/walker.scenario` is a floor with a [giant](sandbox.md#giants) on it: a machine

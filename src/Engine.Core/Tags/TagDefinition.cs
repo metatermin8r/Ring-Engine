@@ -315,6 +315,7 @@ public sealed class TagTypes
         typeof(ProjectileTag),
         typeof(DamageEffectTag),
         typeof(EffectTag),
+        typeof(DecalTag),
         typeof(MaterialEffectsTag),
         typeof(ModelTag),
         typeof(AnimationGraphTag),

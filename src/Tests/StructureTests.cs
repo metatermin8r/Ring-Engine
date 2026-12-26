@@ -548,6 +548,19 @@ public sealed class StructureTests : IDisposable
     }
 
     [Fact]
+    public void AShotMarksTheLevelsFloor_ButNeverItsGlass()
+    {
+        using World world = StartWithGlass(out TagLibrary library);
+        TagSlot impact = library.Load("effects/bullet_impact.effect")!;
+        world.Effects.Create(impact, new Vector3(3, 0, 5), Vector3.UnitY);
+        Assert.Equal(1, world.Decals.Count);
+
+        // The pane's near face is at 0.1. As in Halo, what can break takes no decal.
+        world.Effects.Create(impact, new Vector3(3, 1.5f, 0.1f), Vector3.UnitZ);
+        Assert.Equal(1, world.Decals.Count);
+    }
+
+    [Fact]
     public void WhatRestsOnGlass_FallsWhenItBreaks_AndASnapshotPutsBothBack()
     {
         using World world = StartWithGlass(out TagLibrary library);
