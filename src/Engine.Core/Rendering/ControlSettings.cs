@@ -51,6 +51,7 @@ public enum ControlAction
     SwapWeapon,
     Crouch,
     Flashlight,
+    Zoom,
     MoveForward,
     MoveBack,
     MoveLeft,
@@ -59,17 +60,17 @@ public enum ControlAction
 
 /// <summary>
 /// Which button does what, as a named set. These are Halo 2's four. Each is the default with a few buttons
-/// changed. Where Halo 2 puts zoom, which there is none of here, the button does nothing.
+/// changed.
 /// </summary>
 public enum ButtonLayout
 {
-    /// <summary>The right trigger fires, the left throws a grenade, and B is a melee.</summary>
+    /// <summary>The right trigger fires, the left throws a grenade, B is a melee, and clicking the right stick zooms.</summary>
     Default,
     /// <summary>The triggers the other way round.</summary>
     Southpaw,
     /// <summary>The left trigger is a melee, and B throws a grenade.</summary>
     Boxer,
-    /// <summary>Clicking the right stick is a melee, and B is left for zoom.</summary>
+    /// <summary>Clicking the right stick is a melee, and B zooms.</summary>
     GreenThumb,
 }
 
@@ -111,6 +112,7 @@ public struct ActionSet
         buttons |= Has(ControlAction.SwapWeapon) ? PlayerButtons.SwapWeapon : PlayerButtons.None;
         buttons |= Has(ControlAction.Crouch) ? PlayerButtons.Crouch : PlayerButtons.None;
         buttons |= Has(ControlAction.Flashlight) ? PlayerButtons.Flashlight : PlayerButtons.None;
+        buttons |= Has(ControlAction.Zoom) ? PlayerButtons.Zoom : PlayerButtons.None;
         var move = new Vector2(
             (Has(ControlAction.MoveRight) ? 1 : 0) - (Has(ControlAction.MoveLeft) ? 1 : 0),
             (Has(ControlAction.MoveForward) ? 1 : 0) - (Has(ControlAction.MoveBack) ? 1 : 0));
@@ -229,7 +231,7 @@ public sealed class ControlSettings
             (ImGuiKey.G, ControlAction.Grenade), (ImGuiKey.Q, ControlAction.SwapWeapon),
             (ImGuiKey.E, ControlAction.PickUp), (ImGuiKey.F, ControlAction.Melee),
             (ImGuiKey.LeftCtrl, ControlAction.Crouch), (ImGuiKey.C, ControlAction.Crouch),
-            (ImGuiKey.V, ControlAction.Flashlight),
+            (ImGuiKey.V, ControlAction.Flashlight), (ImGuiKey.Z, ControlAction.Zoom),
         ]);
         IsUnsaved = true;
     }
@@ -396,11 +398,11 @@ public sealed class ControlSettings
     {
         pad.Clear();
         Set(pad, PadControls.A, ControlAction.Jump);
-        Set(pad, PadControls.B, layout switch { ButtonLayout.Boxer => ControlAction.Grenade, ButtonLayout.GreenThumb => ControlAction.None, _ => ControlAction.Melee });
+        Set(pad, PadControls.B, layout switch { ButtonLayout.Boxer => ControlAction.Grenade, ButtonLayout.GreenThumb => ControlAction.Zoom, _ => ControlAction.Melee });
         Set(pad, PadControls.X, ControlAction.Action);
         Set(pad, PadControls.Y, ControlAction.SwapWeapon);
         Set(pad, PadControls.LeftStick, ControlAction.Crouch);
-        Set(pad, PadControls.RightStick, layout == ButtonLayout.GreenThumb ? ControlAction.Melee : ControlAction.None);
+        Set(pad, PadControls.RightStick, layout == ButtonLayout.GreenThumb ? ControlAction.Melee : ControlAction.Zoom);
         Set(pad, PadControls.RightShoulder, ControlAction.Flashlight);
         Set(pad, PadControls.RightTrigger, layout == ButtonLayout.Southpaw ? ControlAction.Grenade : ControlAction.Fire);
         Set(pad, PadControls.LeftTrigger, layout switch { ButtonLayout.Southpaw => ControlAction.Fire, ButtonLayout.Boxer => ControlAction.Melee, _ => ControlAction.Grenade });

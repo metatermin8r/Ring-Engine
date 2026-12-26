@@ -21,6 +21,7 @@ public enum PlayerActions
     MoveBack = 1 << 9,
     MoveLeft = 1 << 10,
     MoveRight = 1 << 11,
+    Zoom = 1 << 12,
     LookEveryWay = LookUp | LookDown | LookLeft | LookRight,
     MoveEveryWay = MoveForward | MoveBack | MoveLeft | MoveRight,
 }
@@ -509,6 +510,7 @@ public sealed class HudSystem
             | ((biped.Buttons & PlayerButtons.Fire) != 0 ? PlayerActions.PrimaryTrigger : 0)
             | ((biped.Buttons & PlayerButtons.Grenade) != 0 ? PlayerActions.GrenadeTrigger : 0)
             | ((biped.Buttons & PlayerButtons.PickUp) != 0 ? PlayerActions.Action : 0)
+            | ((biped.Buttons & PlayerButtons.Zoom) != 0 ? PlayerActions.Zoom : 0)
             | (lift >= LookAngle ? PlayerActions.LookUp : 0)
             | (lift <= -LookAngle ? PlayerActions.LookDown : 0)
             | (turn >= LookAngle ? PlayerActions.LookLeft : 0)

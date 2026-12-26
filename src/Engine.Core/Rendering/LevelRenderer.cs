@@ -247,6 +247,7 @@ public sealed partial class LevelRenderer : IDisposable
         }
 
         (ModelTag Hands, Playing Playing)? arms = player?.FindFirstPerson();
+        bool isZoomed = player?.IsZoomed == true;
         if (arms is var (ownHands, ownClips) && !_poser.CanMove(ownHands, ownClips.Graph!))
         {
             // The weapon's clips were made for somebody else's arms. They would hang at rest, out of sight, and the weapon with them.
@@ -263,9 +264,10 @@ public sealed partial class LevelRenderer : IDisposable
                 continue;
             }
 
-            if (arms is not null && handle == body!.Value.Weapon)
+            if (body is not null && handle == body.Value.Weapon && (arms is not null || isZoomed))
             {
-                // In the player's own arms, which are drawn last and over everything.
+                // In the player's own arms, which are drawn last and over everything. Or they are looking through
+                // its zoom, and it would only be in the way, so as in Halo it is not drawn at all.
                 continue;
             }
 
@@ -310,7 +312,7 @@ public sealed partial class LevelRenderer : IDisposable
         }
 
         _particles.Draw(clock, view, projection);
-        if (arms is var (hands, playing))
+        if (!isZoomed && arms is var (hands, playing))
         {
             // The player's own arms are in whatever light they are standing in.
             LightBy(clock.GetTransform(self).Position);

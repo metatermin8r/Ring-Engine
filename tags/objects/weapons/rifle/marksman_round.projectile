@@ -1,0 +1,46 @@
+{
+  "tag": "projectile",
+  "version": 1,
+  "model": null,
+  "shape": "box",
+  "size": [0.02, 0.02, 2.4],
+  "color": [1, 0.85, 0.45],
+  "radius": 0,
+  "speed": 400,
+  "gravity": 0,
+  "guided_angular_velocity": 0,
+  "fuse": "impact",
+  "lifetime": 1.5,
+  "bounciness": 0.4,
+  "grip": 0.3,
+  "impact_noise": "quiet",
+  "detonation_noise": "shout",
+  "ai_perception_radius": 2.5,
+  "danger_radius": 0,
+  "impact_damage": "objects/weapons/rifle/marksman_round.damage_effect",
+  "impact_effect": "effects/bullet_impact.effect",
+  "detonation_damage": null,
+  "detonation_effect": null,
+  "material_responses": [
+    {
+      "material": "hollow_metal",
+      "effect": "effects/bullet_impact_metal.effect",
+      "detonation_effect": null
+    },
+    {
+      "material": "thin_metal",
+      "effect": "effects/bullet_impact_metal.effect",
+      "detonation_effect": null
+    },
+    {
+      "material": "thick_metal",
+      "effect": "effects/bullet_impact_metal.effect",
+      "detonation_effect": null
+    },
+    {
+      "material": "machine",
+      "effect": "effects/bullet_impact_metal.effect",
+      "detonation_effect": null
+    }
+  ]
+}

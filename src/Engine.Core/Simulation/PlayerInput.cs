@@ -25,6 +25,9 @@ public enum PlayerButtons : ushort
     /// grenade button, as in Halo, if the weapon says that button is for that.
     /// </summary>
     SecondaryTrigger = 1 << 9,
+
+    /// <summary>Goes to the next step of the weapon's zoom, and from the last back to none.</summary>
+    Zoom = 1 << 10,
 }
 
 /// <summary>What a tick's input was made with, which decides how looking is read and whether aiming is helped.</summary>

@@ -214,7 +214,9 @@ which is how a level teaches them:
 
 Looking is measured from where the player was looking when the tests were last cleared.
 
-Halo's tests for accept, back and zoom are not here: the game has no such buttons yet.
+`(player_action_test_zoom)` is true once the player has pressed the zoom button, and
+`(players_unzoom_all)` takes them out of their weapon's zoom. Halo's tests for accept
+and back are not here: the game has no such buttons yet.
 
 ```
 (script startup lesson

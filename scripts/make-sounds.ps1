@@ -165,7 +165,15 @@ $recipes = @(
         @{ Gain = 0.4; Decay = 60; Tone = 98 },
         @{ Gain = 0.3; Decay = 60; Tone = 147 },
         @{ Gain = 0.25; Decay = 60; Tone = 294 },
-        @{ Gain = 0.12; Decay = 60; Tone = 441 }) }
+        @{ Gain = 0.12; Decay = 60; Tone = 441 }) },
+
+    # A weapon's zoom: a short rising note going in, and a falling one coming out.
+    @{ File = 'weapons/zoom_in'; Seconds = 0.12; Versions = 1; Layers = @(
+        @{ Gain = 1.0; Decay = 0.030; Tone = 700; ToneEnd = 1400 },
+        @{ Gain = 0.3; Decay = 0.004; HighPass = 3000 }) },
+    @{ File = 'weapons/zoom_out'; Seconds = 0.12; Versions = 1; Layers = @(
+        @{ Gain = 1.0; Decay = 0.030; Tone = 1400; ToneEnd = 700 },
+        @{ Gain = 0.3; Decay = 0.004; HighPass = 3000 }) }
 )
 
 # Adds up the layers of a recipe. Pitch makes every tone and filter that much higher.

@@ -112,6 +112,9 @@ public struct BipedData
     public int Grenades;
     public int NextGrenade;
 
+    /// <summary>Which step of its weapon's zoom it is at: 0 for none, then 1 for the first.</summary>
+    public int Zoom;
+
     /// <summary>The last tick it lost any shield or health.</summary>
     public int LastHurt;
 
@@ -307,6 +310,18 @@ public struct WeaponData
     /// <summary>For each trigger: the tick until which it goes on firing by itself, after discharging. Halo calls this spewing.</summary>
     public int Spew;
     public int Spew2;
+
+    /// <summary>How far its first trigger has spun up towards its final rate of fire, from 0 to 1.</summary>
+    public float Spin;
+
+    /// <summary>The tick either trigger last fired on, or 0 if neither ever has.</summary>
+    public int LastShot;
+
+    /// <summary>Which triggers that work as switches are on: 1 for the first, 2 for the second.</summary>
+    public int Latched;
+
+    /// <summary>How many shots its second trigger has loaded for the first to fire.</summary>
+    public int Loaded;
 
     /// <summary>When it will finish reloading, or 0 if it is not.</summary>
     public int ReloadDone;

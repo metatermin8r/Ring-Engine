@@ -1962,6 +1962,61 @@ constitution if it needs it, then delete the entry here.
     and to foot placement.
   - *The state block grew:* two numbers on each weapon. Version 56.
 
+- **Review of weapon zoom and the rest of the weapons work.** Made on 2026-12-25, at
+  the developer's word: "work on weapon zoom and the other weapons work". Every choice
+  below was made without them.
+  - *Zoom, from Halo: Combat Evolved.* `zoom_levels` and `zoom_magnification_range`
+    on the weapon, with Halo's names. Each press steps on and from the last back to
+    none. It ends on a reload, swap, pick-up, throw, any damage and a seat, and the
+    button does nothing during a reload. A melee cannot start zoomed: the knowledge
+    base marks that as still to check in play. Zoom divides the field of view, the
+    look speed and the aim-assist angles by the magnification, and multiplies the
+    aim-assist ranges by it. `aim_assists_only_when_zoomed`. The script verbs
+    `players_unzoom_all` and `player_action_test_zoom`. The step is on the biped, in
+    the state block.
+  - *Zoom, ours.* Steps between the first and last are spread evenly: Halo's rule is
+    not published. `zoom_in_effect` and `zoom_out_effect` are effects, where Halo has
+    sounds. The view slides to each step over about a tenth of a second, which is
+    drawn only and not in the state. The scope is a ring and a number, not Halo's
+    mask and blur. The weapon is hidden while zoomed. Actors never zoom. Nothing
+    zooms from a seat, so a vehicle's gun cannot. Night vision is not built.
+  - *Buttons.* Zoom is Z, clicking the right stick in three of Halo 2's layouts, and
+    B in green thumb, as in Halo 2. Until now those buttons did nothing.
+  - *Movement penalties*, Halo's `movement_penalized` with `always` and
+    `when_zoomed`, and the two penalties. Halo's third choice, which its own tools
+    call bugged, is left out.
+  - *Trigger flags.* Three more of Halo's: `use_error_when_unzoomed`,
+    `locks_in_on_off_state` and `projectiles_use_weapon_origin`. *Ours:* a switch
+    that is on goes off when the weapon is dropped, where Halo's goes on firing.
+    The barrel is the same point the firing effect uses, not a marker on a model,
+    since the simulation may not read models.
+  - *Halo's trigger flags still not built, and why.* `tracks_fired_projectile`:
+    nothing published says what it does. `random_firing_effects`: a trigger has one
+    firing effect here. `sticks_when_dropped`: a weapon fires only in someone's
+    hands. `ejects_during_chamber`: there are no casings. `analog_rate_of_fire`: a
+    trigger is pulled or not. `projectile_vector_cannot_be_adjusted`: a mounted gun
+    already fires the way it points. The two for network play.
+  - *A rate of fire that spins up*, Halo's pair of rates with its acceleration and
+    deceleration times. *Ours:* written as `shots_per_second` and
+    `final_shots_per_second`, not one pair, so that old tags keep their one rate.
+    The rate moves in a straight line between the two. Only the first trigger has
+    it: a second would need its own state.
+  - *The two second-trigger modes that load ammunition.* The names and
+    `maximum_alternate_shots_loaded` are Halo's. **What they do is this engine's
+    reading of the names**: Halo's own documentation lists both as unknown. The
+    reading is in the sandbox doc. Nothing in the repository uses either, and they
+    are covered only by tests. If either is wrong, or not wanted, they come out
+    cleanly: one branch in `BipedSystem.Use` and one field of state.
+  - *Content.* A marksman rifle with a round of its own, placed in the yard and the
+    room. The pistol has one step of zoom. The buggy's gun spins up from 5 to 11
+    shots a second, where it fired 9: its gunner's fights are a little different.
+    Two stand-in zoom sounds.
+  - *State.* `Zoom` on a biped. `Spin`, `LastShot`, `Latched` and `Loaded` on a
+    weapon. The state version is 57 and the replay baseline was recorded again.
+    `LastShot` replaces working the last shot out from the next one, in the motion
+    tracker and the first-person view, which was wrong for a worn battery.
+  - *Not checked by anyone.* How zoom looks and feels. Playtest section 78.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

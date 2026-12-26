@@ -89,6 +89,26 @@ public sealed class ContentTests
 
         Assert.Contains("objects/weapons/coil/coil_pistol.weapon", near);
         Assert.Contains("objects/weapons/rifle/grenadier.weapon", near);
+        Assert.Contains("objects/weapons/rifle/marksman.weapon", near);
+    }
+
+    [Fact]
+    public void TheMarksmanRifle_ZoomsTwice_AndIsOnlyExactAndHelpedWhenZoomed()
+    {
+        var rifle = (WeaponTag)Library.Load("objects/weapons/rifle/marksman.weapon")!.Tag;
+        Assert.Equal((2, 2f, 8f), (rifle.ZoomLevels, rifle.FindMagnification(1), rifle.FindMagnification(2)));
+        Assert.True(rifle.AimAssistsOnlyWhenZoomed);
+        Assert.True((rifle.TriggerFlags & TriggerFlags.UseErrorWhenUnzoomed) != 0);
+        Assert.True(rifle.MinimumError > 1, "Fired from the hip it should stray.");
+        Assert.Equal(MovementPenalized.WhenZoomed, rifle.MovementPenalized);
+        Assert.NotNull(rifle.ZoomInEffect.Tag!.Sound.Tag);
+        Assert.NotNull(rifle.ZoomOutEffect.Tag!.Sound.Tag);
+
+        // The pistol has one step, and the buggy's gun spins up.
+        var pistol = (WeaponTag)Library.Load("objects/weapons/pistol/pistol.weapon")!.Tag;
+        Assert.Equal((1, 2f), (pistol.ZoomLevels, pistol.FindMagnification(1)));
+        var gun = (WeaponTag)Library.Load("objects/vehicles/buggy/gun.weapon")!.Tag;
+        Assert.True(gun.FinalShotsPerSecond > gun.ShotsPerSecond && gun.AccelerationTime > 0);
     }
 
     [Fact]

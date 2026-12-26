@@ -108,7 +108,6 @@ public static class MotionTracker
             return true;
         }
 
-        return world.Bipeds.GetWeaponInUse(handle) is var (weapon, tag, _) && weapon.NextShot != 0
-            && world.Tick - (weapon.NextShot - Math.Max(EngineInfo.ToTicks(1 / tag.ShotsPerSecond), 1)) < recent;
+        return world.Bipeds.GetWeaponInUse(handle) is var (weapon, _, _) && weapon.LastShot != 0 && world.Tick - weapon.LastShot < recent;
     }
 }

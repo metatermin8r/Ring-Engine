@@ -35,6 +35,14 @@ public sealed class PlayerView(WorldClock clock)
     private DatumHandle _biped;
     private float _yaw;
 
+    /// <summary>The view slides a third of what is left of the way to a step of zoom each tick. Longer than this since it last looked, it cuts.</summary>
+    private const float ZoomTicks = 9;
+
+    private float _magnification = 1;
+    private float _zoomWritten;
+    private string _zoomText = "";
+    private float _zoomAt;
+
     // How many times the level had gone back to a checkpoint when it was last looked at.
     private int _reverts;
     private float _pitch;
@@ -167,6 +175,7 @@ public sealed class PlayerView(WorldClock clock)
         }
 
         FollowBiped();
+        SlideZoom();
         if (clock.World.Saves.Reverts != _reverts && !Biped.IsNone)
         {
             // The level has gone back to a checkpoint. The view goes back to where the controls had it then.
@@ -229,7 +238,8 @@ public sealed class PlayerView(WorldClock clock)
         }
         else
         {
-            Vector2 speed = Controls.MouseSpeed * LookSpeed;
+            // Zoomed, the mouse turns the view as much slower as things look nearer, as in Halo.
+            Vector2 speed = Controls.MouseSpeed * LookSpeed / (IsZoomed ? clock.World.Bipeds.FindMagnification(Biped) : 1);
             _yaw -= look.X * speed.X;
             _pitch = Math.Clamp(_pitch - look.Y * speed.Y * (Controls.IsMouseInverted ? -1 : 1), -HighestLook, HighestLook);
             (_move, _stick) = (keys, Vector2.Zero);
@@ -283,8 +293,35 @@ public sealed class PlayerView(WorldClock clock)
     /// <summary>The unit whose eyes a script has put the camera at, which must not be drawn in the way. None otherwise.</summary>
     internal DatumHandle ScriptedUnit => FindScriptedView() is null ? DatumHandle.None : clock.World.Cinematics.CameraUnit;
 
-    /// <summary>How much is seen from top to bottom, in radians.</summary>
-    public float FieldOfView => FindScriptedView()?.FieldOfView ?? CameraView.UsualFieldOfView;
+    /// <summary>
+    /// How much is seen from top to bottom, in radians. Zoomed, it is divided by how much nearer the weapon
+    /// makes things look, as in Halo.
+    /// </summary>
+    public float FieldOfView => FindScriptedView()?.FieldOfView ?? CameraView.UsualFieldOfView / _magnification;
+
+    /// <summary>True while the player looks through their weapon's zoom, when the weapon itself is not drawn.</summary>
+    public bool IsZoomed => IsActive && !IsSeenFromOutside && !Biped.IsNone && clock.World.Bipeds.Get(Biped) is { IsDead: false, Zoom: not 0 };
+
+    /// <summary>How many times nearer the view draws things now. It slides to each step of zoom, which is only for looks.</summary>
+    public float Magnification => _magnification;
+
+    /// <summary>Moves what is drawn towards the step of zoom the player is at. Call once per frame.</summary>
+    internal void SlideZoom()
+    {
+        float wanted = IsZoomed ? clock.World.Bipeds.FindMagnification(Biped) : 1;
+        float now = clock.World.Tick + clock.Blend;
+        float passed = now - _zoomAt;
+        _zoomAt = now;
+
+        // A level that has been restarted or gone back in time is simply shown as it is.
+        if (passed < 0 || passed > ZoomTicks)
+        {
+            _magnification = wanted;
+            return;
+        }
+
+        _magnification = MathF.Abs(wanted - _magnification) < 0.01f ? wanted : _magnification + (wanted - _magnification) * Math.Min(passed / 3, 1);
+    }
 
     /// <summary>The vehicle the player is riding in, or none.</summary>
     public DatumHandle Vehicle
@@ -471,7 +508,7 @@ public sealed class PlayerView(WorldClock clock)
 
         const float PerSecond = EngineInfo.TicksPerSecond;
         float speed = biped.IsOnGround != 0 ? new Vector2(biped.Walking.X, biped.Walking.Z).Length() / Math.Max(body.RunSpeed, 0.01f) : 0;
-        float sinceShot = data.NextShot == 0 ? -1 : (now - (data.NextShot - Math.Max(EngineInfo.ToTicks(1 / tag.ShotsPerSecond), 1))) / PerSecond;
+        float sinceShot = data.LastShot == 0 ? -1 : (now - data.LastShot) / PerSecond;
         float reloaded = data.ReloadDone == 0 ? -1 : Math.Clamp(1 - (data.ReloadDone - now) / Math.Max(EngineInfo.ToTicks(tag.ReloadTime), 1), 0, 1);
         float sinceThrow = biped.NextGrenade == 0 ? -1 : (now - (biped.NextGrenade - EngineInfo.ToTicks(BipedSystem.SecondsBetweenGrenades))) / PerSecond;
         float sinceMelee = biped.MeleeStart == 0 || now >= biped.MeleeEnd ? -1 : (now - biped.MeleeStart) / PerSecond;
@@ -488,8 +525,8 @@ public sealed class PlayerView(WorldClock clock)
         if (clock.World.Bipeds.GetWeapon(Biped) is var (data, tag))
         {
             float now = clock.World.Tick + clock.Blend;
-            float sinceShot = now - (data.NextShot - Math.Max(EngineInfo.ToTicks(1 / tag.ShotsPerSecond), 1));
-            float kick = data.NextShot == 0 ? 0 : Math.Clamp(1 - sinceShot / 8, 0, 1);
+            float sinceShot = now - data.LastShot;
+            float kick = data.LastShot == 0 ? 0 : Math.Clamp(1 - sinceShot / 8, 0, 1);
             hand += new Vector3(0, kick * 0.006f, kick * 0.05f);
             tilt = kick * 0.03f;
             if (data.ReloadDone != 0)
@@ -626,6 +663,20 @@ public sealed class PlayerView(WorldClock clock)
             lines.AddCircle(middle, Ui.Size(14), Shadow, 32, Ui.Size(3));
             lines.AddCircle(middle, Ui.Size(14), cross, 32, Ui.Size(1.5f));
             lines.AddCircleFilled(middle, Ui.Size(2), cross);
+            if (IsZoomed)
+            {
+                // Through a weapon's zoom: the edge of its glass, and how much nearer it makes things look.
+                float glass = Math.Min(size.X, size.Y) * 0.42f;
+                lines.AddCircle(middle, glass, Shadow, 96, Ui.Size(4));
+                lines.AddCircle(middle, glass, 0x80FFFFFF, 96, Ui.Size(1.5f));
+                float times = world.Bipeds.FindMagnification(Biped);
+                if (times != _zoomWritten)
+                {
+                    (_zoomWritten, _zoomText) = (times, times.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "x");
+                }
+
+                Write(lines, _zoomText, middle + new Vector2(0, Ui.Size(24)), 0);
+            }
         }
 
         var bar = new Vector2(Math.Min(Ui.Size(260), size.X * 0.5f), Ui.Size(12));
@@ -686,6 +737,7 @@ public sealed class PlayerView(WorldClock clock)
             float ammoFlash = Flash(HudPart.Ammo, isAmmoLow, seconds);
             Write(lines, isReloading
                 ? "Reloading"
+                : weapon.Loaded > 0 ? string.Create(CultureInfo.InvariantCulture, $"+{weapon.Loaded}  {weapon.Rounds} / {weapon.SpareRounds}")
                 : string.Create(CultureInfo.InvariantCulture, $"{weapon.Rounds} / {weapon.SpareRounds}"), corner, 1, Mix(White, Alert, ammoFlash));
             if (warning is not null && ammoFlash > 0)
             {

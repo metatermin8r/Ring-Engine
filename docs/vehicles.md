@@ -637,7 +637,7 @@ with them in the same tick.
 | Getting in from outside by a clip, and leaving where the clip for getting out ends | Clips that move a character across the ground |
 | A rider's hit volume that sits down with them | Hit volumes that follow clips |
 | A seat that both drives and fires, and more than one weapon on a vehicle | A vehicle that needs it |
-| A gun that spins up or overheats | Heat on weapons |
+| A gun that overheats | A need for it: weapons have heat, and the buggy's gun spins up |
 | Drivers that get out for any other danger than a failing vehicle | A need for it |
 | A vehicle that belongs to an encounter, so that whoever gets in joins it | A need for it |
 | Opening a vehicle to one kind of actor | Kinds of actor |

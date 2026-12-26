@@ -246,8 +246,8 @@ public sealed class PlayerSystem
         const float RadiansPerDegree = MathF.PI / 180;
         float seconds = EngineInfo.SecondsPerTick;
 
-        // Stick right turns the view right, which is a smaller yaw.
-        Vector2 speed = now.LookSpeed;
+        // Stick right turns the view right, which is a smaller yaw. Zoomed, it turns as much slower as things look nearer.
+        Vector2 speed = now.LookSpeed / _world.Bipeds.FindMagnification(biped.Object);
         var turn = new Vector2(
             -stick.X * globals.LookYawRate * speed.X * RadiansPerDegree * boost * seconds,
             stick.Y * globals.LookPitchRate * speed.Y * RadiansPerDegree * boost * seconds);
@@ -329,16 +329,19 @@ public sealed class PlayerSystem
     {
         (Data.AimTarget, Data.AutoaimStrength, Data.MagnetismStrength) = (DatumHandle.None, 0, 0);
         if (biped.IsSeated || biped.Weapon.IsNone || _world.Objects.GetDefinition(biped.Weapon) is not WeaponTag weapon
-            || (weapon.AutoaimAngle <= 0 && weapon.MagnetismAngle <= 0))
+            || (weapon.AutoaimAngle <= 0 && weapon.MagnetismAngle <= 0) || (weapon.AimAssistsOnlyWhenZoomed && biped.Zoom == 0))
         {
             return;
         }
+
+        // Zoomed, the angles are divided by how much nearer things look and the ranges multiplied by it, as in Halo.
+        float zoom = weapon.FindMagnification(biped.Zoom);
 
         const float DegreesPerRadian = 180 / MathF.PI;
         Vector3 eye = _world.Bipeds.FindEye(biped, body);
         Quaternion aim = BipedSystem.AimRotation(biped);
         Vector3 forward = Vector3.Transform(-Vector3.UnitZ, aim);
-        float reach = Math.Max(weapon.AutoaimRange, weapon.MagnetismRange);
+        float reach = Math.Max(weapon.AutoaimRange, weapon.MagnetismRange) * zoom;
         Span<DatumHandle> tried = stackalloc DatumHandle[AimTries];
         for (int attempt = 0; attempt < AimTries; attempt++)
         {
@@ -364,10 +367,10 @@ public sealed class PlayerSystem
                 }
 
                 float angle = MathF.Acos(Math.Clamp(Vector3.Dot(to / distance, forward), -1, 1)) * DegreesPerRadian;
-                float auto = FindStrength(distance, weapon.AutoaimRange, weapon.AimAssistFullStrength)
-                    * FindStrength(angle, weapon.AutoaimAngle, weapon.AimAssistFullStrength);
-                float magnet = FindStrength(distance, weapon.MagnetismRange, weapon.AimAssistFullStrength)
-                    * FindStrength(angle, weapon.MagnetismAngle, weapon.AimAssistFullStrength);
+                float auto = FindStrength(distance, weapon.AutoaimRange * zoom, weapon.AimAssistFullStrength)
+                    * FindStrength(angle, weapon.AutoaimAngle / zoom, weapon.AimAssistFullStrength);
+                float magnet = FindStrength(distance, weapon.MagnetismRange * zoom, weapon.AimAssistFullStrength)
+                    * FindStrength(angle, weapon.MagnetismAngle / zoom, weapon.AimAssistFullStrength);
                 if (auto <= 0 && magnet <= 0)
                 {
                     continue;
@@ -421,7 +424,7 @@ public sealed class PlayerSystem
         }
 
         Vector3 bent = Vector3.Normalize(Vector3.Lerp(forward, Vector3.Normalize(to), Data.AutoaimStrength));
-        float most = Math.Max(weapon.DeviationAngle, weapon.AutoaimAngle) * (MathF.PI / 180);
+        float most = Math.Max(weapon.DeviationAngle, weapon.AutoaimAngle) * (MathF.PI / 180) / _world.Bipeds.FindMagnification(shooter);
         float off = MathF.Acos(Math.Clamp(Vector3.Dot(bent, forward), -1, 1));
         if (off > most && off > 1e-5f)
         {

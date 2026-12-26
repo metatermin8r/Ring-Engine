@@ -369,7 +369,7 @@ in this order, by how soon a first level needs them.
    time left from the length in its tag, and stops it, and the scenario lists the sounds
    its script names. Looping sounds and music are in too.
 4. The HUD. **Built**: see [RingScript](ringscript.md). Left out until there is
-   something for them to act on: the training checks for accept, back and zoom.
+   something for them to act on: the training checks for accept and back.
 5. Cameras and cutscenes. **Built**: see [RingScript](ringscript.md). Camera points
    and titles in the scenario, camera moves, fades, letterbox, turning player input
    off, skipping, and clips that scripts play on bipeds.

@@ -149,10 +149,10 @@ public sealed class ControlSettingsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("default", PlayerButtons.Fire, PlayerButtons.Grenade, PlayerButtons.Melee, PlayerButtons.None)]
-    [InlineData("southpaw", PlayerButtons.Grenade, PlayerButtons.Fire, PlayerButtons.Melee, PlayerButtons.None)]
-    [InlineData("boxer", PlayerButtons.Fire, PlayerButtons.Melee, PlayerButtons.Grenade, PlayerButtons.None)]
-    [InlineData("Green Thumb", PlayerButtons.Fire, PlayerButtons.Grenade, PlayerButtons.None, PlayerButtons.Melee)]
+    [InlineData("default", PlayerButtons.Fire, PlayerButtons.Grenade, PlayerButtons.Melee, PlayerButtons.Zoom)]
+    [InlineData("southpaw", PlayerButtons.Grenade, PlayerButtons.Fire, PlayerButtons.Melee, PlayerButtons.Zoom)]
+    [InlineData("boxer", PlayerButtons.Fire, PlayerButtons.Melee, PlayerButtons.Grenade, PlayerButtons.Zoom)]
+    [InlineData("Green Thumb", PlayerButtons.Fire, PlayerButtons.Grenade, PlayerButtons.Zoom, PlayerButtons.Melee)]
     public void TheButtons_CanBeAnyOfHalo2sFourLayouts(
         string layout, PlayerButtons rightTrigger, PlayerButtons leftTrigger, PlayerButtons b, PlayerButtons rightStick)
     {
@@ -164,6 +164,7 @@ public sealed class ControlSettingsTests : IDisposable
         // The rest are the same in all four, and so are the keys.
         Assert.Equal((PlayerButtons.Jump, PlayerButtons.SwapWeapon, PlayerButtons.Crouch), (Press(PadControls.A), Press(PadControls.Y), Press(PadControls.LeftStick)));
         Assert.Contains(controls.Keys, key => key is { Key: Hexa.NET.ImGui.ImGuiKey.F, Action: ControlAction.Melee });
+        Assert.Contains(controls.Keys, key => key is { Key: Hexa.NET.ImGui.ImGuiKey.Z, Action: ControlAction.Zoom });
         Assert.Contains("no button layout", controls.SetButtons("goofy"));
 
         // It is kept in the file as what each button does, and read back it is still that layout by name.

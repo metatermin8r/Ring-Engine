@@ -149,11 +149,47 @@ is a slow projectile with `detonation_damage` and an explosion.
   - With a `spew_time`, a trigger that has discharged by itself goes on firing for
     that long, held or not, at its rate of fire. The flag `discharging_spews`
     makes that every tick.
-- **A trigger has flags**, three of Halo's: `can_fire_with_partial_ammo` fires with
-  fewer rounds left than a shot takes, and takes what there is.
-  `projectiles_have_identical_error` makes every projectile of one shot stray the
-  same way, so they fly together. `discharging_spews` is above. The first trigger's
-  are the weapon's `trigger_flags`, and the second's are its own `flags`.
+- **A trigger has flags**, six of Halo's. The first trigger's are the weapon's
+  `trigger_flags`, and the second's are its own `flags`.
+
+  | Flag | What it does |
+  |---|---|
+  | `can_fire_with_partial_ammo` | Fires with fewer rounds left than a shot takes, and takes what there is |
+  | `projectiles_have_identical_error` | Every projectile of one shot strays the same way, so they fly together |
+  | `discharging_spews` | Above |
+  | `use_error_when_unzoomed` | Its shots stray only while the weapon is not zoomed. Zoomed, they go exactly where it is aimed |
+  | `locks_in_on_off_state` | The trigger is a switch: one pull turns it on, and it fires as if held until another turns it off. Dropping the weapon turns it off, which is not Halo's way |
+  | `projectiles_use_weapon_origin` | Its shots start at the end of the barrel, not at the eyes |
+
+  Halo's `does_not_repeat_automatically` is `is_automatic` here, the other way round.
+- **A rate of fire can spin up.** `shots_per_second` is the rate at the first shot and
+  `final_shots_per_second` the rate once the trigger has been held for
+  `acceleration_time`. Let go, it falls back over `deceleration_time`. These are
+  Halo's pair of rates and two times. With no final rate, it fires at the one rate.
+  The buggy's gun does this. Only the first trigger can.
+- **A weapon can zoom**, as in Halo: Combat Evolved. `zoom_levels` is how many steps
+  it has, and `zoom_magnification_range` how much nearer things look at the first
+  step and at the last, with any between spread evenly. The zoom button (Z, or
+  clicking the right stick) goes to the next step, and from the last back to none.
+  - Zoom ends by itself on a reload, a swap, a pick-up, a throw, any damage and
+    getting into a vehicle. The button does nothing while the weapon reloads.
+  - A melee cannot start while zoomed.
+  - Zoomed, the view turns as much slower as things look nearer, for a mouse and a
+    stick alike.
+  - Zoomed, aim assist reaches that many times further, inside angles that many
+    times narrower. With `aim_assists_only_when_zoomed` there is none at all until
+    the weapon is zoomed, as with Halo's sniper rifle.
+  - `zoom_in_effect` appears with each step in and `zoom_out_effect` on the step
+    back to none. Halo has a sound for each.
+  - The weapon is not drawn while its holder looks through it. The screen shows the
+    edge of the glass and the magnification under the crosshair. The view slides to
+    each step over a moment, which is only for looks.
+  - `(players_unzoom_all)` takes the player out of zoom from a script.
+
+  Actors do not zoom.
+- **A weapon can slow whoever holds it.** `forward_movement_penalty` and
+  `sideways_movement_penalty` are how much slower they go each way, where 1 is not
+  at all. `movement_penalized` says when: `always`, or `when_zoomed`.
 - **A weapon can have a second trigger**, in its `secondary_trigger`, with a shot,
   rate, heat, battery use and effects of its own. `rounds_per_shot` is how many
   rounds each of its shots takes from the magazine, and it will not fire with fewer.
@@ -163,6 +199,18 @@ is a slow projectile with `detonation_damage` and an explosion.
     whoever holds the weapon throws no grenades, as in Halo.
   - `slaved_to_primary`: the fire button pulls both.
   - `inhibits_primary`: while it is held, the first trigger does nothing.
+  - `loads_alternate_ammunition`: it fires nothing itself. Each pull loads one of
+    its shots, up to `maximum_alternate_shots_loaded`, and the first trigger fires
+    those before its own, one a pull. Each costs the second trigger's
+    `rounds_per_shot` when it is fired.
+  - `loads_multiple_primary_ammunition`: each pull loads one more of the first
+    trigger's shots, and the next pull of the first trigger fires them all at once.
+
+  The last two are Halo's names with this engine's reading of them: nothing
+  published says what Halo did with either. Loading takes the second trigger's time
+  between pulls, shows its `charging_effect`, and stops when the magazine could not
+  pay for one more. The shots loaded show before the rounds, as `+2`. No weapon in
+  the repository uses either yet.
 
   A shot from the second trigger makes the first wait its usual time as well.
 
@@ -170,7 +218,10 @@ is a slow projectile with `detonation_damage` and an explosion.
   small and green, fires a bolt for a tap and a slow heavy bolt that homes for a
   hold, which leaves it overheated. The grenadier, an olive rifle, fires a round
   that bursts where it lands when you press the grenade button, for six rounds of
-  its magazine.
+  its magazine. A third lies with them: the marksman rifle, dark green, with two
+  steps of zoom, at twice and at eight times. It strays from the hip and is exact
+  zoomed, its aim is only helped zoomed, and it slows you while you look through it.
+  The pistol has one step, at twice.
 - **A hit can stun**, as in Halo. A damage effect's `stun` is added by each hit, up to
   its `maximum_stun`, and each hit adds `stun_time`, up to `maximum_stun_time` in
   `globals`. Someone stunned runs, jumps and, if an actor, turns slower, by the three
@@ -895,7 +946,7 @@ fourth is its script function. A change is written to the file straight away.
 - **A mouse's** are `left`, `right`, `middle` and `wheel`.
 - **Keys** are named as in `W`, `Space`, `LeftCtrl`, `F1`, `Keypad0` and `UpArrow`.
 - **What they can do:** `fire`, `grenade`, `jump`, `melee`, `action`, `reload`,
-  `pick_up`, `swap_weapon`, `crouch`, `flashlight`, `move_forward`, `move_back`,
+  `pick_up`, `swap_weapon`, `crouch`, `flashlight`, `zoom`, `move_forward`, `move_back`,
   `move_left`, `move_right`, and `none`. `action` picks up, gets in or uses if there is
   something to, and reloads otherwise.
 - A button does one thing. The same thing may be on several buttons.
@@ -910,10 +961,10 @@ fourth is its script function. A change is written to the file straight away.
 
   | Layout | What differs from `default` |
   |---|---|
-  | `default` | Right trigger fires, left trigger throws a grenade, B is a melee |
+  | `default` | Right trigger fires, left trigger throws a grenade, B is a melee, clicking the right stick zooms |
   | `southpaw` | The triggers the other way round |
   | `boxer` | Left trigger is a melee, and B throws a grenade |
-  | `green_thumb` | Clicking the right stick is a melee. B is zoom in Halo 2, so here it does nothing |
+  | `green_thumb` | Clicking the right stick is a melee, and B zooms |
 
   A layout is kept in the file as what each button does. Change one button by hand
   and it is no longer any of the four.

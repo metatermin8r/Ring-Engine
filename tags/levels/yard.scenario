@@ -710,9 +710,19 @@
     },
     {
       "weapon": "objects/weapons/rifle/grenadier.weapon"
+    },
+    {
+      "weapon": "objects/weapons/rifle/marksman.weapon"
     }
   ],
   "weapons": [
+    {
+      "name": "marksman",
+      "palette": 4,
+      "position": [-5.5, 0.4, 22.5],
+      "rotation": [0, 0, 0],
+      "not_placed": []
+    },
     {
       "name": "coil_pistol",
       "palette": 2,

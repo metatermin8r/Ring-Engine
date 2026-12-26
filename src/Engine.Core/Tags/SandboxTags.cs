@@ -269,6 +269,25 @@ public enum TriggerFlags
 
     /// <summary>After it discharges by itself, it fires every tick for its spew time, not at its rate of fire.</summary>
     DischargingSpews = 1 << 2,
+
+    /// <summary>Its shots stray only while the weapon is not zoomed. Zoomed, they go exactly where it is aimed.</summary>
+    UseErrorWhenUnzoomed = 1 << 3,
+
+    /// <summary>It works as a switch: one pull turns it on, and it fires as if held until another turns it off.</summary>
+    LocksInOnOffState = 1 << 4,
+
+    /// <summary>Its shots start at the end of the barrel, not at the eyes of whoever fires it.</summary>
+    ProjectilesUseWeaponOrigin = 1 << 5,
+}
+
+/// <summary>When a weapon's movement penalties apply. The names are Halo's.</summary>
+public enum MovementPenalized
+{
+    /// <summary>All the time it is in hand.</summary>
+    Always,
+
+    /// <summary>Only while it is zoomed.</summary>
+    WhenZoomed,
 }
 
 /// <summary>How a weapon's second trigger goes with its first. The names are Halo's.</summary>
@@ -282,6 +301,19 @@ public enum SecondaryTriggerMode
 
     /// <summary>While it is held, the first trigger does nothing.</summary>
     InhibitsPrimary,
+
+    /// <summary>
+    /// It fires nothing by itself. Each pull loads one of its shots, and the first trigger fires those before
+    /// its own. The name is Halo's. What it does is this engine's reading of the name, since nothing published
+    /// says what Halo did with it.
+    /// </summary>
+    LoadsAlternateAmmunition,
+
+    /// <summary>
+    /// It fires nothing by itself. Each pull loads one more of the first trigger's shots, and the next pull of
+    /// the first trigger fires them all at once. The name is Halo's, and what it does is this engine's reading.
+    /// </summary>
+    LoadsMultiplePrimaryAmmunition,
 }
 
 /// <summary>
@@ -396,6 +428,15 @@ public sealed class WeaponTag : Tag, IAppearance
 
     [TagField("Keeps firing for as long as the trigger is held.")]
     public bool IsAutomatic { get; private set; } = true;
+
+    [TagField("How fast it fires once the trigger has been held for the acceleration time, as a gun that spins up does. 0 for the same as above. Halo keeps the two as one pair, its maximum rate of fire.", Unit = "per s", Min = 0, Max = 60)]
+    public float FinalShotsPerSecond { get; private set; }
+
+    [TagField("How long the trigger must be held to get from the first rate to the final one. 0 fires at the final rate from the first shot.", Unit = "s", Min = 0, Max = 60)]
+    public float AccelerationTime { get; private set; }
+
+    [TagField("How long it takes to fall back to the first rate once the trigger is let go. 0 for at once.", Unit = "s", Min = 0, Max = 60)]
+    public float DecelerationTime { get; private set; }
 
     [TagField("How long the trigger must be held to be charged, as in Halo. Charged and let go, it fires the second trigger's shot if the weapon has one, and its own if not. Let go sooner, it fires its own shot if there is a second trigger, and nothing if not. 0 for a weapon that fires as soon as it is pulled.", Unit = "s", Min = 0, Max = 30)]
     public float ChargingTime { get; private set; }
@@ -512,6 +553,30 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("And this near.", Unit = "m", Min = 0, Max = 1_000)]
     public float MagnetismRange { get; private set; }
 
+    [TagField("How many steps of zoom it has. Each press of the zoom button goes to the next, and after the last back to none. 0 for a weapon with no zoom. The names of these two are Halo's.", Min = 0, Max = 8)]
+    public int ZoomLevels { get; private set; }
+
+    [TagField("How many times nearer things look at the first step, and at the last. Steps between are spread evenly.", Min = 1, Max = 50)]
+    public TagBounds ZoomMagnificationRange { get; private set; } = new(2, 2);
+
+    [TagField("Appears as it zooms in a step. Halo has a sound here: an effect brings its own.")]
+    public TagReference<EffectTag> ZoomInEffect { get; private set; }
+
+    [TagField("Appears as it zooms out to nothing.")]
+    public TagReference<EffectTag> ZoomOutEffect { get; private set; }
+
+    [TagField("A player's aim is only helped while it is zoomed, as Halo's sniper rifle's is.")]
+    public bool AimAssistsOnlyWhenZoomed { get; private set; }
+
+    [TagField("When the two penalties below apply.")]
+    public MovementPenalized MovementPenalized { get; private set; }
+
+    [TagField("How much slower whoever holds it goes forward and back, where 1 is not at all.", Min = 0, Max = 1)]
+    public float ForwardMovementPenalty { get; private set; }
+
+    [TagField("How much slower they go from side to side.", Min = 0, Max = 1)]
+    public float SidewaysMovementPenalty { get; private set; }
+
     [TagField("A shot never bends further than this from where it was aimed, or than the autoaim angle if that is more.", Unit = "°", Min = 0, Max = 90)]
     public float DeviationAngle { get; private set; }
 
@@ -551,10 +616,37 @@ public sealed class WeaponTag : Tag, IAppearance
     [TagField("How the second trigger goes with the first.")]
     public SecondaryTriggerMode SecondaryTriggerMode { get; private set; }
 
+    [TagField("The most shots a second trigger that loads ammunition can have loaded at once. The name is Halo's.", Min = 0, Max = 16)]
+    public int MaximumAlternateShotsLoaded { get; private set; }
+
     [TagField("The grenade button pulls the second trigger, and whoever holds this weapon throws no grenades. The name is Halo's.")]
     public bool SecondaryTriggerOverridesGrenades { get; private set; }
 
     public ObjectShape Shape => ObjectShape.Box;
+
+    /// <summary>How many times nearer things look at a step of zoom. 1 for none.</summary>
+    /// <param name="level">0 for not zoomed, then 1 for the first step.</param>
+    public float FindMagnification(int level)
+    {
+        if (level <= 0 || ZoomLevels <= 0)
+        {
+            return 1;
+        }
+
+        TagBounds range = ZoomMagnificationRange;
+        float share = ZoomLevels > 1 ? (Math.Min(level, ZoomLevels) - 1) / (float)(ZoomLevels - 1) : 0;
+        return Math.Max(range.Min + (range.Max - range.Min) * share, 1);
+    }
+
+    /// <summary>How fast its first trigger fires when it has spun up this far, from 0 to 1.</summary>
+    public float FindShotsPerSecond(float spin) =>
+        FinalShotsPerSecond <= 0 ? ShotsPerSecond
+        : AccelerationTime <= 0 ? FinalShotsPerSecond
+        : ShotsPerSecond + (FinalShotsPerSecond - ShotsPerSecond) * Math.Clamp(spin, 0, 1);
+
+    /// <summary>True if its second trigger loads shots for the first to fire, and fires nothing by itself.</summary>
+    public bool LoadsShots => HasSecondaryTrigger
+        && SecondaryTriggerMode is SecondaryTriggerMode.LoadsAlternateAmmunition or SecondaryTriggerMode.LoadsMultiplePrimaryAmmunition;
 
     /// <summary>True if it has a second trigger.</summary>
     public bool HasSecondaryTrigger => SecondaryTrigger.Count > 0;

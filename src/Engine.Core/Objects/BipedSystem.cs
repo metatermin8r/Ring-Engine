@@ -87,6 +87,15 @@ public sealed class BipedSystem
             : (_world.State.Weapons.Get(_world.Objects.Get(weapon).Details), (WeaponTag)_world.Objects.GetDefinition(weapon), weapon != data.Weapon);
     }
 
+    /// <summary>How many times nearer a biped sees things through its weapon's zoom. 1 when it is not zoomed.</summary>
+    public float FindMagnification(DatumHandle biped)
+    {
+        BipedData data = Get(biped);
+        return data.Zoom == 0 || data.Weapon.IsNone || !_world.Objects.Exists(data.Weapon)
+            ? 1
+            : ((WeaponTag)_world.Objects.GetDefinition(data.Weapon)).FindMagnification(data.Zoom);
+    }
+
     /// <summary>The vehicle a living biped is riding in, or none.</summary>
     internal DatumHandle FindVehicle(DatumHandle handle) =>
         _world.Objects.Exists(handle) && _world.Objects.Get(handle).Type == ObjectType.Biped && Get(handle) is { IsSeated: true } rider
@@ -601,6 +610,9 @@ public sealed class BipedSystem
         // Crouched, its parts are as they are standing, only closer together.
         BipedMaterial? part = hit.IsDirect ? tag.FindMaterial((hit.Point.Y - feet) / FindHeightShare(biped, tag)) : tag.FindIndirectMaterial();
         DamageEffectTag? effect = hit.Effect;
+
+        // Any damage drops someone out of their weapon's zoom, as in Halo.
+        biped.Zoom = hit.Amount > 0 ? 0 : biped.Zoom;
         bool isFriendly = hit.Team != Team.None && !_world.Actors.Allegiances.AreEnemies(hit.Team, biped.Team);
         (float mostHealth, float mostShield) = FindVitality(handle);
 
@@ -1062,6 +1074,8 @@ public sealed class BipedSystem
 
     private void FireFromSeat(ref BipedData biped, BipedTag tag)
     {
+        // Getting into a vehicle ends a weapon's zoom, as in Halo, and there is none from a seat.
+        biped.Zoom = 0;
         ActorVariantTag? mind = _world.Actors.FindMind(biped.Object);
         DatumHandle mounted = _world.Vehicles.FindWeapon(biped);
         if (!mounted.IsNone)
@@ -1271,7 +1285,9 @@ public sealed class BipedSystem
 
         // Speed up, slow down or turn towards where it wants to go. A melee can pull it towards someone.
         UpdateCrouch(ref biped, tag);
-        Vector2 move = (isRecovering ? Vector2.Zero : biped.Move) * (tag.RunSpeed + (Math.Min(tag.CrouchSpeed, tag.RunSpeed) - tag.RunSpeed) * biped.Crouch)
+        (float ahead, float aside) = FindWeaponSpeed(biped);
+        Vector2 move = (isRecovering ? Vector2.Zero : biped.Move * new Vector2(aside, ahead))
+            * (tag.RunSpeed + (Math.Min(tag.CrouchSpeed, tag.RunSpeed) - tag.RunSpeed) * biped.Crouch)
             * (1 - stun * globals.StunMovementPenalty);
         Vector3 wanted = isRecovering ? Vector3.Zero : FindLunge(biped, tag) ?? Vector3.Transform(
             new Vector3(move.X, 0, -move.Y), Quaternion.CreateFromYawPitchRoll(biped.Yaw, 0, 0));
@@ -1456,6 +1472,7 @@ public sealed class BipedSystem
         }
 
         SwapWeapons(ref biped, tag);
+        StepZoom(ref biped, tag);
 
         // The player is shown what the button would do, so that is worked out whether it is pressed or not.
         bool isPlayer = biped.Object == _world.State.Player.Biped;
@@ -1508,6 +1525,7 @@ public sealed class BipedSystem
         {
             biped.Grenades -= mind is not null && (mind.Flags & ActorVariantFlags.HasUnlimitedGrenades) != 0 ? 0 : 1;
             biped.NextGrenade = _world.Tick + EngineInfo.ToTicks(SecondsBetweenGrenades);
+            biped.Zoom = 0;
             PlayOver(ref biped, tag, AnimationAction.ThrowGrenade);
             if (mind is not null)
             {
@@ -1531,10 +1549,59 @@ public sealed class BipedSystem
         }
     }
 
+    /// <summary>
+    /// Steps a weapon's zoom, as in Halo: Combat Evolved. Each press of the button goes to the next step, and
+    /// from the last back to none. Nothing happens while the weapon reloads. Zoom ends by itself when the
+    /// weapon is reloaded, swapped or put down, when a grenade is thrown, on any damage, and in a seat.
+    /// </summary>
+    private void StepZoom(ref BipedData biped, BipedTag tag)
+    {
+        WeaponTag? weapon = biped.IsSeated || biped.Weapon.IsNone ? null : (WeaponTag)_world.Objects.GetDefinition(biped.Weapon);
+        if (weapon is not { ZoomLevels: > 0 })
+        {
+            biped.Zoom = 0;
+            return;
+        }
+
+        if (!IsPressed(biped, PlayerButtons.Zoom) || _world.State.Weapons.Get(_world.Objects.Get(biped.Weapon).Details).ReloadDone != 0)
+        {
+            return;
+        }
+
+        biped.Zoom = biped.Zoom >= weapon.ZoomLevels ? 0 : biped.Zoom + 1;
+        MakeWeaponEffect(biped, tag, biped.Zoom == 0 ? weapon.ZoomOutEffect : weapon.ZoomInEffect);
+    }
+
+    /// <summary>Takes someone out of their weapon's zoom, if they are in it.</summary>
+    internal void EndZoom(DatumHandle handle)
+    {
+        if (IsBiped(handle))
+        {
+            Pool.Get(_world.Objects.Get(handle).Details).Zoom = 0;
+        }
+    }
+
+    /// <summary>
+    /// How much of its speed someone keeps with the weapon they hold: forward and back, and from side to side.
+    /// Halo's weapons can slow whoever carries them, all the time or only while zoomed.
+    /// </summary>
+    private (float Ahead, float Aside) FindWeaponSpeed(in BipedData biped)
+    {
+        if (biped.Weapon.IsNone || biped.IsSeated || !_world.Objects.Exists(biped.Weapon)
+            || _world.Objects.GetDefinition(biped.Weapon) is not WeaponTag weapon
+            || (weapon.MovementPenalized == MovementPenalized.WhenZoomed && biped.Zoom == 0))
+        {
+            return (1, 1);
+        }
+
+        return (1 - weapon.ForwardMovementPenalty, 1 - weapon.SidewaysMovementPenalty);
+    }
+
     private void SwapWeapons(ref BipedData biped, BipedTag tag)
     {
         if (IsPressed(biped, PlayerButtons.SwapWeapon) && !biped.SpareWeapon.IsNone)
         {
+            biped.Zoom = 0;
             StopReloading(biped.Weapon);
             (biped.Weapon, biped.SpareWeapon) = (biped.SpareWeapon, biped.Weapon);
             MakeWeaponEffect(biped, tag, ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).ReadyEffect);
@@ -1581,6 +1648,7 @@ public sealed class BipedSystem
         {
             if (_world.Tick < weapon.ReloadDone)
             {
+                Spin(ref weapon, weaponTag, isHeld: false);
                 return;
             }
 
@@ -1602,11 +1670,27 @@ public sealed class BipedSystem
             (holdsFirst, pressesFirst) = (false, false);
         }
 
+        // A trigger that works as a switch is on from one pull to the next, and counts as held while it is on.
+        if ((weaponTag.TriggerFlags & TriggerFlags.LocksInOnOffState) != 0)
+        {
+            weapon.Latched ^= pressesFirst ? 1 : 0;
+            holdsFirst = (weapon.Latched & 1) != 0;
+        }
+
+        if (hasSecond && (weaponTag.SecondaryTrigger[0].Flags & TriggerFlags.LocksInOnOffState) != 0)
+        {
+            weapon.Latched ^= pressesSecond ? 2 : 0;
+            holdsSecond = (weapon.Latched & 2) != 0;
+        }
+
+        Spin(ref weapon, weaponTag, holdsFirst && !isEmpty);
+
         bool pullsTrigger = weaponTag.IsAutomatic || weaponTag.ChargingTime > 0 ? holdsFirst : pressesFirst;
         bool wantsReload = IsPressed(biped, PlayerButtons.Reload) || (pullsTrigger && isEmpty);
         if (wantsReload && weapon.Rounds < weaponTag.Magazine && (weapon.SpareRounds > 0 || mind is not null))
         {
             weapon.ReloadDone = _world.Tick + Math.Max(EngineInfo.ToTicks(weaponTag.ReloadTime), 1);
+            EndZoom(use.Biped);
             MakeEffect(weaponTag.ReloadingEffect.Slot);
             if (isHeld)
             {
@@ -1623,6 +1707,25 @@ public sealed class BipedSystem
             MakeEffect(weaponTag.EmptyEffect.Slot);
         }
 
+        if (weaponTag.LoadsShots)
+        {
+            // The second trigger only loads, and the first fires what it loaded before anything of its own.
+            Load(use, ref weapon, weaponTag, pressesSecond);
+            if (weapon.Loaded == 0)
+            {
+                Pull(use, ref weapon, weaponTag, 0, holdsFirst, pressesFirst);
+            }
+            else if (FindLoadedShot(weapon, weaponTag) is var loaded && (loaded.IsAutomatic ? holdsFirst : pressesFirst)
+                && CanFire(weapon, weaponTag, 0, loaded))
+            {
+                bool isAlternate = weaponTag.SecondaryTriggerMode == SecondaryTriggerMode.LoadsAlternateAmmunition;
+                weapon.Loaded = isAlternate ? weapon.Loaded - 1 : 0;
+                Shoot(use, ref weapon, weaponTag, 0, loaded, isCharged: isAlternate);
+            }
+
+            return;
+        }
+
         // The first trigger, then the second. Either may blow the weapon up, and then there is nothing left to fire.
         if (!Pull(use, ref weapon, weaponTag, 0, holdsFirst, pressesFirst) || !hasSecond)
         {
@@ -1633,6 +1736,59 @@ public sealed class BipedSystem
 
         // One of the weapon's effects, where the weapon is.
         void MakeEffect(TagSlot? effect) => MakeTriggerEffect(use, effect);
+    }
+
+    /// <summary>
+    /// Spins a weapon's first trigger up while it is held and down while it is not, for one whose rate of fire
+    /// changes as it fires. The fields are Halo's: a first and a final rate, and a time to get from each to the other.
+    /// </summary>
+    private static void Spin(ref WeaponData weapon, WeaponTag tag, bool isHeld)
+    {
+        if (tag.FinalShotsPerSecond <= 0)
+        {
+            return;
+        }
+
+        float time = isHeld ? tag.AccelerationTime : tag.DecelerationTime;
+        float change = time > 0 ? EngineInfo.SecondsPerTick / time : 1;
+        weapon.Spin = Math.Clamp(weapon.Spin + (isHeld ? change : -change), 0, 1);
+    }
+
+    /// <summary>
+    /// Loads one more shot with a pull of a second trigger that loads. It takes the second trigger's time
+    /// between pulls, shows its charging effect, and stops at the most the weapon holds or the magazine can pay for.
+    /// This is this engine's own rule: Halo names the two modes and nothing published says what they did.
+    /// </summary>
+    private void Load(in TriggerUse use, ref WeaponData weapon, WeaponTag tag, bool isPressed)
+    {
+        if (!isPressed || weapon.Loaded >= tag.MaximumAlternateShotsLoaded || _world.Tick < weapon.NextShot2)
+        {
+            return;
+        }
+
+        weapon.Loaded++;
+        if (tag.Magazine > 0 && FindLoadedShot(weapon, tag).RoundsPerShot > weapon.Rounds)
+        {
+            // There are not the rounds for one more.
+            weapon.Loaded--;
+            return;
+        }
+
+        TriggerSpec second = tag.GetTrigger(1);
+        weapon.NextShot2 = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / second.ShotsPerSecond), 1);
+        MakeTriggerEffect(use, second.ChargingEffect);
+    }
+
+    /// <summary>
+    /// What the first trigger fires while shots are loaded: one of the second trigger's, or its own shot as
+    /// many times over as there are shots loaded, and one more.
+    /// </summary>
+    private static TriggerSpec FindLoadedShot(in WeaponData weapon, WeaponTag tag)
+    {
+        TriggerSpec own = tag.GetTrigger(0);
+        return tag.SecondaryTriggerMode == SecondaryTriggerMode.LoadsAlternateAmmunition
+            ? tag.GetTrigger(1) with { IsAutomatic = own.IsAutomatic, ChargingTime = 0 }
+            : own with { ProjectilesPerShot = own.ProjectilesPerShot * (weapon.Loaded + 1), RoundsPerShot = own.RoundsPerShot * (weapon.Loaded + 1), ChargingTime = 0 };
     }
 
     /// <summary>Who is using a weapon this tick, and from where.</summary>
@@ -1791,7 +1947,8 @@ public sealed class BipedSystem
         weapon.Rounds -= weaponTag.Magazine > 0 ? Math.Min(trigger.RoundsPerShot, weapon.Rounds) : 0;
         weapon.Age = mind is null ? Math.Min(weapon.Age + trigger.AgeGeneratedPerRound, 1) : weapon.Age;
         float slowed = 1 + weaponTag.AgeRateOfFirePenalty * weapon.Age;
-        int wait = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / weaponTag.ShotsPerSecond * slowed), 1);
+        int wait = _world.Tick + Math.Max(EngineInfo.ToTicks(1 / weaponTag.FindShotsPerSecond(weapon.Spin) * slowed), 1);
+        weapon.LastShot = _world.Tick;
         if (index == 0)
         {
             weapon.NextShot = wait;
@@ -1825,6 +1982,14 @@ public sealed class BipedSystem
         float spread = mind?.ProjectileError > 0
             ? _world.Actors.Get(use.Biped).Attack.Error
             : Math.Max(error.Min + (error.Max - error.Min) * weapon.Error, weaponTag.MinimumError);
+        if (trigger.Has(TriggerFlags.UseErrorWhenUnzoomed) && shooter.Zoom != 0)
+        {
+            // Zoomed, it goes exactly where it is aimed.
+            spread = 0;
+        }
+
+        // Shots start at the eyes, so that they go where the crosshair is, unless the trigger says the barrel.
+        Vector3 start = trigger.Has(TriggerFlags.ProjectilesUseWeaponOrigin) ? eye + Vector3.Transform(use.Barrel, aim) : eye;
         float scale = mind?.WeaponDamageModifier > 0 ? mind.WeaponDamageModifier : 1;
         if (mind is not null && (index == 1 || isCharged))
         {
@@ -1842,7 +2007,7 @@ public sealed class BipedSystem
         for (int i = 0; i < trigger.ProjectilesPerShot; i++)
         {
             Vector3 strayed = trigger.Has(TriggerFlags.ProjectilesHaveIdenticalError) ? together : Scatter(spread);
-            _world.Projectiles.Fire(trigger.Projectile!, use.Biped, eye, Vector3.Transform(strayed, aim), damageScale: scale, target: target);
+            _world.Projectiles.Fire(trigger.Projectile!, use.Biped, start, Vector3.Transform(strayed, aim), damageScale: scale, target: target);
         }
 
         if (use.Biped == _world.State.Player.Biped)
@@ -1906,7 +2071,8 @@ public sealed class BipedSystem
             return true;
         }
 
-        if ((biped.Buttons & PlayerButtons.Melee) == 0 || FindMeleeDamage(biped, tag) is null)
+        // A melee cannot start while zoomed, as Halo: Combat Evolved is said to have it.
+        if ((biped.Buttons & PlayerButtons.Melee) == 0 || biped.Zoom != 0 || FindMeleeDamage(biped, tag) is null)
         {
             return false;
         }
@@ -2191,6 +2357,8 @@ public sealed class BipedSystem
             return;
         }
 
+        biped.Zoom = 0;
+
         if (!biped.Weapon.IsNone && !biped.SpareWeapon.IsNone)
         {
             Vector3 forward = Vector3.Transform(-Vector3.UnitZ, AimRotation(biped));
@@ -2229,6 +2397,11 @@ public sealed class BipedSystem
         }
 
         StopReloading(weapon);
+        // A switch that was on is off again, and one that had spun up has stopped. This is not Halo's way with
+        // the switch: there, a weapon dropped while it was on goes on firing.
+        ref WeaponData dropped = ref _world.State.Weapons.Get(_world.Objects.Get(weapon).Details);
+        (dropped.Latched, dropped.Spin) = (0, 0);
+        biped.Zoom = biped.Weapon == weapon ? 0 : biped.Zoom;
         biped.Weapon = biped.Weapon == weapon ? DatumHandle.None : biped.Weapon;
         biped.SpareWeapon = biped.SpareWeapon == weapon ? DatumHandle.None : biped.SpareWeapon;
         // With no room for one more loose thing, something loose that no player is near goes. Failing that, this does.
@@ -2239,7 +2412,6 @@ public sealed class BipedSystem
             return;
         }
 
-        ref WeaponData dropped = ref _world.State.Weapons.Get(_world.Objects.Get(weapon).Details);
         (dropped.Owner, dropped.Dropped) = (DatumHandle.None, _world.Tick + 1);
         _world.Physics.Add(weapon);
         _world.Physics.SetVelocity(weapon, biped.Velocity + velocity, Vector3.Zero);

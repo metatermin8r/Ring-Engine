@@ -204,6 +204,14 @@ internal static class HudVerbs
         Test("player_action_test_primary_trigger", "pressed fire", PlayerActions.PrimaryTrigger),
         Test("player_action_test_grenade_trigger", "pressed the grenade button", PlayerActions.GrenadeTrigger),
         Test("player_action_test_action", "pressed the pick-up button", PlayerActions.Action),
+        Test("player_action_test_zoom", "pressed the zoom button", PlayerActions.Zoom),
+        new("players_unzoom_all", ScriptType.Void, [],
+            "Takes the player out of their weapon's zoom.",
+            (context, arguments) =>
+            {
+                context.World.Bipeds.EndZoom(context.World.State.Player.Biped);
+                return ScriptValue.Void;
+            }),
         Test("player_action_test_look_relative_up", "looked up", PlayerActions.LookUp),
         Test("player_action_test_look_relative_down", "looked down", PlayerActions.LookDown),
         Test("player_action_test_look_relative_left", "looked left", PlayerActions.LookLeft),

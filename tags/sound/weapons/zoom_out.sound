@@ -1,0 +1,25 @@
+{
+  "tag": "sound",
+  "version": 1,
+  "source": "sound/weapons/zoom_out.wav",
+  "sound_class": "weapon_ready",
+  "minimum_distance": 1,
+  "maximum_distance": 8,
+  "random_pitch_bounds": [0.97, 1.03],
+  "gain": 0.5,
+  "zero_gain_modifier": 1,
+  "zero_pitch_modifier": 1,
+  "one_gain_modifier": 1,
+  "one_pitch_modifier": 1,
+  "sample_rate": 22050,
+  "channels": 1,
+  "permutations": [
+    {
+      "name": "zoom_out",
+      "gain": 1,
+      "start": 0,
+      "length": 5292
+    }
+  ],
+  "samples": { "bytes": 5292, "hash": "96c65e7bce7be45c" }
+}
