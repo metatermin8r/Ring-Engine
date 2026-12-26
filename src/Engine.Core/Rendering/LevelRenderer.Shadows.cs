@@ -60,6 +60,19 @@ public sealed partial class LevelRenderer
     /// </summary>
     private const int ShadowTiles = 4;
 
+    /// <summary>Something that reaches this far or further gets a square twice as wide, so that its shadow is as sharp as a small thing's.</summary>
+    private const float BigCaster = 2;
+
+    /// <summary>No more than this many things get a big square. Each takes the room of four small ones.</summary>
+    private const int MostBigCasters = 4;
+
+    /// <summary>
+    /// How much further along the light's path than the first still surface behind its caster a place may be and
+    /// still take the shadow, as a share of the depth that is kept. The surface itself must take it, and on a
+    /// slant it is a little further along at one side of a pixel than at the other.
+    /// </summary>
+    private const float BlockBias = 0.02f;
+
     /// <summary>A caster's depths are kept for this much further each way than it reaches, so that none is cut off.</summary>
     private const float DepthMargin = 1.1f;
 
@@ -102,8 +115,19 @@ public sealed partial class LevelRenderer
         public System.Numerics.Vector3 Across;
         public System.Numerics.Vector3 Up;
 
+        /// <summary>For scenery, its number among the surfaces that never move, so that it is not taken for a wall behind itself. Otherwise -1.</summary>
+        public int Owner;
+
+        /// <summary>Where its square is in the image, counted in small squares from the top left, and how many small squares wide it is: 1, or 2 for something big.</summary>
+        public int Column;
+        public int Row;
+        public int Squares;
+
         /// <summary>How far each way from its middle its depths are kept.</summary>
         public readonly float Depth => Radius * DepthMargin + 0.05f;
+
+        /// <summary>How many pixels its square is across.</summary>
+        public readonly int Pixels => OutlineSize * Squares;
     }
 
     /// <summary>What is there is multiplied by what is drawn.</summary>
@@ -146,6 +170,11 @@ public sealed partial class LevelRenderer
     private readonly Vector4[] _casterShade = new Vector4[CastersPerPass];
     private readonly Vector4[] _casterToward = new Vector4[CastersPerPass];
     private RenderTarget2D? _shadows;
+
+    // The first surface behind each caster that never moves, in the same squares.
+    private RenderTarget2D? _blocks;
+    private readonly List<System.Numerics.Vector3> _blockCorners = [];
+    private VertexPosition[] _blockVertices = new VertexPosition[768];
     private Effect? _shadowEffect;
     private Vector4 _castDepth;
     private bool _isDrawingOutlines;
@@ -220,6 +249,7 @@ public sealed partial class LevelRenderer
                 Center = center,
                 Radius = radius,
                 Distance = distance,
+                Owner = data.Type == ObjectType.Scenery ? handle.Index : -1,
             };
             _casterCount = Math.Min(_casterCount + 1, MostShadows);
         }
@@ -245,12 +275,64 @@ public sealed partial class LevelRenderer
             _casters[kept++] = caster;
         }
 
-        _casterCount = DrawsShadows ? kept : 0;
+        _casterCount = DrawsShadows ? PlaceCasters(_casters, kept) : 0;
         if (_casterCount > 0)
         {
             DrawCasterDepths(clock);
+            DrawBlocks();
+            _device.SetRenderTarget(null);
         }
     }
+
+    /// <summary>
+    /// Gives each caster a square of the image, the nearest first. The image is a grid of small squares. A big
+    /// thing takes four of them, so that a pixel of its shadow is no bigger than a pixel of a small thing's:
+    /// the first few big things do, along the top. A caster there is no room for casts no shadow.
+    /// </summary>
+    /// <returns>How many have a square. They are the first that many.</returns>
+    internal static int PlaceCasters(Span<Caster> casters, int count)
+    {
+        int big = 0;
+        for (int i = 0; i < count && big < MostBigCasters; i++)
+        {
+            big += casters[i].Radius >= BigCaster ? 1 : 0;
+        }
+
+        // The big ones side by side along the top two rows. The small ones in what is left of those rows, and then the rest.
+        (int nextBig, int nextSmall, int placed) = (0, 0, 0);
+        int smallRoom = OutlineColumns * OutlineRows - big * 4;
+        for (int i = 0; i < count; i++)
+        {
+            Caster caster = casters[i];
+            if (caster.Radius >= BigCaster && nextBig < big)
+            {
+                (caster.Column, caster.Row, caster.Squares) = (nextBig++ * 2, 0, 2);
+            }
+            else if (nextSmall < smallRoom)
+            {
+                // Counted along the top two rows past the big squares, and then along the rows under them.
+                int inTop = (OutlineColumns - big * 2) * 2;
+                (caster.Column, caster.Row) = nextSmall < inTop
+                    ? (big * 2 + nextSmall % (OutlineColumns - big * 2), nextSmall / (OutlineColumns - big * 2))
+                    : ((nextSmall - inTop) % OutlineColumns, 2 + (nextSmall - inTop) / OutlineColumns);
+                caster.Squares = 1;
+                nextSmall++;
+            }
+            else
+            {
+                continue;
+            }
+
+            casters[placed++] = caster;
+        }
+
+        return placed;
+    }
+
+    /// <summary>Where a caster's square is in the image: its middle, and half its width and height, each as a share of the image's.</summary>
+    internal static Vector4 FindSquare(in Caster caster) => new(
+        (caster.Column + caster.Squares * 0.5f) / OutlineColumns, (caster.Row + caster.Squares * 0.5f) / OutlineRows,
+        caster.Squares * 0.5f / OutlineColumns, caster.Squares * 0.5f / OutlineRows);
 
     /// <summary>True if a caster's shadow might fall on something this big in this place: if it is near the line the shadow is cast along.</summary>
     internal static bool Reaches(in Caster caster, System.Numerics.Vector3 center, float radius)
@@ -380,6 +462,7 @@ public sealed partial class LevelRenderer
         }
 
         var corners = new List<System.Numerics.Vector3>();
+        var owners = new List<int>();
         if (level is not null && level.FindDataProblem() is null)
         {
             // Not its glass: a shadow lies on what is behind it.
@@ -397,6 +480,8 @@ public sealed partial class LevelRenderer
                     corners.Add(vertices[indices[i]].Position);
                 }
             }
+
+            owners.AddRange(Enumerable.Repeat(-1, corners.Count / 3));
         }
 
         foreach (DatumHandle handle in world.Objects)
@@ -424,9 +509,11 @@ public sealed partial class LevelRenderer
                     corners.Add(System.Numerics.Vector3.Transform(plain[index].Position, place));
                 }
             }
+
+            owners.AddRange(Enumerable.Repeat((int)handle.Index, corners.Count / 3 - owners.Count));
         }
 
-        (_catcher, _catcherOf, _catcherLevel, _catcherScenery) = (new SurfaceCatcher(corners), world.Level.Scenario, level, sceneryHash);
+        (_catcher, _catcherOf, _catcherLevel, _catcherScenery) = (new SurfaceCatcher(corners, owners), world.Level.Scenario, level, sceneryHash);
     }
 
     /// <summary>
@@ -456,7 +543,7 @@ public sealed partial class LevelRenderer
                 continue;
             }
 
-            _device.Viewport = new Viewport(i % OutlineColumns * OutlineSize, i / OutlineColumns * OutlineSize, OutlineSize, OutlineSize);
+            _device.Viewport = new Viewport(caster.Column * OutlineSize, caster.Row * OutlineSize, caster.Pixels, caster.Pixels);
             float half = caster.Radius * OutlineMargin;
             var view = Matrix.CreateLookAt(caster.Center + caster.Toward * (caster.Depth + 1), caster.Center, caster.Up);
             var projection = Matrix.CreateOrthographic(half * 2, half * 2, 0.05f, caster.Depth * 2 + 2);
@@ -468,7 +555,79 @@ public sealed partial class LevelRenderer
         }
 
         _isDrawingOutlines = false;
-        _device.SetRenderTarget(null);
+    }
+
+    /// <summary>
+    /// Draws, into a second image, the first wall or floor behind each caster that never moves: the level's own
+    /// and its scenery's. A shadow stops there. Without this it would go on through a wall and lie on the floor
+    /// of the next room. Only what is behind the caster counts, so the shader looks the caster up as it draws.
+    /// </summary>
+    private void DrawBlocks()
+    {
+        _blocks ??= new RenderTarget2D(
+            _device, OutlineSize * OutlineColumns, OutlineSize * OutlineRows, mipMap: false, SurfaceFormat.Color, DepthFormat.Depth24);
+        _device.SetRenderTarget(_blocks);
+
+        // As far as can be kept, which is further than any shadow goes: nothing stops it.
+        _device.Clear(new Color(255, 255, 0, 0));
+        if (_catcher is not { IsEmpty: false } catcher || _shadows is null)
+        {
+            return;
+        }
+
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
+        _device.RasterizerState = RasterizerState.CullNone;
+        Effect shader = _shadowEffect ??= LoadShader("Shadows");
+        shader.CurrentTechnique = shader.Techniques["Block"];
+        shader.Parameters["Bias"]?.SetValue(DepthBias);
+        shader.Parameters["Depths"]?.SetValue(_shadows);
+        for (int i = 0; i < _casterCount; i++)
+        {
+            ref readonly Caster caster = ref _casters[i];
+
+            // A box round the box its shadow is cast through, square to the level.
+            float half = caster.Radius * OutlineMargin;
+            float reach = ShadowFar * caster.Radius;
+            var low = new System.Numerics.Vector3(float.MaxValue);
+            var high = new System.Numerics.Vector3(float.MinValue);
+            for (int corner = 0; corner < 8; corner++)
+            {
+                System.Numerics.Vector3 at = caster.Center + caster.Across * ((corner & 1) == 0 ? -half : half) + caster.Up * ((corner & 2) == 0 ? -half : half)
+                    - caster.Toward * ((corner & 4) == 0 ? -caster.Depth : reach);
+                (low, high) = (System.Numerics.Vector3.Min(low, at), System.Numerics.Vector3.Max(high, at));
+            }
+
+            _blockCorners.Clear();
+            catcher.FindIn(low, high, caster.Owner, _blockCorners);
+            if (_blockCorners.Count == 0)
+            {
+                continue;
+            }
+
+            if (_blockVertices.Length < _blockCorners.Count)
+            {
+                Array.Resize(ref _blockVertices, Math.Max(_blockVertices.Length * 2, _blockCorners.Count));
+            }
+
+            for (int corner = 0; corner < _blockCorners.Count; corner++)
+            {
+                _blockVertices[corner] = new VertexPosition(_blockCorners[corner]);
+            }
+
+            // Seen as the caster was, but as far as its shadow goes.
+            _device.Viewport = new Viewport(caster.Column * OutlineSize, caster.Row * OutlineSize, caster.Pixels, caster.Pixels);
+            var view = Matrix.CreateLookAt(caster.Center + caster.Toward * (caster.Depth + 1), caster.Center, caster.Up);
+            var projection = Matrix.CreateOrthographic(half * 2, half * 2, 0.05f, caster.Depth + 1 + reach + 1);
+            shader.Parameters["ViewProjection"]?.SetValue(view * projection);
+            shader.Parameters["CastDepth"]?.SetValue(FindDepthLine(caster));
+            shader.Parameters["BlockSquare"]?.SetValue(FindSquare(caster));
+            shader.CurrentTechnique.Passes[0].Apply();
+            _device.DrawUserPrimitives(PrimitiveType.TriangleList, _blockVertices, 0, _blockCorners.Count / 3);
+        }
+
+        _device.Textures[0] = null;
+        _device.Textures[1] = null;
     }
 
     /// <summary>
@@ -615,14 +774,13 @@ public sealed partial class LevelRenderer
             _casterSide[slot] = FindSquareLine(caster, caster.Across);
             _casterRise[slot] = FindSquareLine(caster, caster.Up);
             _casterAway[slot] = FindDepthLine(caster);
-            _casterSquare[slot] = new Vector4(
-                (number % OutlineColumns + 0.5f) / OutlineColumns, (number / OutlineColumns + 0.5f) / OutlineRows, 0.5f / OutlineColumns, 0.5f / OutlineRows);
+            _casterSquare[slot] = FindSquare(caster);
 
             // Full to a body's length past its middle, and gone by two and a half, as depths are kept.
             float span = 2 * caster.Depth;
             _casterShade[slot] = new Vector4(
                 caster.Strength, 0.5f + ShadowFull * caster.Radius / span, span / ((ShadowFar - ShadowFull) * caster.Radius),
-                caster.Radius * OutlineMargin * 2 / OutlineSize);
+                caster.Radius * OutlineMargin * 2 / caster.Pixels);
             _casterToward[slot] = new Vector4(caster.Toward.X, caster.Toward.Y, caster.Toward.Z, 0);
         }
 
@@ -639,7 +797,9 @@ public sealed partial class LevelRenderer
         shader.Parameters["CasterToward"]?.SetValue(_casterToward);
         shader.Parameters["ImageSize"]?.SetValue(new Vector2(OutlineSize * OutlineColumns, OutlineSize * OutlineRows));
         shader.Parameters["Bias"]?.SetValue(DepthBias);
+        shader.Parameters["BlockBias"]?.SetValue(BlockBias);
         shader.Parameters["Depths"]?.SetValue(_shadows);
+        shader.Parameters["Blocks"]?.SetValue((Texture2D?)_blocks ?? _white);
         shader.Parameters["Texture"]?.SetValue(image ?? _white);
         if (technique == "TakeSkinned")
         {
@@ -647,7 +807,7 @@ public sealed partial class LevelRenderer
         }
 
         // The shader says for itself how the depths are read, which changes how whatever was in that place is read. It is put back after.
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 3; i++)
         {
             _samplersBefore[i] = _device.SamplerStates[i];
             _device.SamplerStates[i] = _samplersBefore[0];
@@ -660,7 +820,7 @@ public sealed partial class LevelRenderer
     /// <summary>Puts back what <see cref="UseCasters"/> changed about how images are read.</summary>
     private void DoneWithShadows()
     {
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 3; i++)
         {
             _device.SamplerStates[i] = _samplersBefore[i];
             _device.Textures[i] = null;

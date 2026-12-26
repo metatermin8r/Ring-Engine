@@ -17,6 +17,28 @@ which is shelved along with saved films until the developer brings them back.
   reloaded, a console command, possessing a biped, or an edit in Builder. The change drops
   the snapshots before it, and the ring starts again from just after it. This is ours.
 
+**A stricter test for when it is safe to save.** Not built; agreed on 2026-12-26. Ring's
+test follows Halo 2's, whose rules are in full in the
+[knowledge base](knowledge-base.md). It is for the two kinds of save that wait. When
+built, describe it in [simulation](simulation.md). Distances are Halo's, in meters.
+
+- Three good checks in a row are needed, a third of a second apart. A bad one starts the
+  count again. The count and the time of the next check go in the save request, so they
+  are in the state block.
+- Not within 10 seconds of the last checkpoint.
+- Not while the player is dead, in the air, or has an empty shield that is not yet
+  refilling. Flyers stay exempt from the test for being in the air, which is ours.
+- Not while a projectile is in flight or a fuse is burning anywhere in the level, or an
+  effect that is a danger reaches the player.
+- Not while any active character is throwing, striking or falling dead.
+- Not while a player on foot has a vehicle within 30 m moving at 3 m a second or more,
+  or a wreck within 30 m that is about to explode.
+- Not with an awake enemy within 12 m; nor within 46 m if it sees, or has just lost, the
+  player it is after; nor within 37 m if it saw the player in the last 3 seconds, or 5 if
+  it is after them. Halo 2 raises the 46 m for some weapons, and counts some kinds of
+  enemy only within 12 m.
+- This changes when levels save, so replays that save need a new baseline.
+
 **Cameras and cutscenes.** **Built**: see
 [simulation](simulation.md) and [RingScript](ringscript.md). What was decided:
 
@@ -50,8 +72,6 @@ the developer's machine. The first effect of our own is the one that draws
 compiles them all. These were built as a likeness, or not built, for want of one:
 
 - Shadows cast by a light that moves.
-- The level and its scenery in a caster's picture, so that a shadow stops at a wall
-  behind its caster.
 - Fog under a plane over particles and weather.
 - A sun's beams as the light itself smeared outward, as Halo's are.
 

@@ -7,6 +7,10 @@
 // and is darkened. So a shadow falls on whatever is behind its caster, characters and
 // the caster itself included, and on nothing in front of it.
 //
+// A second image keeps, for each caster, the first surface behind it that never moves: a
+// wall or a floor of the level, or scenery. A place further along than that is on the far
+// side of the wall, and the shadow does not reach it.
+//
 // After changing this file, run scripts/make-shaders.ps1 and commit what it writes.
 
 #if OPENGL
@@ -20,6 +24,10 @@
 
 #define MAX_CASTERS 8
 #define MAX_BONES 72
+
+// How far along the light's path the second image can keep a surface, counted in the depths the first image keeps.
+// A shadow is gone well short of this.
+#define BLOCK_RANGE 4.0
 
 float4x4 World;
 float4x4 ViewProjection;
@@ -55,10 +63,29 @@ float4 CasterToward[MAX_CASTERS];
 float2 ImageSize;
 float Bias;
 
+// For drawing the surfaces behind a caster: where its square is in the image, as the middle and half the size.
+float4 BlockSquare;
+
+// How much further along than the first still surface behind its caster a place may be and still be on that
+// surface: the surface is a little further along at one side of a pixel than at the other.
+float BlockBias;
+
 Texture2D Depths;
 sampler2D DepthSampler = sampler_state
 {
     Texture = <Depths>;
+    AddressU = Clamp;
+    AddressV = Clamp;
+    MinFilter = Point;
+    MagFilter = Point;
+    MipFilter = None;
+};
+
+// The first surface behind each caster that never moves.
+Texture2D Blocks;
+sampler2D BlockSampler = sampler_state
+{
+    Texture = <Blocks>;
     AddressU = Clamp;
     AddressV = Clamp;
     MinFilter = Point;
@@ -103,6 +130,13 @@ struct CastPixel
     float Depth : TEXCOORD0;
 };
 
+struct BlockPixel
+{
+    float4 Position : SV_POSITION;
+    float Depth : TEXCOORD0;
+    float2 Spot : TEXCOORD1;
+};
+
 struct Pixel
 {
     float4 Position : SV_POSITION;
@@ -144,12 +178,45 @@ CastPixel CastSkinnedVS(SkinnedVertex input)
     return Cast(float4(mul(input.Position, Skin(input)), 1));
 }
 
-// The depth is kept in two colors, coarse and fine, since one holds only 256 steps.
-float4 CastPS(CastPixel input) : COLOR
+// A depth from 0 to 1 is kept in two colors, coarse and fine, since one holds only 256 steps.
+float4 Keep(float depth)
 {
-    float depth = saturate(input.Depth) * 255;
+    depth = saturate(depth) * 255;
     float coarse = floor(depth);
     return float4(coarse / 255, depth - coarse, 0, 1);
+}
+
+// What was kept.
+float Read(float2 kept)
+{
+    return kept.r + kept.g / 255;
+}
+
+float4 CastPS(CastPixel input) : COLOR
+{
+    return Keep(input.Depth);
+}
+
+// ---- Drawing the surfaces behind a caster ----
+
+BlockPixel BlockVS(float4 position : POSITION0)
+{
+    BlockPixel output;
+    output.Position = mul(position, ViewProjection);
+    output.Depth = dot(position.xyz, CastDepth.xyz) + CastDepth.w;
+
+    // Where this is in the image the caster was drawn into.
+    output.Spot = BlockSquare.xy + output.Position.xy / output.Position.w * float2(1, -1) * BlockSquare.zw;
+    return output;
+}
+
+// Only what is behind the caster is kept, and of that the nearest wins. Where there is no caster there is nothing to stop.
+float4 BlockPS(BlockPixel input) : COLOR
+{
+    float held = Read(tex2D(DepthSampler, input.Spot).rg);
+    clip(0.999 - held);
+    clip(input.Depth - held - Bias);
+    return Keep(input.Depth / BLOCK_RANGE);
 }
 
 // ---- Taking shadows ----
@@ -187,9 +254,15 @@ Pixel TakeSkinnedVS(SkinnedVertex input)
 // 1 if what the image holds at a pixel is nearer the light than a depth, and so in its way.
 float Hides(float2 at, float depth)
 {
-    float2 kept = tex2Dlod(DepthSampler, float4(at, 0, 0)).rg;
-    float held = kept.r + kept.g / 255;
+    float held = Read(tex2Dlod(DepthSampler, float4(at, 0, 0)).rg);
     return step(held + Bias, depth) * step(held, 0.999);
+}
+
+// 1 if no wall or floor that never moves is nearer the light than a depth, at a pixel: the shadow gets that far.
+float Reaches(float2 at, float depth)
+{
+    float stops = Read(tex2Dlod(BlockSampler, float4(at, 0, 0)).rg) * BLOCK_RANGE;
+    return step(depth, stops + BlockBias);
 }
 
 // How much one caster's shadow darkens a place, from 0 to 1.
@@ -214,10 +287,18 @@ float Shade(int i, float3 place, float3 normal)
     float2 share = pixel - whole;
     float2 first = (whole + 0.5) / ImageSize;
     float2 next = 1 / ImageSize;
-    float hidden = lerp(
-        lerp(Hides(first, depth), Hides(first + float2(next.x, 0), depth), share.x),
-        lerp(Hides(first + float2(0, next.y), depth), Hides(first + next, depth), share.x),
-        share.y);
+    float4 hides = float4(
+        Hides(first, depth), Hides(first + float2(next.x, 0), depth), Hides(first + float2(0, next.y), depth), Hides(first + next, depth));
+
+    // Most places inside a caster's square are not behind it. Only for one that is, is the wall behind it looked for.
+    if (dot(hides, 1) <= 0)
+    {
+        return 0;
+    }
+
+    hides *= float4(
+        Reaches(first, depth), Reaches(first + float2(next.x, 0), depth), Reaches(first + float2(0, next.y), depth), Reaches(first + next, depth));
+    float hidden = lerp(lerp(hides.x, hides.y, share.x), lerp(hides.z, hides.w, share.x), share.y);
 
     float dark = CasterShade[i].x * hidden * fade;
 
@@ -270,6 +351,15 @@ technique CastStill
     {
         VertexShader = compile VS_SHADERMODEL CastStillVS();
         PixelShader = compile PS_SHADERMODEL CastPS();
+    }
+}
+
+technique Block
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL BlockVS();
+        PixelShader = compile PS_SHADERMODEL BlockPS();
     }
 }
 

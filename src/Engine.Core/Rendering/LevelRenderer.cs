@@ -483,6 +483,7 @@ public sealed partial class LevelRenderer : IDisposable
         _lit.Dispose();
         _shadowEffect?.Dispose();
         _shadows?.Dispose();
+        _blocks?.Dispose();
         _flareEffect?.Dispose();
         _lightEffect?.Dispose();
         _sheetEffect?.Dispose();

@@ -107,6 +107,86 @@ public sealed class ShadowTests
     }
 
     [Fact]
+    public void EachCaster_HasASquareOfTheImageToItself_AndABigOneHasFourTimesTheRoom()
+    {
+        // Two big things among thirty small ones, the nearest first.
+        var casters = new LevelRenderer.Caster[32];
+        for (int i = 0; i < casters.Length; i++)
+        {
+            casters[i] = Make();
+            casters[i].Radius = i is 3 or 9 ? 6 : 1;
+            casters[i].Strength = i;
+        }
+
+        // A big one takes the room of four, so there is room for six fewer in all.
+        int placed = LevelRenderer.PlaceCasters(casters, casters.Length);
+        Assert.Equal(26, placed);
+        Assert.Equal(Enumerable.Range(0, 26).Select(i => (float)i), casters.Take(placed).Select(caster => caster.Strength));
+        Assert.Equal([3f, 9f], casters.Take(placed).Where(caster => caster.Squares == 2).Select(caster => caster.Strength));
+        Assert.Equal(512, casters[3].Pixels);
+        Assert.Equal(256, casters[0].Pixels);
+
+        // No two share a small square, and all are inside the image: 8 across and 4 down.
+        var taken = new HashSet<(int, int)>();
+        foreach (LevelRenderer.Caster caster in casters.Take(placed))
+        {
+            for (int cell = 0; cell < caster.Squares * caster.Squares; cell++)
+            {
+                (int column, int row) = (caster.Column + cell % caster.Squares, caster.Row + cell / caster.Squares);
+                Assert.InRange(column, 0, 7);
+                Assert.InRange(row, 0, 3);
+                Assert.True(taken.Add((column, row)), $"two casters share the square at {column}, {row}");
+            }
+        }
+
+        // Where a square is in the image: its middle and half its size, each as a share of the image's.
+        Microsoft.Xna.Framework.Vector4 square = LevelRenderer.FindSquare(casters[3]);
+        Assert.Equal((casters[3].Column + 1) / 8f, square.X, 5);
+        Assert.Equal((casters[3].Row + 1) / 4f, square.Y, 5);
+        Assert.Equal((1 / 8f, 1 / 4f), (square.Z, square.W));
+    }
+
+    [Fact]
+    public void OnlyAFewBigThings_GetABigSquare_AndTheRestGetASmallOne()
+    {
+        var casters = new LevelRenderer.Caster[10];
+        for (int i = 0; i < casters.Length; i++)
+        {
+            casters[i] = Make();
+            casters[i].Radius = 5;
+        }
+
+        Assert.Equal(10, LevelRenderer.PlaceCasters(casters, casters.Length));
+        Assert.Equal(4, casters.Count(caster => caster.Squares == 2));
+        Assert.All(casters.Take(4), caster => Assert.Equal(2, caster.Squares));
+    }
+
+    [Fact]
+    public void TheSurfacesBehindACaster_AreFoundByTheBoxItsShadowIsCastThrough_LeavingOutItsOwn()
+    {
+        // A floor at height 0, which is the level's own, and a wall well away to one side, which is scenery number 7.
+        List<Vector3> corners =
+        [
+            new(-10, 0, -10), new(-10, 0, 10), new(10, 0, 10), new(-10, 0, -10), new(10, 0, 10), new(10, 0, -10),
+            new(30, 0, -1), new(30, 4, -1), new(30, 4, 1), new(30, 0, -1), new(30, 4, 1), new(30, 0, 1),
+        ];
+        var surfaces = new SurfaceCatcher(corners, [-1, -1, 7, 7]);
+        var found = new List<Vector3>();
+        surfaces.FindIn(new Vector3(-1, -1, -1), new Vector3(1, 3, 1), skip: -1, found);
+        Assert.Equal(6, found.Count);
+        Assert.All(found, corner => Assert.Equal(0, corner.Y));
+
+        // A box that takes in both finds both. Scenery that casts a shadow leaves its own surfaces out, or it would stop its own shadow.
+        found.Clear();
+        surfaces.FindIn(new Vector3(-40, -1, -40), new Vector3(40, 5, 40), skip: -1, found);
+        Assert.Equal(12, found.Count);
+        found.Clear();
+        surfaces.FindIn(new Vector3(-40, -1, -40), new Vector3(40, 5, 40), skip: 7, found);
+        Assert.Equal(6, found.Count);
+        Assert.All(found, corner => Assert.Equal(0, corner.Y));
+    }
+
+    [Fact]
     public void TheShadowShader_IsBuiltIntoTheEngine()
     {
         using Stream? shader = typeof(LevelRenderer).Assembly.GetManifestResourceStream("Shaders.Shadows");

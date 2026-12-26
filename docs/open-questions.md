@@ -158,6 +158,25 @@ constitution if it needs it, then delete the entry here.
   ticks played, so a level that keeps going back still ends. Not built: the view is not
   put back, nothing shows on screen, and Halo's projectiles-in-the-air test and
   `game_all_quiet` are left out. Nobody has died in the room by hand.
+- **Checkpoints beside Halo 2's.** The stricter safety test is agreed (see
+  [decisions](decisions.md)). Reading Halo 2's rules turned up other differences, which
+  the developer has not decided:
+  - Halo 2's test has no rule about being hurt lately. Ring waits 3 seconds. Keep it as
+    well, or drop it?
+  - An enemy that noticed the player in the last 3 seconds stops a save in Ring however
+    far away it is. Halo 2 stops at set distances. Keep Ring's as well, or drop it?
+  - Halo 2 refills health, but not shields, just before it saves. Ring does not.
+  - Halo 2 counts going back as quick within 8 seconds of the save. Ring uses 15.
+  - Halo 2 goes back 5 seconds after the player dies. Ring waits 3.
+  - In Halo 2 a request replaces a waiting one only if it is stronger, and otherwise
+    changes nothing, not even the wait. In Ring the new one always replaces it.
+- **A grenade can be used up without being thrown.** Not fixed, and found by reading, not
+  by a test. `BipedSystem` takes the grenade from the count, then asks
+  `ProjectileSystem.Fire` for it. `Fire` does nothing, and says nothing, if there is no
+  room to create the projectile, so the grenade is lost. Halo 2 shipped with a fault like
+  it. A fix would have `Fire` say whether it worked and take the grenade only then. The
+  rest of Halo 2's own faults are listed in the [knowledge base](knowledge-base.md), and
+  are worth a test each.
 - **Review of the damage model.** Built to the design in [decisions](decisions.md), with
   a first `globals` tag. Made without the developer: the six materials and their names,
   since Halo's are named after its own creatures; that a part of a biped is a band of
@@ -2642,6 +2661,37 @@ constitution if it needs it, then delete the entry here.
     with the sky hazed behind it; the sun's beams stopping at a wall with the sun
     behind it. Not seen: a level whose sky has a maximum density under 1, since no
     level here has one. Playtest section 94.
+
+- **Review of shadows that stop at walls.** Made on 2026-12-26, at the developer's
+  word: "Shadows at walls", which was offered together with sharper shadows for big
+  things. Every choice below was made without them.
+  - *A second image, the same size as the first.* For each caster it keeps how far
+    along the light's path the first surface behind it is that never moves. A place
+    further along than that takes no shadow. The surfaces are the level's and its
+    scenery's, found by the box the shadow is cast through, from the same store of
+    triangles that decals are laid on.
+  - *Only still surfaces stop a shadow.* A crate does not stop a soldier's. Ours:
+    doing that too would mean drawing every caster into every other's square.
+  - *Scenery that casts a shadow leaves itself out,* in a level with no baked light,
+    or it would stop its own shadow. So the list of which thing each triangle
+    belongs to, taken out earlier the same day, is back.
+  - *A shadow reaches a little past the wall's face,* 2% of the depth a caster's
+    square keeps, which is about 5 cm for a soldier and more for a big thing. That
+    is what lets the wall itself take the shadow. A thinner wall can leak a sliver.
+  - *Squares of two sizes.* Something that reaches 2 m or more gets four times the
+    room, up to four such things, along the top of the image. With four there is
+    room for 20 casters where there was room for 32. Halo gives every object the
+    same 128 pixels.
+  - *It costs more.* On the developer's machine at 1280 by 720 the yard went from
+    4.5 ms a frame to 5.1 ms, the room from 3.76 to 3.83, the walker level from 4.2
+    to 4.4.
+  - *Determinism impact: none.* All of it is drawing.
+  - *Checked in rendered frames:* with a wall that casts no shadow of its own and a
+    soldier just sunward of it, the old drawing put a patch of the soldier's shadow
+    on the ground beyond the wall and the new one does not. The walker's shadow has
+    clean edges where it had steps. The ten usual views differ from before only in
+    the yard's shadows, by about 1% of pixels. Not seen: someone on a bridge that
+    is part of a level, since no level here has one. Playtest section 95.
 
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player

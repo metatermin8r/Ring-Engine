@@ -163,8 +163,11 @@ dark in the sun, faint in the shade.
 
 - A shadow is at full strength for about a body's length past its caster and gone by two
   and a half, so someone who jumps keeps theirs and a ship high up has none.
-- Only the 32 things nearest the eye cast one, and shadows fade out between 40 m and 60 m
-  away.
+- Only the things nearest the eye cast one, and shadows fade out between 40 m and 60 m
+  away. All the casters share one image, cut into squares: 32 of them if all are small.
+  Something that reaches 2 m or more from its middle, such as a vehicle or a walker,
+  takes a square of four times the room, so that its shadow is as sharp as a
+  soldier's. Up to four things do, and with four there is room for 20 casters in all.
 - A level with no baked light is lit the plain way, and its shadows fall from that
   light. Its scenery casts them too, as nothing else would: all but pieces wider than
   24 m, which are the ground.
@@ -176,6 +179,11 @@ dark in the sun, faint in the shade.
   legs, a soldier's arm their chest.
 - **A shadow falls only on what is behind its caster.** Never on a wall between the
   caster and its light.
+- **A shadow stops at the first wall or floor behind its caster.** The level's own, or
+  scenery's. It does not go on through a wall onto the floor of the next room, and
+  someone on a bridge has their shadow on the bridge and not on the ground under it.
+  A second image keeps, for each caster, how far along the light's path that first
+  surface is.
 - **Where shadows cross, the place is as dark as the darkest of them,** not darker. So
   someone on a deck has their shadow on the deck, and the ground under it has only
   the deck's.
@@ -189,13 +197,13 @@ dark in the sun, faint in the shade.
 
 What it cannot do:
 
-- **The level and its scenery are not in any caster's picture.** So a shadow still
-  passes through a wall that is behind its caster, onto the floor beyond, within its
-  reach. And someone on a bridge that is part of the level has their shadow on the
-  bridge and on the ground under it.
-- Each picture is 256 pixels across, whatever the size of the thing. A soldier's
-  shadow is sharp. A walker's has steps along its edge when seen from close by, and
-  more so when the light is low.
+- **Only what never moves stops a shadow.** One thing that moves does not stop
+  another's: a soldier behind a crate has the crate's shadow, and whatever is behind
+  them both has both. Where they cross they are no darker than one.
+- **A wall thinner than a hand's breadth or so can let a sliver through,** since a
+  shadow is let reach a little past the wall's face to be sure of lying on it.
+- A big thing's picture is 512 pixels across and a small one's 256. Something very
+  big, or very long and thin, still has steps along its shadow's edge up close.
 - Up to eight shadows are taken in one drawing of a thing. Past eight, a thing is
   drawn again for the rest, and shadows from different drawings do darken each other.
 

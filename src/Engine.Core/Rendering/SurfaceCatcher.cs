@@ -8,10 +8,10 @@ namespace Engine.Core.Rendering;
 internal readonly record struct SurfaceCorner(Vector3 Position, Vector2 Place);
 
 /// <summary>
-/// The surfaces that never move, which a mark such as a bullet hole can lie on: a
-/// level's walls and floors and its scenery. It finds the surfaces under a mark and
-/// cuts them to the mark's square. It is only for drawing, and is never changed once
-/// made. Shadows were once laid the same way. They are drawn by comparing depths now.
+/// The surfaces that never move: a level's walls and floors and its scenery. A mark
+/// such as a bullet hole lies on them, so it finds the surfaces under a mark and cuts
+/// them to the mark's square. And a shadow stops at them, so it finds the ones in the
+/// box a shadow is cast through. It is only for drawing, and is never changed once made.
 /// </summary>
 internal sealed class SurfaceCatcher
 {
@@ -20,6 +20,7 @@ internal sealed class SurfaceCatcher
 
     private readonly Vector3[] _corners;
     private readonly Vector3[] _normals;
+    private readonly int[]? _owners;
     private readonly TriangleTree _tree;
     private readonly List<int> _found = [];
 
@@ -33,9 +34,11 @@ internal sealed class SurfaceCatcher
     }
 
     /// <param name="corners">Three for each triangle.</param>
-    public SurfaceCatcher(List<Vector3> corners)
+    /// <param name="owners">For each triangle, a number for the thing it is part of, or -1 for the level itself. Null if none of that matters.</param>
+    public SurfaceCatcher(List<Vector3> corners, List<int>? owners = null)
     {
         _corners = [.. corners];
+        _owners = owners is null ? null : [.. owners];
         _normals = new Vector3[_corners.Length / 3];
         for (int i = 0; i < _normals.Length; i++)
         {
@@ -47,6 +50,25 @@ internal sealed class SurfaceCatcher
     }
 
     public bool IsEmpty => _normals.Length == 0;
+
+    /// <summary>Adds the three corners of every triangle that might be inside a box, uncut.</summary>
+    /// <param name="skip">The number of a thing whose own triangles are left out, or -1 to leave none out.</param>
+    public void FindIn(Vector3 low, Vector3 high, int skip, List<Vector3> corners)
+    {
+        _found.Clear();
+        _tree.FindInBox(low, high, _found);
+        foreach (int triangle in _found)
+        {
+            if (skip >= 0 && _owners is not null && _owners[triangle] == skip)
+            {
+                continue;
+            }
+
+            corners.Add(_corners[triangle * 3]);
+            corners.Add(_corners[triangle * 3 + 1]);
+            corners.Add(_corners[triangle * 3 + 2]);
+        }
+    }
 
     /// <summary>
     /// Finds the surfaces a flat mark lies on, such as a bullet hole, and adds three corners

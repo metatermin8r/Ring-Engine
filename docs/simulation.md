@@ -116,7 +116,8 @@ is safe but only for 8 seconds, or as soon as it is safe however long that takes
 
 **Safe** means the player is alive and standing on something, has not been hurt in the
 last 3 seconds, and no enemy has seen or heard them in the last 3 seconds. A level
-without a player is always safe. No save of any kind is made of a dead player.
+without a player is always safe. No save of any kind is made of a dead player. A
+stricter test, after Halo 2's, is [decided but not built](decisions.md).
 
 When the player dies, the level goes back to its last checkpoint three seconds later.
 Everything goes back: objects, actors and what they know, scripts and where each had
