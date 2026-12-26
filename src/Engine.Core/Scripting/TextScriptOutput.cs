@@ -34,6 +34,31 @@ public sealed class TextScriptOutput(TextWriter writer) : IScriptOutput
     /// <summary>The player's controls, where a player is at them.</summary>
     public ControlSettings? Controls { get; set; }
 
+    /// <summary>True for a program that can change level, which then takes what was asked for with <see cref="TakeAskedLevel"/>.</summary>
+    public bool ChangesLevel { get; set; }
+
+    private string? _askedLevel;
+
+    public void LoadLevel(string path)
+    {
+        if (ChangesLevel)
+        {
+            _askedLevel = path;
+        }
+        else
+        {
+            Write($"map_name \"{path}\" was ignored: only the game changes level.");
+        }
+    }
+
+    /// <summary>The level a script last asked for, once. Null if none has been asked for since.</summary>
+    public string? TakeAskedLevel()
+    {
+        string? asked = _askedLevel;
+        _askedLevel = null;
+        return asked;
+    }
+
     private void Write(string text)
     {
         float seconds = (float)(World?.Tick ?? 0) / EngineInfo.TicksPerSecond;

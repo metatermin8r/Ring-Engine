@@ -234,7 +234,9 @@ crate on the porch wins it.
 
 A scenario's `object_names` are names that belong to nothing placed. One is given to
 something while the level runs, and a script then uses it like any other name. So far a
-conversation gives them: a participant's `set_new_name` names whoever was picked. Halo
+conversation gives them: a participant's `set_new_name` names whoever was picked. In the
+test room the friend who speaks first becomes `spokesman`, and `(spokesman_here)` brings
+them back to the start. Halo
 keeps every object's name in such a list. A level has up to 32, and who has each is in
 the state block.
 

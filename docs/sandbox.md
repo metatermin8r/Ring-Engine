@@ -215,6 +215,8 @@ is a slow projectile with `detonation_damage` and an explosion.
   pay for one more. The shots loaded show before the rounds, as `+2`. The volley
   rifle, rust red, by the start of the yard and the room, uses the second: the
   grenade button loads up to three more rounds, and the next pull fires them all.
+  The jammed rifle, mustard yellow, in the yard, has `sticks_when_dropped`: swap it
+  for another and it empties its magazine where it lies.
 
   A shot from the second trigger makes the first wait its usual time as well.
 

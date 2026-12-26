@@ -263,6 +263,11 @@ public sealed class LevelEditor
             {
                 text.Append(", one encounter or squad only");
             }
+
+            if (data.EnterableActor != 0)
+            {
+                text.Append(", one kind of actor only");
+            }
         }
 
         if (tag.Health > 0)

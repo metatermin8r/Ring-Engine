@@ -81,10 +81,11 @@ public sealed class WorldClock(World world)
 
             Remember();
             int reverts = World.Saves.Reverts;
+            int tick = World.Tick;
             World.Update(readInput?.Invoke());
-            if (World.Saves.Reverts != reverts)
+            if (World.Saves.Reverts != reverts || World.Tick <= tick)
             {
-                // Everything is back where it was at the checkpoint, and must not be seen sliding there.
+                // Everything is back where it was at the checkpoint, or at the start, and must not be seen sliding there.
                 Jump();
             }
 

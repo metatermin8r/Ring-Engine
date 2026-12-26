@@ -28,6 +28,9 @@ internal struct SaveRequest
 
     /// <summary>1 to go back to the last checkpoint at the end of this tick.</summary>
     public int IsRevertWanted;
+
+    /// <summary>1 to start the level again from the beginning at the end of this tick.</summary>
+    public int IsResetWanted;
 }
 
 /// <summary>
@@ -184,6 +187,9 @@ public sealed class SaveSystem
         return HasCheckpoint;
     }
 
+    /// <summary>Asks for the level to start again from the beginning, with the seed it had, once this tick is over.</summary>
+    internal void AskToReset() => Request.IsResetWanted = 1;
+
     internal void Win()
     {
         if (Data.IsWon == 0)
@@ -199,6 +205,14 @@ public sealed class SaveSystem
     /// </summary>
     internal void Update()
     {
+        if (Request.IsResetWanted != 0)
+        {
+            // Everything goes, this request with it. Halo's map_reset keeps the seed, and so does this.
+            _world.Output.Print("The level starts again.");
+            _world.Reset(_world.State.Seed);
+            return;
+        }
+
         Data.Played++;
         Data.HasReverted = 0;
         if (Request.IsRevertWanted != 0)

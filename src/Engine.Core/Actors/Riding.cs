@@ -214,6 +214,7 @@ internal sealed class Riding(World world, Squads squads)
             if (data.IsEnterable == 0 || !world.Vehicles.IsUpright(data.Object) || world.Vehicles.FindHealth(data.Object) < HealthToAbandon
                 || (data.EnterableTeam != Team.None && data.EnterableTeam != biped.Team)
                 || (data.EnterableAi != 0 && !squads.IsIn(actor, data.EnterableAi - 1))
+                || (data.EnterableActor != 0 && data.EnterableActor != actor.Variant)
                 || Vector3.Distance(place, world.Objects.Get(data.Object).Position) > reach)
             {
                 continue;

@@ -592,7 +592,10 @@ public enum ConversationParticipantFlags
     IsAlternate = 1 << 2,
 }
 
-/// <summary>Who may fill a participant's place. The names are Halo's. Its vehicle and sergeant kinds are not here yet.</summary>
+/// <summary>
+/// Who may fill a participant's place. The names are Halo's. A sergeant here is an actor of a kind that some
+/// other kind in the level names as its leader, since Halo's sergeants are two of its own characters.
+/// </summary>
 public enum ConversationSelection
 {
     /// <summary>An actor near a player who is not the player's enemy.</summary>
@@ -603,6 +606,14 @@ public enum ConversationSelection
     AnyActor,
     /// <summary>A friendly actor anywhere in the level, heard as if beside whoever listens.</summary>
     RadioUnit,
+    /// <summary>A friendly actor riding in the vehicle the player is in.</summary>
+    InPlayersVehicle,
+    /// <summary>A friendly actor near a player who is on foot.</summary>
+    NotInAVehicle,
+    /// <summary>A friendly actor near a player: a sergeant if there is one, and otherwise anyone.</summary>
+    PreferSergeant,
+    /// <summary>A friendly sergeant anywhere in the level, heard as if beside whoever listens.</summary>
+    RadioSergeant,
 }
 
 /// <summary>Someone who takes part in a conversation. The fields are Halo's.</summary>

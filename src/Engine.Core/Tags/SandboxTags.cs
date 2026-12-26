@@ -857,6 +857,9 @@ public sealed class DamageEffectTag : Tag
     [TagField("How much of their camouflage a hit takes off whoever it hurts, where 1 is all of it. It grows back.", Min = 0, Max = 1)]
     public float ActiveCamouflageDamage { get; private set; }
 
+    [TagField("How much of a hit that lands on a vehicle is kept from its riders, where 1 is all of it. What is left is then cut down by the vehicle's own share. The name is Halo's.", Min = 0, Max = 1)]
+    public float VehiclePassthroughPenalty { get; private set; }
+
     [TagField("Jolts the aim of a player it hurts by up to this much, for good, as a big hit does in Halo. It changes where their next shot goes.", Unit = "°", Min = 0, Max = 45)]
     public float PermanentCameraImpulseAngle { get; private set; }
 

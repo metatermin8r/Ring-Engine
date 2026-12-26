@@ -2067,6 +2067,45 @@ constitution if it needs it, then delete the entry here.
     baseline was recorded again.
   - *Not checked by anyone.* How any of it looks or plays. Playtest section 79.
 
+- **Review of the second round of small pieces.** Made on 2026-12-25, at the
+  developer's word: "do all the small buildable pieces". Every choice below was made
+  without them.
+  - *Two that were listed and not built.* Dropped weapons that hurt whoever they land
+    on, and drivers that get out for dangers other than a failing vehicle. On reading,
+    nothing found says Halo does either, so there was nothing to follow. Halo 2's
+    "leaves a driverless vehicle when danger comes" is passengers, which is built.
+    Both rows in the vehicles doc now say so.
+  - *`map_reset` and `map_name`,* Halo: Combat Evolved's. `map_reset` is done by the
+    level itself at the end of the tick, with the seed it started with, so that a
+    replay goes through it. For that the state block now keeps the seed. `map_name`
+    cannot be done by a level, so it is a request to the program: Game starts the
+    level, and anything else says it cannot. Builder does not act on it.
+  - *`ai_vehicle_enterable_actor_type`.* Halo's takes one of its 13 fixed kinds of
+    actor, which are its own characters. Ours takes an entry of the level's actor
+    palette, as a conversation's participant does.
+  - *Halo's other four ways of picking a speaker:* in the player's vehicle, not in a
+    vehicle, prefer a sergeant, and a sergeant on the radio. *Ours:* a sergeant.
+    Halo's are two named characters. Here it is any actor of a kind that some other
+    kind in the level names as its `leader_type`. The trooper's sergeant is one.
+  - *The pass-through penalty,* Halo's field on a damage effect: the share of a
+    direct hit on a vehicle kept from its riders. It is applied before the vehicle's
+    own `rider_damage_fraction`. Every damage effect has 0, so nothing changes.
+  - *An actor at the wheel* fires a weapon its seat works only while the weapon
+    points within 6 degrees of its enemy. Ours: nothing found says how Halo's
+    drivers aim. It does not steer to bring the weapon to bear.
+  - *A sleeping set of clips.* Halo's units have an `asleep` set. An actor whose
+    squad is sleeping plays it if its character has one, and its body is still as
+    low as a crouch. The trooper's is one clip, slumped on bent knees: this was
+    looked at in a rendered frame, and nothing else here was.
+  - *Content.* In the yard: a scout, which is the buggy with no gunner's seat and a
+    driver who works the gun, and a jammed rifle whose trigger sticks when dropped.
+    The yard's `(sleepers)` now takes everyone else away first, because the yard's
+    own fight is within a sleeper's hearing and woke them within seconds. In the
+    room: the friend who speaks first is named `spokesman`.
+  - *State.* The header gained the seed, and `VehicleData` the kind of actor it is
+    open to. Version 59. The replay baseline was recorded again.
+  - *Not checked by anyone.* How any of it plays. Playtest section 80.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

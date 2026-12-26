@@ -151,6 +151,10 @@ the level its scenario names in `next_level`, in the same world. With none named
 stays ended until Backspace starts it again. Builder only shows that it was won. The
 wait is real time, kept outside the state block by `LevelEnding`.
 
+`map_reset` is done by the level itself once the tick is over, with the seed it started
+with, which the state block keeps. So a replay goes through it the same way. `map_name`
+only leaves the level, as a request to the program running it.
+
 ### Physics state
 
 Jolt keeps its own state, so `PhysicsSystem` asks it for a copy when saving and hands

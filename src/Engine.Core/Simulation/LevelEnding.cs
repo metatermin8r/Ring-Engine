@@ -29,8 +29,22 @@ public sealed class LevelEnding
     /// <summary>Call once a frame. Returns the level to start next, on the frame it is time to.</summary>
     /// <param name="seconds">How long the frame took.</param>
     /// <param name="report">Told why, if the next level cannot be opened.</param>
-    public TagSlot? Step(World world, TagLibrary library, float seconds, Action<string> report)
+    /// <param name="asked">A level that a script asked for by name this frame, which is started at once. Null for none.</param>
+    public TagSlot? Step(World world, TagLibrary library, float seconds, Action<string> report, string? asked = null)
     {
+        if (asked is not null)
+        {
+            // Halo's map_name takes a tag path, with or without what kind of tag it is.
+            string named = asked.EndsWith(".scenario", StringComparison.Ordinal) ? asked : asked + ".scenario";
+            if (library.Load(named) is { State: TagState.Loaded, Tag: ScenarioTag } wanted)
+            {
+                (_seconds, _hasFailed) = (0, false);
+                return wanted;
+            }
+
+            report($"The level '{named}' cannot be opened.");
+        }
+
         if (!IsOver(world))
         {
             (_seconds, _hasFailed) = (0, false);

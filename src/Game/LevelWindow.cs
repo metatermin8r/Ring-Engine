@@ -24,6 +24,7 @@ public class LevelWindow : EditorWindow
     private readonly TagLibrary _library;
     private TagSlot _scenario;
     private readonly LevelEnding _ending = new();
+    private readonly TextScriptOutput _output;
     private readonly World _world;
     private readonly WorldClock _clock;
     private readonly byte[] _checkpoint;
@@ -42,7 +43,8 @@ public class LevelWindow : EditorWindow
     {
         _library = library;
         _scenario = scenario;
-        var output = new TextScriptOutput(Console.Out);
+        var output = new TextScriptOutput(Console.Out) { ChangesLevel = true };
+        _output = output;
         _sound = output.Sound;
         _world = new World(Level.Load(scenario), output, difficulty: difficulty);
         output.World = _world;
@@ -104,7 +106,7 @@ public class LevelWindow : EditorWindow
             _clock.Advance(_seconds, Player.IsActive ? Player.TakeInput : null);
         }
 
-        if (_ending.Step(_world, _library, _seconds, Console.WriteLine) is TagSlot next)
+        if (_ending.Step(_world, _library, _seconds, Console.WriteLine, _output.TakeAskedLevel()) is TagSlot next)
         {
             _scenario = next;
             _world.Reset(Level.Load(next), 0);

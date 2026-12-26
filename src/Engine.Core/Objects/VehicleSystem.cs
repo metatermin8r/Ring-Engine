@@ -918,7 +918,8 @@ public sealed class VehicleSystem
                     _world.Bipeds.Hurt(riders[i], new DamageHit
                     {
                         Effect = hit.Effect,
-                        Amount = hit.Amount * tag.RiderDamageFraction,
+                        // The damage effect can keep some or all of it from them, as Halo's pass-through penalty does.
+                        Amount = hit.Amount * tag.RiderDamageFraction * (1 - Math.Clamp(hit.Effect?.VehiclePassthroughPenalty ?? 0, 0, 1)),
                         Point = hit.Point,
                         Attacker = hit.Attacker,
                         Team = hit.Team,
@@ -1420,7 +1421,8 @@ public sealed class VehicleSystem
         }
     }
 
-    internal void SetEnterable(DatumHandle vehicle, bool isEnterable, float? distance = null, Team? team = null, int? ai = null)
+    /// <param name="actor">The one kind of actor that may get in: an entry of the scenario's actor palette.</param>
+    internal void SetEnterable(DatumHandle vehicle, bool isEnterable, float? distance = null, Team? team = null, int? ai = null, int? actor = null)
     {
         if (!IsVehicle(vehicle))
         {
@@ -1430,7 +1432,7 @@ public sealed class VehicleSystem
         ref VehicleData data = ref Pool.Get(_world.Objects.Get(vehicle).Details);
         if (!isEnterable)
         {
-            (data.IsEnterable, data.EnterableDistance, data.EnterableTeam, data.EnterableAi) = (0, 0, Team.None, 0);
+            (data.IsEnterable, data.EnterableDistance, data.EnterableTeam, data.EnterableAi, data.EnterableActor) = (0, 0, Team.None, 0, 0);
             return;
         }
 
@@ -1438,6 +1440,13 @@ public sealed class VehicleSystem
         data.EnterableDistance = distance ?? data.EnterableDistance;
         data.EnterableTeam = team ?? data.EnterableTeam;
         data.EnterableAi = ai + 1 ?? data.EnterableAi;
+        if (actor is int entry)
+        {
+            // A kind that nobody in the level is lets nobody in.
+            var palette = _world.Level.Scenario.ActorPalette;
+            TagSlot? kind = entry >= 0 && entry < palette.Count ? palette[entry].Actor.Slot : null;
+            data.EnterableActor = kind is null ? int.MaxValue : _world.Level.Actors.IndexOf(kind) + 1 is > 0 and int found ? found : int.MaxValue;
+        }
     }
 
     /// <summary>Call when a vehicle is removed: whoever was in it is left where they sat.</summary>

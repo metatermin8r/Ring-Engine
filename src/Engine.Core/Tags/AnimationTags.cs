@@ -135,6 +135,9 @@ public sealed class AnimationGraphTag : Tag
     /// <summary>The set of clips for crouching, as Halo names it.</summary>
     public const string Crouching = "crouch";
 
+    /// <summary>The set of clips for someone asleep, as in Halo. A character without one crouches.</summary>
+    public const string Asleep = "asleep";
+
     /// <summary>What a first-person clip's name starts with, as in Halo: "first-person idle".</summary>
     public const string FirstPersonName = "first-person";
 
@@ -553,6 +556,20 @@ public sealed class AnimationGraphTag : Tag
     }
 
     /// <summary>The clips for a stance and a weapon, or the character's first of each if it has none for those.</summary>
+    /// <summary>True if it has a set of clips by this name. A set that is asked for and not there is answered with the first.</summary>
+    public bool HasUnit(string unit)
+    {
+        for (int i = 0; i < Units.Count; i++)
+        {
+            if (Units[i].Label == unit)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private AnimationWeapon? FindSet(string unit, string weapon)
     {
         if (Units.Count == 0)

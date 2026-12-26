@@ -130,6 +130,8 @@ safe.
 | `(game_revert)` | The same, for testing |
 | `(game_reverted)` | True during the first tick after going back |
 | `(game_won)` | Ends the level as won. Game then starts the level its scenario names in `next_level`, if any |
+| `(map_reset)` | Starts the level again from the beginning at the end of this tick, with the same seed, as in Halo |
+| `(map_name "levels/yard")` | Asks Game to start another level, by its tag path. For testing, as in Halo. Anything but Game only says it cannot |
 | `(game_difficulty_get)` | How hard the level is: `easy`, `normal`, `hard` or `impossible` |
 | `(game_difficulty_set hard)` | Sets it for the next time the level starts |
 

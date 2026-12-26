@@ -97,6 +97,12 @@ public interface IScriptOutput
 
     /// <summary>The player's controls, for the console to change. Null where nobody is at them.</summary>
     ControlSettings? Controls { get; }
+
+    /// <summary>
+    /// A script asked for another level to be started. This leaves the level and never comes back into
+    /// it (Law 3): a program that can change level does, and any other only says that it cannot.
+    /// </summary>
+    void LoadLevel(string path) => Print($"map_name \"{path}\" was ignored: only the game changes level.");
 }
 
 /// <summary>

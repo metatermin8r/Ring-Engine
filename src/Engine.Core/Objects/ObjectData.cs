@@ -507,6 +507,9 @@ public struct VehicleData
     public Team EnterableTeam;
     public int EnterableAi;
 
+    /// <summary>The one kind of actor that may get in by itself: an index into the level's actors, plus 1. 0 for any.</summary>
+    public int EnterableActor;
+
     /// <summary>One more than the encounter or squad it belongs to, as scripts number them, or 0. Actors who get in join it.</summary>
     public int Encounter;
 

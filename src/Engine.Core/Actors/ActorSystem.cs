@@ -327,6 +327,7 @@ public sealed class ActorSystem
                 if (isDriving && biped.IsSeated)
                 {
                     (biped.Yaw, biped.Pitch) = (yaw, pitch);
+                    HoldFireUnlessGunBears(actor, ref biped);
                 }
                 else if (!actor.LookAt.IsNone)
                 {
@@ -351,6 +352,33 @@ public sealed class ActorSystem
 
         Morale.Spread();
         _senses.ForgetNoises();
+    }
+
+    /// <summary>How far off its target a driver's gun may point and still be fired, in degrees.</summary>
+    private const float GunBearsAngle = 6;
+
+    /// <summary>
+    /// A driver whose seat works the vehicle's weapon keeps its eyes on the road, so the weapon points
+    /// where it is going and not at whoever it would shoot. It only fires while the weapon happens to
+    /// bear on them. This is this engine's own rule: nothing published says how Halo's drivers aim.
+    /// </summary>
+    private void HoldFireUnlessGunBears(in ActorData actor, ref BipedData biped)
+    {
+        const PlayerButtons Triggers = PlayerButtons.Fire | PlayerButtons.SecondaryTrigger;
+        DatumHandle mounted = _world.Vehicles.FindWeapon(biped);
+        if (mounted.IsNone || (biped.Buttons & Triggers) == 0)
+        {
+            return;
+        }
+
+        ObjectData mount = _world.Objects.Get(mounted);
+        DatumHandle target = actor.Attack.Target;
+        Vector3 to = _world.Objects.Exists(target) ? _world.Objects.Get(target).Position - mount.Position : Vector3.Zero;
+        float along = to.LengthSquared() < 1e-6f ? -1 : Vector3.Dot(Vector3.Normalize(to), Vector3.Transform(-Vector3.UnitZ, mount.Rotation));
+        if (along < MathF.Cos(GunBearsAngle * RadiansPerDegree))
+        {
+            biped.Buttons &= ~Triggers;
+        }
     }
 
     // ---- What it senses changes what it does ----
@@ -390,7 +418,7 @@ public sealed class ActorSystem
             }
         }
 
-        // It lies low, which here is a crouch: there is no clip for sleeping.
+        // It lies low. The body is as it is in a crouch, and a character with clips for sleeping plays those.
         biped.Buttons |= PlayerButtons.Crouch;
         return true;
     }

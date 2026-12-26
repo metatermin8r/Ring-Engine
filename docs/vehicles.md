@@ -58,7 +58,7 @@ the middle of whoever sits there, an `entry_distance`, and:
 
 | Field | Meaning |
 |---|---|
-| `flags` | `allows_weapons`: whoever sits here can fire and reload the weapon in their hands. `fixed_in_place`: a gunner's seat that stays where it is while the weapon turns, for a gun worked from inside. `gunner`, on a driver's seat: the driver works the vehicle's weapon too, which follows where they look within the seat's limits. Halo's seats can be both. An actor that drives does not fire it |
+| `flags` | `allows_weapons`: whoever sits here can fire and reload the weapon in their hands. `fixed_in_place`: a gunner's seat that stays where it is while the weapon turns, for a gun worked from inside. `gunner`, on a driver's seat: the driver works the vehicle's weapon too, which follows where they look within the seat's limits. Halo's seats can be both. An actor that drives one fires only while the weapon bears on its enemy, since its eyes stay on the road |
 | `yaw_rate`, `pitch_rate` | For a gunner's seat: how fast the vehicle's weapon turns to where its gunner looks. 0 for at once |
 | `pitch_range` | How far down and up it can point |
 | `yaw_minimum`, `yaw_maximum` | How far it can turn to the right and to the left. Both 0 for all the way round |
@@ -262,6 +262,10 @@ not in the simpler way a pilot under orders flies.
 
 ### Its gun
 
+The scout, behind the weapons at the start of the yard, is a buggy with no gunner's seat:
+its driver's seat has `gunner`, so whoever drives works the gun, within 35 degrees
+either side of straight ahead.
+
 The dropship has a gun under its nose and a gunner's seat inside, beside the pilot's.
 The seat has `fixed_in_place`, so the gunner stays put while the gun turns: 110 degrees
 either way, and from 10 degrees up to 70 down. Get in on the right of the nose to man
@@ -361,7 +365,8 @@ would have shot at on foot. An actor that takes a vehicle by itself prefers the 
 seat to any other but the driver's. Someone riding in a vehicle that another is driving
 cannot run away, take cover or go looking for anyone, so it does none of those. Having
 lost sight of an enemy, or only heard one, it keeps watching where they were. A driver
-does not fire, and goes on driving to its firing positions.
+does not fire, and goes on driving to its firing positions, unless its seat works the
+vehicle's weapon: then it fires while the weapon points within 6 degrees of its enemy.
 
 With a player at the wheel, the actors riding along go first for whoever the player is
 looking at, within 15 degrees, as Halo 3's gunners do. Otherwise it is the nearest.
@@ -473,7 +478,7 @@ counts. Each driver is blamed for what happens to the other vehicle.
 |---|---|
 | `health` | Damage it can take before it is destroyed. 0 for one that cannot be destroyed, as Halo's jeep cannot |
 | `material` | What it is made of, which picks the damage effect's modifier for whatever it takes |
-| `rider_damage_fraction` | How much of a hit that lands on it is passed on to its driver, and to any player riding in it, as in Halo |
+| `rider_damage_fraction` | How much of a hit that lands on it is passed on to its driver, and to any player riding in it, as in Halo. A damage effect's `vehicle_passthrough_penalty` keeps a share of that back first: 1 keeps all of it |
 | `destroyed_effect` | Appears where it is destroyed |
 | `destroyed_damage` | Done to whoever and whatever is near when it is destroyed, as an explosion |
 
@@ -526,6 +531,7 @@ label, whatever the case, and `""` means every seat.
 | `(ai_vehicle_enterable_distance buggy 20)` | Opens it to actors this near |
 | `(ai_vehicle_enterable_team buggy enemy)` | Opens it to one side only |
 | `(ai_vehicle_enterable_actors buggy crew)` | Opens it to one encounter or squad only |
+| `(ai_vehicle_enterable_actor_type buggy 0)` | Opens it to one kind of actor only: an entry of the level's actor palette, counting from 0. Halo's takes one of its own fixed kinds |
 | `(ai_vehicle_enterable_disable buggy)` | Closes it again |
 | `(ai_vehicle_encounter buggy crew)` | Makes it belong to an encounter or squad, as in Halo: actors who get in join that, and so do those in it now. A vehicle more than one side may drive needs an encounter of its own |
 | `(unit_open transport)`, `(unit_close transport)` | Opens and shuts a vehicle's hatch, as Halo's do |
@@ -638,13 +644,10 @@ with them in the same tick.
 | Getting in from outside by a clip, and leaving where the clip for getting out ends | Clips that move a character across the ground |
 | A rider's hit volume that sits down with them | Hit volumes that follow clips |
 | More than one weapon on a vehicle | A vehicle that needs it |
-| An actor at the wheel firing a weapon its seat works | Drivers that fight |
-| Drivers that get out for any other danger than a failing vehicle | A need for it |
-| Opening a vehicle to one kind of actor | Kinds of actor |
+| Drivers that get out for any other danger than a failing vehicle | Something published on what Halo's drivers leave for: nothing found says |
 | A wreck with a model of its own, and pieces that fly off | Destroyed looks for models |
 | Vehicles that spin each other round when they hit off-centre | A need for it |
-| Dropped weapons that hurt whoever they land on | A need for it |
-| Halo's pass-through penalty on each damage effect | A need for it |
+| Dropped weapons that hurt whoever they land on | Not planned: nothing found says Halo's do |
 | Wheels that turn and suspension that shows | Clips looked up by a mass point's depth, as in Halo |
 | An engine that revs with the throttle, and thrusters that grow with thrust | Halo's functions, which pass a vehicle's own numbers to what is attached to it |
 | Tread marks | Decals |

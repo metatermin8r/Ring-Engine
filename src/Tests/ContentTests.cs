@@ -143,6 +143,61 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public void TheScout_IsABuggyWhoseDriverWorksItsGun()
+    {
+        var scout = (VehicleTag)Library.Load("objects/vehicles/buggy/scout.vehicle")!.Tag;
+        Assert.Empty(scout.FindWarnings());
+        Assert.Equal(-1, scout.FindSeat(VehicleSeatType.Gunner));
+        Assert.Equal(scout.FindSeat(VehicleSeatType.Driver), scout.FindGunnerSeat());
+
+        // In the yard, a player who gets in has the gun, and firing fires it.
+        using World world = Start("levels/yard.scenario");
+        for (int i = 0; i < 30; i++)
+        {
+            world.Update();
+        }
+
+        Assert.Null(world.Evaluate("(vehicle_load_magic scout \"driver\" (players))").Error);
+        DatumHandle player = world.State.Player.Biped;
+        Assert.True(world.Bipeds.GetWeaponInUse(player) is { IsMounted: true });
+        for (int i = 0; i < 20; i++)
+        {
+            world.Update(PlayerInput.From(Vector2.Zero, 0, 0, PlayerButtons.Fire));
+        }
+
+        Assert.True(world.Bipeds.GetWeaponInUse(player)!.Value.Data.LastShot > 0);
+    }
+
+    [Fact]
+    public void TheJammedRifle_HasATriggerThatSticks_AndLiesInTheYard()
+    {
+        var rifle = (WeaponTag)Library.Load("objects/weapons/rifle/jammed.weapon")!.Tag;
+        Assert.True((rifle.TriggerFlags & TriggerFlags.SticksWhenDropped) != 0);
+        Assert.True(rifle.Magazine > 0, "It must run out, or it would never stop.");
+        using World world = Start("levels/yard.scenario");
+        world.Update();
+        Assert.False(world.Evaluate("(list_get jammed 0)").Value.AsHandle.IsNone);
+    }
+
+    [Fact]
+    public void TheRoomsFirstConversation_NamesWhoeverSpeaksFirst()
+    {
+        var room = (ScenarioTag)Library.Load("levels/room/room.scenario")!.Tag;
+        Assert.Equal("spokesman", Assert.Single(room.ObjectNames).Name);
+        Assert.Contains(room.AiConversations, talk => talk.Participants.Any(part => part.SetNewName == "spokesman"));
+        Assert.Contains("spokesman", room.Script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheTrooper_HasClipsForSleeping()
+    {
+        var graph = (AnimationGraphTag)Library.Load("objects/characters/trooper/trooper.animation_graph")!.Tag;
+        Assert.True(graph.HasUnit(AnimationGraphTag.Asleep));
+        Assert.True(graph.FindExactly(AnimationGraphTag.Asleep, "rifle", AnimationAction.Idle) >= 0);
+        Assert.False(graph.HasUnit("no such set"));
+    }
+
+    [Fact]
     public void TheRoom_NamesTheYardAsTheLevelAfterIt_AndItsCrateIsWhereWinningIs()
     {
         TagLibrary library = Library;

@@ -10,6 +10,7 @@
   "side_effect": "none",
   "damage_response": null,
   "active_camouflage_damage": 0.3,
+  "vehicle_passthrough_penalty": 0,
   "permanent_camera_impulse_angle": 0,
   "stun": 0.4,
   "maximum_stun": 1,

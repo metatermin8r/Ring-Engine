@@ -82,6 +82,11 @@
   (sleep_until (volume_test_objects prize (players)) 10)
   (game_won))
 
+; Type (spokesman_here) in the console to bring whichever friend spoke first back to the start. Nobody
+; placed in the level is called spokesman: the conversation gives that name to whoever it picks.
+(script static void spokesman_here
+  (object_teleport spokesman room_start))
+
 ; Type (back_to_start) in the console to be put back where you began.
 (script static void back_to_start
   (object_teleport (list_get (players) 0) room_start)

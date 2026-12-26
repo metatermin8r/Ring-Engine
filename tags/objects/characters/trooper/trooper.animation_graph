@@ -351,6 +351,14 @@
       "key_frame_index": -1
     },
     {
+      "name": "asleep rifle idle",
+      "frame_count": 121,
+      "frames_per_second": 30,
+      "left_foot_frame_index": -1,
+      "right_foot_frame_index": -1,
+      "key_frame_index": -1
+    },
+    {
       "name": "driver rifle idle",
       "frame_count": 61,
       "frames_per_second": 30,
@@ -611,7 +619,7 @@
       "damage": []
     },
     {
-      "label": "driver",
+      "label": "asleep",
       "weapons": [
         {
           "label": "rifle",
@@ -621,14 +629,32 @@
             {
               "action": "idle",
               "animation": 35
+            }
+          ],
+          "ik_points": []
+        }
+      ],
+      "damage": []
+    },
+    {
+      "label": "driver",
+      "weapons": [
+        {
+          "label": "rifle",
+          "grip_marker": "grip",
+          "hand_marker": "right hand",
+          "animations": [
+            {
+              "action": "idle",
+              "animation": 36
             },
             {
               "action": "enter",
-              "animation": 38
+              "animation": 39
             },
             {
               "action": "exit",
-              "animation": 39
+              "animation": 40
             }
           ],
           "ik_points": []
@@ -646,15 +672,15 @@
           "animations": [
             {
               "action": "idle",
-              "animation": 36
+              "animation": 37
             },
             {
               "action": "enter",
-              "animation": 40
+              "animation": 41
             },
             {
               "action": "exit",
-              "animation": 41
+              "animation": 42
             }
           ],
           "ik_points": []
@@ -672,15 +698,15 @@
           "animations": [
             {
               "action": "idle",
-              "animation": 37
+              "animation": 38
             },
             {
               "action": "enter",
-              "animation": 42
+              "animation": 43
             },
             {
               "action": "exit",
-              "animation": 43
+              "animation": 44
             }
           ],
           "ik_points": []
@@ -696,5 +722,5 @@
   "vehicle_landing": -1,
   "device_path": [],
   "device_tracks": [],
-  "frames": { "bytes": 692544, "hash": "1498b74857c489d9" }
+  "frames": { "bytes": 770000, "hash": "05707e9d14ef549f" }
 }

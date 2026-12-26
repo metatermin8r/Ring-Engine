@@ -192,6 +192,23 @@ public sealed class VehicleCrashTests : IDisposable
 
     // ---- Being hurt and destroyed ----
 
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(0.5f, 5)]
+    [InlineData(1, 0)]
+    public void ADamageEffect_CanKeepAShareOfAHitOnAVehicleFromItsRiders(float penalty, float taken)
+    {
+        // The vehicle passes on a fifth of a hit of 50. The effect keeps this much of that back.
+        _level.Write("dull.damage_effect", $$"""
+            { "tag": "damage_effect", "version": 2, "vehicle_passthrough_penalty": {{penalty.ToString(System.Globalization.CultureInfo.InvariantCulture)}} }
+            """);
+        (World world, DatumHandle buggy) = Start();
+        var effect = (DamageEffectTag)_level.FindTag("dull.damage_effect").Tag;
+        Damage.Apply(world, buggy, new DamageHit { Amount = 50, IsDirect = true, Effect = effect });
+        Assert.Equal(50, world.Vehicles.Get(buggy).Damage);
+        Assert.Equal(PlayerHealth - taken, world.Bipeds.Get(world.Player.Biped).Health, 2);
+    }
+
     [Fact]
     public void AHitOnAVehicle_PassesAShareToItsDriverAndToPlayers_ButAnExplosionDoesNot()
     {

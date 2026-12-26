@@ -163,6 +163,24 @@ public sealed class VehicleWeaponTests : IDisposable
         Assert.True(Mounted(world, scout).LastShot > 0, "The driver should have fired the vehicle's weapon.");
     }
 
+    [Theory]
+    [InlineData(8, -25, true)]
+    [InlineData(40, 2, false)]
+    public void AnActorAtTheWheel_FiresTheWeaponItsSeatWorks_OnlyWhileItBearsOnItsEnemy(float x, float z, bool fires)
+    {
+        // The scout faces along negative Z, and its gun cannot turn far from that. The player is either dead
+        // ahead of it or off to one side.
+        WriteScout(driverFires: true);
+        _level.Place("vehicles", "scout.vehicle", new Vector3(8, 1.2f, 0), "scout");
+        _level.AddSquad("foes", "one", "soldier.actor_variant", [(new Vector3(11, HalfHeight, 0), 0f)]);
+        (World world, DatumHandle _) = Start(player: new Vector3(x, 0, z));
+        DatumHandle scout = _level.FindHandle(world, "scout");
+        Tell(world, "(vehicle_load_magic scout \"driver\" (ai_actors foes))");
+        Run(world, 300);
+        Assert.Equal(world.Evaluate("(list_get (ai_actors foes) 0)").Value.AsHandle, world.Vehicles.FindRider(scout, VehicleSeatType.Gunner));
+        Assert.Equal(fires, Mounted(world, scout).LastShot > 0);
+    }
+
     [Fact]
     public void AWeaponNobodyCanWork_IsAProblem()
     {

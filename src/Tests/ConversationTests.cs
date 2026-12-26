@@ -246,6 +246,104 @@ public sealed class ConversationTests : IDisposable
         Assert.True(world.Objects.FindPlaced(Level.FirstFreeName).IsNone);
     }
 
+    // ---- Halo's other ways of picking ----
+
+    /// <summary>A private at the player's side and their sergeant further off. The private's kind names the sergeant's as its leader.</summary>
+    private void AddPrivateAndSergeant(Vector3 sergeant)
+    {
+        _level.Write("sergeant.actor", """{ "tag": "actor", "version": 1, "idle_facing_range": 0 }""");
+        _level.Write("private.actor", """{ "tag": "actor", "version": 1, "idle_facing_range": 0, "leader_type": "sergeant.actor" }""");
+        foreach (string rank in (string[])["sergeant", "private"])
+        {
+            _level.Write($"{rank}.actor_variant", $$"""
+                { "tag": "actor_variant", "version": 1, "actor_definition": "{{rank}}.actor", "unit": "friend.biped", "flags": ["cannot_use_ranged_weapons"] }
+                """);
+        }
+
+        AddSquad("friends", "men", "private", [new Vector3(1, 0, 2)]);
+        AddSquad("friends", "lead", "sergeant", [sergeant]);
+    }
+
+    private static bool IsSergeant(World world, DatumHandle unit) => world.Level.Leaders[world.Actors.Get(unit).Variant - 1];
+
+    [Theory]
+    [InlineData(ConversationSelection.FriendlyActor, false)]
+    [InlineData(ConversationSelection.PreferSergeant, true)]
+    [InlineData(ConversationSelection.RadioSergeant, true)]
+    public void AParticipant_CanPreferASergeant_WhoIsOfAKindThatAnotherKindFollows(ConversationSelection selection, bool picksSergeant)
+    {
+        // The sergeant is five meters further off than the private, and still within reach.
+        AddPrivateAndSergeant(new Vector3(6, 0, 2));
+        AddConversation("talk", [Participant(("selection_type", selection))], [Line(0, "hello")], ("trigger_distance", 12f));
+        World world = Start();
+        Assert.True(IsTrue(world, "(ai_conversation talk)"));
+        Assert.Equal(picksSergeant, IsSergeant(world, State(world).Speakers[0]));
+    }
+
+    [Theory]
+    [InlineData(ConversationSelection.PreferSergeant, true)]
+    [InlineData(ConversationSelection.RadioSergeant, true)]
+    [InlineData(ConversationSelection.FriendlyActor, true)]
+    public void ASergeantOutOfReach_IsStillHeardOnTheRadio_AndOtherwiseSomeoneNearerIsTaken(ConversationSelection selection, bool begins)
+    {
+        AddPrivateAndSergeant(new Vector3(40, 0, -40));
+        AddConversation("talk", [Participant(("selection_type", selection))], [Line(0, "hello")], ("trigger_distance", 12f));
+        World world = Start();
+        Assert.Equal(begins, IsTrue(world, "(ai_conversation talk)"));
+        Assert.Equal(selection == ConversationSelection.RadioSergeant, IsSergeant(world, State(world).Speakers[0]));
+    }
+
+    [Fact]
+    public void WithNoSergeantInTheLevel_TheRadioOneCannotBegin_AndThePreferenceTakesAnyone()
+    {
+        AddTwoFriends();
+        AddConversation("radio", [Participant(("selection_type", ConversationSelection.RadioSergeant))], [Line(0, "hello")]);
+        AddConversation("near", [Participant(("selection_type", ConversationSelection.PreferSergeant))], [Line(0, "hello")]);
+        World world = Start();
+        Assert.False(IsTrue(world, "(ai_conversation radio)"));
+        Assert.True(IsTrue(world, "(ai_conversation near)"));
+    }
+
+    [Theory]
+    [InlineData(ConversationSelection.InPlayersVehicle, true, true)]
+    [InlineData(ConversationSelection.InPlayersVehicle, false, false)]
+    [InlineData(ConversationSelection.NotInAVehicle, true, true)]
+    public void AParticipant_CanBeWhoeverRidesWithThePlayer_OrSomeoneOnFoot(ConversationSelection selection, bool playerRides, bool begins)
+    {
+        _level.Write("cart.vehicle", """
+            {
+              "tag": "vehicle", "version": 1, "size": [2.2, 1.1, 4.2], "mass": 1400,
+              "mass_points": [
+                { "name": "front left", "flags": ["powered", "front_turning"], "position": [-1, -0.45, -1.45], "radius": 0.4 },
+                { "name": "front right", "flags": ["powered", "front_turning"], "position": [1, -0.45, -1.45], "radius": 0.4 },
+                { "name": "rear left", "flags": ["powered"], "position": [-1, -0.45, 1.45], "radius": 0.4 },
+                { "name": "rear right", "flags": ["powered"], "position": [1, -0.45, 1.45], "radius": 0.4 }],
+              "seats": [
+                { "label": "driver", "type": "driver", "position": [-0.5, 0.45, 0.2] },
+                { "label": "passenger", "type": "passenger", "position": [0.5, 0.45, 0.2] }]
+            }
+            """);
+        _level.Place("vehicles", "cart.vehicle", new Vector3(0, 1.2f, -4), "cart");
+        AddTwoFriends();
+        AddConversation("talk", [Participant(("selection_type", selection))], [Line(0, "hello")]);
+        World world = Start();
+        Run(world, 30);
+        DatumHandle rider = world.Evaluate("(list_get (ai_actors friends) 0)").Value.AsHandle;
+        Tell(world, "(vehicle_load_magic cart \"passenger\" (list_get (ai_actors friends) 0))");
+        if (playerRides)
+        {
+            Tell(world, "(vehicle_load_magic cart \"driver\" (players))");
+        }
+
+        Run(world, 2);
+        Assert.Equal(begins, IsTrue(world, "(ai_conversation talk)"));
+        if (begins)
+        {
+            // In the player's vehicle it is the one riding along. On foot it is the one who is not.
+            Assert.Equal(selection == ConversationSelection.InPlayersVehicle, State(world).Speakers[0] == rider);
+        }
+    }
+
     [Fact]
     public void ANameToGive_MustBeListedInTheLevel()
     {

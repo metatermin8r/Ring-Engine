@@ -417,6 +417,18 @@ var clips = new List<(string Name, int Frames, Func<float, (Dictionary<string, Q
         return (pose, -0.4f + 0.02f * MathF.Abs(Wave(part)));
     }),
 
+    // Asleep: down on bent knees as in a crouch, slumped over the rifle with its head on its chest, breathing
+    // slowly. As in Halo the set is called asleep. A squad whose state is sleeping plays it.
+    ("asleep rifle idle", 121, part =>
+    {
+        var pose = Whole(Hold());
+        pose["spine"] = Turn(-34 + 2.5f * Wave(part));
+        pose["head"] = Turn(-30);
+        (pose["r thigh"], pose["l thigh"]) = (Turn(72), Turn(48));
+        (pose["r calf"], pose["l calf"]) = (Turn(-118), Turn(-104));
+        return (pose, -0.42f);
+    }),
+
     // In a vehicle. As in Halo, the clips for a seat are named for the seat's label, so these go with any
     // vehicle whose seats are called driver, passenger and gunner. A driver has both hands on the wheel, a
     // passenger keeps hold of the rifle, and a gunner stands with both hands on the gun.

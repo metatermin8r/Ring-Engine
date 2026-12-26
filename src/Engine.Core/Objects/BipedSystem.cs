@@ -459,7 +459,13 @@ public sealed class BipedSystem
         biped.IsSeated && _world.Objects.Exists(biped.Vehicle) && _world.Objects.GetDefinition(biped.Vehicle) is VehicleTag vehicle
         && (uint)(biped.Seat - 1) < (uint)vehicle.Seats.Count
             ? vehicle.Seats[biped.Seat - 1].Label
+            : IsAsleep(biped) ? AnimationGraphTag.Asleep
             : IsCrouching(biped) ? AnimationGraphTag.Crouching : AnimationGraphTag.Standing;
+
+    /// <summary>True for an actor that is asleep and has clips for it. One without them is only crouched.</summary>
+    private bool IsAsleep(in BipedData biped) =>
+        _world.Actors.IsAsleep(biped.Object)
+        && ((BipedTag)_world.Objects.GetDefinition(biped.Object)).AnimationGraph.Tag?.HasUnit(AnimationGraphTag.Asleep) == true;
 
     private string FindLabel(in BipedData biped) =>
         biped.Weapon.IsNone ? Unarmed : ((WeaponTag)_world.Objects.GetDefinition(biped.Weapon)).Label;

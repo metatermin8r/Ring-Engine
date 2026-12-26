@@ -438,6 +438,56 @@ public sealed class SaveTests : IDisposable
     }
 
     [Fact]
+    public void MapReset_StartsTheLevelAgain_WithTheSeedItHad()
+    {
+        // Two worlds with the same seed. One plays 50 ticks, resets itself, and plays 50 more.
+        Level level = Level.Load(WriteLevel(Hurting));
+        using var world = new World(level, _log, seed: 77);
+        using var fresh = new World(level, new ScriptLog(), seed: 77);
+        Run(world, 50);
+        Value(world, "(map_reset)");
+        Assert.Equal(50, world.Tick);
+        Run(world, 1);
+
+        // The tick it was asked on finishes, and then everything is as it was at the start.
+        Assert.Equal((0, 77ul), (world.Tick, world.State.Seed));
+        Assert.Equal(fresh.State.Checksum(), world.State.Checksum());
+        Run(world, 50);
+        Run(fresh, 50);
+        Assert.Equal(fresh.State.Checksum(), world.State.Checksum());
+        Assert.Equal(1, Count("The level starts again."));
+    }
+
+    [Fact]
+    public void MapName_AsksTheGameForALevel_AndAnythingElseOnlySaysSo()
+    {
+        TagSlot first = WriteLevel();
+        File.Copy(Path.Combine(_folder, first.Path), Path.Combine(_folder, "second.scenario"));
+        var library = new TagLibrary(_folder, TagTypes.Engine);
+
+        // Where nothing can change level, it is said and nothing else happens.
+        using var world = new World(Level.Load(library.Load("level.scenario")!), _log);
+        Run(world, 10);
+        Value(world, "(map_name \"second\")");
+        Assert.Equal(1, Count("only the game changes level"));
+
+        // The game's own output keeps what was asked for, once, and the ending starts it at once.
+        var output = new TextScriptOutput(TextWriter.Null) { ChangesLevel = true };
+        using var game = new World(Level.Load(library.Load("level.scenario")!), output);
+        Run(game, 10);
+        Assert.Null(output.TakeAskedLevel());
+        Assert.Null(game.Evaluate("(map_name \"second\")").Error);
+        string asked = output.TakeAskedLevel()!;
+        Assert.Equal("second", asked);
+        Assert.Null(output.TakeAskedLevel());
+        var ending = new LevelEnding();
+        var said = new List<string>();
+        Assert.Equal("second.scenario", ending.Step(game, library, 0, said.Add, asked)!.Path);
+        Assert.Null(ending.Step(game, library, 0, said.Add, "nowhere"));
+        Assert.Contains("nowhere.scenario", Assert.Single(said), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ANextLevelThatCannotBeOpened_IsSaidOnce_AndTheWonLevelStays()
     {
         TagSlot first = WriteLevel();

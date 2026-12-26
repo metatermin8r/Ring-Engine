@@ -193,7 +193,11 @@ public sealed class Conversations
     }
 
     private static bool IsHeardEverywhere(ConversationInfo info, int participant) =>
-        info.Participants[participant] is { Placement: < 0, Source.SelectionType: ConversationSelection.Disembodied or ConversationSelection.RadioUnit };
+        info.Participants[participant] is
+        {
+            Placement: < 0,
+            Source.SelectionType: ConversationSelection.Disembodied or ConversationSelection.RadioUnit or ConversationSelection.RadioSergeant
+        };
 
     // ---- Beginning ----
 
@@ -290,6 +294,11 @@ public sealed class Conversations
         ConversationSelection selection = part.Source.SelectionType;
         DatumHandle best = DatumHandle.None;
         float nearest = float.MaxValue;
+        bool isRadio = selection is ConversationSelection.RadioUnit or ConversationSelection.RadioSergeant;
+        bool bestLeads = false;
+
+        // The vehicle the player is riding in, if any, for the two kinds that ask.
+        DatumHandle ride = player.IsNone ? DatumHandle.None : _world.Bipeds.FindVehicle(player);
         foreach (DatumHandle details in _world.State.Bipeds)
         {
             ref readonly ActorData actor = ref Actors[details.Index];
@@ -302,9 +311,21 @@ public sealed class Conversations
                 continue;
             }
 
+            // A sergeant is of a kind that some other kind in the level names as its leader.
+            bool leads = actor.Variant > 0 && _world.Level.Leaders[actor.Variant - 1];
+            if ((selection == ConversationSelection.InPlayersVehicle && (ride.IsNone || !biped.IsSeated || biped.Vehicle != ride))
+                || (selection == ConversationSelection.NotInAVehicle && biped.IsSeated)
+                || (selection == ConversationSelection.RadioSergeant && !leads))
+            {
+                continue;
+            }
+
+            // Where a sergeant is preferred, any sergeant comes before anyone nearer who is not one.
+            bool isPreferred = selection == ConversationSelection.PreferSergeant && leads;
             Vector3 place = _world.Objects.Get(biped.Object).Position;
             float distance = playerAt is Vector3 at ? Vector3.DistanceSquared(place, at) : 0;
-            if (distance >= nearest || (selection != ConversationSelection.RadioUnit && !IsInReach(place, playerAt, triggerDistance)))
+            if ((bestLeads && !isPreferred) || (distance >= nearest && isPreferred == bestLeads)
+                || (!isRadio && !IsInReach(place, playerAt, triggerDistance)))
             {
                 continue;
             }
@@ -317,7 +338,7 @@ public sealed class Conversations
 
             if (!isChosen && !IsTakingPart(biped.Object))
             {
-                (best, nearest) = (biped.Object, distance);
+                (best, nearest, bestLeads) = (biped.Object, distance, isPreferred);
             }
         }
 

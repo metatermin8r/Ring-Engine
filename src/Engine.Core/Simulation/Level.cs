@@ -84,6 +84,19 @@ public sealed class Level
             encounter, [.. encounter.Squads.Select((squad, squadNumber) => PlaceSquad(squad, number, squadNumber))]))];
         Placements = [.. placements];
         Actors = [.. actors];
+
+        // A kind of actor that another kind names as its leader, for conversations that ask for a sergeant.
+        var leads = new bool[actors.Count];
+        foreach (TagSlot follower in actors)
+        {
+            ActorTag? leader = (follower.Tag as ActorVariantTag)?.ActorDefinition.Tag?.LeaderType.Tag;
+            for (int i = 0; leader is not null && i < actors.Count; i++)
+            {
+                leads[i] |= (actors[i].Tag as ActorVariantTag)?.ActorDefinition.Tag == leader;
+            }
+        }
+
+        Leaders = [.. leads];
         FrameAll(scenario);
         Bottom = scenario.Scenery.Select(item => item.Position.Y).DefaultIfEmpty(0).Min() - 60;
         PlayerStarts = [.. scenario.PlayerStarts.Select(start => (start.Position, Angles.ToQuaternion(start.Rotation)))];
@@ -308,6 +321,9 @@ public sealed class Level
 
     /// <summary>The actor variants placed in this level.</summary>
     public ImmutableArray<TagSlot> Actors { get; }
+
+    /// <summary>For each of <see cref="Actors"/>: true if some kind of actor in the level names its kind as its leader.</summary>
+    public ImmutableArray<bool> Leaders { get; }
 
     public ImmutableArray<EncounterInfo> Encounters { get; }
 

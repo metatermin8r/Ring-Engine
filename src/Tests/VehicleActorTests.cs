@@ -360,6 +360,30 @@ public sealed class VehicleActorTests : IDisposable
         Assert.False(IsTrue(world, "(vehicle_test_seat_list buggy \"\" (ai_actors friends))"));
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(9, false)]
+    public void AVehicleOpenedToOneKindOfActor_IsTakenOnlyByThatKind(int kind, bool isTaken)
+    {
+        // The soldiers are the first entry of the level's actor palette and the friend the second. Only the
+        // enemy side may have it, so when the kind is the friend's, or one nobody is, nobody gets in.
+        (World world, DatumHandle buggy) = Start(player: new Vector3(40, 0, 40));
+        Tell(world, "(ai_vehicle_enterable_distance buggy 15)");
+        Tell(world, "(ai_vehicle_enterable_team buggy enemy)");
+        Tell(world, $"(ai_vehicle_enterable_actor_type buggy {kind})");
+        Run(world, 600);
+        Assert.Equal(isTaken, Count(world, "(list_count (vehicle_riders buggy))") > 0);
+        if (!isTaken)
+        {
+            Assert.Equal(0, Count(world, "(ai_going_to_vehicle buggy)"));
+        }
+
+        // Closing it forgets the kind as well.
+        Tell(world, "(ai_vehicle_enterable_disable buggy)");
+        Assert.Equal(0, world.Vehicles.Get(buggy).EnterableActor);
+    }
+
     [Fact]
     public void Friends_OnlyRideAlong_AndGetOutWhenThePlayerDoes()
     {

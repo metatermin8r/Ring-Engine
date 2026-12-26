@@ -99,7 +99,9 @@
 
 ; Type (sleepers) in the console for two enemies asleep in the west of the yard. They see nothing,
 ; and only a sound or a touch wakes them. Once they have lost you, they go back to sleep.
+; Everyone else is taken away first: the yard's own fight is within their hearing, and would wake them.
 (script static void sleepers
+  (ai_erase_all)
   (ai_place sleepers))
 
 ; Type (quiet) in the console to stop the music, which plays its end.

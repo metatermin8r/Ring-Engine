@@ -77,7 +77,7 @@ public sealed class GameState
     private const int MaxSpeech = 16;
 
     /// <summary>Raise this whenever the layout or the order of updates changes, so old saves are refused.</summary>
-    private const int CurrentVersion = 58;
+    private const int CurrentVersion = 59;
 
     private readonly StateArray<Identity> _identity = new(1);
     private readonly StateArray<Header> _header = new(1);
@@ -118,6 +118,9 @@ public sealed class GameState
 
     /// <summary>What a script has asked for the next time the level starts. Until one asks, the same as now.</summary>
     internal ref int WantedDifficulty => ref _header.Items[0].WantedDifficulty;
+
+    /// <summary>The seed the level was started with.</summary>
+    public ulong Seed => _header.Items[0].Seed;
 
     internal ref SimulationRandom Random => ref _header.Items[0].Random;
 
@@ -232,6 +235,7 @@ public sealed class GameState
         _header.Items[0] = new Header
         {
             Random = new SimulationRandom(seed),
+            Seed = seed,
             Difficulty = (int)difficulty,
             WantedDifficulty = (int)difficulty,
             Spare = 0,
@@ -314,6 +318,9 @@ public sealed class GameState
     private struct Header
     {
         public SimulationRandom Random;
+
+        /// <summary>What the random numbers were started from, so that the level can start itself again the same way.</summary>
+        public ulong Seed;
 
         public int Tick;
 

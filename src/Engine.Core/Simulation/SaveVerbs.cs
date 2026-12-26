@@ -52,6 +52,21 @@ internal static class SaveVerbs
                 context.World.Saves.Win();
                 return ScriptValue.Void;
             }),
+        new("map_reset", ScriptType.Void, [],
+            "Starts the level again from the beginning at the end of this tick, with the same seed, as in Halo.",
+            (context, arguments) =>
+            {
+                context.World.Saves.AskToReset();
+                return ScriptValue.Void;
+            }),
+        new("map_name", ScriptType.Void, [ScriptType.String],
+            "Asks the game to start another level, by its tag path, such as \"levels/yard\". As in Halo, it is for testing. "
+            + "Only Game does it: anything else says so and carries on.",
+            (context, arguments) =>
+            {
+                context.Output.LoadLevel(context.GetString(arguments[0]));
+                return ScriptValue.Void;
+            }),
         new("game_difficulty_get", ScriptType.Difficulty, [], "How hard the level is: easy, normal, hard or impossible.",
             (context, arguments) => new ScriptValue((int)context.World.Difficulty, ScriptType.Difficulty)),
         new("game_difficulty_set", ScriptType.Void, [ScriptType.Difficulty],

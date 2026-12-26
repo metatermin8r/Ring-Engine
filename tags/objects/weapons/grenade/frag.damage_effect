@@ -10,6 +10,7 @@
   "side_effect": "none",
   "damage_response": "globals/blast.damage_response",
   "active_camouflage_damage": 1,
+  "vehicle_passthrough_penalty": 0,
   "permanent_camera_impulse_angle": 3.5,
   "stun": 0.8,
   "maximum_stun": 1,

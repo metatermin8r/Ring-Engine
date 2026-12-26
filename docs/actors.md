@@ -369,4 +369,4 @@ Evolved, by name where possible. The values are our own.
 
 | Not here yet | Waiting for |
 |---|---|
-| Getting out of a vehicle for any danger but the vehicle failing | A need for it. Stepping out of a vehicle's way, and getting in, driving and firing from seats, are in [vehicles](vehicles.md) |
+| Getting out of a vehicle for any danger but the vehicle failing | Something published on what Halo's drivers leave for. Stepping out of a vehicle's way, and getting in, driving and firing from seats, are in [vehicles](vehicles.md) |
