@@ -289,12 +289,24 @@ across the picture as a camera's lens would. The tag is Halo's.
 | `occlusion_radius` | How wide the patch round the light is that must be clear. The more of it the level hides, the fainter the flare |
 | `bitmap` | The image every shape is drawn with. With none each is a soft round glow |
 | `horizontal_scale`, `vertical_scale` | Stretch the first shape |
-| `flags` | `no_occlusion_test`: it shows whatever is in front of the light. `sun`: beams spread from the light, slowly turning, in the color of the first shape. A hill or a wall in front of the sky hides the part of a beam behind it, and a sun just behind a ridge still sends beams up over it |
+| `flags` | `no_occlusion_test`: it shows whatever is in front of the light. `sun`: the light sends beams, as below |
 
 A light's `lens_flare_marker_name` names a marker on the sky's model, and the flare is
 then drawn there, so it goes where the model's clip takes it. With a name the model
 does not have, it is not drawn, as in Halo. The afternoon sky's flare is on its `sun`
 marker.
+
+**The sun's beams** are Halo's "ray of Buddha": the light of the sun itself, smeared
+outward across the picture from where the sun is. Only as much of the sun as can be
+seen sends any. In a clear sky that is an even glow. With a tower or a branch across
+the sun, the glow is broken into shafts between them. With the sun hidden there is
+none. As in Halo, the flare's `occlusion_radius` is how big the sun's light is.
+
+- How much of the sun shows is found by casting lines from the camera through a grid of
+  places round it, half of them each frame, and eased over a few frames. Halo reads it
+  from the picture. So a thin thing between two lines is missed.
+- The beams are drawn as far away as anything can be, so whatever stands in front of
+  the sky hides them. With `no_occlusion_test` they are drawn over everything.
 
 A flare fades as its light leaves the picture, and comes and goes over a few frames, so
 that a post crossing the sun does not make it blink. Halo sizes a reflection in world
@@ -321,7 +333,8 @@ ground: the plane goes 1.5 m above it, 20 m square.
 - It is worked out at every pixel of everything drawn. Nothing is drawn for the fog
   itself. The two planes nearest the camera are the ones seen. Halo lets a place see one.
 - The fog of the air is laid over it, for whatever is far enough off.
-- Particles and weather are not hidden by it, only by the fog of the air.
+- Particles and weather are hidden by it too. Each works it out for itself, a particle
+  at a time, from the same numbers.
 - How Halo weighs distance against depth on a slant is not written down anywhere we
   may read. Ours measures the line of sight with a different ruler each way and takes
   its length.
@@ -345,7 +358,6 @@ is. Change one and change the other.
 |---|---|
 | More than one sky in a level | It waits for the portal system. Halo picks a sky by cluster, and a level here has no clusters until it has portals: see [decisions](decisions.md) |
 | A flare on a marker in a level | Halo puts them on lights and on markers. Ours go on a light in the sky and on a [light that moves](#lights-that-move) |
-| Beams that are the sun itself smeared outward | Halo's are, which needs the picture read back. Ours are wedges of a fixed shape |
 
 ## Weather
 
@@ -473,6 +485,7 @@ level with no lights about looks and costs as it did.
 | `Surface.fx` | Every surface: the level's, with its baked light, and everything in it. It stands where three of MonoGame's own effects stood, and adds fog as Halo has it |
 | `Shadows.fx` | The shadows of things that move |
 | `Lights.fx` | The light of lights that move |
+| `Beams.fx` | The sun's beams |
 | `Fog.fxh` | The fog rules, which the other three share, so that a surface, the light on it and the shadow on it are hidden alike |
 
 Beside each `.fx` file is the `.mgfxo` file that MonoGame's effect compiler makes from

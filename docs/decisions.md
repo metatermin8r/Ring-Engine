@@ -72,8 +72,7 @@ the developer's machine. The first effect of our own is the one that draws
 compiles them all. These were built as a likeness, or not built, for want of one:
 
 - Shadows cast by a light that shines every way, such as an explosion's.
-- Fog under a plane over particles and weather.
-- A sun's beams as the light itself smeared outward, as Halo's are.
+- Moving things stopping each other's shadows from the sun.
 
 **Waiting for the portal system.** In Halo these go by cluster, and a level here has no
 clusters until Ptah can mark portals. None is to be built with a rule of our own in the

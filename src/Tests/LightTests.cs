@@ -146,6 +146,17 @@ public sealed class LightTests : IDisposable
         // It agrees with what something standing there is lit by, and there is nothing to read in mid air.
         Assert.Equal(probe.FindLightUnder(new(-2.9f, 0.5f, 4.5f))!.Value.Y, sunlit.Y, 1);
         Assert.Null(probe.FindAt(new(-2.9f, 1.5f, 4.5f), System.Numerics.Vector3.UnitY));
+
+        // A decal is drawn in that light pixel by pixel, so each of its corners is found on the image of it:
+        // inside the image, and somewhere else for a corner somewhere else.
+        Assert.True(probe.TryFindPlace(new(-2.9f, 0, 4.5f), System.Numerics.Vector3.UnitY, out System.Numerics.Vector2 one, out int page));
+        Assert.True(probe.TryFindPlace(new(-2.4f, 0, 4.5f), System.Numerics.Vector3.UnitY, out System.Numerics.Vector2 other, out int otherPage));
+        Assert.InRange(page, 0, structure.FindLightmap(model)!.Pages - 1);
+        Assert.InRange(one.X, 0, 1);
+        Assert.InRange(one.Y, 0, 1);
+        Assert.True(page != otherPage || System.Numerics.Vector2.Distance(one, other) > 0.001f);
+        Assert.False(probe.TryFindPlace(new(-2.9f, 1.5f, 4.5f), System.Numerics.Vector3.UnitY, out _, out int none));
+        Assert.Equal(-1, none);
     }
 
     [Fact]
@@ -222,5 +233,10 @@ public sealed class LightTests : IDisposable
         Assert.NotNull(surface);
         Assert.Equal(new FileInfo(Path.Combine(folder, "Surface.mgfxo")).Length, surface.Length);
         Assert.True(File.Exists(Path.Combine(folder, "Fog.fxh")));
+
+        // And the one that smears the sun's light outward.
+        using Stream? beams = typeof(LevelRenderer).Assembly.GetManifestResourceStream("Shaders.Beams");
+        Assert.NotNull(beams);
+        Assert.Equal(new FileInfo(Path.Combine(folder, "Beams.mgfxo")).Length, beams.Length);
     }
 }

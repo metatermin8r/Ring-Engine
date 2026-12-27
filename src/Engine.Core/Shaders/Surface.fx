@@ -89,6 +89,7 @@ struct PaintedVertex
     float4 Position : POSITION0;
     float4 Tint : COLOR0;
     float2 Coordinate : TEXCOORD0;
+    float2 LightCoordinate : TEXCOORD1;
 };
 
 struct Pixel
@@ -141,6 +142,7 @@ Pixel PaintedVS(PaintedVertex input)
 {
     Pixel output = Place(input.Position, float3(0, 1, 0), input.Coordinate);
     output.Tint = input.Tint;
+    output.LightCoordinate = input.LightCoordinate;
     return output;
 }
 
@@ -172,6 +174,14 @@ float4 LitPS(Pixel input) : COLOR
 float4 PaintedPS(Pixel input) : COLOR
 {
     float4 color = tex2D(TextureSampler, input.Coordinate) * input.Tint * Diffuse;
+    return Hide(color, input.Place);
+}
+
+// The same on a level's own surface: in the baked light of each pixel it covers, as the surface is.
+float4 PaintedLitPS(Pixel input) : COLOR
+{
+    float4 color = tex2D(TextureSampler, input.Coordinate) * input.Tint * Diffuse;
+    color.rgb *= 2 * tex2D(LightSampler, input.LightCoordinate).rgb;
     return Hide(color, input.Place);
 }
 
@@ -208,5 +218,14 @@ technique Painted
     {
         VertexShader = compile VS_SHADERMODEL PaintedVS();
         PixelShader = compile PS_SHADERMODEL PaintedPS();
+    }
+}
+
+technique PaintedLit
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL PaintedVS();
+        PixelShader = compile PS_SHADERMODEL PaintedLitPS();
     }
 }

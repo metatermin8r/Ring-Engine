@@ -20,6 +20,9 @@ internal sealed class ParticleRenderer(GraphicsDevice device) : IDisposable
     private int _count;
     private SkyFog _fog;
 
+    /// <summary>The fog planes the picture is drawn through, which hide particles as they hide everything else. Null for none.</summary>
+    internal FogPlanes? Planes { get; set; }
+
     /// <summary>How many effects were left out of the last picture for being out of view.</summary>
     public int Culled { get; private set; }
 
@@ -109,12 +112,13 @@ internal sealed class ParticleRenderer(GraphicsDevice device) : IDisposable
                 Vector3 position = data.Position + velocity * travelled
                     + new Vector3(0, -0.5f * Gravity * burst.Gravity * age * age, 0);
                 float half = MathHelper.Lerp(burst.Size, burst.EndSize, done) / 2;
-                float hidden = _fog.FindShare(Vector3.Distance(position, camera.Translation));
-                var color = new Color(
-                    MathHelper.Lerp(MathHelper.Lerp(burst.Color.Red, burst.EndColor.Red, done), _fog.Color.X, hidden),
-                    MathHelper.Lerp(MathHelper.Lerp(burst.Color.Green, burst.EndColor.Green, done), _fog.Color.Y, hidden),
-                    MathHelper.Lerp(MathHelper.Lerp(burst.Color.Blue, burst.EndColor.Blue, done), _fog.Color.Z, hidden),
-                    1 - done * done);
+                // Its own color, then the fog under any plane, then the fog of the air: as for a surface.
+                var hue = new System.Numerics.Vector3(
+                    MathHelper.Lerp(burst.Color.Red, burst.EndColor.Red, done), MathHelper.Lerp(burst.Color.Green, burst.EndColor.Green, done),
+                    MathHelper.Lerp(burst.Color.Blue, burst.EndColor.Blue, done));
+                hue = Planes?.Hide(hue, camera.Translation.ToNumerics(), position.ToNumerics()) ?? hue;
+                hue = System.Numerics.Vector3.Lerp(hue, _fog.Color, _fog.FindShare(Vector3.Distance(position, camera.Translation)));
+                var color = new Color(hue.X, hue.Y, hue.Z, 1 - done * done);
                 AddSquare(position, camera.Right * half, camera.Up * half, color);
             }
         }

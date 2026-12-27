@@ -79,6 +79,59 @@ internal sealed class FogPlanes
         }
     }
 
+    /// <summary>
+    /// How much of a place the fog under one of the planes hides, seen from the camera. This is what the shaders
+    /// work out for every pixel, done here for things that are drawn one small piece at a time: particles and weather.
+    /// </summary>
+    /// <param name="index">Which plane, less than <see cref="Count"/>.</param>
+    public float FindHidden(int index, System.Numerics.Vector3 eye, System.Numerics.Vector3 place)
+    {
+        // Where along the line of sight, from 0 at the camera to 1 at the place, it is inside the plane's edges.
+        (float first, float last) = (0, 1);
+        Narrow(Measure(_side[index], eye), Measure(_side[index], place), ref first, ref last);
+        Narrow(Measure(_rise[index], eye), Measure(_rise[index], place), ref first, ref last);
+
+        // And where it is under the plane.
+        float eyeDepth = _fog[index].X - eye.Y;
+        float step = Apart(_fog[index].X - place.Y - eyeDepth);
+        float crosses = -eyeDepth / step;
+        (first, last) = step > 0 ? (MathF.Max(first, crosses), last) : (first, MathF.Min(last, crosses));
+
+        // The part in the fog: how far it runs along the level, in opaque distances, and how far down or up, in opaque depths.
+        System.Numerics.Vector3 run = (place - eye) * MathF.Max(last - first, 0);
+        float along = new System.Numerics.Vector2(run.X, run.Z).Length() * _fog[index].Z;
+        float down = MathF.Abs(run.Y) * _fog[index].W;
+        return _fog[index].Y * Math.Clamp(MathF.Sqrt(along * along + down * down), 0, 1);
+
+        static float Measure(Vector4 line, System.Numerics.Vector3 at) => line.X * at.X + line.Y * at.Y + line.Z * at.Z + line.W;
+
+        // Keeps the part of the line that is between -1 and 1, measured across the plane.
+        static void Narrow(float from, float to, ref float first, ref float last)
+        {
+            float step = Apart(to - from);
+            (float one, float other) = ((-1 - from) / step, (1 - from) / step);
+            (first, last) = (MathF.Max(first, MathF.Min(one, other)), MathF.Min(last, MathF.Max(one, other)));
+        }
+
+        // A number that is never too near nothing to divide by, and keeps its sign.
+        static float Apart(float value) => MathF.Abs(value) < 0.000001f ? 0.000001f : value;
+    }
+
+    /// <summary>
+    /// Lays the fog under every plane over the color of something at a place: it fades to the fog's color, or
+    /// to nothing if it is added to the picture as a glow is.
+    /// </summary>
+    public System.Numerics.Vector3 Hide(System.Numerics.Vector3 color, System.Numerics.Vector3 eye, System.Numerics.Vector3 place, bool adds = false)
+    {
+        for (int i = 0; i < Count; i++)
+        {
+            float hidden = FindHidden(i, eye, place);
+            color = adds ? color * (1 - hidden) : System.Numerics.Vector3.Lerp(color, new System.Numerics.Vector3(_color[i].X, _color[i].Y, _color[i].Z), hidden);
+        }
+
+        return color;
+    }
+
     /// <summary>Sends the planes to one of the engine's shaders.</summary>
     /// <param name="fadeTo">What the fog fades things to, where that is not its own color: see <see cref="SurfaceEffect.FadeTo"/>.</param>
     public void Send(Effect shader, Vector3? fadeTo = null) => Send(shader, fadeTo, _colorSent);

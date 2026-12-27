@@ -18,6 +18,9 @@ internal enum SurfaceKind
 
     /// <summary>Something with a tint at each corner and no light on it: a decal.</summary>
     Painted,
+
+    /// <summary>A decal on a level's own surface, in the baked light of each pixel it covers.</summary>
+    PaintedLit,
 }
 
 /// <summary>

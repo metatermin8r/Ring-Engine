@@ -29,8 +29,16 @@ public sealed partial class LevelRenderer
     private const float FlareEase = 0.2f;
 
     /// <summary>How many beams a flare with the sun flag has, and how far the long ones reach, as a share of the picture's height.</summary>
-    private const int SunBeams = 14;
     private const float SunBeamLength = 0.55f;
+
+    /// <summary>How bright the sun's beams are, beside the first shape of its flare.</summary>
+    private const float SunBeamStrength = 0.9f;
+
+    /// <summary>How many places each way round the sun are looked at to find how much of it shows.</summary>
+    internal const int SunMaskSize = 10;
+
+    /// <summary>How much of the way toward what was just found a place goes each time it is looked at, which is every other frame.</summary>
+    private const float SunMaskEase = 0.5f;
 
     private readonly float[] _flareShown = new float[SkyTag.MaxLights];
 
@@ -40,9 +48,15 @@ public sealed partial class LevelRenderer
     private readonly FlareSpot[] _flareSpots = new FlareSpot[LensFlareTag.MaxReflections];
     private VertexPositionColorTexture[] _flareVertices = new VertexPositionColorTexture[LensFlareTag.MaxReflections * 6];
     private BasicEffect? _flareEffect;
-    private readonly VertexPositionColor[] _sheetVertices = new VertexPositionColor[SunBeams * 3];
+    private readonly VertexPosition[] _beamVertices = new VertexPosition[6];
+
+    // How much of each light in the sky shows at each place round it, kept from frame to frame so that it can be eased.
+    private readonly float[]?[] _sunMasks = new float[SkyTag.MaxLights][];
+    private readonly Color[] _sunMaskPixels = new Color[SunMaskSize * SunMaskSize];
+    private Texture2D? _sunMask;
+    private int _sunMaskTurn;
+    private Effect? _beamEffect;
     private readonly FogPlanes _fogPlanes = new();
-    private BasicEffect? _sheetEffect;
     private SkyFog _fog;
     private Vector3 _fogColor;
     private float _indoorShare;
@@ -141,8 +155,7 @@ public sealed partial class LevelRenderer
     /// add it. How much of a flare shows goes by how much of a small patch round its light is clear, which is
     /// found with a few lines from the camera. Halo counts covered pixels in a square. Ours has no way to read those.
     /// </summary>
-    /// <param name="seconds">How long the level has been running, which is what turns a sun's beams.</param>
-    private void DrawFlares(World world, SkyTag? sky, System.Numerics.Vector3 eye, Matrix view, Matrix projection, float seconds)
+    private void DrawFlares(World world, SkyTag? sky, System.Numerics.Vector3 eye, Matrix view, Matrix projection)
     {
         if (sky is null)
         {
@@ -176,7 +189,7 @@ public sealed partial class LevelRenderer
                 continue;
             }
 
-            DrawFlare(flare, light, aspect, _flareShown[i], 1, seconds);
+            DrawFlare(flare, light, aspect, _flareShown[i], 1);
         }
     }
 
@@ -184,7 +197,7 @@ public sealed partial class LevelRenderer
     /// <param name="light">Where its light is in the picture, from -1 to 1 each way.</param>
     /// <param name="shown">How much of it shows, from 0 to 1.</param>
     /// <param name="size">How big its shapes are beside what the tag says, for a light that is far off.</param>
-    private void DrawFlare(LensFlareTag flare, System.Numerics.Vector2 light, float aspect, float shown, float size, float seconds)
+    private void DrawFlare(LensFlareTag flare, System.Numerics.Vector2 light, float aspect, float shown, float size)
     {
         int count = flare.FindSpots(light, aspect, shown, _flareSpots);
         for (int spot = 0; spot < count; spot++)
@@ -223,11 +236,13 @@ public sealed partial class LevelRenderer
     }
 
     /// <summary>
-    /// Draws the beams of each light in the sky whose flare has them. They are drawn as far away as anything
-    /// can be, after the level and before the player's own arms, so that a hill or a wall in front of the sky
-    /// hides the part of a beam that is behind it. A sun that is itself behind a ridge still sends beams up over it.
+    /// Draws the beams of each light in the sky whose flare has them: Halo's "ray of Buddha". They are the
+    /// light of the sun itself, smeared outward across the picture, so only as much of the sun as can be seen
+    /// sends any. A clear sun has an even glow. One with a tower or a branch across it sends shafts between
+    /// them, and one that is hidden sends none. They are drawn as far away as anything can be, after the
+    /// level and before the player's own arms, so that whatever stands in front of the sky hides them.
     /// </summary>
-    private void DrawSunBeams(SkyTag? sky, System.Numerics.Vector3 eye, Matrix view, Matrix projection, float seconds)
+    private void DrawSunBeams(World world, SkyTag? sky, System.Numerics.Vector3 eye, Matrix view, Matrix projection)
     {
         if (sky is null)
         {
@@ -243,7 +258,8 @@ public sealed partial class LevelRenderer
                 continue;
             }
 
-            Vector4 clip = Vector4.Transform(new Vector4(eye.X + toward.X * 100, eye.Y + toward.Y * 100, eye.Z + toward.Z * 100, 1), view * projection);
+            Matrix seen = view * projection;
+            Vector4 clip = Vector4.Transform(new Vector4(eye.X + toward.X * 100, eye.Y + toward.Y * 100, eye.Z + toward.Z * 100, 1), seen);
             if (clip.W <= 0.01f)
             {
                 continue;
@@ -253,46 +269,106 @@ public sealed partial class LevelRenderer
             var light = new System.Numerics.Vector2(clip.X, clip.Y) / clip.W;
             bool testsNothing = (flare.Flags & LensFlareFlags.NoOcclusionTest) != 0;
             float inView = testsNothing ? 1 : Math.Clamp(1 - (Math.Max(MathF.Abs(light.X), MathF.Abs(light.Y)) - 1) / FlareMargin, 0, 1);
-            if (inView > 0.004f && flare.FindSpots(light, aspect, inView, _flareSpots) > 0)
+            if (inView <= 0.004f || flare.FindSpots(light, aspect, inView, _flareSpots) == 0)
             {
-                DrawSunBeams(light, aspect, _flareSpots[0].Color, seconds, isBehindEverything: !testsNothing);
+                continue;
             }
+
+            // How big the sun's light is in the picture, measured as up the picture is: the flare's occlusion radius
+            // is its bright middle, as in Halo, with a glow three times as wide. The small image reaches past both.
+            float middle = MathF.Tan(Math.Clamp(flare.OcclusionRadius, 0.25f, 20) * (MathF.PI / 180)) * projection.M22;
+            var source = new Vector3(middle, middle * 3, middle * 7.5f);
+            FindSunMask(world, eye, Matrix.Invert(seen), light, aspect, source.Z, i, testsNothing);
+            DrawSunBeams(light, aspect, source, _flareSpots[0].Color, isBehindEverything: !testsNothing);
         }
     }
 
     /// <summary>
-    /// Draws beams spreading from a light, long and short by turns and slowly turning: thin wedges that are brightest
-    /// at the light and fade to nothing at their tips. Halo's beams are the light itself smeared outward across the
-    /// picture. Ours are a fixed shape, hidden where something stands in front of the sky.
+    /// Finds how much of the sun's light shows at each place round it, by casting a line from the camera
+    /// through each: clear sky lets it through, and anything solid does not. What is found is eased toward,
+    /// over a few frames, so that the beams do not flicker as something crosses the sun.
     /// </summary>
+    /// <param name="back">What turns a place in the picture back into a place in the level.</param>
+    /// <param name="light">Where the sun is in the picture.</param>
+    /// <param name="reach">How far from the sun the places go, measured as up the picture is.</param>
+    private void FindSunMask(
+        World world, System.Numerics.Vector3 eye, Matrix back, System.Numerics.Vector2 light, float aspect, float reach, int which, bool testsNothing)
+    {
+        // Lines through the four corners of the square round the sun. Those between are blended from them.
+        Span<System.Numerics.Vector3> corners = stackalloc System.Numerics.Vector3[4];
+        for (int corner = 0; corner < 4; corner++)
+        {
+            var at = new Vector4(light.X + ((corner & 1) == 0 ? -reach : reach) / aspect, light.Y + ((corner & 2) == 0 ? -reach : reach), 1, 1);
+            Vector4 far = Vector4.Transform(at, back);
+            corners[corner] = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(far.X, far.Y, far.Z) / far.W - eye);
+        }
+
+        // Half the places are looked at each frame, every other one in turn, which halves the work and is not seen.
+        float[] mask = _sunMasks[which] ??= new float[SunMaskSize * SunMaskSize];
+        bool isChanged = _sunMask is null;
+        _sunMaskTurn++;
+        for (int row = 0; row < SunMaskSize; row++)
+        {
+            for (int column = 0; column < SunMaskSize; column++)
+            {
+                // The image's first row is its top, and the first line cast is the lowest.
+                ref float kept = ref mask[(SunMaskSize - 1 - row) * SunMaskSize + column];
+                if (((row + column + _sunMaskTurn) & 1) == 0)
+                {
+                    (float across, float up) = ((column + 0.5f) / SunMaskSize, (row + 0.5f) / SunMaskSize);
+                    System.Numerics.Vector3 line = System.Numerics.Vector3.Normalize(System.Numerics.Vector3.Lerp(
+                        System.Numerics.Vector3.Lerp(corners[0], corners[1], across), System.Numerics.Vector3.Lerp(corners[2], corners[3], across), up));
+                    float clear = testsNothing || RayCaster.Cast(world, eye, line, 1000, RayTarget.Sight) is null ? 1 : 0;
+                    kept += (clear - kept) * SunMaskEase;
+                }
+
+                var pixel = new Color(kept, kept, kept, 1f);
+                ref Color sent = ref _sunMaskPixels[(SunMaskSize - 1 - row) * SunMaskSize + column];
+                (isChanged, sent) = (isChanged || sent != pixel, pixel);
+            }
+        }
+
+        if (!isChanged)
+        {
+            // Nothing has crossed the sun: the image the graphics card has is still right.
+            return;
+        }
+
+        _sunMask ??= new Texture2D(_device, SunMaskSize, SunMaskSize, mipmap: false, SurfaceFormat.Color);
+        _device.Textures[0] = null;
+        _sunMask.SetData(_sunMaskPixels);
+    }
+
+    /// <summary>Draws the sun's light smeared outward from where it is in the picture, over a square that reaches as far as the beams do.</summary>
     /// <param name="light">Where the light is: across and up, each from -1 to 1 inside the picture.</param>
+    /// <param name="source">How big its light is, measured as up the picture is: its middle, its glow, and how far the image of what shows of it reaches.</param>
     /// <param name="isBehindEverything">True to draw them as far away as anything can be, so that whatever was drawn before hides them.</param>
-    private void DrawSunBeams(System.Numerics.Vector2 light, float aspect, System.Numerics.Vector3 tint, float seconds, bool isBehindEverything)
+    private void DrawSunBeams(System.Numerics.Vector2 light, float aspect, Vector3 source, System.Numerics.Vector3 tint, bool isBehindEverything)
     {
         // As far as the picture goes, less a hair: nearer than the empty sky, and further than anything drawn.
         float far = isBehindEverything ? 0.99999f : 0;
-        var bright = new Color(tint.X * 0.2f, tint.Y * 0.2f, tint.Z * 0.2f, 1f);
-        var dark = new Color(0, 0, 0, 1f);
-        for (int beam = 0; beam < SunBeams; beam++)
+        float reach = SunBeamLength * 2;
+        for (int corner = 0; corner < 6; corner++)
         {
-            float angle = MathF.Tau * beam / SunBeams + seconds * 0.02f;
-            float length = SunBeamLength * (beam % 2 == 0 ? 1 : 0.6f) * 2;
-            float half = MathF.Tau / SunBeams * 0.16f;
-            _sheetVertices[beam * 3] = new VertexPositionColor(new Vector3(light.X, light.Y, far), bright);
-            _sheetVertices[beam * 3 + 1] = new VertexPositionColor(
-                new Vector3(light.X + MathF.Cos(angle - half) * length / aspect, light.Y + MathF.Sin(angle - half) * length, far), dark);
-            _sheetVertices[beam * 3 + 2] = new VertexPositionColor(
-                new Vector3(light.X + MathF.Cos(angle + half) * length / aspect, light.Y + MathF.Sin(angle + half) * length, far), dark);
+            (int x, int y) = corner switch { 0 => (-1, -1), 1 => (1, -1), 2 => (1, 1), 3 => (-1, -1), 4 => (1, 1), _ => (-1, 1) };
+            _beamVertices[corner] = new VertexPosition(new Vector3(light.X + x * reach / aspect, light.Y + y * reach, far));
         }
 
-        _sheetEffect ??= new BasicEffect(_device) { VertexColorEnabled = true, LightingEnabled = false };
-        (_sheetEffect.World, _sheetEffect.View, _sheetEffect.Projection) = (Matrix.Identity, Matrix.Identity, Matrix.Identity);
+        _beamEffect ??= LoadShader("Beams");
+        _beamEffect.Parameters["Sun"]?.SetValue(new Vector2(light.X, light.Y));
+        _beamEffect.Parameters["Aspect"]?.SetValue(aspect);
+        _beamEffect.Parameters["Source"]?.SetValue(source);
+        _beamEffect.Parameters["Reach"]?.SetValue(reach);
+        _beamEffect.Parameters["Tint"]?.SetValue(new Vector3(tint.X, tint.Y, tint.Z) * SunBeamStrength);
+        _beamEffect.Parameters["Mask"]?.SetValue(_sunMask);
         _device.BlendState = DecalAdd;
         _device.DepthStencilState = isBehindEverything ? DepthStencilState.DepthRead : DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
+        SamplerState before = _device.SamplerStates[0];
+        _beamEffect.CurrentTechnique.Passes[0].Apply();
+        _device.DrawUserPrimitives(PrimitiveType.TriangleList, _beamVertices, 0, 2);
+        _device.SamplerStates[0] = before;
         _device.Textures[0] = null;
-        _sheetEffect.CurrentTechnique.Passes[0].Apply();
-        _device.DrawUserPrimitives(PrimitiveType.TriangleList, _sheetVertices, 0, SunBeams);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullClockwise;

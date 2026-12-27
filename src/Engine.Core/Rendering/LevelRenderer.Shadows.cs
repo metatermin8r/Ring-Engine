@@ -768,7 +768,8 @@ public sealed partial class LevelRenderer
     /// <param name="casters">Their numbers. No more than <see cref="CastersPerPass"/> are used.</param>
     /// <param name="technique">Which kind of corner is drawn: "TakeStill", "TakeSkinned", or "TakePainted" for a decal.</param>
     /// <param name="image">For a decal, its image.</param>
-    private void UseCasters(ReadOnlySpan<int> casters, string technique, Matrix world, Texture2D? image = null)
+    /// <param name="light">For a decal that was drawn in the level's baked light, the image of that light it lies in.</param>
+    private void UseCasters(ReadOnlySpan<int> casters, string technique, Matrix world, Texture2D? image = null, Texture2D? light = null)
     {
         for (int slot = 0; slot < CastersPerPass; slot++)
         {
@@ -812,13 +813,15 @@ public sealed partial class LevelRenderer
         shader.Parameters["Depths"]?.SetValue(_shadows);
         shader.Parameters["Blocks"]?.SetValue((Texture2D?)_blocks ?? _white);
         shader.Parameters["Texture"]?.SetValue(image ?? _white);
+        shader.Parameters["Light"]?.SetValue(light ?? _white);
+        shader.Parameters["PaintLit"]?.SetValue(light is null ? 0f : 1f);
         if (technique == "TakeSkinned")
         {
             shader.Parameters["Bones"]?.SetValue(_boneMatrices);
         }
 
         // The shader says for itself how the depths are read, which changes how whatever was in that place is read. It is put back after.
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
         {
             _samplersBefore[i] = _device.SamplerStates[i];
             _device.SamplerStates[i] = _samplersBefore[0];
@@ -831,7 +834,7 @@ public sealed partial class LevelRenderer
     /// <summary>Puts back what <see cref="UseCasters"/> changed about how images are read.</summary>
     private void DoneWithShadows()
     {
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
         {
             _device.SamplerStates[i] = _samplersBefore[i];
             _device.Textures[i] = null;

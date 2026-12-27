@@ -368,9 +368,10 @@ public sealed partial class LevelRenderer : IDisposable
             DrawBreakables(world, grid, level);
         }
 
+        _particles.Planes = _fogPlanes;
         _particles.Draw(clock, view, projection, _fog, CullsOutOfView ? _frustum : null);
         DrawWeather(world, eye, view, (world.Tick + clock.Blend) * EngineInfo.SecondsPerTick);
-        DrawSunBeams(seen, eye, view, projection, (world.Tick + clock.Blend) * EngineInfo.SecondsPerTick);
+        DrawSunBeams(world, seen, eye, view, projection);
         UseFog(default);
         if (!isZoomed && arms is var (hands, playing))
         {
@@ -382,8 +383,8 @@ public sealed partial class LevelRenderer : IDisposable
             (_lightsAllowed, _drawLights) = (false, 0);
         }
 
-        DrawFlares(world, seen, eye, view, projection, (world.Tick + clock.Blend) * EngineInfo.SecondsPerTick);
-        DrawLightFlares(world, eye, view, projection, (world.Tick + clock.Blend) * EngineInfo.SecondsPerTick);
+        DrawFlares(world, seen, eye, view, projection);
+        DrawLightFlares(world, eye, view, projection);
         End();
     }
 
@@ -487,7 +488,8 @@ public sealed partial class LevelRenderer : IDisposable
         _lightDepths?.Dispose();
         _flareEffect?.Dispose();
         _lightEffect?.Dispose();
-        _sheetEffect?.Dispose();
+        _beamEffect?.Dispose();
+        _sunMask?.Dispose();
         _weatherEffect?.Dispose();
         DisposeDecals();
         _skinned.Dispose();

@@ -365,6 +365,38 @@ public sealed class SkyFogTests : IDisposable
     }
 
     [Fact]
+    public void WhatIsDrawnAPieceAtATime_IsHiddenByFogUnderAPlane_AsEveryPixelIs()
+    {
+        // Particles and weather work the fog out on the processor, from the same numbers the shaders are sent.
+        _level.Write("mist.fog", """{ "tag": "fog", "version": 1, "maximum_density": 0.8, "opaque_distance": 25, "opaque_depth": 4, "color": [0.2, 0.4, 0.6] }""");
+        AddPlane("mist.fog", 20);
+        FogPlane plane = _level.Scenario.FogPlanes[0];
+        var fog = (FogTag)_level.FindTag("mist.fog").Tag;
+        var planes = new Engine.Core.Rendering.FogPlanes();
+        planes.Find(_level.Scenario, new Vector3(0, 1, 0));
+        Assert.Equal(1, planes.Count);
+        (Vector3 Eye, Vector3 Place)[] lines =
+        [
+            (new(0, 5, 0), new(20, 0, 0)), (new(18, 1, 1), new(23, 0.5f, -2)), (new(0, 1, 0), new(60, 1, 0)), (new(20, 1, 0), new(20, 30, 0)),
+            (new(0, 5, 0), new(5, 0, 5)), (new(21, -3, 2), new(19, 1.9f, -1)),
+        ];
+        foreach ((Vector3 eye, Vector3 place) in lines)
+        {
+            Assert.Equal(plane.FindHidden(fog, eye, place), planes.FindHidden(0, eye, place), 4);
+        }
+
+        // Half hidden, something fades halfway to the fog's color. Something that adds light fades halfway to nothing.
+        (Vector3 from, Vector3 at) = (new(20, 10, 0), new(20, 0, 0));
+        Assert.Equal(0.4f, planes.FindHidden(0, from, at), 4);
+        Vector3 hidden = planes.Hide(new Vector3(1, 1, 1), from, at);
+        Assert.Equal(new Vector3(0.68f, 0.76f, 0.84f), hidden, (a, b) => Vector3.Distance(a, b) < 1e-4f);
+        Assert.Equal(new Vector3(0.6f), planes.Hide(new Vector3(1, 1, 1), from, at, adds: true), (a, b) => Vector3.Distance(a, b) < 1e-4f);
+
+        // With no planes, nothing is hidden.
+        Assert.Equal(new Vector3(1, 0.5f, 0), Engine.Core.Rendering.FogPlanes.None.Hide(new Vector3(1, 0.5f, 0), from, at));
+    }
+
+    [Fact]
     public void AFogPlane_HasCornersAtItsSides_HoweverItIsTurned()
     {
         _level.Write("mist.fog", """{ "tag": "fog", "version": 1 }""");

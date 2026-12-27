@@ -2722,6 +2722,37 @@ constitution if it needs it, then delete the entry here.
     through it. Comparing a view with and without, 2% of pixels are darker and none
     is brighter. Not seen: someone else's flashlight, or a lamp. Playtest section 96.
 
+- **Review of three shader pieces: decals, fog on particles, and the sun's beams.** Made
+  on 2026-12-26, at the developer's word: "Do the small things, then the sun beams."
+  Every choice below was made without them.
+  - *Decals lit pixel by pixel.* A decal that paints over the level's own surface now
+    carries, at each corner, where that corner is on the image of the level's baked
+    light, and is drawn times that light as the surface is. Decals are batched by
+    which image they lie in as well. One on scenery, or across two images, keeps the
+    old single reading. The shadow of a moving thing darkens such a decal by the
+    same baked light.
+  - *Fog under a plane over particles and weather.* The planes can now be worked out
+    on the processor from the numbers the shaders are sent, and particles and weather
+    do so, one at a time. A test checks that it agrees with the rule in the tags.
+  - *The sun's beams are Halo's "ray of Buddha"* and no longer fourteen wedges. A
+    fourth shader, `Beams.fx`, smears the sun's light outward from where the sun is.
+    **This changes how a clear sun looks:** an even glow, where it had a turning star
+    of rays. Rays now show only where something breaks up the sun's light, which no
+    level here has. The developer chose the glow alone on 2026-12-26: "Glow only".
+  - *How much of the sun shows is found with lines cast from the camera,* a grid of
+    ten by ten round the sun, half each frame, eased. Halo reads the picture. Ours
+    costs about 0.8 ms of the engine's own time a frame while the sun is in view,
+    and misses a thing thinner than the gap between two lines.
+  - *Halo's occlusion radius is the size of the sun's light,* as its notes say. Ours
+    is an angle, so the beams are a little bigger at the edge of the picture.
+  - *Determinism impact: none.* All of it is drawing. The lines cast for the sun
+    read the world and change nothing, as the flare's already did.
+  - *Checked in rendered frames:* a paint mark across a baked shadow's edge, bright on
+    one side and dim on the other. The sun in a clear sky, at the edge of something,
+    and hidden. An explosion set off inside the mist: its smoke is pale there, where
+    the drawing before left it full brown. The ten usual views are unchanged. Not
+    seen: weather inside mist, and shafts between things. Playtest section 97.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

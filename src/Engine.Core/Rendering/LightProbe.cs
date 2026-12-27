@@ -81,6 +81,29 @@ internal sealed class LightProbe
     /// <summary>All the light on the ground under a place, or null if there is no ground under it.</summary>
     public Vector3? FindLightUnder(Vector3 position) => Find(position)?.Ground;
 
+    /// <summary>
+    /// Where on the images of baked light a place on the level's own surface is. False if the level has no surface there.
+    /// </summary>
+    /// <param name="normal">The way the surface faces.</param>
+    /// <param name="coordinate">Across and down the image, each from 0 to 1.</param>
+    /// <param name="page">Which image.</param>
+    public bool TryFindPlace(Vector3 position, Vector3 normal, out Vector2 coordinate, out int page)
+    {
+        (coordinate, page) = (default, -1);
+        if (!_tree.TryFindFirst(position + normal * 0.1f, -normal, 0.3f, out TreeHit hit))
+        {
+            return false;
+        }
+
+        Vector2 place = _places[hit.Triangle * 3] * (1 - hit.Second - hit.Third) + _places[hit.Triangle * 3 + 1] * hit.Second
+            + _places[hit.Triangle * 3 + 2] * hit.Third;
+
+        // The places are kept in pixels, counted from the middle of the first one.
+        coordinate = (place + new Vector2(0.5f)) / new Vector2(_width, _height);
+        page = _pages[hit.Triangle];
+        return true;
+    }
+
     /// <summary>The baked light on the level's own surface at a place on it, or null if the level has no surface there.</summary>
     /// <param name="normal">The way the surface faces.</param>
     public Vector3? FindAt(Vector3 position, Vector3 normal)

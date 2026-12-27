@@ -619,7 +619,7 @@ public sealed partial class LevelRenderer
     /// light reaches the camera, a fading light's fades with it, and one further off than it reaches
     /// is smaller by as much.
     /// </summary>
-    private void DrawLightFlares(World world, System.Numerics.Vector3 eye, Matrix view, Matrix projection, float seconds)
+    private void DrawLightFlares(World world, System.Numerics.Vector3 eye, Matrix view, Matrix projection)
     {
         float aspect = _device.Viewport.AspectRatio;
         for (int i = 0; i < _viewLightCount; i++)
@@ -652,7 +652,7 @@ public sealed partial class LevelRenderer
 
             if (shown > 0.004f)
             {
-                DrawFlare(flare, at, aspect, shown, Math.Clamp(light.Radius / distance, 0, 1), seconds);
+                DrawFlare(flare, at, aspect, shown, Math.Clamp(light.Radius / distance, 0, 1));
             }
         }
     }

@@ -100,6 +100,18 @@ sampler2D TextureSampler = sampler_state
     Texture = <Texture>;
 };
 
+// For a decal on a level's own surface: the level's baked light, and 1 to say that the decal was drawn in it.
+float PaintLit;
+Texture2D Light;
+sampler2D LightSampler = sampler_state
+{
+    Texture = <Light>;
+    AddressU = Clamp;
+    AddressV = Clamp;
+    MinFilter = Linear;
+    MagFilter = Linear;
+};
+
 struct StillVertex
 {
     float4 Position : POSITION0;
@@ -113,6 +125,7 @@ struct PaintedVertex
     float3 Normal : NORMAL0;
     float4 Tint : COLOR0;
     float2 Coordinate : TEXCOORD0;
+    float2 LightCoordinate : TEXCOORD1;
 };
 
 struct SkinnedVertex
@@ -144,6 +157,7 @@ struct Pixel
     float3 Place : TEXCOORD1;
     float3 Normal : TEXCOORD2;
     float3 Tint : TEXCOORD3;
+    float2 LightCoordinate : TEXCOORD4;
 };
 
 float4x3 Skin(SkinnedVertex input)
@@ -236,6 +250,7 @@ Pixel Place(float4 position, float3 normal, float2 coordinate)
     output.Place = place.xyz;
     output.Normal = mul(normal, (float3x3)World);
     output.Tint = 1;
+    output.LightCoordinate = 0;
     return output;
 }
 
@@ -248,6 +263,7 @@ Pixel TakePaintedVS(PaintedVertex input)
 {
     Pixel output = Place(input.Position, input.Normal, input.Coordinate);
     output.Tint = input.Tint.rgb;
+    output.LightCoordinate = input.LightCoordinate;
     return output;
 }
 
@@ -348,6 +364,7 @@ float4 TakePS(Pixel input) : COLOR
 float4 TakePaintedPS(Pixel input) : COLOR
 {
     float3 paint = tex2D(TextureSampler, input.Coordinate).rgb * input.Tint;
+    paint *= lerp(float3(1, 1, 1), 2 * tex2D(LightSampler, input.LightCoordinate).rgb, PaintLit);
     return float4(paint * Darkest(input), 0);
 }
 

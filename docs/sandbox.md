@@ -827,12 +827,13 @@ As in Halo, the scenario has a `decal_palette` of the kinds it uses and a list o
 A script can leave one too: [`effect_new`](ringscript.md) makes an effect at a flag,
 and the effect leaves its decal as it would anywhere.
 
-**A decal is in the light of where it lies.** One that paints over a surface is tinted
-by the level's baked light at its middle, so a mark in a wall's shade is as dim as the
-wall. On scenery it takes the light of the ground under it. A
-[light that moves](levels.md#lights-that-move) falls on it as on the surface. One that
-darkens has darkened the surface's light already, and one that brightens is a glow,
-which no light changes.
+**A decal is in the light of where it lies.** One that paints over a level's own
+surface is drawn in the baked light of every pixel it covers, as the surface is: a
+mark across the edge of a wall's shadow is bright on one side and dim on the other. One
+on scenery, or with corners on two different images of that light, takes one reading
+of it for the whole decal. A [light that moves](levels.md#lights-that-move) falls on it
+as on the surface. One that darkens has darkened the surface's light already, and one
+that brightens is a glow, which no light changes.
 
 | Not here | Why |
 |---|---|

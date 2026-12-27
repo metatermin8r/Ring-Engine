@@ -100,11 +100,12 @@ public sealed partial class LevelRenderer
                     continue;
                 }
 
-                // In fog it fades to the fog's color, or to nothing if it only adds light.
+                // In fog it fades to the fog's color, or to nothing if it only adds light: under any plane first, then the air's.
                 float hidden = _fog.FindShare(away.Length());
                 System.Numerics.Vector3 hue = System.Numerics.Vector3.Lerp(
                     new System.Numerics.Vector3(kind.ColorLowerBound.Red, kind.ColorLowerBound.Green, kind.ColorLowerBound.Blue),
                     new System.Numerics.Vector3(kind.ColorUpperBound.Red, kind.ColorUpperBound.Green, kind.ColorUpperBound.Blue), tint);
+                hue = _fogPlanes.Hide(hue, eye, place, adds);
                 hue = adds ? hue * (1 - hidden) : System.Numerics.Vector3.Lerp(hue, _fog.Color, hidden);
                 var color = new Color(hue.X * shown, hue.Y * shown, hue.Z * shown, adds ? 0 : shown);
 
