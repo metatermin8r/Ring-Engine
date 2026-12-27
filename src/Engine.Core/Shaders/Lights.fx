@@ -1,8 +1,12 @@
 // Adds the light of up to four lights to something that has already been drawn.
 //
-// The level and everything in it are first drawn as they always were, by MonoGame's own
-// effects. Then whatever a light reaches is drawn again with this, added on top: its own
-// color times the light that falls on it. So with no lights about, nothing changes.
+// The level and everything in it are first drawn without them. Then whatever a light
+// reaches is drawn again with this, added on top: its own color times the light that
+// falls on it. So with no lights about, nothing changes.
+//
+// A spot can be stopped by what is in its way. What it sees is first drawn into a square
+// of an image, which keeps how far along the beam each thing is. A place further along
+// than what the image holds is behind something, and gets none of that light.
 //
 // After changing this file, run scripts/make-shaders.ps1 and commit what it writes.
 
@@ -43,6 +47,26 @@ float4 LightCone[MAX_LIGHTS];
 // pattern's edge is where the spot's light ends. The fourth number is 1 if it has a pattern.
 float4 LightSide[MAX_LIGHTS];
 float4 LightRise[MAX_LIGHTS];
+
+// For a light that is stopped by what is in its way: where its square is in the image of depths,
+// as the middle and half the size. All nothing for a light that is not.
+float4 LightShadow[MAX_LIGHTS];
+
+// The image's width and height in pixels, and how much further along the beam than what the image
+// holds a place must be to count as behind it.
+float2 ShadowImageSize;
+float ShadowBias;
+
+Texture2D LightDepths;
+sampler2D LightDepthSampler = sampler_state
+{
+    Texture = <LightDepths>;
+    AddressU = Clamp;
+    AddressV = Clamp;
+    MinFilter = Point;
+    MagFilter = Point;
+    MipFilter = None;
+};
 
 float4x3 Bones[MAX_BONES];
 
@@ -139,6 +163,13 @@ Pixel SkinnedVS(SkinnedVertex input)
     return Place(position, mul(input.Normal, (float3x3)skinning), input.Coordinate);
 }
 
+// 1 if nothing the image holds at a pixel is nearer the light than a depth: the light gets that far.
+float Arrives(float2 at, float depth)
+{
+    float2 kept = tex2Dlod(LightDepthSampler, float4(at, 0, 0)).rg;
+    return step(depth, kept.r + kept.g / 255 + ShadowBias * (depth + 0.1));
+}
+
 // What one light adds at a place.
 float3 Shine(int i, sampler2D gel, float3 place, float3 normal)
 {
@@ -160,7 +191,27 @@ float3 Shine(int i, sampler2D gel, float3 place, float3 normal)
     // The pattern is spread across the beam, its middle where the spot points.
     float2 across = float2(dot(-way, LightSide[i].xyz), -dot(-way, LightRise[i].xyz)) / max(along, 0.0001);
     float3 pattern = lerp(float3(1, 1, 1), tex2D(gel, across * 0.5 + 0.5).rgb, LightSide[i].w);
-    return LightColor[i].rgb * pattern * (near * near * facing * cone);
+    float much = near * near * facing * cone;
+
+    // Only for a light that can be stopped, and only where it would otherwise fall, is the image looked at.
+    if (LightShadow[i].z > 0 && much > 0)
+    {
+        // How far along the beam the place is, as a share of how far the light reaches.
+        float depth = along * far * LightPlace[i].w;
+
+        // The four pixels round the place, blended, so that a shadow's edge is soft.
+        float2 pixel = (LightShadow[i].xy + across * LightShadow[i].zw) * ShadowImageSize - 0.5;
+        float2 whole = floor(pixel);
+        float2 share = pixel - whole;
+        float2 first = (whole + 0.5) / ShadowImageSize;
+        float2 next = 1 / ShadowImageSize;
+        much *= lerp(
+            lerp(Arrives(first, depth), Arrives(first + float2(next.x, 0), depth), share.x),
+            lerp(Arrives(first + float2(0, next.y), depth), Arrives(first + next, depth), share.x),
+            share.y);
+    }
+
+    return LightColor[i].rgb * pattern * much;
 }
 
 float4 LitPS(Pixel input) : COLOR

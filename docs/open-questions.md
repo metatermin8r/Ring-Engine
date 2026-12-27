@@ -2693,6 +2693,35 @@ constitution if it needs it, then delete the entry here.
     the yard's shadows, by about 1% of pixels. Not seen: someone on a bridge that
     is part of a level, since no level here has one. Playtest section 95.
 
+- **Review of shadows cast by moving lights.** Made on 2026-12-26, at the developer's
+  word: "Do shadows cast by moving lights next". Every choice below was made without
+  them.
+  - *A new flag on `light`, `shadow_casting`.* The name and the rule are Halo 3's:
+    there a light casts shadows only if flagged, and only a light with a frustum
+    can be. Halo 3 also has an `expensive_light` flag that the first needs. Ours has
+    the one flag. Halo 3's own notes say its shadows from dynamic lights did not
+    work when written.
+  - *Spots only, of 85° or less.* A light that shines every way would need what it
+    sees drawn six times over. So an explosion's light and a shot's flash still
+    shine through things.
+  - *What stops such a light:* the level and scenery, and whatever casts a shadow
+    from the sun. Not what the light is on, if it does not light that. Not glass.
+    Halo 3's notes say the environment blocks such a light and say nothing of
+    objects. Ours has both.
+  - *Four at once,* the nearest the camera, each with a square 512 pixels across in
+    one image. Ours. A fifth shines through things.
+  - *Which lights are found before the picture is begun,* since what each sees is
+    drawn to an image of its own. That finding cannot tell what is in view, so a
+    flagged light behind the camera is drawn for nothing.
+  - *The trooper's flashlight is flagged.* That is the only content change.
+  - *It costs* about 0.4 ms a frame of the engine's own time for one flashlight in
+    the yard, on the developer's machine.
+  - *Determinism impact: none.* All of it is drawing.
+  - *Checked in rendered frames:* by flashlight in the room, the crates throw a
+    shadow on the far wall. In the yard, soldiers behind the buggy are no longer lit
+    through it. Comparing a view with and without, 2% of pixels are darker and none
+    is brighter. Not seen: someone else's flashlight, or a lamp. Playtest section 96.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

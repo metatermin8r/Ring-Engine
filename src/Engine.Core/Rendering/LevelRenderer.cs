@@ -362,7 +362,7 @@ public sealed partial class LevelRenderer : IDisposable
         DrawDecals(clock);
 
         // The shadows were made ready by Prepare, and are used once.
-        (_casterCount, _reachingCount) = (0, 0);
+        (_casterCount, _reachingCount, _shadowLightCount) = (0, 0, 0);
         if (level is not null && world.Level.Structure is StructureGrid grid)
         {
             DrawBreakables(world, grid, level);
@@ -484,6 +484,7 @@ public sealed partial class LevelRenderer : IDisposable
         _shadowEffect?.Dispose();
         _shadows?.Dispose();
         _blocks?.Dispose();
+        _lightDepths?.Dispose();
         _flareEffect?.Dispose();
         _lightEffect?.Dispose();
         _sheetEffect?.Dispose();

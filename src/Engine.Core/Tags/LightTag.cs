@@ -6,6 +6,13 @@ public enum LightFlags
     None = 0,
     /// <summary>It does not light the thing it is on: a flashlight does not light its holder. The name is Halo's.</summary>
     DontLightOwnObject = 1 << 0,
+
+    /// <summary>
+    /// What is in its way stops its light: the level, and whatever moves. The name is Halo 3's, where only a
+    /// light with a frustum can have it. Here that is a spot of 85° or less. It costs a drawing of what the
+    /// light sees, so only the few nearest the camera that have it are drawn so.
+    /// </summary>
+    ShadowCasting = 1 << 1,
 }
 
 /// <summary>
@@ -50,6 +57,9 @@ public sealed class LightTag : Tag
 
     /// <summary>The widest a spot can be and still have a pattern in its beam: past this a flat image cannot be spread across it.</summary>
     public const float WidestGel = 85;
+
+    /// <summary>True if what is in its way stops its light: it is flagged so, and is a spot narrow enough to be drawn so.</summary>
+    public bool CastsShadows => (Flags & LightFlags.ShadowCasting) != 0 && CutoffAngle <= WidestGel;
 
     /// <summary>The image in its beam, if it is a spot narrow enough to have one and the image can be drawn.</summary>
     public BitmapTag? FindGel() => CutoffAngle <= WidestGel && GelMap is { Slot.State: TagState.Loaded, Tag: BitmapTag { Width: > 0, Height: > 0 } image }

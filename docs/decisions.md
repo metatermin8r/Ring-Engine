@@ -71,7 +71,7 @@ the developer's machine. The first effect of our own is the one that draws
 [lights](levels.md#lights-that-move), built that day. `scripts/make-shaders.ps1`
 compiles them all. These were built as a likeness, or not built, for want of one:
 
-- Shadows cast by a light that moves.
+- Shadows cast by a light that shines every way, such as an explosion's.
 - Fog under a plane over particles and weather.
 - A sun's beams as the light itself smeared outward, as Halo's are.
 

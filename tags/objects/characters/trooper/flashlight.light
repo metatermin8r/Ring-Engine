@@ -1,7 +1,7 @@
 {
   "tag": "light",
   "version": 1,
-  "flags": ["dont_light_own_object"],
+  "flags": ["dont_light_own_object", "shadow_casting"],
   "radius": 26,
   "falloff_angle": 14,
   "cutoff_angle": 24,

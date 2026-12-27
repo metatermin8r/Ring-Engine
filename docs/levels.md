@@ -414,7 +414,7 @@ beam, a lamp, the flash of a shot. The tag is Halo's.
 | `duration` | For a light an effect makes: how long it lasts, fading evenly. 0 lasts as long as the effect |
 | `gel_map` | For a spot: an image its light shines through, spread across the beam with its edge where the light ends. White lets all of it through, black none |
 | `lens_flare` | The flare seen round the light itself: the same tag a [sky's light](#sky-and-fog) names |
-| `flags` | `dont_light_own_object`: it does not light the thing it is on, as a flashlight does not light its holder |
+| `flags` | `dont_light_own_object`: it does not light the thing it is on, as a flashlight does not light its holder. `shadow_casting`: what is in its way stops its light |
 
 **A pattern in the beam.** Halo wraps its image all the way round a light, as a cube.
 Ours is one flat image, so only a spot of 85° or less has one. Its top is the light's
@@ -446,8 +446,18 @@ level with no lights about looks and costs as it did.
 
 - The 24 lights nearest the camera are drawn, and up to four fall on any one thing.
   The level is lit a piece at a time, so each piece has the four nearest it.
-- **A light casts no shadow.** It shines through a wall onto whatever is within its
-  radius and faces it. Keep radii small indoors.
+- **A light casts no shadow unless it is flagged `shadow_casting`.** Without the flag
+  it shines through a wall onto whatever is within its radius and faces it, so keep
+  such radii small indoors. The flag is Halo 3's, and as there it is for a spot: here
+  one of 85° or less. A light that shines every way cannot have it.
+- **A light that casts shadows is stopped by the level, its scenery and whatever moves:**
+  characters, vehicles, crates, machines and weapons lying about. Glass lets it
+  through. If it does not light the thing it is on, that thing does not stop it
+  either, so a flashlight is not blocked by its holder. A weapon in someone's hands
+  stops no light, as it casts no shadow from the sun.
+- Only the four such lights nearest the camera are drawn that way. Any more shine
+  through things, as an unflagged light does. Each costs a drawing of what it sees.
+  The trooper's flashlight is one.
 - **The player's own arms and weapon** take the lights within 1.5 m of the eyes: the
   flash of a shot, an explosion, someone else's flashlight. Not the player's own
   flashlight, which does not light its holder.

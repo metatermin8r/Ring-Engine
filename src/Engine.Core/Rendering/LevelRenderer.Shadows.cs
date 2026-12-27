@@ -280,6 +280,17 @@ public sealed partial class LevelRenderer
         {
             DrawCasterDepths(clock);
             DrawBlocks();
+        }
+
+        // And the lights that are stopped by what is in their way: what each of them sees.
+        FindLights(clock, view, isPreparing: true);
+        if (_shadowLightCount > 0)
+        {
+            DrawLightDepths(clock);
+        }
+
+        if (_casterCount > 0 || _shadowLightCount > 0)
+        {
             _device.SetRenderTarget(null);
         }
     }

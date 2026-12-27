@@ -149,6 +149,62 @@ public sealed class LightTests : IDisposable
     }
 
     [Fact]
+    public void OnlyASpotFlaggedForIt_IsStoppedByWhatIsInItsWay()
+    {
+        // The flag is Halo 3's. A light that shines every way cannot have it, and nor can a spot too wide to draw what it sees.
+        Assert.True(Make(", \"flags\": [\"shadow_casting\"], \"cutoff_angle\": 30", "torch").CastsShadows);
+        Assert.False(Make(", \"cutoff_angle\": 30", "plain").CastsShadows);
+        Assert.False(Make(", \"flags\": [\"shadow_casting\"]", "lamp_all_round").CastsShadows);
+        Assert.False(Make($", \"flags\": [\"shadow_casting\"], \"cutoff_angle\": {LightTag.WidestGel + 1}", "too_wide").CastsShadows);
+
+        // The trooper's flashlight is one, and still does not light its holder.
+        var library = new TagLibrary(Path.Combine(Repository.Root, "tags"), TagTypes.Engine);
+        var beam = (LightTag)library.Load("objects/characters/trooper/flashlight.light")!.Tag;
+        Assert.True(beam.CastsShadows);
+        Assert.Equal(LightFlags.DontLightOwnObject | LightFlags.ShadowCasting, beam.Flags);
+    }
+
+    [Fact]
+    public void ALightsThreeLines_AreSquareToEachOther_WhateverItIsGiven()
+    {
+        // Pointing level, with up given roughly: the lines come out exact.
+        var aim = new System.Numerics.Vector3(0, 0, -3);
+        var rise = new System.Numerics.Vector3(0.2f, 1, -0.4f);
+        LevelRenderer.FindLightLines(ref aim, ref rise, out System.Numerics.Vector3 side);
+        Assert.Equal(1, aim.Length(), 5);
+        Assert.Equal(1, side.Length(), 5);
+        Assert.Equal(1, rise.Length(), 5);
+        Assert.Equal(0, System.Numerics.Vector3.Dot(aim, side), 5);
+        Assert.Equal(0, System.Numerics.Vector3.Dot(aim, rise), 5);
+        Assert.Equal(0, System.Numerics.Vector3.Dot(side, rise), 5);
+        Assert.True(rise.Y > 0.9f);
+
+        // Looking the way the camera does, right is to the right.
+        Assert.True(side.X > 0.9f);
+
+        // Pointing straight along what it was told is up, it still gets a right and a top.
+        aim = System.Numerics.Vector3.UnitY;
+        rise = System.Numerics.Vector3.UnitY;
+        LevelRenderer.FindLightLines(ref aim, ref rise, out side);
+        Assert.Equal(1, side.Length(), 5);
+        Assert.Equal(0, System.Numerics.Vector3.Dot(aim, rise), 5);
+    }
+
+    [Fact]
+    public void EachLightThatIsStopped_HasAQuarterOfTheImageToItself()
+    {
+        var seen = new HashSet<(float, float)>();
+        for (int square = 0; square < LevelRenderer.MaxShadowLights; square++)
+        {
+            Microsoft.Xna.Framework.Vector4 at = LevelRenderer.FindLightSquare(square);
+            Assert.Equal((0.25f, 0.25f), (at.Z, at.W));
+            Assert.InRange(at.X - at.Z, 0, 0.5f);
+            Assert.InRange(at.Y - at.W, 0, 0.5f);
+            Assert.True(seen.Add((at.X, at.Y)));
+        }
+    }
+
+    [Fact]
     public void TheEnginesOwnShader_IsBuiltIntoIt()
     {
         // The compiled shader is kept in the repository and carried in the engine, so nothing needs the compiler to run.

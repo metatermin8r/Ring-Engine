@@ -173,6 +173,12 @@ CastPixel CastStillVS(StillVertex input)
     return Cast(input.Position);
 }
 
+// For corners that are nothing but a place: the level's own surfaces, gathered for a light.
+CastPixel CastPlainVS(float4 position : POSITION0)
+{
+    return Cast(position);
+}
+
 CastPixel CastSkinnedVS(SkinnedVertex input)
 {
     return Cast(float4(mul(input.Position, Skin(input)), 1));
@@ -360,6 +366,15 @@ technique Block
     {
         VertexShader = compile VS_SHADERMODEL BlockVS();
         PixelShader = compile PS_SHADERMODEL BlockPS();
+    }
+}
+
+technique CastPlain
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL CastPlainVS();
+        PixelShader = compile PS_SHADERMODEL CastPS();
     }
 }
 

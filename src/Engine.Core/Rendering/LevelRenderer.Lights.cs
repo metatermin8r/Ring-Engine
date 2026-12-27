@@ -65,9 +65,57 @@ public sealed partial class LevelRenderer
         /// <summary>The object it does not light, or none.</summary>
         public DatumHandle Skips;
 
+        /// <summary>Which square of the image of depths is its own, if what is in its way stops it. Otherwise -1.</summary>
+        public int Shadow;
+
         /// <summary>How far from the camera its reach begins. Less is kept before more.</summary>
         public float Rank;
     }
+
+    /// <summary>A light that what is in its way stops, this frame.</summary>
+    internal struct ShadowLight
+    {
+        /// <summary>The object it is on, and which of that object's lights it is.</summary>
+        public DatumHandle Owner;
+        public int Index;
+        public System.Numerics.Vector3 Position;
+        public float Radius;
+
+        /// <summary>The way it points, and lines to its right and upward, square to that.</summary>
+        public System.Numerics.Vector3 Aim;
+        public System.Numerics.Vector3 Side;
+        public System.Numerics.Vector3 Rise;
+
+        /// <summary>How wide its beam is, as the tangent of the angle where its light ends.</summary>
+        public float Spread;
+
+        /// <summary>The object that does not stop it, as it does not light it, or none.</summary>
+        public DatumHandle Skips;
+        public float Rank;
+    }
+
+    /// <summary>The most lights that are stopped by what is in their way in one picture: the nearest the camera. Each has a quarter of an image.</summary>
+    internal const int MaxShadowLights = 4;
+
+    /// <summary>Pixels along each side of one light's square.</summary>
+    private const int LightDepthSize = 512;
+
+    /// <summary>
+    /// How much further along the beam than what is in its way a place must be to get none of the light, as a
+    /// share of how far along it is. More for what is further off, since a pixel of the image covers more there.
+    /// </summary>
+    private const float LightShadowBias = 0.006f;
+
+    private readonly ShadowLight[] _shadowLights = new ShadowLight[MaxShadowLights];
+    private int _shadowLightCount;
+    private bool _isPreparingLights;
+    private RenderTarget2D? _lightDepths;
+
+    /// <summary>False for no light to be stopped by what is in its way. For checking and measuring.</summary>
+    public bool DrawsLightShadows { get; set; } = true;
+
+    /// <summary>How many lights were stopped by what is in their way in the last picture.</summary>
+    public int ShadowLightsDrawn { get; private set; }
 
     private readonly ViewLight[] _viewLights = new ViewLight[MaxViewLights];
     private readonly Vector4[] _lightPlace = new Vector4[LightsPerDraw];
@@ -77,7 +125,8 @@ public sealed partial class LevelRenderer
     private readonly Vector4[] _lightSide = new Vector4[LightsPerDraw];
     private readonly Vector4[] _lightRise = new Vector4[LightsPerDraw];
     private readonly BitmapTag?[] _lightGel = new BitmapTag?[LightsPerDraw];
-    private readonly SamplerState[] _samplersBefore = new SamplerState[LightsPerDraw + 1];
+    private readonly SamplerState[] _samplersBefore = new SamplerState[LightsPerDraw + 2];
+    private readonly Vector4[] _lightShadow = new Vector4[LightsPerDraw];
     private int _viewLightCount;
     private int _drawLights;
     private bool _lightsAllowed;
@@ -96,12 +145,25 @@ public sealed partial class LevelRenderer
     /// are on, and lights fixed to scenery, vehicles and machines. Each is where the state block
     /// and the tags put it, so a replay lights the same things.
     /// </summary>
-    private void FindLights(WorldClock clock, Matrix view)
+    /// <param name="isPreparing">
+    /// True to find only the lights that are stopped by what is in their way, before the picture is begun, so
+    /// that what each sees can be drawn first. False to find all the lights the picture is drawn with.
+    /// </param>
+    private void FindLights(WorldClock clock, Matrix view, bool isPreparing = false)
     {
-        _viewLightCount = 0;
         Matrix camera = Matrix.Invert(view);
         (_lightEye, _lightAhead) = (camera.Translation.ToNumerics(), camera.Forward.ToNumerics());
-        if (!DrawsLights)
+        _isPreparingLights = isPreparing;
+        if (isPreparing)
+        {
+            _shadowLightCount = 0;
+        }
+        else
+        {
+            _viewLightCount = 0;
+        }
+
+        if (!DrawsLights || (isPreparing && !DrawsLightShadows))
         {
             return;
         }
@@ -116,7 +178,7 @@ public sealed partial class LevelRenderer
                 // What an effect gives off is brightest as it appears, and fades.
                 float age = (world.Tick - world.Effects.Get(handle).Start + clock.Blend) * EngineInfo.SecondsPerTick;
                 AddLight(flash, data.Position, System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitY, data.Rotation),
-                    System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitZ, data.Rotation), flash.FindStrength(age), DatumHandle.None);
+                    System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitZ, data.Rotation), flash.FindStrength(age), DatumHandle.None, handle, 0);
             }
             else if (tag is BipedTag { Flashlight: { Slot.State: TagState.Loaded, Tag: LightTag beam } } biped
                 && world.Bipeds.Get(handle) is { IsLightOn: not 0, IsDead: false, IsSeated: false } holder)
@@ -127,14 +189,15 @@ public sealed partial class LevelRenderer
                 System.Numerics.Quaternion looking = BipedSystem.AimRotation(holder);
                 AddLight(beam, eye, System.Numerics.Vector3.Transform(-System.Numerics.Vector3.UnitZ, looking),
                     System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitY, looking), 1,
-                    (beam.Flags & LightFlags.DontLightOwnObject) != 0 ? handle : DatumHandle.None);
+                    (beam.Flags & LightFlags.DontLightOwnObject) != 0 ? handle : DatumHandle.None, handle, 0);
             }
             else if (FindAttachments(world, handle, tag) is { Count: > 0 } attachments)
             {
                 (System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) = clock.GetTransform(handle);
                 ModelTag? model = tag is IAppearance { Model: { Slot.State: TagState.Loaded, Tag: ModelTag found } } && found.FindDataProblem() is null ? found : null;
-                foreach (ObjectAttachment attachment in attachments)
+                for (int which = 0; which < attachments.Count; which++)
                 {
+                    ObjectAttachment attachment = attachments[which];
                     if (attachment.Light is not { Slot.State: TagState.Loaded, Tag: LightTag lamp })
                     {
                         continue;
@@ -147,7 +210,7 @@ public sealed partial class LevelRenderer
                     place *= System.Numerics.Matrix4x4.CreateFromQuaternion(rotation) * System.Numerics.Matrix4x4.CreateTranslation(position);
                     AddLight(lamp, place.Translation, System.Numerics.Vector3.TransformNormal(System.Numerics.Vector3.UnitY, place),
                         System.Numerics.Vector3.TransformNormal(System.Numerics.Vector3.UnitZ, place), 1,
-                        (lamp.Flags & LightFlags.DontLightOwnObject) != 0 ? handle : DatumHandle.None);
+                        (lamp.Flags & LightFlags.DontLightOwnObject) != 0 ? handle : DatumHandle.None, handle, which);
                 }
             }
         }
@@ -165,10 +228,23 @@ public sealed partial class LevelRenderer
     /// <summary>Keeps a light for this picture if any of it could show, in place of the furthest one kept if there is no room.</summary>
     /// <param name="aim">The way a spot points.</param>
     /// <param name="rise">Roughly upward for it, which is the top of the pattern in its beam.</param>
+    /// <param name="owner">The object it is on, and <paramref name="index"/> which of that object's lights it is: together they tell it from every other.</param>
     private void AddLight(
-        LightTag light, System.Numerics.Vector3 position, System.Numerics.Vector3 aim, System.Numerics.Vector3 rise, float strength, DatumHandle skips)
+        LightTag light, System.Numerics.Vector3 position, System.Numerics.Vector3 aim, System.Numerics.Vector3 rise, float strength, DatumHandle skips,
+        DatumHandle owner, int index)
     {
         float rank = System.Numerics.Vector3.Distance(position, _lightEye) - light.Radius;
+        if (_isPreparingLights)
+        {
+            // Only one that is stopped by what is in its way, and bright enough for that to show.
+            if (light.CastsShadows && strength > 0.05f && light.Intensity > 0 && rank <= FarthestLight)
+            {
+                AddShadowLight(light, position, aim, rise, skips, owner, index, rank);
+            }
+
+            return;
+        }
+
         if (strength <= 0.003f || light.Intensity <= 0 || rank > FarthestLight || !_frustum.Intersects(new BoundingSphere(position, light.Radius)))
         {
             return;
@@ -192,12 +268,7 @@ public sealed partial class LevelRenderer
             _viewLightCount++;
         }
 
-        // Three lines square to each other: the way it points, its right and its top.
-        aim = aim.LengthSquared() > 1e-8f ? System.Numerics.Vector3.Normalize(aim) : System.Numerics.Vector3.UnitY;
-        System.Numerics.Vector3 side = System.Numerics.Vector3.Cross(aim, rise);
-        side = side.LengthSquared() > 1e-8f
-            ? System.Numerics.Vector3.Normalize(side)
-            : System.Numerics.Vector3.Normalize(System.Numerics.Vector3.Cross(aim, MathF.Abs(aim.Y) < 0.99f ? System.Numerics.Vector3.UnitY : System.Numerics.Vector3.UnitX));
+        FindLightLines(ref aim, ref rise, out System.Numerics.Vector3 side);
         (float cutoff, float falloff) = light.FindCone();
         _viewLights[at] = new ViewLight
         {
@@ -208,14 +279,170 @@ public sealed partial class LevelRenderer
             CosCutoff = cutoff,
             CosFalloff = falloff,
             Side = side,
-            Rise = System.Numerics.Vector3.Cross(side, aim),
+            Rise = rise,
             Gel = light.FindGel(),
             Spread = MathF.Tan(Math.Min(light.CutoffAngle, LightTag.WidestGel) * (MathF.PI / 180)),
             Flare = light.LensFlare is { Slot.State: TagState.Loaded, Tag: LensFlareTag flare } ? flare : null,
             Strength = strength,
             Skips = skips,
+            Shadow = FindShadowSquare(owner, index),
             Rank = rank,
         };
+    }
+
+    /// <summary>Makes three lines square to each other of the way a light points and roughly which way is up for it: the way it points, its right and its top.</summary>
+    internal static void FindLightLines(ref System.Numerics.Vector3 aim, ref System.Numerics.Vector3 rise, out System.Numerics.Vector3 side)
+    {
+        aim = aim.LengthSquared() > 1e-8f ? System.Numerics.Vector3.Normalize(aim) : System.Numerics.Vector3.UnitY;
+        side = System.Numerics.Vector3.Cross(aim, rise);
+        side = side.LengthSquared() > 1e-8f
+            ? System.Numerics.Vector3.Normalize(side)
+            : System.Numerics.Vector3.Normalize(System.Numerics.Vector3.Cross(aim, MathF.Abs(aim.Y) < 0.99f ? System.Numerics.Vector3.UnitY : System.Numerics.Vector3.UnitX));
+        rise = System.Numerics.Vector3.Cross(side, aim);
+    }
+
+    /// <summary>Keeps a light that is stopped by what is in its way, in place of the furthest kept if there is no room. They are kept nearest first.</summary>
+    private void AddShadowLight(
+        LightTag light, System.Numerics.Vector3 position, System.Numerics.Vector3 aim, System.Numerics.Vector3 rise, DatumHandle skips, DatumHandle owner,
+        int index, float rank)
+    {
+        int at = Math.Min(_shadowLightCount, MaxShadowLights - 1);
+        if (_shadowLightCount == MaxShadowLights && _shadowLights[at].Rank <= rank)
+        {
+            return;
+        }
+
+        for (; at > 0 && _shadowLights[at - 1].Rank > rank; at--)
+        {
+            _shadowLights[at] = _shadowLights[at - 1];
+        }
+
+        FindLightLines(ref aim, ref rise, out System.Numerics.Vector3 side);
+        _shadowLights[at] = new ShadowLight
+        {
+            Owner = owner,
+            Index = index,
+            Position = position,
+            Radius = light.Radius,
+            Aim = aim,
+            Side = side,
+            Rise = rise,
+            Spread = MathF.Tan(Math.Min(light.CutoffAngle, LightTag.WidestGel) * (MathF.PI / 180)),
+            Skips = skips,
+            Rank = rank,
+        };
+        _shadowLightCount = Math.Min(_shadowLightCount + 1, MaxShadowLights);
+    }
+
+    /// <summary>Which square of the image of depths belongs to a light, or -1 if what is in its way does not stop it.</summary>
+    private int FindShadowSquare(DatumHandle owner, int index)
+    {
+        for (int i = 0; i < _shadowLightCount; i++)
+        {
+            if (_shadowLights[i].Owner == owner && _shadowLights[i].Index == index)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Where a light's square is in the image of depths: its middle, and half its width and height, each as a share of the image's.</summary>
+    internal static Vector4 FindLightSquare(int square) => new((square % 2 + 0.5f) / 2, (square / 2 + 0.5f) / 2, 0.25f, 0.25f);
+
+    /// <summary>
+    /// Draws what each such light sees into its square of an image, which keeps how far along the beam each
+    /// thing is: the level and its scenery, and whatever moves that casts a shadow. Not what the light is on,
+    /// if it does not light that. Call it before the picture is begun, since it draws to an image of its own.
+    /// </summary>
+    private void DrawLightDepths(WorldClock clock)
+    {
+        _lightDepths ??= new RenderTarget2D(_device, LightDepthSize * 2, LightDepthSize * 2, mipMap: false, SurfaceFormat.Color, DepthFormat.Depth24);
+        World world = clock.World;
+        _device.SetRenderTarget(_lightDepths);
+
+        // As far as can be kept: nothing is in the way.
+        _device.Clear(new Color(255, 255, 0, 0));
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _device.Textures[0] = null;
+        (_effect.Alpha, _skinned.Alpha) = (1, 1);
+        Effect shader = _shadowEffect ??= LoadShader("Shadows");
+        for (int i = 0; i < _shadowLightCount; i++)
+        {
+            ref readonly ShadowLight light = ref _shadowLights[i];
+            _device.Viewport = new Viewport(i % 2 * LightDepthSize, i / 2 * LightDepthSize, LightDepthSize, LightDepthSize);
+            var view = Matrix.CreateLookAt(light.Position, light.Position + light.Aim, light.Rise);
+            var projection = Matrix.CreatePerspectiveFieldOfView(2 * MathF.Atan(light.Spread), 1, 0.05f, light.Radius);
+            (_effect.View, _effect.Projection, _skinned.View, _skinned.Projection) = (view, projection, view, projection);
+
+            // How far along the beam a place is, from nothing at the light to 1 where its light ends.
+            System.Numerics.Vector3 along = light.Aim / light.Radius;
+            _castDepth = new Vector4(along.X, along.Y, along.Z, -System.Numerics.Vector3.Dot(light.Position, along));
+
+            // What never moves, from the box round the beam.
+            if (_catcher is { IsEmpty: false } catcher)
+            {
+                System.Numerics.Vector3 low = light.Position;
+                System.Numerics.Vector3 high = light.Position;
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    System.Numerics.Vector3 at = light.Position + (light.Aim
+                        + light.Side * ((corner & 1) == 0 ? -light.Spread : light.Spread) + light.Rise * ((corner & 2) == 0 ? -light.Spread : light.Spread)) * light.Radius;
+                    (low, high) = (System.Numerics.Vector3.Min(low, at), System.Numerics.Vector3.Max(high, at));
+                }
+
+                _blockCorners.Clear();
+                bool isOnScenery = !light.Skips.IsNone && world.Objects.Exists(light.Skips) && world.Objects.Get(light.Skips).Type == ObjectType.Scenery;
+                catcher.FindIn(low, high, isOnScenery ? light.Skips.Index : -1, _blockCorners);
+                if (_blockCorners.Count > 0)
+                {
+                    if (_blockVertices.Length < _blockCorners.Count)
+                    {
+                        Array.Resize(ref _blockVertices, Math.Max(_blockVertices.Length * 2, _blockCorners.Count));
+                    }
+
+                    for (int corner = 0; corner < _blockCorners.Count; corner++)
+                    {
+                        _blockVertices[corner] = new VertexPosition(_blockCorners[corner]);
+                    }
+
+                    shader.CurrentTechnique = shader.Techniques["CastPlain"];
+                    shader.Parameters["World"]?.SetValue(Matrix.Identity);
+                    shader.Parameters["ViewProjection"]?.SetValue(view * projection);
+                    shader.Parameters["CastDepth"]?.SetValue(_castDepth);
+                    shader.CurrentTechnique.Passes[0].Apply();
+                    _device.DrawUserPrimitives(PrimitiveType.TriangleList, _blockVertices, 0, _blockCorners.Count / 3);
+                }
+            }
+
+            // And whatever moves that is in the beam. Scenery is among what never moves.
+            _isDrawingOutlines = true;
+            foreach (DatumHandle handle in world.Objects)
+            {
+                if (handle == light.Skips || FindCaster(world, handle, hasBakedLight: true) is not var (tag, look))
+                {
+                    continue;
+                }
+
+                (System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) = clock.GetTransform(handle);
+                FindReach(tag, look, position, rotation, out System.Numerics.Vector3 center, out float reach);
+                System.Numerics.Vector3 away = center - light.Position;
+                if (away.Length() > light.Radius + reach || System.Numerics.Vector3.Dot(away, light.Aim) < -reach)
+                {
+                    continue;
+                }
+
+                _effect.World = Matrix.CreateFromQuaternion(rotation) * Matrix.CreateTranslation(position);
+                DrawShaded(clock, handle, tag, look, isMissing: false);
+            }
+
+            _isDrawingOutlines = false;
+        }
+
+        ShadowLightsDrawn = _shadowLightCount;
     }
 
     /// <summary>
@@ -260,6 +487,7 @@ public sealed partial class LevelRenderer
                 (nearest[move], _lightPlace[move], _lightColor[move], _lightAim[move], _lightCone[move]) =
                     (nearest[move - 1], _lightPlace[move - 1], _lightColor[move - 1], _lightAim[move - 1], _lightCone[move - 1]);
                 (_lightSide[move], _lightRise[move], _lightGel[move]) = (_lightSide[move - 1], _lightRise[move - 1], _lightGel[move - 1]);
+                _lightShadow[move] = _lightShadow[move - 1];
             }
 
             nearest[place] = share;
@@ -274,6 +502,7 @@ public sealed partial class LevelRenderer
             _lightSide[place] = new Vector4(right.X, right.Y, right.Z, light.Gel is null ? 0 : 1);
             _lightRise[place] = new Vector4(top.X, top.Y, top.Z, 0);
             _lightGel[place] = light.Gel;
+            _lightShadow[place] = light.Shadow >= 0 && _lightDepths is not null ? FindLightSquare(light.Shadow) : Vector4.Zero;
             _drawLights = Math.Min(_drawLights + 1, LightsPerDraw);
         }
 
@@ -281,7 +510,7 @@ public sealed partial class LevelRenderer
         for (int i = _drawLights; i < LightsPerDraw; i++)
         {
             (_lightPlace[i], _lightColor[i], _lightAim[i], _lightCone[i]) = (new Vector4(0, 0, 0, 1), Vector4.Zero, Vector4.UnitY, new Vector4(-3, -2, 0, 0));
-            (_lightSide[i], _lightRise[i], _lightGel[i]) = (Vector4.Zero, Vector4.Zero, null);
+            (_lightSide[i], _lightRise[i], _lightGel[i], _lightShadow[i]) = (Vector4.Zero, Vector4.Zero, null, Vector4.Zero);
         }
 
         return _drawLights;
@@ -339,6 +568,10 @@ public sealed partial class LevelRenderer
         _lightEffect.Parameters["Gel1"]?.SetValue(_lightGel[1] is null ? _white : GetTexture(_lightGel[1]!));
         _lightEffect.Parameters["Gel2"]?.SetValue(_lightGel[2] is null ? _white : GetTexture(_lightGel[2]!));
         _lightEffect.Parameters["Gel3"]?.SetValue(_lightGel[3] is null ? _white : GetTexture(_lightGel[3]!));
+        _lightEffect.Parameters["LightShadow"]?.SetValue(_lightShadow);
+        _lightEffect.Parameters["ShadowImageSize"]?.SetValue(new Vector2(LightDepthSize * 2, LightDepthSize * 2));
+        _lightEffect.Parameters["ShadowBias"]?.SetValue(LightShadowBias);
+        _lightEffect.Parameters["LightDepths"]?.SetValue((Texture2D?)_lightDepths ?? _white);
         if (technique == "Skinned")
         {
             _lightEffect.Parameters["Bones"]?.SetValue(_boneMatrices);
