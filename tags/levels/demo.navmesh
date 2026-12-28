@@ -1,9 +1,9 @@
 {
   "tag": "navmesh",
   "version": 1,
-  "baked_from": "58dfcc4a59e8eb6d",
+  "baked_from": "f293a3ccf1fa429f",
   "height": 1.9,
   "radius": 0.35,
   "polygon_count": 131,
-  "data": { "bytes": 19622, "hash": "01f9c6f0adf1e137" }
+  "data": { "bytes": 20426, "hash": "d50b58651ab84b14" }
 }
