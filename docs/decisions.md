@@ -74,6 +74,19 @@ compiles them all. These were built as a likeness, or not built, for want of one
 - Shadows cast by a light that shines every way, such as an explosion's.
 - Moving things stopping each other's shadows from the sun.
 
+Further work the shaders make possible, noted on 2026-12-26 and none of it designed.
+The developer set it aside that day to look at controller support first.
+
+- Bump maps and shine on surfaces. The bake already stores which way the light came
+  from at each pixel, which is what Halo uses for this. It needs new fields on a
+  model's materials, which are the developer's to decide, and art that has the maps.
+- Detail maps: a fine pattern over a surface up close.
+- Reflections on metal and glass.
+- Camouflage as a bending of what is behind, where ours is plain see-through.
+- One drawing where there are three. A surface is drawn, then again for the sun's
+  shadows, then again for moving lights. All three could be worked out in the one
+  drawing, which would be faster and change nothing that is seen.
+
 **Waiting for the portal system.** In Halo these go by cluster, and a level here has no
 clusters until Ptah can mark portals. None is to be built with a rule of our own in the
 meantime, since it would be thrown away when clusters come.
