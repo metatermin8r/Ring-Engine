@@ -75,22 +75,7 @@ public abstract class EditorWindow : Game
             io.IniFilename = null;
         }
 
-        string font = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf");
-        if (File.Exists(font))
-        {
-            unsafe
-            {
-                io.Fonts.AddFontFromFileTTF(font, 18);
-            }
-        }
-
-        ImGuiStylePtr style = ImGui.GetStyle();
-        style.FrameRounding = 3;
-        style.ChildRounding = 3;
-        style.PopupRounding = 3;
-        style.TabRounding = 3;
-        style.ScaleAllSizes(Scale);
-        style.FontScaleDpi = Scale;
+        Theme.Apply(Scale);
 
         // The move and turn handles are drawn through ImGui by another library, and are sized in pixels too.
         ImGuizmo.SetImGuiContext(_context);

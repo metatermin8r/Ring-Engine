@@ -122,7 +122,9 @@ public class LevelWindow : EditorWindow
         if (isOver || _isPaused || (Player.IsActive && !_wantsMouse))
         {
             string text = isOver ? LevelEnding.Describe(_world) : _isPaused ? "Paused" : "Click to play";
+            ImGui.PushFont(ImGui.GetFont(), Theme.GameTextSize);
             lines.AddText((size - ImGui.CalcTextSize(text)) / 2 + Ui.Size(0, 40), 0xFFFFFFFF, text);
+            ImGui.PopFont();
         }
     }
 

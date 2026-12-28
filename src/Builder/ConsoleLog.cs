@@ -22,8 +22,8 @@ internal sealed class ConsoleLog : IScriptOutput
     /// <summary>The world to take the time from.</summary>
     public World? World { get; set; }
 
-    /// <summary>What is drawn over the level. Firing positions are, to begin with, because they are there to be edited.</summary>
-    public DebugOverlays Overlays { get; set; } = DebugOverlays.Everything | DebugOverlays.FiringPositions;
+    /// <summary>What is drawn over the level. Nothing extra is, to begin with.</summary>
+    public DebugOverlays Overlays { get; set; } = DebugOverlays.Everything;
 
     /// <summary>True if something should be drawn over the level right now.</summary>
     public bool Shows(DebugOverlays overlay) => (Overlays & DebugOverlays.Everything) != 0 && (Overlays & overlay) != 0;

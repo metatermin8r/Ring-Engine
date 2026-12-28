@@ -56,11 +56,6 @@ public sealed class BuilderInterface
     private const float MoveSnap = 0.25f;
     private const float TurnSnap = 15;
 
-    private static readonly Vector4 PanelColor = new(0.094f, 0.094f, 0.106f, 1);
-    private static readonly Vector4 ErrorColor = new(1, 0.45f, 0.4f, 1);
-    private static readonly Vector4 GoneColor = new(0.5f, 0.5f, 0.5f, 1);
-    private static readonly Vector4 OutdatedColor = new(1, 0.62f, 0.2f, 1);
-
     /// <summary>What can be drawn over the level, with the console function that does the same.</summary>
     private static readonly (string Label, DebugOverlays Overlay, string Function, string Help)[] OverlayChoices =
     [
@@ -68,7 +63,7 @@ public sealed class BuilderInterface
         ("Sight", DebugOverlays.VisionCones, "ai_render_vision_cones", "The edge of what each actor can see."),
         ("Props", DebugOverlays.Props, "ai_render_props", "Where each actor thinks its enemies are."),
         ("States", DebugOverlays.States, "ai_render_states", "What each actor is doing."),
-        ("Positions", DebugOverlays.FiringPositions, "ai_render_firing_positions", "Every firing position, with the letter of its group."),
+        ("Positions", DebugOverlays.FiringPositions, "ai_render_firing_positions", "Every encounter's firing positions, with the letter of their group. Those of the encounter\nyou are working on are always shown."),
         ("Ratings", DebugOverlays.Evaluations, "ai_render_evaluations",
             "How much the selected actor likes each firing position: green is best, and gray is not allowed."),
         ("Speech", DebugOverlays.Speech, "ai_render_speech", "What each character says, written above its head as it says it."),
@@ -121,6 +116,7 @@ public sealed class BuilderInterface
     private int _squad = -1;
     private PlacedObject? _shownSelection;
     private string? _placing;
+    private string _placeFilter = "";
     private Vector3? _jumpStart;
 
     private ImGuizmoOperation _tool = ImGuizmoOperation.Translate;
@@ -241,8 +237,6 @@ public sealed class BuilderInterface
             }
         }
 
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Ui.Size(8, 6));
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, PanelColor);
         DrawMenu();
 
         // The toolbar sits under the menu and the status bar along the bottom. The panels share what is between.
@@ -289,8 +283,6 @@ public sealed class BuilderInterface
         DrawPanel(HierarchyPanel, DrawHierarchy);
         DrawPanel(PropertiesPanel, DrawInspector);
         DrawFrame(viewport.Size);
-        ImGui.PopStyleColor();
-        ImGui.PopStyleVar();
     }
 
     /// <summary>Starts a strip across the main window that cannot be moved.</summary>
@@ -338,7 +330,7 @@ public sealed class BuilderInterface
     private void DrawFrame(Vector2 size)
     {
         ImDrawListPtr background = ImGui.GetBackgroundDrawList();
-        uint color = ImGui.GetColorU32(new Vector4(0.06f, 0.06f, 0.07f, 1));
+        uint color = ImGui.GetColorU32(Theme.Gap);
         Vector2 start = View.Position;
         Vector2 end = start + View.Size;
         background.AddRectFilled(Vector2.Zero, new Vector2(size.X, start.Y), color);
@@ -646,25 +638,25 @@ public sealed class BuilderInterface
             return;
         }
 
-        if (ImGui.Button(_editor.IsRunning ? "Pause (F5)" : "Run (F5)"))
+        if (ImGui.Button(_editor.IsRunning ? Theme.WithIcon(Icons.Pause, "Pause (F5)") : Theme.WithIcon(Icons.Play, "Run (F5)")))
         {
             _editor.IsRunning = !_editor.IsRunning;
         }
 
         ImGui.SameLine();
-        if (ImGui.Button("Step (F6)"))
+        if (ImGui.Button(Theme.WithIcon(Icons.Step, "Step (F6)")))
         {
             Step();
         }
 
         ImGui.SameLine();
-        if (ImGui.Button("Reset (F7)"))
+        if (ImGui.Button(Theme.WithIcon(Icons.Reset, "Reset (F7)")))
         {
             _editor.Reset();
         }
 
         ImGui.SameLine(0, Ui.Size(24));
-        if (ImGui.Button("Play (Tab)"))
+        if (ImGui.Button(Theme.WithIcon(Icons.Person, "Play (Tab)")))
         {
             SwitchPlaying();
         }
@@ -677,7 +669,7 @@ public sealed class BuilderInterface
 
         ImGui.SameLine(0, Ui.Size(24));
         ImGui.BeginDisabled(!_editor.IsDirty);
-        if (ImGui.Button("Save"))
+        if (ImGui.Button(Theme.WithIcon(Icons.Save, "Save")))
         {
             Save();
         }
@@ -704,9 +696,16 @@ public sealed class BuilderInterface
         if (_editor.NeedsPathfinding)
         {
             ImGui.SameLine(0, Ui.Size(24));
-            ImGui.TextColored(OutdatedColor, _editor.World.Navigation.Mesh is null
-                ? "Nobody can walk on their own until pathfinding is generated (Scenario menu)."
-                : "The level has changed since pathfinding was generated (Scenario menu).");
+            ImGui.PushStyleColor(ImGuiCol.TextLink, Theme.Warning);
+            bool isClicked = ImGui.TextLink(Theme.WithIcon(Icons.Warning, _editor.World.Navigation.Mesh is null
+                ? "Nobody can walk on their own yet. Generate pathfinding"
+                : "Pathfinding is out of date. Generate it again"));
+            ImGui.PopStyleColor();
+            ImGui.SetItemTooltip("Works out where characters can walk, as Scenario > Generate Pathfinding does.\nSave the level afterwards to keep it.");
+            if (isClicked)
+            {
+                GeneratePathfinding();
+            }
         }
     }
 
@@ -814,7 +813,7 @@ public sealed class BuilderInterface
             ImGui.PushID(placed.GetHashCode());
             if (isGone)
             {
-                ImGui.PushStyleColor(ImGuiCol.Text, GoneColor);
+                ImGui.PushStyleColor(ImGuiCol.Text, Theme.Gone);
             }
 
             if (ImGui.Selectable(name, placed == _editor.Selection, ImGuiSelectableFlags.AllowDoubleClick))
@@ -1000,7 +999,7 @@ public sealed class BuilderInterface
             ImGui.SameLine();
         }
 
-        if (_folder.Blocks.Contains(LevelEditor.ConversationBlock))
+        if (_folder.Blocks is [LevelEditor.ConversationBlock])
         {
             // A conversation is not put anywhere. It is made empty, and filled in beside the list.
             if (ImGui.Button("New conversation", new Vector2(-1, 0)))
@@ -1015,9 +1014,17 @@ public sealed class BuilderInterface
         ImGui.SetNextItemWidth(-1);
 
         // The list gives whole paths. Once one is picked, its name is enough.
-        if (ImGui.BeginCombo("##place", _placing is null ? "Place something..." : $"Placing {Path.GetFileName(_placing)}"))
+        if (ImGui.BeginCombo("##place", _placing is null ? "Place something..." : $"Placing {Path.GetFileName(_placing)}", ImGuiComboFlags.HeightLarge))
         {
-            foreach (string choice in FindChoices())
+            if (ImGui.IsWindowAppearing())
+            {
+                _placeFilter = "";
+                ImGui.SetKeyboardFocusHere();
+            }
+
+            ImGui.SetNextItemWidth(-1);
+            ImGui.InputTextWithHint("##filter", "Filter", ref _placeFilter, 256);
+            foreach (string choice in FindChoices().Where(choice => choice.Contains(_placeFilter, StringComparison.OrdinalIgnoreCase)))
             {
                 if (ImGui.Selectable(choice, choice == _placing))
                 {
@@ -1028,7 +1035,7 @@ public sealed class BuilderInterface
             ImGui.EndCombo();
         }
 
-        if (_folder.Blocks.Contains(LevelEditor.CameraBlock))
+        if (_folder != Root && _folder.Blocks.Contains(LevelEditor.CameraBlock))
         {
             // A camera point is made from the view, as in Halo's editor, and not by clicking in the level.
             if (ImGui.Button("Add a camera point from this view", new Vector2(-1, 0)))
@@ -1393,8 +1400,8 @@ public sealed class BuilderInterface
     }
 
     /// <summary>
-    /// Marks every firing position with its letter. If asked to, colors those of the
-    /// selected actor's encounter by how much it likes each: green for the best,
+    /// Marks the firing positions of the encounter being worked on, or of every encounter,
+    /// each with its letter. If asked to, colors those of the selected actor's encounter by how much it likes each: green for the best,
     /// through to red, and gray for ones it may not use. A ring is the one it picked.
     /// </summary>
     private void DrawPositions(ImDrawListPtr lines, Matrix4x4 camera)
@@ -1405,6 +1412,10 @@ public sealed class BuilderInterface
         TagBlock<Encounter> encounters = ((ScenarioTag)_editor.Document.Slot.Tag).Encounters;
         (int scored, int count, int chosen) = (-1, 0, -1);
         bool showsAll = _log.Shows(DebugOverlays.FiringPositions);
+
+        // The one that something is selected in, and otherwise the one whose folder is open.
+        int current = !_log.Shows(DebugOverlays.Everything) ? -1
+            : _editor.Selection is PlacedObject { Encounter: >= 0 } inside ? inside.Encounter : _encounter;
         if (_log.Shows(DebugOverlays.Evaluations) && _editor.Selection is PlacedObject selected && _editor.FindLive(selected) is { IsNone: false } handle
             && world.Objects.Get(handle).Type == ObjectType.Biped)
         {
@@ -1425,7 +1436,7 @@ public sealed class BuilderInterface
             {
                 // With the markers turned off, there are still the ones being rated, and the one being edited.
                 bool isSelected = _editor.Selection == new PlacedObject(LevelEditor.FiringPositionBlock, j, 0, i);
-                if (!showsAll && i != scored && !isSelected)
+                if (!showsAll && i != current && i != scored && !isSelected)
                 {
                     continue;
                 }
@@ -2000,7 +2011,7 @@ public sealed class BuilderInterface
         {
             if (isError)
             {
-                ImGui.PushStyleColor(ImGuiCol.Text, ErrorColor);
+                ImGui.PushStyleColor(ImGuiCol.Text, Theme.Error);
             }
 
             ImGui.TextUnformatted(text);
@@ -2060,6 +2071,7 @@ public sealed class BuilderInterface
         }
 
         bool isTalk = placed.Block == LevelEditor.ConversationBlock;
+        DrawSelectedName(placed);
         ImGui.SeparatorText(isTalk ? "Conversation" : "Starting place");
         string? open = _grid.DrawElement(_editor.Document, LevelEditor.FindPath(placed));
         if (open is not null)
@@ -2134,9 +2146,22 @@ public sealed class BuilderInterface
         }
     }
 
+    /// <summary>Says what is selected, and what kind of thing it is.</summary>
+    private void DrawSelectedName(PlacedObject selected)
+    {
+        (_, string name, string tag) = _editor!.ListObjects().FirstOrDefault(item => item.Placed == selected);
+        Theme.Title(name ?? "");
+        ImGui.PushTextWrapPos();
+        ImGui.TextDisabled(string.IsNullOrEmpty(tag) ? Root.Find(selected.Block)?.Name ?? "" : tag);
+        ImGui.PopTextWrapPos();
+    }
+
     /// <summary>Shows the settings of the encounter or squad whose folder is open.</summary>
     private void DrawGroup()
     {
+        Encounter encounter = ((ScenarioTag)_editor!.Document.Slot.Tag).Encounters[_encounter];
+        Theme.Title(_squad >= 0 ? LevelEditor.DescribeSquad(encounter.Squads[_squad], _squad)
+            : encounter.Name.Length > 0 ? encounter.Name : $"encounter {_encounter + 1}");
         ImGui.SeparatorText(_squad < 0 ? "Encounter" : "Squad");
         if (ImGui.Button(_squad < 0 ? "Delete encounter" : "Delete squad"))
         {

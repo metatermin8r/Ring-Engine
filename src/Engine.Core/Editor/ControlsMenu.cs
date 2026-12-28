@@ -242,7 +242,10 @@ public sealed class ControlsMenu
 
     private void DrawButtons(ControlSettings controls, string title, string device, IReadOnlyList<string> names, Func<int, ControlAction> find)
     {
-        if (!ImGui.CollapsingHeader(title))
+        Theme.PushSection();
+        bool isOpen = ImGui.CollapsingHeader(title);
+        Theme.PopSection();
+        if (!isOpen)
         {
             return;
         }

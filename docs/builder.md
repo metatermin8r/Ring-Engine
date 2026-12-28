@@ -54,7 +54,8 @@ made again by this: the level says when they are out of date.
 - **Find:** click a folder in the Hierarchy view to list what is in it. *Level* lists
   everything.
 - **Place:** pick something from *Place something* in the Hierarchy view, then click
-  in the level. The list offers what belongs in the chosen folder. It lands on
+  in the level. Type in its *Filter* box to shorten the list, which offers what belongs
+  in the chosen folder. *Level* offers everything but what goes in a squad. It lands on
   whatever you click, or on the ground. Esc stops placing.
 - **Select:** click an object, or its name in the list. Double-click a name to go to
   it. Selecting something in the level opens its folder.
@@ -200,7 +201,7 @@ See [sandbox](sandbox.md#recordings) for playing them from scripts.
 
 **Scenario > Generate Pathfinding** works out where characters can walk, and turns on
 *Paths* to show it. The bar along the
-bottom says so in orange when the level has changed since. Then select a trooper and
+bottom says so in orange when the level has changed since: click the words to do it again. Then select a trooper and
 **Ctrl+click** to send it somewhere.
 See [navigation](navigation.md).
 
@@ -242,7 +243,7 @@ in Halo. The selected actor always shows its sight, props and state.
 | Sight | `ai_render_vision_cones` | The edge of what each actor can see |
 | Props | `ai_render_props` | A line to where each actor thinks its enemies are |
 | States | `ai_render_states` | What each actor is doing, above its head, with the vehicle seat it is in or going to, and under that the clip it is playing and the frame it is on. Above each vehicle: who it is open to, its health, and who is in or has claimed each seat |
-| Positions | `ai_render_firing_positions` | Every firing position, with the letter of its group. On to begin with. |
+| Positions | `ai_render_firing_positions` | Every encounter's firing positions, with the letter of their group. Those of the encounter you are working on are always shown |
 | Ratings | `ai_render_evaluations` | How much the selected actor likes each firing position |
 | Speech | `ai_render_speech` | What each character [says](sound.md), above its head as it says it |
 
@@ -291,7 +292,18 @@ going back would undo the edit in the running level but not in the file.
 | `World.Edit` | Switches a running world to an edited level |
 | `BuilderInterface` | The windows, handles and mouse |
 | `PanelLayout` | Where the windows are, and remembering it |
+| `Theme`, `Icons` | The colors, spacing, letters and icons of every editor window |
 | `Display` | Keeps text sharp on a display that Windows scales up |
+
+## How it looks
+
+Builder and Lifeworker share one look, set in `Theme`. Panels are dark, places to type are
+darker, buttons are lighter, and amber marks what is chosen or switched on. Use its colors
+instead of writing new ones.
+
+The letters and icons are fonts that come with Windows, so none are kept here. On a
+computer without the icon font, buttons show only their words. The game's own display keeps
+its own text size (`Theme.GameTextSize`), so changing how the editors look does not change it.
 
 ## Sharp text
 

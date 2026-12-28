@@ -292,7 +292,7 @@ public sealed class LifeworkerInterface
             _pathsReadAt = ImGui.GetTime();
         }
 
-        if (ImGui.Button("New"))
+        if (ImGui.Button(Theme.WithIcon(Icons.Add, "New")))
         {
             StartNewTag();
         }
@@ -473,7 +473,7 @@ public sealed class LifeworkerInterface
     private void DrawDocument(TagDocument document)
     {
         ImGui.BeginDisabled(!document.IsDirty);
-        if (ImGui.Button("Save"))
+        if (ImGui.Button(Theme.WithIcon(Icons.Save, "Save")))
         {
             Save(document);
         }
@@ -642,7 +642,7 @@ public sealed class LifeworkerInterface
         {
             if (message.IsError)
             {
-                ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1, 0.45f, 0.4f, 1));
+                ImGui.PushStyleColor(ImGuiCol.Text, Theme.Error);
             }
 
             ImGui.TextWrapped(message.Text);

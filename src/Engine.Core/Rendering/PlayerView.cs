@@ -1288,8 +1288,9 @@ public sealed class PlayerView(WorldClock clock)
     private static unsafe void Write(
         ImDrawListPtr lines, string text, Vector2 at, int align, uint color = White, float scale = 1, uint shadow = 0)
     {
-        float size = ImGui.GetFontSize() * scale;
-        float width = ImGui.CalcTextSize(text).X * scale;
+        // The game's own size, so that how the editors look changes nothing here.
+        float size = Ui.Size(Theme.GameTextSize) * scale;
+        float width = ImGui.CalcTextSize(text).X * size / ImGui.GetFontSize();
         at.X -= align == 0 ? width / 2 : align > 0 ? width : 0;
         lines.AddText(ImGui.GetFont(), size, at + Vector2.One * Math.Max(scale, 1), shadow != 0 ? shadow : (color & 0xFF000000) >> 1 & 0xFF000000, text);
         lines.AddText(ImGui.GetFont(), size, at, color, text);

@@ -11,7 +11,6 @@ namespace Engine.Core.Editor;
 /// </summary>
 public sealed class TagPropertyGrid(TagWorkspace workspace)
 {
-    private static readonly Vector4 ErrorColor = new(1, 0.45f, 0.4f, 1);
 
     private TagDocument _document = null!;
     private bool _isDragging;
@@ -168,7 +167,7 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
         }
         else
         {
-            ImGui.PushStyleColor(ImGuiCol.Text, ErrorColor);
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Error);
             ImGui.TextUnformatted(field.Label);
             ImGui.PopStyleColor();
         }
@@ -381,8 +380,10 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
     private ITagBlock? DrawBlock(TagField field, ITagBlock block, string where, bool isOnTag, ref string? open)
     {
         ITagBlock original = block;
+        Theme.PushSection();
         bool isOpen = ImGui.TreeNodeEx(
             $"{field.Label} ({block.Count})###block", ImGuiTreeNodeFlags.Framed | ImGuiTreeNodeFlags.DefaultOpen);
+        Theme.PopSection();
         ShowHelp(field.Help);
         if (!isOpen)
         {
@@ -423,7 +424,7 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
         if (!field.IsImported)
         {
             ImGui.BeginDisabled(block.Count >= field.MaxCount);
-            if (ImGui.Button("Add"))
+            if (ImGui.Button(Theme.WithIcon(Icons.Add, "Add")))
             {
                 _openNext = $"{where}[{block.Count}]";
                 block = TagEdits.Insert(field, block, block.Count);
