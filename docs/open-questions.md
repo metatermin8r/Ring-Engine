@@ -2753,6 +2753,79 @@ constitution if it needs it, then delete the entry here.
     the drawing before left it full brown. The ten usual views are unchanged. Not
     seen: weather inside mist, and shafts between things. Playtest section 97.
 
+- **Review of controller handling brought into line with Halo.** Made on 2026-12-26,
+  at the developer's word, after they added controller notes to the knowledge base:
+  "we have some improvements to our controller support that can be made to bring it
+  more in line." Every choice below was made without them. The facts are from the
+  knowledge base's sections on sticks, buttons and rumble, which rest on others'
+  published reverse engineering.
+  - *Built, each as the knowledge base gives it:* the dead zone taken from each
+    direction of a stick by itself, starting at 27%; the round reach of a stick made
+    square, twice over for the stick that looks; the legacy layouts' fade away from
+    the diagonal; the sensitivity table for the stick; each way of the stick
+    speeding up by itself, as in Halo 2, which is what the knowledge base's guidance
+    asks for; the view stopping at 85.5°; a trigger
+    counting by how far it has moved; a crouch dropped with the stick 98% over;
+    zoom steps by equal ratios; rumble added together and stopped at full; the
+    directional pad walking; and being stunned slowing the stick's turn. Magnetism's
+    fastest follow went from 160° and 80° a second to Halo's 180° and 90°.
+  - *A new field on `globals`, `look_function`,* as Halo keeps one: samples from the
+    stick at rest to full tilt. **The six numbers in the game's globals are ours,**
+    not the ones read from Halo's disc, which are tag data. Ours give a third of
+    the speed two thirds over. The knowledge base's guidance asks for samples of
+    our own.
+  - *Two more fields on `globals`,* `look_pitch_acceleration_scale` and
+    `look_pitch_acceleration_time`, since in Halo 2 looking up and down has a time
+    and a top speed of its own. Both start as the sideways ones do, 2.5 times in a
+    second. The timer for it is new in the state block, so the block's version went
+    from 60 to 61 and the baseline replay was recorded again.
+  - *The stick now feels different.* A half push turns the view much slower than it
+    did, and the last of the stick's travel much faster. A file of the player's own
+    that names a dead zone keeps it. One that does not goes from 0.15 to 0.27.
+  - *The fade on a legacy layout is read as a straight line* from all of the weaker
+    direction on the diagonal to none at 35° or 10° from it. The knowledge base
+    gives the angles and not the shape.
+  - *The directional pad always walks.* In Halo: Combat Evolved it stands in for the
+    left stick whatever that stick does in the chosen layout.
+  - *The 85.5° limit is for a mouse too,* so the view no longer goes quite straight
+    up or down. One thing follows: a grenade can no longer be dropped at one's own
+    feet. A test that killed the player that way now kills them directly.
+  - *Crouch is dropped only for a controller.* Keys are full over whenever they are
+    down, so with them a crouched walk would be impossible.
+  - *Not built, and the developer's to decide:*
+    - **The view turning every drawn frame. Decided on 2026-12-26: "Leave it,
+      but note somewhere that its not exactly the same as Halo."** In Halo the
+      view turns each frame and the simulation is given the angles. Ours turns by
+      the stick inside the simulation, 60 times a second, so that magnetism is
+      there, and the view is not blended between ticks. On a screen that draws
+      faster, Halo's way is smoother. The difference is noted in the sandbox doc
+      under Controllers, and in the knowledge base's guidance.
+    - **The names of the button layouts.** The knowledge base says Halo: Combat
+      Evolved has Southpaw, Jumpy (jump and grenade swapped), Bumper Jumper (melee
+      and grenade swapped) and Boxer (melee and zoom swapped), and Halo 2 the same
+      without Jumpy. Ours are called Halo 2's Southpaw, Boxer (melee and grenade
+      swapped) and Green Thumb (melee and zoom swapped). The swaps agree and two
+      names do not, and Jumpy is missing. Renaming would change what a saved file
+      that says "boxer" means.
+    - **Auto-levelling,** a player option in Halo: Combat Evolved that eases the
+      view back to level while walking. The knowledge base does not give the rule
+      in full.
+    - **Halo 2's other ways:** a zoom held for more than a quarter of a second
+      lasting only while held; no crouch starting with the stick more than half
+      over.
+    - **Looking inverted only when flying,** and a seat's own turn speeds. Both
+      are vehicle work, which is set aside.
+    - **Holding the use button to swap weapons,** which goes with pickups.
+    - **Halo's eight rumble slots.** Ours has three sources and no slots.
+  - *Determinism impact: re-baseline required, and done.* The state block has one
+    more number in it. Before that was added, with every other change in, the
+    baseline replay still matched: turning by a stick, the crouch rule and the stun
+    rule change what a tick does only for a controller's input, and a recording is
+    kept as a mouse would have made it. No weapon in the game has more than two
+    zoom steps, so the ratios change nothing yet.
+  - *Not tried on a real controller,* as none of the controller support has been by
+    the developer since it was built. Playtest section 98.
+
 - **v1.0 ratification date.** The constitution's footer still says `[DATE]`.
 - **How a Ptah face is marked drawn but not solid, see-through, invisible or player
   clip.** Parked by the developer on 2026-12-19, and waiting since 2026-12-22 on their

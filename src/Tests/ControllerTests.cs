@@ -35,7 +35,8 @@ public sealed class ControllerTests : IDisposable
         _level.Write("game.globals", """
             {
               "tag": "globals", "version": 1, "look_yaw_rate": 120, "look_pitch_rate": 60, "look_acceleration_scale": 3,
-              "look_acceleration_time": 1, "look_peg_threshold": 0.95, "magnetism_friction": 0.5, "magnetism_adhesion": 0.5
+              "look_acceleration_time": 1, "look_pitch_acceleration_scale": 2, "look_pitch_acceleration_time": 1,
+              "look_peg_threshold": 0.95, "magnetism_friction": 0.5, "magnetism_adhesion": 0.5
             }
             """);
         _level.Set("globals", _level.Field("globals").MakeReference(_level.FindTag("game.globals")));
@@ -98,9 +99,114 @@ public sealed class ControllerTests : IDisposable
         (float yaw, float pitch) = (Me(world).Yaw, Me(world).Pitch);
         Pad(world, 30, Vector2.Zero);
         Assert.Equal((yaw, pitch), (Me(world).Yaw, Me(world).Pitch));
+        // And it stops 85.5° up, as in Halo.
         Pad(world, 300, new Vector2(0, 1));
-        Assert.InRange(Me(world).Pitch, 89 * Degree, 90 * Degree);
+        Assert.Equal(85.5f * Degree, Me(world).Pitch, 0.001f);
+        Pad(world, 400, new Vector2(0, -1));
+        Assert.Equal(-85.5f * Degree, Me(world).Pitch, 0.001f);
     }
+
+    [Fact]
+    public void PushingTheStickAllTheWayOver_StandsACrouchedPlayerUp_ButKeysDoNot()
+    {
+        _level.Write("crouching.biped", """{ "tag": "biped", "version": 1, "weapon": "rifle.weapon", "health": 100000, "crouching_height": 1, "crouch_transition_time": 0.1 }""");
+        _level.SetPlayer("crouching.biped", Vector3.Zero);
+        World world = _level.Start();
+        world.Update(default);
+
+        // Crouched and creeping, with the stick part way over.
+        Pad(world, 30, Vector2.Zero, PlayerButtons.Crouch, new Vector2(0, 0.6f));
+        Assert.Equal(1, Me(world).Crouch);
+
+        // All the way over, as in Halo: Combat Evolved, they stand up and run, though the button is still held.
+        Pad(world, 30, Vector2.Zero, PlayerButtons.Crouch, new Vector2(0, 1));
+        Assert.Equal(0, Me(world).Crouch);
+        Pad(world, 30, Vector2.Zero, PlayerButtons.Crouch, new Vector2(0, 0.9f));
+        Assert.Equal(1, Me(world).Crouch);
+
+        // A key is either down or not, so with keys a crouched walk stays crouched.
+        for (int i = 0; i < 30; i++)
+        {
+            world.Update(PlayerInput.From(new Vector2(0, 1), 0, 0, PlayerButtons.Crouch));
+        }
+
+        Assert.Equal(1, Me(world).Crouch);
+    }
+
+    [Fact]
+    public void ATrigger_CountsAsPulledByHowFarItHasMoved_NotByWhereItIs()
+    {
+        // As Halo's analog buttons do: pulled after a rise of 64 of 255 from the lowest it has been, let go after a fall of 32 from the highest.
+        var trigger = default(Engine.Core.Rendering.PlayerView.TriggerLatch);
+        Assert.False(trigger.Update(0));
+        Assert.False(trigger.Update(0.2f));
+        Assert.True(trigger.Update(0.26f));
+
+        // Held part way and wavering a little, it stays pulled. Pulled further, it must fall back from there.
+        Assert.True(trigger.Update(0.2f));
+        Assert.True(trigger.Update(0.9f));
+        Assert.True(trigger.Update(0.8f));
+        Assert.False(trigger.Update(0.77f));
+
+        // It need not spring all the way back to be pulled again: only rise from where it got to.
+        Assert.False(trigger.Update(0.7f));
+        Assert.False(trigger.Update(0.9f));
+        Assert.True(trigger.Update(0.96f));
+        Assert.Equal((64 / 255f, 32 / 255f), (Engine.Core.Rendering.PlayerView.TriggerLatch.Rise, Engine.Core.Rendering.PlayerView.TriggerLatch.Fall));
+    }
+
+    [Fact]
+    public void EachWayOfTheStick_SpeedsUpByItself_AsInHalo2()
+    {
+        // These globals take a second to reach three times as fast to either side, and twice as fast up and down.
+        World world = Start("");
+
+        // Held all the way up for half a second: from 60 a second to 90, which is 37.5 degrees.
+        Pad(world, 30, new Vector2(0, 1));
+        Assert.Equal(37.5f * Degree, Me(world).Pitch, 0.02f);
+
+        // Holding the stick up does not start the timer for turning: a half push to the side still turns at 60 a second.
+        float before = Me(world).Yaw;
+        Pad(world, 30, new Vector2(-0.5f, 1));
+        Assert.Equal(30 * Degree, Me(world).Yaw - before, 0.01f);
+
+        // A push into the corner speeds up both, each by its own timer and to its own top speed.
+        World other = Start("");
+        Pad(other, 60, new Vector2(-1, 0.5f));
+        Assert.Equal(240 * Degree, Me(other).Yaw, 0.08f);
+        Assert.Equal(30 * Degree, Me(other).Pitch, 0.01f);
+    }
+
+    [Fact]
+    public void TheLookFunction_GivesMostOfTheSticksTravelToFineAim()
+    {
+        // Evenly spaced samples, joined by straight lines: a third of full speed half way over.
+        _level.Write("curved.globals", """
+            {
+              "tag": "globals", "version": 1, "look_yaw_rate": 120, "look_pitch_rate": 60, "look_acceleration_scale": 1,
+              "look_function": [{ "value": 0 }, { "value": 0.1 }, { "value": 0.3 }, { "value": 0.6 }, { "value": 1 }]
+            }
+            """);
+        _level.Set("globals", _level.Field("globals").MakeReference(_level.FindTag("curved.globals")));
+        var globals = (GlobalsTag)_level.FindTag("curved.globals").Tag;
+        Assert.Equal(0, globals.FindLook(0));
+        Assert.Equal(0.1f, globals.FindLook(0.25f), 4);
+        Assert.Equal(0.3f, globals.FindLook(0.5f), 4);
+        Assert.Equal(0.45f, globals.FindLook(0.625f), 4);
+        Assert.Equal(1, globals.FindLook(1), 4);
+        Assert.Equal(-0.3f, globals.FindLook(-0.5f), 4);
+        Assert.Equal(1, globals.FindLook(7), 4);
+
+        // Half over for a second turns 36 degrees, not 60.
+        World world = Start("");
+        Pad(world, 60, new Vector2(-0.5f, 0));
+        Assert.Equal(0.3f * 120 * Degree, Me(world).Yaw, 0.01f);
+
+        // With no samples, a stick gives as much as it is over.
+        _level.Write("plain.globals", """{ "tag": "globals", "version": 1 }""");
+        Assert.Equal(0.5f, ((GlobalsTag)_level.FindTag("plain.globals").Tag).FindLook(0.5f));
+    }
+
 
     [Fact]
     public void HeldAtFullTilt_ItTurnsFasterAndFaster_AndStartsAgainWhenLetGo()

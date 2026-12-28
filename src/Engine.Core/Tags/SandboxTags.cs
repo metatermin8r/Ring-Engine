@@ -657,9 +657,11 @@ public sealed class WeaponTag : Tag, IAppearance
             return 1;
         }
 
+        // The levels are spaced by equal ratios and not equal steps, as in Halo: each is as many times the one before.
         TagBounds range = ZoomMagnificationRange;
         float share = ZoomLevels > 1 ? (Math.Min(level, ZoomLevels) - 1) / (float)(ZoomLevels - 1) : 0;
-        return Math.Max(range.Min + (range.Max - range.Min) * share, 1);
+        (float least, float most) = (Math.Max(range.Min, 1), Math.Max(range.Max, 1));
+        return least * MathF.Pow(most / least, share);
     }
 
     /// <summary>How fast its first trigger fires when it has spun up this far, from 0 to 1.</summary>

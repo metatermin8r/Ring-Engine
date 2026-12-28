@@ -124,9 +124,17 @@ public sealed class BipedSystem
     /// what it could not walk under. And as in Halo it stays down, whatever its
     /// button says, for as long as there is no room above it to stand.
     /// </summary>
+    /// <summary>How far over the stick is, from 0 to 1, when a crouch is dropped. Halo's.</summary>
+    internal const float RunningTilt = 0.98f;
+
     private void UpdateCrouch(ref BipedData biped, BipedTag tag)
     {
         bool wants = (biped.Buttons & PlayerButtons.Crouch) != 0 && tag.CrouchingHeight > 0 && !biped.IsSeated;
+
+        // With a controller, pushing the stick nearly all the way over on the ground stands the player up, as in
+        // Halo: Combat Evolved. Keys are either down or not, so a crouched walk with them is left alone.
+        wants &= !(biped.IsOnGround != 0 && biped.Move.Length() >= RunningTilt && biped.Object == _world.State.Player.Biped
+            && _world.Player.Device == PlayerDevice.Controller);
         float step = tag.CrouchTransitionTime > 0 ? EngineInfo.SecondsPerTick / tag.CrouchTransitionTime : 1;
         bool isKeptDown = !wants && biped.Crouch >= 1 && !_world.Physics.SetCrouched(biped.Object, false, onlyIfItFits: true);
         if (!isKeptDown)

@@ -37,7 +37,7 @@ public sealed class PlayerSystem
     /// <summary>How far big hits have jolted the player's aim in all, in radians. The view adds this to where the controls point.</summary>
     public (float Yaw, float Pitch) AimKick => (Data.KickYaw, Data.KickPitch);
 
-    private const float HighestLook = MathF.PI / 2 - 0.01f;
+    private const float HighestLook = 85.5f * (MathF.PI / 180);
 
     /// <summary>
     /// Jolts the player's aim, as a big hit does in Halo: mostly upwards, and a little
@@ -103,7 +103,7 @@ public sealed class PlayerSystem
         if (_world.Objects.Exists(Data.Biped))
         {
             BipedData biped = _world.Bipeds.Get(Data.Biped);
-            (Data.LookYaw, Data.LookPitch, Data.LookPegged) = (biped.Yaw - Data.KickYaw, biped.Pitch - Data.KickPitch, 0);
+            (Data.LookYaw, Data.LookPitch, Data.LookPegged, Data.LookPeggedPitch) = (biped.Yaw - Data.KickYaw, biped.Pitch - Data.KickPitch, 0, 0);
         }
     }
 
@@ -162,7 +162,7 @@ public sealed class PlayerSystem
         }
         else
         {
-            (Data.LookYaw, Data.LookPitch, Data.LookPegged) = (now.YawRadians, now.PitchRadians, 0);
+            (Data.LookYaw, Data.LookPitch, Data.LookPegged, Data.LookPeggedPitch) = (now.YawRadians, now.PitchRadians, 0, 0);
             biped.Yaw = now.YawRadians + Data.KickYaw;
             biped.Pitch = Math.Clamp(now.PitchRadians + Data.KickPitch, -HighestLook, HighestLook);
         }
@@ -194,8 +194,8 @@ public sealed class PlayerSystem
     // ---- Looking with a controller, and help with aiming ----
 
     /// <summary>The fastest a target can cross the view and still be followed, in radians a second: to the side, and up or down.</summary>
-    private const float FastestFollowedYaw = 160 * (MathF.PI / 180);
-    private const float FastestFollowedPitch = 80 * (MathF.PI / 180);
+    private const float FastestFollowedYaw = 180 * (MathF.PI / 180);
+    private const float FastestFollowedPitch = 90 * (MathF.PI / 180);
 
     /// <summary>How many candidates are tried for a clear line to them before giving up on helping at all.</summary>
     private const int AimTries = 4;
@@ -240,17 +240,24 @@ public sealed class PlayerSystem
         GlobalsTag globals = _world.Level.Globals;
         // How far a stick must be pushed to count at all is the player's own setting, taken out before the input is made.
         Vector2 stick = now.Look;
-        Data.LookPegged = stick.Length() >= globals.LookPegThreshold ? Data.LookPegged + 1 : 0;
-        int ticksToFull = EngineInfo.ToTicks(globals.LookAccelerationTime);
-        float boost = 1 + (globals.LookAccelerationScale - 1) * (ticksToFull > 0 ? Math.Clamp((float)Data.LookPegged / ticksToFull, 0, 1) : 1);
+
+        // A timer runs while the stick is held over one way, and starts again the moment it is let back. Each way has
+        // its own, with its own time and its own top speed, as in Halo 2. In Halo: Combat Evolved only turning to
+        // either side speeds up.
+        Data.LookPegged = MathF.Abs(stick.X) >= globals.LookPegThreshold ? Data.LookPegged + 1 : 0;
+        Data.LookPeggedPitch = MathF.Abs(stick.Y) >= globals.LookPegThreshold ? Data.LookPeggedPitch + 1 : 0;
+        float boost = FindBoost(Data.LookPegged, globals.LookAccelerationScale, globals.LookAccelerationTime);
+        float boostPitch = FindBoost(Data.LookPeggedPitch, globals.LookPitchAccelerationScale, globals.LookPitchAccelerationTime);
         const float RadiansPerDegree = MathF.PI / 180;
         float seconds = EngineInfo.SecondsPerTick;
 
-        // Stick right turns the view right, which is a smaller yaw. Zoomed, it turns as much slower as things look nearer.
-        Vector2 speed = now.LookSpeed / _world.Bipeds.FindMagnification(biped.Object);
+        // Each way goes through the look function by itself: most of the stick's travel is for fine aim. Stick right
+        // turns the view right, which is a smaller yaw. Zoomed, it turns as much slower as things look nearer.
+        // Stunned by a hit, it turns slower by the share the globals give, as the body does.
+        Vector2 speed = now.LookSpeed * (1 - biped.TurnPenalty) / _world.Bipeds.FindMagnification(biped.Object);
         var turn = new Vector2(
-            -stick.X * globals.LookYawRate * speed.X * RadiansPerDegree * boost * seconds,
-            stick.Y * globals.LookPitchRate * speed.Y * RadiansPerDegree * boost * seconds);
+            -globals.FindLook(stick.X) * globals.LookYawRate * speed.X * RadiansPerDegree * boost * seconds,
+            globals.FindLook(stick.Y) * globals.LookPitchRate * speed.Y * RadiansPerDegree * boostPitch * seconds);
         float held = Data.MagnetismStrength;
         if (held > 0 && !AimTarget.IsNone && (stick != Vector2.Zero || now.Move != Vector2.Zero))
         {
@@ -268,6 +275,13 @@ public sealed class PlayerSystem
 
         Data.LookYaw += turn.X;
         Data.LookPitch = Math.Clamp(Data.LookPitch + turn.Y, -HighestLook, HighestLook);
+    }
+
+    /// <summary>How many times as fast a stick turns the view when it has been held over for so many ticks: from 1, in a straight line, to the most.</summary>
+    private static float FindBoost(int ticksHeld, float most, float seconds)
+    {
+        int ticksToFull = EngineInfo.ToTicks(seconds);
+        return 1 + (most - 1) * (ticksToFull > 0 ? Math.Clamp((float)ticksHeld / ticksToFull, 0, 1) : 1);
     }
 
     /// <summary>

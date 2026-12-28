@@ -402,6 +402,7 @@ public sealed class HudSystem
     /// <param name="blend">How far the picture is between this tick and the next, from 0 to 1.</param>
     public (float Low, float High) FindRumble(float blend)
     {
+        // Everything that is shaking it is added together and stopped at full, as in Halo.
         (float low, float high) = (0, 0);
         if (FindResponse() is var (hit, hitTick))
         {
@@ -411,12 +412,12 @@ public sealed class HudSystem
         if (FindFiring() is var (shot, shotTick))
         {
             (float shotLow, float shotHigh) = shot.FindVibration((_world.Tick + blend - shotTick) * EngineInfo.SecondsPerTick);
-            (low, high) = (Math.Max(low, shotLow), Math.Max(high, shotHigh));
+            (low, high) = (low + shotLow, high + shotHigh);
         }
 
         // Halo's two numbers are the left motor and the right, which on a controller are the heavy one and the light one.
         float level = FindEffectLevel(blend);
-        return (Math.Max(low, Data.EffectVibrateLeft * level), Math.Max(high, Data.EffectVibrateRight * level));
+        return (Math.Min(low + Data.EffectVibrateLeft * level, 1), Math.Min(high + Data.EffectVibrateRight * level, 1));
     }
 
     /// <summary>How long the help text is lit, and then dark, while it flashes.</summary>

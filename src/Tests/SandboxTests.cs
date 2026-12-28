@@ -390,7 +390,11 @@ public sealed class SandboxTests : IDisposable
         World world = StartWithPlayer();
         DatumHandle first = world.Player.Biped;
         Run(world, 60, Input(forward: 1));
-        Run(world, 1, Input(forward: 1, pitch: -89, buttons: PlayerButtons.Grenade));
+
+        // They throw a grenade, and die some way from where they started. The view no longer goes far enough
+        // down to drop one at their own feet, so it is not the grenade that does it.
+        Run(world, 1, Input(forward: 1, pitch: -85.5f, buttons: PlayerButtons.Grenade));
+        world.Bipeds.Kill(first);
         Run(world, 150, Input());
         Assert.True(world.Player.Biped.IsNone);
         Run(world, 200, Input());

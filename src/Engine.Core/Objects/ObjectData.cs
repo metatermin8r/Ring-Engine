@@ -489,8 +489,11 @@ public struct PlayerData
     public float LookYaw;
     public float LookPitch;
 
-    /// <summary>How many ticks running a controller's stick has been at full tilt, which is what speeds its turning up.</summary>
+    /// <summary>How many ticks running a controller's stick has been held over to one side, which is what speeds its turning up.</summary>
     public int LookPegged;
+
+    /// <summary>The same for up and down. Each way has a timer of its own, as in Halo 2.</summary>
+    public int LookPeggedPitch;
 
     /// <summary>What this tick's input was made with: 0 for a mouse, 1 for a controller.</summary>
     public int Device;

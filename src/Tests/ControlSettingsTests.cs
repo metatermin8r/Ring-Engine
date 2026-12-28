@@ -25,6 +25,64 @@ public sealed class ControlSettingsTests : IDisposable
 
     private static PadState Pad(PadControls down, Vector2 left = default, Vector2 right = default) => new(true, left, right, down);
 
+    // ---- The shape of a stick's push ----
+
+    [Fact]
+    public void TheRoundReachOfAStick_IsMadeSquare_SoACornerIsFullBothWays()
+    {
+        // A stick moves in a circle, so pushed into a corner it reads 0.707 each way. Halo stretches that to 1 and 1.
+        Vector2 corner = ControlSettings.Square(new Vector2(0.7071f, 0.7071f));
+        Assert.Equal(new Vector2(1, 1), corner, (a, b) => Vector2.Distance(a, b) < 0.001f);
+
+        // A straight push is left as it is, and nothing goes past full.
+        Assert.Equal(new Vector2(0.6f, 0), ControlSettings.Square(new Vector2(0.6f, 0)));
+        Assert.Equal(new Vector2(0, -1), ControlSettings.Square(new Vector2(0, -1)));
+        Assert.Equal(new Vector2(1, 1), ControlSettings.Square(new Vector2(1, 1)));
+        Assert.Equal(Vector2.Zero, ControlSettings.Square(Vector2.Zero));
+
+        // Part way into a corner it is stretched by as much: the push keeps its direction.
+        Vector2 part = ControlSettings.Square(new Vector2(0.3f, 0.4f));
+        Assert.Equal(0.3f / 0.4f, part.X / part.Y, 4);
+        Assert.Equal(0.5f, part.Y, 4);
+
+        // The stick that looks is stretched a second time once it is off both of its directions by a tenth.
+        Assert.Equal(new Vector2(0.05f, 0.5f), ControlSettings.Boost(new Vector2(0.05f, 0.5f)));
+        Assert.True(ControlSettings.Boost(new Vector2(0.3f, 0.5f)).Y > 0.5f);
+
+        // So with the dead zone out, a full push into a corner looks at full speed both ways, and walks at full speed and no faster.
+        var controls = new ControlSettings();
+        (Vector2 move, Vector2 look, _, _) = controls.ReadPad(Pad(PadControls.None, new Vector2(0.7071f, 0.7071f), new Vector2(-0.7071f, 0.7071f)), false);
+        Assert.Equal(new Vector2(-1, 1), look, (a, b) => Vector2.Distance(a, b) < 0.001f);
+        Assert.Equal(1, move.Length(), 3);
+    }
+
+    [Fact]
+    public void OnALegacyLayout_TheWeakerWayOfAStick_FadesAwayFromTheDiagonal()
+    {
+        // On the diagonal both ways count in full.
+        Assert.Equal(new Vector2(0.5f, 0.5f), ControlSettings.Fade(new Vector2(0.5f, 0.5f), ControlSettings.LegacyWalkFade));
+
+        // The stick that walks and turns keeps some of the weaker way out to 35° from the diagonal: here 18.4° off, a little under half.
+        Vector2 walking = ControlSettings.Fade(new Vector2(0.4f, 0.8f), ControlSettings.LegacyWalkFade);
+        Assert.Equal(0.8f, walking.Y);
+        Assert.InRange(walking.X, 0.15f, 0.25f);
+
+        // The other stick keeps it only within 10°, so looking up does not step sideways.
+        Assert.Equal(new Vector2(0, 0.8f), ControlSettings.Fade(new Vector2(0.4f, 0.8f), ControlSettings.LegacyLookFade));
+        Assert.Equal(new Vector2(-0.8f, 0), ControlSettings.Fade(new Vector2(-0.8f, 0.4f), ControlSettings.LegacyLookFade));
+
+        // A straight push is left alone.
+        Assert.Equal(new Vector2(0, 0.6f), ControlSettings.Fade(new Vector2(0, 0.6f), ControlSettings.LegacyLookFade));
+
+        // Through the layout: the left stick walks and turns, and its turn is the weaker way here.
+        var controls = new ControlSettings();
+        controls.SetDeadZone(0);
+        Assert.Null(controls.SetSticks("legacy"));
+        (Vector2 move, Vector2 look, _, _) = controls.ReadPad(Pad(PadControls.None, new Vector2(0.1f, 0.9f), default), false);
+        Assert.Equal(0, look.X);
+        Assert.True(move.Y > 0.89f);
+    }
+
     // ---- The layout it starts with ----
 
     [Fact]
@@ -32,9 +90,15 @@ public sealed class ControlSettingsTests : IDisposable
     {
         var controls = new ControlSettings();
         controls.SetDeadZone(0);
-        PadState pad = Pad(PadControls.RightTrigger | PadControls.A | PadControls.X | PadControls.LeftStick, new Vector2(0.6f, -0.8f), new Vector2(-0.3f, 0.2f));
+        PadState pad = Pad(PadControls.RightTrigger | PadControls.A | PadControls.X | PadControls.LeftStick, new Vector2(0, -0.8f), new Vector2(-0.3f, 0));
         (Vector2 move, Vector2 look, PlayerButtons buttons, bool isUsed) = controls.ReadPad(pad, hasAction: false);
-        Assert.Equal((new Vector2(0.6f, -0.8f), new Vector2(-0.3f, 0.2f), true), (move, look, isUsed));
+        Assert.Equal((new Vector2(0, -0.8f), new Vector2(-0.3f, 0), true), (move, look, isUsed));
+
+        // The directional pad walks, as a stick pushed all the way would: in Halo: Combat Evolved it stands in for the left stick.
+        Assert.Equal(new Vector2(0, 1), controls.ReadPad(Pad(PadControls.DpadUp), false).Move);
+        Assert.Equal(new Vector2(-1, 0), controls.ReadPad(Pad(PadControls.DpadLeft), false).Move);
+        Vector2 corner = controls.ReadPad(Pad(PadControls.DpadDown | PadControls.DpadRight), false).Move;
+        Assert.Equal(1, corner.Length(), 4);
         Assert.Equal(PlayerButtons.Fire | PlayerButtons.Jump | PlayerButtons.Reload | PlayerButtons.Crouch, buttons);
 
         // X picks up or uses when there is something to, and reloads when there is not.
@@ -119,8 +183,15 @@ public sealed class ControlSettingsTests : IDisposable
     {
         var controls = new ControlSettings();
         Assert.Equal((Vector2.One, Vector2.One), (controls.MouseSpeed, controls.StickSpeed));
+
+        // The stick goes by Halo's table: each step is a sixth of the usual speed, which there is 80° a second to 260°.
         Assert.Null(controls.SetSensitivity("controller", 1, 10));
-        Assert.Equal(new Vector2(0.5f, 2.75f), controls.StickSpeed);
+        Assert.Equal(new Vector2(4 / 6f, 13 / 6f), controls.StickSpeed);
+        Assert.Equal(80 / 120f, ControlSettings.ToStickSpeed(1), 4);
+        Assert.Equal(260 / 120f, ControlSettings.ToStickSpeed(10), 4);
+
+        // The mouse keeps steps of its own.
+        Assert.Equal((0.5f, 2.75f), (ControlSettings.ToSpeed(1), ControlSettings.ToSpeed(10)));
         Assert.Null(controls.SetSensitivity("mouse", 7, 99));
         Assert.Equal(new Vector2(7, 10), controls.MouseSensitivity);
         Assert.Contains("no sensitivity", controls.SetSensitivity("keyboard", 3, 3));
@@ -128,7 +199,8 @@ public sealed class ControlSettingsTests : IDisposable
 
         // The stick's goes out with each tick's input, for the level to turn the view by.
         PlayerInput tick = PlayerInput.FromController(Vector2.Zero, Vector2.One, PlayerButtons.None, 0, controls.StickSpeed.X, controls.StickSpeed.Y);
-        Assert.Equal(new Vector2(0.5f, 2.75f), tick.LookSpeed);
+        Assert.Equal(4 / 6f, tick.LookSpeed.X, 0.02f);
+        Assert.Equal(13 / 6f, tick.LookSpeed.Y, 0.02f);
     }
 
     [Fact]
@@ -138,14 +210,14 @@ public sealed class ControlSettingsTests : IDisposable
         controls.SetInverted(true);
         controls.SetDeadZone(0);
         Assert.True(controls.IsMouseInverted);
-        PadState pad = Pad(PadControls.None, new Vector2(1, 0), new Vector2(0.25f, 0.5f));
-        Assert.Equal(new Vector2(0.25f, -0.5f), controls.ReadPad(pad, false).Look);
+        PadState pad = Pad(PadControls.None, new Vector2(1, 0), new Vector2(0, 0.5f));
+        Assert.Equal(new Vector2(0, -0.5f), controls.ReadPad(pad, false).Look);
 
         // A file from before the layouts had names says only this, and still means it.
         Assert.Empty(controls.Read("""{ "controller": { "swap_sticks": true, "dead_zone": 0 } }"""));
         Assert.Equal(StickLayout.Southpaw, controls.Sticks);
         (Vector2 move, Vector2 look, _, _) = controls.ReadPad(pad, false);
-        Assert.Equal((new Vector2(0.25f, 0.5f), new Vector2(1, 0)), (move, look));
+        Assert.Equal((new Vector2(0, 0.5f), new Vector2(1, 0)), (move, look));
     }
 
     [Fact]
@@ -196,17 +268,17 @@ public sealed class ControlSettingsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("default", 0.5f, 0.6f, -0.2f, 0.3f)]
-    [InlineData("southpaw", -0.2f, 0.3f, 0.5f, 0.6f)]
-    [InlineData("legacy", -0.2f, 0.6f, 0.5f, 0.3f)]
-    [InlineData("Legacy Southpaw", 0.5f, 0.3f, -0.2f, 0.6f)]
+    [InlineData("default", 0.5f, 0, 0, 0.3f)]
+    [InlineData("southpaw", 0, 0.3f, 0.5f, 0)]
+    [InlineData("legacy", 0, 0, 0.5f, 0.3f)]
+    [InlineData("Legacy Southpaw", 0.5f, 0.3f, 0, 0)]
     public void TheSticks_CanBeAnyOfHalosFourLayouts(string layout, float moveX, float moveY, float lookX, float lookY)
     {
-        // The left stick is at (0.5, 0.6) and the right at (-0.2, 0.3).
+        // The left stick is pushed half way to the right and the right one a little way up: straight pushes, which nothing reshapes.
         var controls = new ControlSettings();
         controls.SetDeadZone(0);
         Assert.Null(controls.SetSticks(layout));
-        (Vector2 move, Vector2 look, _, _) = controls.ReadPad(Pad(PadControls.None, new Vector2(0.5f, 0.6f), new Vector2(-0.2f, 0.3f)), false);
+        (Vector2 move, Vector2 look, _, _) = controls.ReadPad(Pad(PadControls.None, new Vector2(0.5f, 0), new Vector2(0, 0.3f)), false);
         Assert.Equal((new Vector2(moveX, moveY), new Vector2(lookX, lookY)), (move, look));
         Assert.Contains("no stick layout", controls.SetSticks("goofy"));
 
@@ -228,8 +300,13 @@ public sealed class ControlSettingsTests : IDisposable
         Assert.Equal(0.5f, Look(0.6f, 0).X, 0.0001f);
         Assert.Equal(1, Look(1, 0).X, 0.0001f);
 
-        // It is measured from the middle whichever way the stick goes, so a diagonal is not swallowed sooner.
-        Assert.Equal(0.5f, Look(0.6f * 0.6f, 0.6f * 0.8f).Length(), 0.0001f);
+        // As in Halo it is taken from each of the stick's two directions by itself, so a push that is nearly
+        // straight comes out exactly straight.
+        Assert.Equal(new Vector2(0.5f, 0), Look(0.6f, 0.15f), (a, b) => Vector2.Distance(a, b) < 0.0001f);
+        Assert.Equal(new Vector2(0, -0.5f), Look(-0.2f, -0.6f), (a, b) => Vector2.Distance(a, b) < 0.0001f);
+
+        // To start with it is Halo's: 9,000 of the 32,767 a stick reads at full tilt.
+        Assert.Equal(9000 / 32767f, ControlSettings.UsualDeadZone, 2);
 
         // It is kept in the file, and a number that makes no sense is refused.
         Assert.Null(controls.SetDeadZone(5));

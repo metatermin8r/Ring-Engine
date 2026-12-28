@@ -137,11 +137,13 @@ public sealed class ZoomTests : IDisposable
     }
 
     [Fact]
-    public void StepsBetweenTheFirstAndTheLast_AreSpreadEvenly()
+    public void StepsBetweenTheFirstAndTheLast_AreEachAsManyTimesTheOneBefore()
     {
-        World world = StartWith(""" "zoom_levels": 4, "zoom_magnification_range": [2, 8] """);
+        // By equal ratios, as in Halo, and not by equal steps: from 2 to 16 in four is 2, 4, 8 and 16, not 2, 6.7, 11.3 and 16.
+        World world = StartWith(""" "zoom_levels": 4, "zoom_magnification_range": [2, 16] """);
         var tag = (WeaponTag)world.Objects.GetDefinition(world.Bipeds.Get(world.State.Player.Biped).Weapon);
-        Assert.Equal([1f, 2f, 4f, 6f, 8f, 8f], [.. Enumerable.Range(0, 6).Select(tag.FindMagnification)]);
+        float[] steps = [.. Enumerable.Range(0, 6).Select(tag.FindMagnification)];
+        Assert.Equal([1f, 2f, 4f, 8f, 16f, 16f], steps, (a, b) => MathF.Abs(a - b) < 0.001f);
     }
 
     [Fact]

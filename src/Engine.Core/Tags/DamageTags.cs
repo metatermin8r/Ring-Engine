@@ -644,14 +644,44 @@ public sealed class GlobalsTag : Tag
     [TagField("And up or down.", Unit = "°/s", Min = 0, Max = 1_000)]
     public float LookPitchRate { get; private set; } = 70;
 
-    [TagField("Held at full tilt, the stick turns the view faster and faster, up to this many times as fast.", Min = 1, Max = 10)]
+    [TagField("Held at full tilt to one side, the stick turns the view faster and faster, up to this many times as fast.", Min = 1, Max = 10)]
     public float LookAccelerationScale { get; private set; } = 2.5f;
 
     [TagField("How long it takes to get that fast.", Unit = "s", Min = 0, Max = 10)]
     public float LookAccelerationTime { get; private set; } = 1;
 
-    [TagField("How far over the stick has to be, from 0 to 1, to count as full tilt.", Min = 0, Max = 1)]
+    [TagField("The same for looking up and down, which speeds up by itself, as in Halo 2. 1 for not at all, as in Halo: Combat Evolved.", Min = 1, Max = 10)]
+    public float LookPitchAccelerationScale { get; private set; } = 2.5f;
+
+    [TagField("How long that takes.", Unit = "s", Min = 0, Max = 10)]
+    public float LookPitchAccelerationTime { get; private set; } = 1;
+
+    [TagField("How far over one way the stick has to be, from 0 to 1, to count as full tilt.", Min = 0, Max = 1)]
     public float LookPegThreshold { get; private set; } = 0.95f;
+
+    [TagField("How much of its full turning speed the stick gives as it is pushed over, as Halo keeps it: evenly spaced samples from the stick at rest to full tilt, joined by straight lines. With fewer than two, it is as much as the stick is over.", MaxCount = MaxLookSamples)]
+    public TagBlock<LookSample> LookFunction { get; private set; } = TagBlock<LookSample>.Empty;
+
+    /// <summary>The most samples a look function has.</summary>
+    public const int MaxLookSamples = 16;
+
+    /// <summary>
+    /// How much of its full turning speed a stick gives when it is so far over, from 0 to 1, by the look
+    /// function: most of the stick's travel is for fine aim, and the last of it for turning round.
+    /// </summary>
+    public float FindLook(float tilt)
+    {
+        float over = Math.Clamp(MathF.Abs(tilt), 0, 1);
+        if (LookFunction.Count < 2)
+        {
+            return over * MathF.Sign(tilt);
+        }
+
+        float place = over * (LookFunction.Count - 1);
+        int before = Math.Min((int)place, LookFunction.Count - 2);
+        float between = LookFunction[before].Value + (LookFunction[before + 1].Value - LookFunction[before].Value) * (place - before);
+        return between * MathF.Sign(tilt);
+    }
 
     [TagField("With a controller, how much a target near the crosshair slows the stick's turning, at most. 0 for not at all. The names of these two are Halo's.", Min = 0, Max = 1)]
     public float MagnetismFriction { get; private set; } = 0.5f;
@@ -868,6 +898,13 @@ public sealed class GlobalsTag : Tag
 }
 
 /// <summary>A kind of marker that points the player to a place, as Halo's waypoint arrows do.</summary>
+/// <summary>One sample of the globals' look function: how much of its full turning speed a stick gives at one place along its travel.</summary>
+public sealed class LookSample : TagStruct
+{
+    [TagField("From 0 for none to 1 for all of it.", Min = 0, Max = 1)]
+    public float Value { get; private set; }
+}
+
 public sealed class NavpointType : TagStruct
 {
     /// <summary>The marker every level has, whatever its globals say.</summary>

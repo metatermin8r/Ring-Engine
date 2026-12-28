@@ -173,7 +173,8 @@ is a slow projectile with `detonation_damage` and an explosion.
   to cool. A second trigger has the same three fields.
 - **A weapon can zoom**, as in Halo: Combat Evolved. `zoom_levels` is how many steps
   it has, and `zoom_magnification_range` how much nearer things look at the first
-  step and at the last, with any between spread evenly. The zoom button (Z, or
+  step and at the last. Any between are spaced by equal ratios, as in Halo: from 2 to 8
+  in three steps is 2, 4 and 8. The zoom button (Z, or
   clicking the right stick) goes to the next step, and from the last back to none.
   - Zoom ends by itself on a reload, a swap, a pick-up, a throw, any damage and
     getting into a vehicle. The button does nothing while the weapon reloads.
@@ -946,14 +947,55 @@ change it.
 | Y | Swap weapon |
 | Click the left stick | Crouch |
 | Right shoulder | Flashlight |
+| Directional pad | Walk, as the left stick pushed all the way would |
+
+**How a stick is read.** In Halo's order, as others have worked it out from the game:
+
+- *The dead zone* is taken from each of the stick's two directions by itself, not from
+  the stick as a whole. So a push that is nearly straight comes out exactly straight,
+  which steadies an aim along a wall. It starts at Halo's 27% and is the player's own
+  to [change](#your-own-controls).
+- *The round reach of the stick is made square,* so that pushed all the way into a
+  corner it reads full both ways. The stick that looks is stretched a second time.
+  Walking is still never faster than full speed, whichever way.
+- *On the two legacy layouts* each stick does some of both jobs, so the weaker of its
+  two directions fades as the push turns away from the diagonal: over 35° on the
+  stick that walks and turns, and 10° on the one that looks up and down.
+- *A trigger* counts as pulled by how far it has moved, not by where it is: once it
+  has risen a quarter of its travel from the lowest it has been, and let go once it
+  has fallen an eighth from the highest. A trigger that does not spring all the way
+  back still works.
 
 **Looking.** A mouse says where to look. A stick says how fast to turn, and the
 simulation keeps where that leaves the view. The `globals` tag sets the speeds, under
-Halo's names: `look_yaw_rate` and `look_pitch_rate` at full tilt, and held at full tilt
-(past `look_peg_threshold`) the turn speeds up to `look_acceleration_scale` times as fast
-over `look_acceleration_time`. How far a stick must be pushed to count is the player's own
-[dead zone](#your-own-controls).
-The player's own sensitivity scales those speeds.
+Halo's names.
+
+- `look_yaw_rate` and `look_pitch_rate` are the speeds at full tilt.
+- `look_function` is how much of that speed the stick gives as it is pushed over:
+  evenly spaced samples from rest to full tilt, joined by straight lines, as Halo
+  keeps it. The game's gives a third of the speed with the stick two thirds over, so
+  most of the stick's travel is for fine aim. Each way goes through it by itself.
+- Held over to one side, past `look_peg_threshold`, the turn speeds up to
+  `look_acceleration_scale` times as fast over `look_acceleration_time`, and starts
+  again the moment the stick is let back. Looking up and down speeds up by itself, by
+  `look_pitch_acceleration_scale` and `look_pitch_acceleration_time`. Each way has a
+  timer of its own, as in Halo 2. In Halo: Combat Evolved only turning to either side
+  speeds up: set the pitch scale to 1 for that.
+- The player's own sensitivity scales those speeds, by Halo's table: each step from 1
+  to 10 is a sixth of the usual speed.
+- Zoomed, it turns as much slower as things look nearer. Stunned by a hit, it turns
+  slower by the globals' `stun_turning_penalty`.
+- The view stops 85.5° up and down, as in Halo, for a mouse as well.
+
+*Not as Halo.* Halo turns the view by the stick every drawn frame and gives the
+simulation the angles that leaves. Here the simulation turns it, 60 times a second,
+and the view takes where the last tick left it. On a 60 Hz screen that looks the
+same. On a faster one the stick turns the view in 60 steps a second, where a mouse
+turns it every frame. The developer chose to leave it so on 2026-12-26.
+
+**Crouching.** With a controller, pushing the stick nearly all the way over on the
+ground stands a crouched player up, as in Halo: Combat Evolved. Keys are either down or
+not, so a crouched walk with them stays crouched.
 
 **Aim assist** is for a controller only. A mouse gets none: that was decided, and is
 not Halo's way. It follows Halo: Combat Evolved, as a community specification describes
@@ -983,7 +1025,8 @@ A weapon with every angle at 0 gets no help, which is right for a vehicle's gun.
 motor, and the same with `high` for the light one. Each fades over its own time. Being
 hit shakes the controller by the response shown for the hit. Firing shakes it by the
 weapon's `player_firing_response`, which is Halo's firing damage. Rumble only goes
-out to the controller. Nothing in the simulation reads it.
+out to the controller. Nothing in the simulation reads it. Everything shaking it at
+once is added together and stopped at full, as in Halo.
 
 **Recordings** made with a controller are kept as a mouse would have made them: each
 tick holds where the view ended up. So a recording plays back the same on whoever it is
@@ -999,8 +1042,8 @@ file, which the game and Builder share:
 %LOCALAPPDATA%\Ring Engine\controls.json
 ```
 
-It is made the first time either program runs. There is no menu for it yet. Change it
-in one of two ways.
+It is made the first time either program runs. Change it in the controls window, which
+is described further down, or in one of these two ways.
 
 **Edit the file.** It is read again within a second of being saved, while the game
 runs. Anything in it that makes no sense is skipped and reported, in Builder's console
@@ -1020,7 +1063,7 @@ or the game's terminal.
     "vertical_sensitivity": 3,
     "invert_look": false,
     "stick_layout": "default",
-    "dead_zone": 0.15,
+    "dead_zone": 0.27,
     "buttons": { "a": "jump", "b": "melee", "x": "action", "right_trigger": "fire" }
   },
   "keyboard": { "W": "move_forward", "Space": "jump", "LeftCtrl": "crouch" }
@@ -1042,7 +1085,9 @@ fourth is its script function. A change is written to the file straight away.
 | `(controller_dead_zone 0.2)` | Sets how far a stick must be pushed before it does anything |
 
 - **Sensitivity** goes from 1 to 10 and starts at 3, as Halo's does. 3 turns at the
-  speeds in the globals, 1 at half of them and 10 at nearly three times.
+  speeds in the globals. For a controller the steps are Halo's: 1 is two thirds as
+  fast and 10 a little over twice. For a mouse they are ours: 1 is half as fast and
+  10 nearly three times.
 - **Devices** are `controller`, `keyboard` and `mouse`.
 - **A controller's buttons** are `a`, `b`, `x`, `y`, `left_stick`, `right_stick`,
   `left_shoulder`, `right_shoulder`, `left_trigger`, `right_trigger`, `dpad_up`,

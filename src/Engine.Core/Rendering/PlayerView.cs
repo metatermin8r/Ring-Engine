@@ -29,7 +29,8 @@ public enum PlayerCamera
 public sealed class PlayerView(WorldClock clock)
 {
     private const float LookSpeed = 0.0022f;
-    private const float HighestLook = MathF.PI / 2 - 0.01f;
+    /// <summary>How far up or down the view goes: 85.5°, as in Halo.</summary>
+    private const float HighestLook = 85.5f * (MathF.PI / 180);
 
 
     private DatumHandle _biped;
@@ -119,12 +120,60 @@ public sealed class PlayerView(WorldClock clock)
 
     private Vector2 _stick;
     private (float Low, float High) _shaking;
+    private TriggerLatch _leftTrigger;
+    private TriggerLatch _rightTrigger;
 
-    /// <summary>Which of the first controller's buttons are down now, for a window that binds one by pressing it.</summary>
-    public static PadControls ReadPadButtons() => ReadPad().Down;
+    /// <summary>
+    /// Tells when a trigger counts as pulled, as Halo does for its analog buttons: by how far it has moved and
+    /// not by where it is. It is pulled once it has risen a quarter of its travel above the lowest it has been
+    /// since it was let go, and let go once it has fallen an eighth below the highest it has been since it
+    /// was pulled. So a trigger held part way, or one that does not spring all the way back, still works.
+    /// </summary>
+    internal struct TriggerLatch
+    {
+        /// <summary>How far it must rise to count as pulled, and fall to count as let go: 64 and 32 of 255.</summary>
+        public const float Rise = 64 / 255f;
+        public const float Fall = 32 / 255f;
+
+        private float _lowest;
+        private float _highest;
+
+        public bool IsDown { get; private set; }
+
+        /// <summary>Takes a new reading, from 0 for let go to 1 for all the way in. Returns whether it counts as pulled.</summary>
+        public bool Update(float value)
+        {
+            if (!IsDown)
+            {
+                _lowest = Math.Min(_lowest, value);
+                if (value - _lowest >= Rise)
+                {
+                    (IsDown, _highest) = (true, value);
+                }
+            }
+            else
+            {
+                _highest = Math.Max(_highest, value);
+                if (_highest - value >= Fall)
+                {
+                    (IsDown, _lowest) = (false, value);
+                }
+            }
+
+            return IsDown;
+        }
+    }
+
+    /// <summary>Which of the first controller's buttons are down now, for a window that binds one by pressing it. A trigger counts once it is half way in.</summary>
+    public static PadControls ReadPadButtons()
+    {
+        (TriggerLatch left, TriggerLatch right) = (default, default);
+        return ReadPad(ref left, ref right, usesLatches: false).Down;
+    }
 
     /// <summary>Reads the first controller, raw: the player's own dead zone is taken out later. One that is not there reads as let go.</summary>
-    private static PadState ReadPad()
+    /// <param name="usesLatches">True to tell a pulled trigger by how far it has moved, which needs the two latches kept from one reading to the next.</param>
+    private static PadState ReadPad(ref TriggerLatch left, ref TriggerLatch right, bool usesLatches)
     {
         Microsoft.Xna.Framework.Input.GamePadState pad =
             Microsoft.Xna.Framework.Input.GamePad.GetState(
@@ -144,8 +193,8 @@ public sealed class PlayerView(WorldClock clock)
         down |= Is(pad.Buttons.RightStick) ? PadControls.RightStick : 0;
         down |= Is(pad.Buttons.LeftShoulder) ? PadControls.LeftShoulder : 0;
         down |= Is(pad.Buttons.RightShoulder) ? PadControls.RightShoulder : 0;
-        down |= pad.Triggers.Left >= Pulled ? PadControls.LeftTrigger : 0;
-        down |= pad.Triggers.Right >= Pulled ? PadControls.RightTrigger : 0;
+        down |= (usesLatches ? left.Update(pad.Triggers.Left) : pad.Triggers.Left >= Pulled) ? PadControls.LeftTrigger : 0;
+        down |= (usesLatches ? right.Update(pad.Triggers.Right) : pad.Triggers.Right >= Pulled) ? PadControls.RightTrigger : 0;
         down |= Is(pad.DPad.Up) ? PadControls.DpadUp : 0;
         down |= Is(pad.DPad.Down) ? PadControls.DpadDown : 0;
         down |= Is(pad.DPad.Left) ? PadControls.DpadLeft : 0;
@@ -228,7 +277,8 @@ public sealed class PlayerView(WorldClock clock)
         PlayerButtons wheelDoes = turned.ToInput(hasAction).Buttons;
 
         // Whichever of the two was touched last is the one in use, and says how looking is read.
-        (Vector2 padMove, Vector2 padLook, PlayerButtons padButtons, bool padUsed) = Controls.ReadPad(ReadPad(), hasAction);
+        (Vector2 padMove, Vector2 padLook, PlayerButtons padButtons, bool padUsed) =
+            Controls.ReadPad(ReadPad(ref _leftTrigger, ref _rightTrigger, usesLatches: true), hasAction);
         UsesController = padUsed || (UsesController && look == Vector2.Zero && keys == Vector2.Zero && now == PlayerButtons.None && !wheel);
         if (UsesController)
         {

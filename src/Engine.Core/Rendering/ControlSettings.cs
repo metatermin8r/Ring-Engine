@@ -176,11 +176,20 @@ public sealed class ControlSettings
 
     /// <summary>
     /// How far a stick has to be pushed before it does anything, from 0 to 0.9 of the way. Past that it works up
-    /// smoothly from nothing, so there is no jump. A worn stick that drifts needs more.
+    /// smoothly from nothing, so there is no jump. A worn stick that drifts needs more. As in Halo it is taken
+    /// from each of the stick's two directions by itself, so a push that is nearly straight comes out exactly
+    /// straight: that steadies an aim along a wall.
     /// </summary>
     public float DeadZone { get; private set; }
 
-    public const float UsualDeadZone = 0.15f;
+    /// <summary>Halo's own: 9,000 of the 32,767 a stick reads at full tilt. The player can set another.</summary>
+    public const float UsualDeadZone = 0.27f;
+
+    /// <summary>How near the diagonal the stick that walks and turns must be, on a legacy layout, for the weaker of its two directions to count in full. Halo's, in degrees.</summary>
+    public const float LegacyWalkFade = 35;
+
+    /// <summary>The same for the legacy layouts' other stick, which looks up and down and steps sideways.</summary>
+    public const float LegacyLookFade = 10;
     public const float MostDeadZone = 0.9f;
 
     /// <summary>True if something has changed that the file does not have yet.</summary>
@@ -202,17 +211,24 @@ public sealed class ControlSettings
     public ControlAction FindMouse(int button) => _mouse[button];
 
     /// <summary>
-    /// How many times as fast a sensitivity turns the view: 3 leaves it as it is, 1 is
+    /// How many times as fast a sensitivity turns the view with the mouse: 3 leaves it as it is, 1 is
     /// half as fast and 10 is nearly three times as fast. The steps are Ring's own.
     /// </summary>
     public static float ToSpeed(float sensitivity) =>
         0.25f + 0.25f * Math.Clamp(sensitivity, LeastSensitivity, MostSensitivity);
 
+    /// <summary>
+    /// The same for a controller's stick, by Halo's table: each step is a sixth of the usual speed, so 1 is
+    /// two thirds as fast as 3 and 10 is a little over twice as fast. In Halo that is 80° a second to 260°.
+    /// </summary>
+    public static float ToStickSpeed(float sensitivity) =>
+        (3 + Math.Clamp(sensitivity, LeastSensitivity, MostSensitivity)) / 6;
+
     /// <summary>How many times as fast the mouse turns the view, to either side and up and down.</summary>
     public Vector2 MouseSpeed => new(ToSpeed(MouseSensitivity.X), ToSpeed(MouseSensitivity.Y));
 
     /// <summary>The same for the stick. This goes into each tick's input, for the simulation to turn the view by.</summary>
-    public Vector2 StickSpeed => new(ToSpeed(StickSensitivity.X), ToSpeed(StickSensitivity.Y));
+    public Vector2 StickSpeed => new(ToStickSpeed(StickSensitivity.X), ToStickSpeed(StickSensitivity.Y));
 
     /// <summary>Puts everything back as it starts: a layout close to Halo: Combat Evolved's.</summary>
     public void Reset()
@@ -404,6 +420,12 @@ public sealed class ControlSettings
         Set(pad, PadControls.LeftStick, ControlAction.Crouch);
         Set(pad, PadControls.RightStick, layout == ButtonLayout.GreenThumb ? ControlAction.Melee : ControlAction.Zoom);
         Set(pad, PadControls.RightShoulder, ControlAction.Flashlight);
+
+        // The directional pad walks, as a stick pushed all the way would. In Halo: Combat Evolved it stands in for the left stick.
+        Set(pad, PadControls.DpadUp, ControlAction.MoveForward);
+        Set(pad, PadControls.DpadDown, ControlAction.MoveBack);
+        Set(pad, PadControls.DpadLeft, ControlAction.MoveLeft);
+        Set(pad, PadControls.DpadRight, ControlAction.MoveRight);
         Set(pad, PadControls.RightTrigger, layout == ButtonLayout.Southpaw ? ControlAction.Grenade : ControlAction.Fire);
         Set(pad, PadControls.LeftTrigger, layout switch { ButtonLayout.Southpaw => ControlAction.Fire, ButtonLayout.Boxer => ControlAction.Melee, _ => ControlAction.Grenade });
 
@@ -464,27 +486,69 @@ public sealed class ControlSettings
             }
         }
 
+        // In Halo's order: the dead zone, then the round reach of the stick made square. On the usual layouts
+        // the stick that looks is made square a second time. On the legacy ones each stick does a little of
+        // both jobs, so the weaker of its two directions fades away from the diagonal.
         (Vector2 pressed, PlayerButtons buttons) = held.ToInput(hasAction);
-        (Vector2 left, Vector2 right) = (Deaden(pad.LeftStick), Deaden(pad.RightStick));
+        (Vector2 left, Vector2 right) = (Square(Deaden(pad.LeftStick)), Square(Deaden(pad.RightStick)));
         (Vector2 move, Vector2 look) = Sticks switch
         {
-            StickLayout.Southpaw => (right, left),
-            StickLayout.Legacy => (new Vector2(right.X, left.Y), new Vector2(left.X, right.Y)),
-            StickLayout.LegacySouthpaw => (new Vector2(left.X, right.Y), new Vector2(right.X, left.Y)),
-            _ => (left, right),
+            StickLayout.Southpaw => (right, Boost(left)),
+            StickLayout.Legacy => Split(Fade(left, LegacyWalkFade), Fade(right, LegacyLookFade)),
+            StickLayout.LegacySouthpaw => Split(Fade(right, LegacyWalkFade), Fade(left, LegacyLookFade)),
+            _ => (left, Boost(right)),
         };
         look = IsStickInverted ? look with { Y = -look.Y } : look;
         bool isUsed = left != Vector2.Zero || right != Vector2.Zero || pad.Down != PadControls.None;
-        return (Clamp(move + pressed), Clamp(look), buttons, isUsed);
 
-        static Vector2 Clamp(Vector2 stick) => stick.LengthSquared() > 1 ? Vector2.Normalize(stick) : stick;
+        // Walking is never faster than full speed, whichever way. Looking goes each way by itself.
+        move += pressed;
+        return (move.LengthSquared() > 1 ? Vector2.Normalize(move) : move, look, buttons, isUsed);
+
+        // On a legacy layout one stick walks forward and back and turns, and the other looks up and down and steps sideways.
+        static (Vector2 Move, Vector2 Look) Split(Vector2 walks, Vector2 looks) => (new Vector2(looks.X, walks.Y), new Vector2(walks.X, looks.Y));
     }
 
-    /// <summary>A stick with the dead zone taken out of it: nothing inside the zone, and from nothing up to full over the rest.</summary>
-    private Vector2 Deaden(Vector2 stick)
+    /// <summary>
+    /// A stick with the dead zone taken out of each of its two directions by itself: nothing inside the zone,
+    /// and from nothing up to full over the rest.
+    /// </summary>
+    internal Vector2 Deaden(Vector2 stick)
     {
-        float length = stick.Length();
-        return length <= DeadZone || length <= 0 ? Vector2.Zero : stick * (Math.Min((length - DeadZone) / (1 - DeadZone), 1) / length);
+        return new Vector2(Axis(stick.X), Axis(stick.Y));
+
+        float Axis(float value) =>
+            MathF.Abs(value) <= DeadZone ? 0 : MathF.Sign(value) * Math.Min((MathF.Abs(value) - DeadZone) / (1 - DeadZone), 1);
+    }
+
+    /// <summary>
+    /// Stretches the round reach of a stick to a square, as Halo does, so that pushed all the way into a corner
+    /// it reads full both ways. A push straight along one direction is left as it is.
+    /// </summary>
+    internal static Vector2 Square(Vector2 stick)
+    {
+        float most = Math.Max(MathF.Abs(stick.X), MathF.Abs(stick.Y));
+        return most <= 0 ? stick : Vector2.Clamp(stick * (stick.Length() / most), -Vector2.One, Vector2.One);
+    }
+
+    /// <summary>The second stretch Halo gives the stick that looks, once it is off both of its directions by a tenth.</summary>
+    internal static Vector2 Boost(Vector2 stick) => MathF.Abs(stick.X) > 0.1f && MathF.Abs(stick.Y) > 0.1f ? Square(stick) : stick;
+
+    /// <summary>
+    /// Fades the weaker of a stick's two directions as the push turns away from the diagonal: all of it on the
+    /// diagonal, and none once the push is so many degrees from it.
+    /// </summary>
+    internal static Vector2 Fade(Vector2 stick, float degrees)
+    {
+        (float across, float up) = (MathF.Abs(stick.X), MathF.Abs(stick.Y));
+        if (across <= 0 || up <= 0)
+        {
+            return stick;
+        }
+
+        float fromDiagonal = 45 - MathF.Atan2(Math.Min(across, up), Math.Max(across, up)) * (180 / MathF.PI);
+        float kept = Math.Clamp(1 - fromDiagonal / degrees, 0, 1);
+        return across < up ? stick with { X = stick.X * kept } : stick with { Y = stick.Y * kept };
     }
 
     // ---- The file ----
