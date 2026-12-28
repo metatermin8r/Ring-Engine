@@ -305,8 +305,12 @@ public sealed class CollisionDamageTests : IDisposable
         _level.Place("bipeds", "target.biped", new Vector3(20, HalfHeight, 0), "target");
         _level.Place("crates", crate, new Vector3(20, HalfHeight * 2 + above, 0), "crate");
         (World world, DatumHandle _) = Start();
+        DatumHandle target = _level.FindHandle(world, "target");
+        Assert.True(world.Bipeds.IsAlive(target));
         Run(world, 120);
-        float left = world.Bipeds.Get(_level.FindHandle(world, "target")).Health;
+
+        // The heavy one kills. With no clip to die by, whoever it lands on is then gone.
+        float left = world.Bipeds.IsAlive(target) ? world.Bipeds.Get(target).Health : 0;
         Assert.True(hurts ? left < Health : left == Health, $"It has {left} left of {Health}.");
     }
 

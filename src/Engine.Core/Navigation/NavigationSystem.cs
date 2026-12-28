@@ -1615,11 +1615,11 @@ public sealed partial class NavigationSystem
 
     /// <summary>
     /// The ways a flyer tries to go round something, as pairs: how far up, then how far to
-    /// the right, to lean off its line, as a share of going straight on. Plain numbers
-    /// read straight from the program, because a table made the first time it is needed
-    /// would be made in the middle of a tick.
+    /// the right, to lean off its line, as a share of going straight on. Made with the
+    /// system and never changed: a static table would be made in the middle of a tick, the
+    /// first time it is needed, and a span of constants costs memory at every read in a debug build.
     /// </summary>
-    private static ReadOnlySpan<float> WaysRound =>
+    private readonly float[] _waysRound =
         [0.7f, 0, 0, 0.7f, 0, -0.7f, -0.7f, 0, 2.7f, 0, 0, 2.7f, 0, -2.7f, -2.7f, 0];
 
     /// <summary>
@@ -1668,10 +1668,10 @@ public sealed partial class NavigationSystem
     }
 
     /// <summary>The ways a flyer looks for a place to go round something: above first, then to each side, then below, and the diagonals.</summary>
-    private static ReadOnlySpan<float> SidesToPass => [1, 0, 0, 1, 0, -1, -1, 0, 0.7f, 0.7f, 0.7f, -0.7f, -0.7f, 0.7f, -0.7f, -0.7f];
+    private readonly float[] _sidesToPass = [1, 0, 0, 1, 0, -1, -1, 0, 0.7f, 0.7f, 0.7f, -0.7f, -0.7f, 0.7f, -0.7f, -0.7f];
 
     /// <summary>How far out from what is in the way a flyer looks for a place to go round it, in its own widths, nearest first.</summary>
-    private static ReadOnlySpan<float> WidthsToPass => [1.5f, 3, 5];
+    private readonly float[] _widthsToPass = [1.5f, 3, 5];
 
     /// <summary>
     /// Finds one place to fly by so as to get past something that is in the straight
@@ -1702,11 +1702,11 @@ public sealed partial class NavigationSystem
         Vector3 up = Vector3.Cross(right, direction);
         float width = Math.Max(tag.Radius * 2, tag.Size.Y);
         Vector3 at = from + direction * blocked.Distance;
-        for (int far = 0; far < WidthsToPass.Length; far++)
+        for (int far = 0; far < _widthsToPass.Length; far++)
         {
-            for (int side = 0; side < SidesToPass.Length; side += 2)
+            for (int side = 0; side < _sidesToPass.Length; side += 2)
             {
-                Vector3 place = at + (up * SidesToPass[side] + right * SidesToPass[side + 1]) * (width * WidthsToPass[far]);
+                Vector3 place = at + (up * _sidesToPass[side] + right * _sidesToPass[side + 1]) * (width * _widthsToPass[far]);
                 if (IsClearFlight(biped, tag, from, place) && IsClearFlight(biped, tag, place, goal))
                 {
                     by = place;
@@ -1930,9 +1930,9 @@ public sealed partial class NavigationSystem
         Vector3 right = Vector3.Cross(direction, Vector3.UnitY);
         right = right.LengthSquared() < 0.01f ? Vector3.UnitX : Vector3.Normalize(right);
         Vector3 up = Vector3.Cross(right, direction);
-        for (int pair = 0; pair < WaysRound.Length; pair += 2)
+        for (int pair = 0; pair < _waysRound.Length; pair += 2)
         {
-            (float upward, float rightward) = (WaysRound[pair], WaysRound[pair + 1]);
+            (float upward, float rightward) = (_waysRound[pair], _waysRound[pair + 1]);
             Vector3 way = Vector3.Normalize(direction + up * upward + right * rightward);
             if (IsClearFlight(biped.Object, tag, feet, feet + way * look, RayTarget.Solid))
             {

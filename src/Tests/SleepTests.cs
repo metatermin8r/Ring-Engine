@@ -133,8 +133,10 @@ public sealed class SleepTests : IDisposable
         // A sleeper lies low, so the player looks down at it. Whether the blow lands is checked by the other case.
         Run(world, 5, pitch: -0.5f);
         Run(world, 40, PlayerButtons.Melee, -0.5f);
+        // It has no clip to die by, so once it is dead it is gone, and there is nothing left to ask about.
+        Assert.Equal(dies, !world.Bipeds.IsAlive(guard));
+        Assert.Equal(dies, !world.Objects.Exists(guard));
         Assert.True(dies || world.Bipeds.Get(guard).Health < 100, "The blow should have landed.");
-        Assert.True(dies == !world.Bipeds.IsAlive(guard), $"health {world.Bipeds.Get(guard).Health}, state {world.Actors.Get(guard).State}, melee {world.Bipeds.Get(world.State.Player.Biped).MeleeEnd}");
     }
 
     [Fact]
