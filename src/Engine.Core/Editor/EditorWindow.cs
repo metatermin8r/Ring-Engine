@@ -56,6 +56,9 @@ public abstract class EditorWindow : Game
     /// <summary>Called once per frame to describe the interface.</summary>
     protected abstract void DrawInterface();
 
+    /// <summary>Lets the interface show an image of ours. The image must last as long as the window.</summary>
+    protected ImTextureID AddImage(Texture2D image) => _renderer!.Add(image);
+
     /// <summary>Draws anything that goes behind the interface, after the interface has been laid out.</summary>
     protected virtual void DrawScene()
     {

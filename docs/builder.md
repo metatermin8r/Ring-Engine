@@ -7,28 +7,35 @@ editing is also running.
 dotnet run --project src/Builder -- levels/demo.scenario
 ```
 
-## The windows
+## The panels
 
-The arrangement follows Sapien, the level editor of the first Halo.
-
-| Window | Holds |
+| Panel | Holds |
 |---|---|
-| Game window | The level |
-| Output window | The console |
-| Tool window | How objects move when dragged, and what extra is drawn over the level |
-| Hierarchy view | Folders of everything in the level, and what can be placed |
-| Properties palette | The details of the selected object |
+| Level, in the middle | The running level, with the controls for moving things and *Show...* over it |
+| Script, behind Level | The level's [script](#the-script), and what each part of it is doing |
+| Contents, on the left | Everything in the level, with a search, and *Add* |
+| Properties, on the right | The details of what is selected. With nothing selected, the settings of the level itself |
+| Assets, along the bottom | What can be placed, as tiles to [drag into the level](#editing) |
+| Squads, behind Assets | One encounter at a time, with a row for each [squad](#encounters-and-squads) |
+| Console, behind Assets | What has happened, and a line for [RingScript](ringscript.md) |
+| Problems, behind Assets | What is wrong with the level. Its tab says how many. Click one to go to it |
 
-Drag a window by its title to move it, and by an edge to resize it. The arrangement
-keeps its shape when the main window changes size, and is remembered for next time.
-**View > Reset layout** puts everything back.
+Drag the line between two panels to resize both. Drag a panel by its tab to put it
+somewhere else, or beside another's tab to share its place. The arrangement is remembered
+for next time. **View > Reset layout** puts everything back.
 
-The toolbar runs and plays the level. The bar along the bottom shows the level's name,
-the tick, where the camera is, and whether pathfinding is out of date.
+The toolbar saves, undoes, plays and runs the level, and sets the difficulty. The bar along
+the bottom shows the level's name, the tick, where the camera is, whether pathfinding is out
+of date, and the console's last line: click that to see the rest.
+
+**Level settings** are what Properties shows after clicking empty sky, a level's own walls,
+or the level's name at the top of Contents: who the player is, the sky, the weather, the next
+level and so on. Under them it says whether pathfinding and baked light have been made, with
+a button to make each, and which file the walls and floors came from.
 
 ## Getting around
 
-Hold the right mouse button in the Game window to look. While holding it, W A S D move, E
+Hold the right mouse button in the level to look. While holding it, W A S D move, E
 and Q go up and down, and Shift goes faster.
 
 **The level's walls and floors** are drawn and cannot be picked or moved: they come
@@ -37,32 +44,47 @@ starts again with you where you were.
 
 **Tags saved elsewhere are picked up by themselves.** Once a second Builder looks for
 tags that another program has saved, such as a model in Lifeworker or an import by Tool.
-It reads them again and the level carries on: nothing starts over, and the Output window
+It reads them again and the level carries on: nothing starts over, and the console
 says what was reloaded. A tag that can no longer be read is reported there and replaced
 by a stand-in. A level with unsaved changes here is never overwritten by its file.
 
 **So is the file the level's walls and floors came from.** When a level editor exports
 over it, Builder imports it again, as Tool's `import-level` would, and the level starts
 again with you where you were. Save the level first if it has unsaved changes: until
-then the Output window says the file is waiting. Pathfinding and baked light are not
+then the console says the file is waiting. Pathfinding and baked light are not
 made again by this: the level says when they are out of date.
 
 **Your controls** are under *View > Controls...*: the same window as F1 in Game.
 
 ## Editing
 
-- **Find:** click a folder in the Hierarchy view to list what is in it. *Level* lists
-  everything.
-- **Place:** pick something from *Place something* in the Hierarchy view, then click
-  in the level. Type in its *Filter* box to shorten the list, which offers what belongs
-  in the chosen folder. *Level* offers everything but what goes in a squad. It lands on
-  whatever you click, or on the ground. Esc stops placing.
-- **Select:** click an object, or its name in the list. Double-click a name to go to
+- **Find:** open a folder in Contents, or type in its search box to look through names and
+  types.
+- **Place one:** drag its tile from Assets into the level. A white outline shows where it will
+  rest: on whatever is under the mouse, or on the ground. Esc, or letting go anywhere else,
+  calls it off.
+- **Place several:** click its tile, then click in the level once for each. Esc stops placing.
+- **Search assets:** the list on the left narrows the tiles to one kind, and says how many the
+  search finds of each. Several words can be typed in any order: `trooper serg` finds the
+  trooper's sergeant. Under a tile's name is its kind, or its folder if another of that kind
+  has the same name. A dim tile is a character or position with no squad or encounter chosen
+  for it yet.
+- **Pictures:** each tile shows the thing itself, drawn by the engine a moment after you first
+  see it, and again when its tag is saved. A character holds its weapon. Something with no
+  model shows its simple shape, and something with nothing to draw keeps its icon.
+- **Markers:** places and boxes that are not tags, such as a player
+  start, are under *Add* in Contents too.
+- **Select:** click an object, or its name in Contents. Double-click a name to go to
   it. Selecting something in the level opens its folder.
 - **Move and rotate:** drag the handles. *Snap* moves in steps of 0.25 m and turns
   in steps of 15°.
-- **Exact values:** type them in the Properties palette. Hold Ctrl and click a number
+- **Exact values:** type them in Properties. Hold Ctrl and click a number
   to type it.
+- **Hide:** rest the mouse on a line of Contents and click the eye at its end, or press H
+  for what is selected. See [Hiding things](#hiding-things).
+- **Edit what it is:** *Edit tag*, in Properties, opens its tag in Lifeworker. So does a right
+  click on it in Contents or on its tile in Assets. See
+  [Changing what something is](#changing-what-something-is).
 
 | Key | Does |
 |---|---|
@@ -74,47 +96,75 @@ made again by this: the level says when they are out of date.
 | Scenario > Difficulty | Start the level again as easy, normal, hard or impossible |
 | W, E | Move, rotate |
 | F | Look at the selected object |
+| H | Hide the selected object, or show it again |
 | Ctrl+click | Send the selected biped there |
 | Ctrl+D, Delete | Duplicate, delete |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+S | Save |
 
-Nothing is saved until you press Save. To edit what a crate *is*, such as its mass,
-use [Lifeworker](tags.md).
+Nothing is saved until you press Save.
+
+## Hiding things
+
+Hide a roof to work under it, or a crowd to click what is behind it. What is hidden is not
+drawn and clicks pass through it. It is dim in Contents, with a crossed-out eye that shows it
+again. The eye of a folder, an encounter or a squad hides everything inside. After a search,
+a folder's eye hides only what the search found.
+
+**It changes nothing in the level.** It is not saved, and the level runs as if nothing were
+hidden: a hidden wall still stops people. While you play, everything shows. Opening a level
+starts with nothing hidden.
+
+- While anything is hidden, a button over the level says how many things are. Click it to show
+  them all. **View > Show everything hidden** does the same.
+- Something hidden can still be selected in Contents, which outlines where it is.
+- A hidden character takes its weapon with it, and a hidden lamp its light. Baked light stays.
+- The level's own walls and floors cannot be hidden.
+
+## Changing what something is
+
+A placed crate says where it is. What a crate *is*, such as its mass, is in its tag, and is
+edited in [Lifeworker](tags.md). **Edit tag** opens it there, and so does *Open* beside any tag
+named in Properties. Save it in Lifeworker and the level here changes within a second.
+
+A tag is shared: a change to it changes everything made from it, in every level.
+
+More tags open in the same Lifeworker window while it is open. It stays open when Builder
+closes. One you started yourself is separate, and Builder does not use it.
 
 ## Trigger volumes, cutscene flags and camera points
 
-All three are for [scripts](ringscript.md), and are under *Script* in the Hierarchy view.
+All three are for [scripts](ringscript.md), and are under *Markers* in Contents.
 
-- **A trigger volume** is a box that a script can test. Pick *trigger volume* from
-  *Place something* and click the ground: a box 4 m square and 3 m high stands there.
-  Move and turn it with the handles, which hold it by its middle. Set its size in the
-  Properties palette. As in Halo, the level stores one corner and how far the box
+- **A trigger volume** is a box that a script can test. Press *Add* in Contents, pick
+  *Trigger volume* and click the ground: a box 4 m square and 3 m high stands there.
+  Move and turn it with the handles, which hold it by its middle. Set its size in
+  Properties. As in Halo, the level stores one corner and how far the box
   reaches from it, so changing the size moves the far sides and leaves that corner
   where it is. The box is brighter while the player is inside.
-- **A cutscene flag** is a place and a direction. Pick *cutscene flag* and click the
+- **A cutscene flag** is a place and a direction. Pick *Cutscene flag* under *Add* and click the
   ground. It goes at the height of a person's middle and faces the way you are looking,
   because a script that moves someone to a flag puts their center there.
 - **A decal** is a mark on a surface that is part of the level: see
-  [decals](sandbox.md#decals). Open the *Decals* folder, pick a `decal` tag and click a
+  [decals](sandbox.md#decals). Choose *Decals* in Assets, pick a `decal` tag and click a
   wall or a floor. It goes exactly where you click, facing out of that surface, and
-  the grid does not move it. It is refused on anything but the level and scenery. While the folder is open each one has a dot and a short
+  the grid does not move it. It is refused on anything but the level and scenery. While *Decals* or *Everything* is chosen in Assets, each one has a dot and a short
   line out of its surface. Move it with the handles along its surface: it shows only
-  where there is a surface within its radius. Roll, in the Properties palette, turns
+  where there is a surface within its radius. Roll, in Properties, turns
   it round. Clicking a decal in the level does not select it: use its name in the list.
 - **A fog plane** is a level rectangle with fog under it: see
-  [sky and fog](levels.md#sky-and-fog). Open the *Fog planes* folder, pick a `fog` tag
-  and click the ground. Its top goes 1.5 m above where you click. While the folder is
-  open each one's top is outlined. Move and turn it with the handles, and set its width
-  and length in the Properties palette.
+  [sky and fog](levels.md#sky-and-fog). Choose *Fog planes* in Assets, pick a `fog` tag
+  and click the ground. Its top goes 1.5 m above where you click. While *Fog
+  planes* or *Everything* is chosen there, each one's top is outlined. Move and turn it with the handles, and set its width
+  and length in Properties.
 - **A camera point** is where a script puts the camera for a cutscene. As in Halo's
-  editor, it is made from the view: fly to what you want to see, open *Camera points*
-  and press *Add a camera point from this view*. It is drawn as the corners of what it
+  editor, it is made from the view: fly to what you want to see, press *Add* in
+  Contents and pick *Camera point from this view*. It is drawn as the corners of what it
   sees. With one selected, *Look through it* puts the view there, and *Move it to this
   view* brings it to where you are looking from. Roll, and how much it sees from top
-  to bottom, are set in the Properties palette; the editor's own view shows neither.
+  to bottom, are set in Properties; the editor's own view shows neither.
 
-Each gets a name, such as `volume_1`. Change it in the Properties palette to something
+Each gets a name, such as `volume_1`. Change it in Properties to something
 a script will read well. Names use lower case letters, digits and underscores.
 
 To keep an object out of the level until a script creates it, tick *automatically*
@@ -128,7 +178,7 @@ editing, with the level still running. The controls are in
 [the sandbox guide](sandbox.md).
 
 Who you become is whoever is selected, as Halo's editor takes over the unit that was
-clicked. Click them in the level, or in the Hierarchy view, then press Tab. The words
+clicked. Click them in the level, or in Contents, then press Tab. The words
 beside the Play button say who it will be before you press it.
 
 | Selected | Tab makes you |
@@ -156,9 +206,8 @@ recording, are the same from any of them.
 A cutscene is only shown while playing. While editing, the view stays yours, and the
 cutscene's script still runs. While one plays, Enter skips it.
 
-*Player start*, which is placed from the *Player starts* folder, marks where the player
-can begin. Who the player is comes from the scenario's `player` field, which is set in
-Lifeworker.
+*Player start*, which is under *Add* in Contents, marks where the player
+can begin. Who the player is comes from the `player` field in the level settings.
 
 ## Glass
 
@@ -169,7 +218,7 @@ Which pieces break is set on the level model's materials: see [levels](levels.md
 ## Recording
 
 Press F9 while playing to start recording what you do, as Halo's editor records
-whoever has been taken over. The Game window says how long it has been going. Press F9
+whoever has been taken over. The level panel says how long it has been going. Press F9
 again, or Tab or Esc, to stop. The level waits where it ended, and a box asks for a
 name. Letters, digits and underscores only, because scripts write it as a bare word.
 
@@ -188,7 +237,7 @@ name. Letters, digits and underscores only, because scripts write it as a bare w
   In that box, *Record alongside* has a button for each recording in the level: it
   adds the lines that put its unit at its start and play it.
 - When it is named, the recording is played once more from its start in a level that
-  has just begun, and the Output window says whether it ended where you did. If not,
+  has just begun, and the console says whether it ended where you did. If not,
   something was different when you recorded: you were already moving, or something in
   the way had moved. A script will get what the fresh level gave.
 - **Scenario > Recordings** lists them. Each can be played on whatever is selected,
@@ -215,26 +264,66 @@ looks better. Builder stops while it works: a second or two for a small level. S
 ## Encounters and squads
 
 Characters that think for themselves are placed in squads, and squads belong to
-[encounters](encounters.md). They are under **AI > Encounters** in the Hierarchy view.
+[encounters](encounters.md). The **Squads** tab, along the bottom, shows one encounter at a
+time, with a row for each squad:
 
-1. Click *Encounters*, then **New encounter**.
-2. Click the encounter, then **New squad**.
-3. Click the squad, pick an *actor variant* from *Place something*, and click in the level.
-   The first one decides what the squad is made of.
-4. For a patrol, pick *move position* and click along the route. Then set the squad's
-   *initial state* to one of the moving ones.
-5. For places to fight from, click the encounter, pick *firing position* and a group
-   letter, and click in the level. Then tick that letter under *attacking* in each squad
-   that should use it.
+1. Press **New encounter**, then **New squad**.
+2. Choose *Who* they are, press the **+** beside *Count*, and click in the level for each one.
+3. For places to fight from, press the **+** after the last group letter and click in the
+   level. That makes a new group. A letter at the top of the table places more in its group.
+4. Click the box under a letter to let that squad use the group. *Fight*, *Search* and *Guard*,
+   and *Attacking* and *Defending*, choose which use of the positions the boxes show.
+5. For a patrol, press the button under *Route* and click along the way. Then set *Starts by*
+   to one of the route ones.
 
-With an encounter or squad's folder open and nothing selected, the Properties palette shows
-its settings. Starting locations with nobody on them, and move positions, are marked in
+| Column | Setting in [encounters](encounters.md) |
+|---|---|
+| Who, Count | `actor_type`, `count` |
+| Starts by | `initial_state` |
+| After a fight | `return_state` |
+| A, B, C and so on | `attacking`, `defending` and the four like them |
+| Platoon | `platoon` |
+| Falls back to | `maneuver_to_squad` |
+| Route | How many `move_positions` it has |
+
+**New platoon** adds a group of squads that change together. Each one is under the table as
+sentences: when it switches between attacking and defending, and when it falls back.
+
+**Orange lines** at the bottom are things that are allowed but often not meant, such as a
+squad that uses a group with no positions in it. The squad's name is orange too.
+
+While the tab is open, firing positions in the level take the colors of their letters. The
+chosen squad's are bright and the rest are faint. Point at a letter to see only its group.
+
+Everything can be done from *Add* in Contents as well. With an encounter or squad chosen in
+the tab or in Contents, Properties shows all of its settings. Starting locations with nobody on them, and move positions, are marked in
 light blue.
+
+## The script
+
+The Script tab shows the level's [RingScript](ringscript.md). It is only for reading: write
+it in the text editor you like. **Open in editor** opens the file. The first time, Windows asks
+which program to use for `.rsc` files. A level with no script has a button that starts one.
+
+- **Save the file, and it loads.** Within about a second it is in the level, and the scripts start
+  again. The level is saved with it. If the level has other unsaved changes the script becomes one
+  more of them instead, so it can name something you have only just placed.
+- **A mistake does no harm.** The line is marked, and *Problems* has it too: click it there to go to
+  the line. Until it is fixed the last good version goes on running. If the mistake was
+  naming something that is not there, placing it is a fix as well.
+- **If the file changed while the level was closed,** or belongs to another level it was copied from,
+  the tab says that the two differ and has a button to load the file.
+- **Underlined names** are things in the level. Click one to select it. *Copy name* does the
+  opposite: it copies what a script calls whatever you have selected. Properties lists the lines that
+  use it, under *In the script*.
+- **Below is every script and what it is doing**: running, asleep and for how long, or waiting and what
+  for. The line it is at is lit up. *Run* and *Wake* start the ones that wait to be started.
+  Under those is each global, with its value at the moment.
 
 ## Overlays
 
 Builder can draw what actors are thinking over the level. Each overlay has a checkbox
-under *Show* in the Tool window, and a function for the console and for scripts, named as
+under *Show...* over the level, and a function for the console and for scripts, named as
 in Halo. The selected actor always shows its sight, props and state.
 
 | Checkbox | Function | Draws |
@@ -247,13 +336,13 @@ in Halo. The selected actor always shows its sight, props and state.
 | Ratings | `ai_render_evaluations` | How much the selected actor likes each firing position |
 | Speech | `ai_render_speech` | What each character [says](sound.md), above its head as it says it |
 
-Type `(ai_render_props true)` in the Output window to turn one on, and `false` to turn it
+Type `(ai_render_props true)` in the console to turn one on, and `false` to turn it
 off. `(ai_render false)` hides them all without changing which are on, as does
 **View > Overlays**. These functions only tell Builder what to draw, so a level plays out
 the same with or without them.
 
 [Flight hints](navigation.md#flyers) are drawn in yellow, whenever jumps are. Place their
-points from **AI > Flight hints**.
+points with *Flight hint point* under *Add* in Contents.
 
 *Ratings* colors the firing positions of the selected actor's encounter by how much it
 likes each one right now, with the score beside it. Green is best and red is worst. Gray
@@ -274,7 +363,7 @@ else carries on.
 - If an edit removes something the script needs, the scripts stop and the console
   says why. Undo, or fix the script, and they start again.
 
-The Output window runs [RingScript](ringscript.md) commands on the running
+The console runs [RingScript](ringscript.md) commands on the running
 level. They change what is happening now, and are never saved.
 
 The bar at the bottom shows the tick the last [checkpoint](simulation.md) goes back
@@ -291,7 +380,13 @@ going back would undo the edit in the running level but not in the file.
 | `PlayerView` | Playing as a biped |
 | `World.Edit` | Switches a running world to an edited level |
 | `BuilderInterface` | The windows, handles and mouse |
-| `PanelLayout` | Where the windows are, and remembering it |
+| `SearchText` | What a search box finds |
+| `ScriptFollower` | Loads the level's script when its file is saved |
+| `HiddenThings` | What is hidden, and finding it again when the level is edited |
+| `AssetPictures` | Draws the pictures in Assets |
+| `LifeworkerLink` | Opens tags in Lifeworker |
+| `ScriptWords` | Splits a script into words to color |
+| `PanelLayout` | Where the panels are, and remembering it. ImGui does the docking |
 | `Theme`, `Icons` | The colors, spacing, letters and icons of every editor window |
 | `Display` | Keeps text sharp on a display that Windows scales up |
 
@@ -315,7 +410,7 @@ and go through `Ui.Size`.
 This follows the main display. On a second display with a different setting, Windows
 goes back to stretching.
 
-The arrangement of windows is kept in `%LOCALAPPDATA%\Ring Engine\builder-layout.txt`.
+The arrangement of panels is kept in `%LOCALAPPDATA%\Ring Engine\builder-panels.ini`.
 Delete it, or use **View > Reset layout**, to start again.
 
 `World.Edit` is only for editors. After it, a run no longer follows from the level

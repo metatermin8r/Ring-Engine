@@ -21,6 +21,8 @@ public sealed class TagDocument
 
     public TagSlot Slot { get; }
 
+    internal TagLibrary Library => _library;
+
     public string Path => Slot.Path;
 
     public bool IsDirty => Slot.Tag != _saved;

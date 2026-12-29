@@ -32,6 +32,7 @@ public class BuilderWindow : EditorWindow
     protected override void Initialize()
     {
         base.Initialize();
+        PanelLayout.Prepare();
         _renderer = new LevelRenderer(GraphicsDevice);
         _navmeshRenderer = new NavmeshRenderer(GraphicsDevice);
         _sounds = SoundPlayer.TryCreate();
@@ -56,6 +57,12 @@ public class BuilderWindow : EditorWindow
 
     protected override void DrawScene()
     {
+        // Before anything else, because drawing them wipes the window.
+        if (Interface.Pictures.Draw(GraphicsDevice, AddImage))
+        {
+            GraphicsDevice.Clear(Background);
+        }
+
         if (Interface.Clock is not WorldClock clock)
         {
             return;
@@ -73,7 +80,8 @@ public class BuilderWindow : EditorWindow
         // Shadows first: getting them ready wipes the whole window, so what was behind the panels is put back.
         PlayerView? player = Interface.Player;
         Matrix view = player?.FindViewMatrix() ?? Interface.Camera.View;
-        _renderer!.Prepare(clock, view, player);
+        _renderer!.Hidden = Interface.Hidden;
+        _renderer.Prepare(clock, view, player);
         GraphicsDevice.Clear(Background);
         GraphicsDevice.Viewport = new Viewport(area);
         GraphicsDevice.Clear(LevelRenderer.SkyColor);
@@ -106,6 +114,7 @@ public class BuilderWindow : EditorWindow
     {
         if (disposing)
         {
+            Interface.Dispose();
             _renderer?.Dispose();
             _navmeshRenderer?.Dispose();
             _sounds?.Dispose();

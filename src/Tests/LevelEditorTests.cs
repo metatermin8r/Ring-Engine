@@ -96,6 +96,27 @@ public sealed class LevelEditorTests : IDisposable
 
     // ---- The Phase 5 exit goal ----
 
+    [Theory]
+    [InlineData("crates[3].position", "crates", 3, -1, -1)]
+    [InlineData("trigger_volumes[2]", "trigger_volumes", 2, -1, -1)]
+    [InlineData("encounters[1]", "", 0, 1, -1)]
+    [InlineData("encounters[0].squads[2].count", "", 0, 0, 2)]
+    [InlineData("encounters[0].squads[2].starting_locations[4].position", "starting_locations", 4, 0, 2)]
+    [InlineData("encounters[1].platoons[0].happens_to", "", 0, 1, -1)]
+    public void AFieldWithAProblem_LeadsToWhatItBelongsTo(string field, string block, int index, int encounter, int squad)
+    {
+        Assert.Equal(new PlacedObject(block, index, 0, encounter, squad), LevelEditor.FindPlace(field));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("script")]
+    [InlineData("recordings[0].control_version")]
+    public void AFieldOfNothingThatCanBeSelected_LeadsNowhere(string field)
+    {
+        Assert.Null(LevelEditor.FindPlace(field));
+    }
+
     [Fact]
     public void PlaceSaveReloadReset_WithoutRestarting()
     {
@@ -744,6 +765,75 @@ public sealed class LevelEditorTests : IDisposable
     }
 
     [Fact]
+    public void RemovingASquadOrPlatoon_KeepsTheOthersPointingAtTheRightOnes()
+    {
+        LevelEditor editor = NewLevel();
+        int yard = editor.AddEncounter();
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(i, editor.AddSquad(yard));
+            Assert.Equal(i, editor.AddPlatoon(yard));
+            editor.SetSquad(yard, i, "platoon", i);
+            editor.SetPlatoon(yard, i, "maneuver_when", PlatoonCondition.Dead50);
+        }
+
+        editor.SetSquad(yard, 0, "maneuver_to_squad", 2);
+        editor.SetSquad(yard, 2, "maneuver_to_squad", 1);
+        editor.SetPlatoon(yard, 0, "maneuver_happens_to", 2);
+        editor.SetPlatoon(yard, 2, "maneuver_happens_to", 1);
+        Encounter Now() => ((ScenarioTag)editor.Document.Slot.Tag).Encounters[yard];
+
+        editor.DeleteGroup(yard, 1);
+        Assert.Equal([1, -1], Now().Squads.Select(squad => squad.ManeuverToSquad));
+        editor.DeletePlatoon(yard, 1);
+        Assert.Equal(["platoon_1", "platoon_3"], Now().Platoons.Select(platoon => platoon.Name));
+        Assert.Equal([0, 1], Now().Squads.Select(squad => squad.Platoon));
+        Assert.Equal([1, -1], Now().Platoons.Select(platoon => platoon.ManeuverHappensTo));
+
+        // The last one was for the platoon that is gone. It must not start happening to itself instead.
+        Assert.Equal([PlatoonCondition.Dead50, PlatoonCondition.Never], Now().Platoons.Select(platoon => platoon.ManeuverWhen));
+        editor.Document.Undo();
+        Assert.Equal(3, Now().Platoons.Count);
+        Assert.Empty(TagValidator.Validate(editor.Document.Slot));
+    }
+
+    [Fact]
+    public void SquadSettings_CanBeChanged_AndDoubtfulOnesAreNoted()
+    {
+        File.WriteAllText(Path.Combine(_folder, "body.biped"), """{ "tag": "biped", "version": 1 }""");
+        File.WriteAllText(Path.Combine(_folder, "guard.actor_variant"), """{ "tag": "actor_variant", "version": 1, "unit": "body.biped" }""");
+        LevelEditor editor = NewLevel();
+        int yard = editor.AddEncounter();
+        int gate = editor.AddSquad(yard);
+        Encounter Now() => ((ScenarioTag)editor.Document.Slot.Tag).Encounters[yard];
+        Assert.Empty(LevelEditor.FindSquadNotes(Now()));
+        Assert.Null(editor.FindSquadActor(Now().Squads[gate]));
+
+        TagSlot guard = _workspace.Library.Load("guard.actor_variant")!;
+        Assert.Null(editor.SetSquadActor(yard, gate, guard));
+        Assert.Same(guard, editor.FindSquadActor(Now().Squads[gate]));
+        editor.SetEncounter(yard, "team_index", Team.Enemy);
+        editor.SetSquad(yard, gate, "attacking", PositionGroups.A | PositionGroups.C);
+        editor.SetSquad(yard, gate, "initial_state", SquadState.MovingLoop);
+        editor.SetSquad(yard, gate, "return_state", SquadState.Guarding);
+        Assert.Equal(Team.Enemy, Now().TeamIndex);
+        Assert.Null(editor.PlaceFiringPosition(yard, Vector3.Zero, PositionGroup.A));
+        Assert.Equal(
+            [
+                (gate, "uses positions C, but none are placed"),
+                (gate, "is told to walk a route, but has no move positions"),
+                (gate, "is told to guard, but has no positions to guard at"),
+            ],
+            LevelEditor.FindSquadNotes(Now()));
+
+        // A drag is one step to undo.
+        editor.SetSquad(yard, gate, "count", 2);
+        editor.SetSquad(yard, gate, "count", 3, continues: true);
+        editor.Document.Undo();
+        Assert.Equal(0, Now().Squads[gate].Count);
+    }
+
+    [Fact]
     public void Squads_GetMovePositions_Copies_AndCanBeRemoved()
     {
         File.WriteAllText(Path.Combine(_folder, "body.biped"), """{ "tag": "biped", "version": 1 }""");
@@ -995,5 +1085,151 @@ public sealed class LevelEditorTests : IDisposable
             Quaternion back = Angles.ToQuaternion(Angles.FromQuaternion(rotation));
             Assert.True(MathF.Abs(Quaternion.Dot(rotation, back)) > 0.99999f, $"{angles}");
         }
+    }
+
+    // ---- The script's file ----
+
+    /// <summary>Writes the level's script file, as if some seconds ago, so that it does not count as still being written.</summary>
+    private void WriteScript(string text, int secondsAgo)
+    {
+        string file = Path.Combine(Path.GetDirectoryName(_folder)!, "data", ScriptName);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, text);
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(-secondsAgo));
+    }
+
+    /// <summary>The data folder is beside the tags folder, and so shared by every test. This name is not.</summary>
+    private string ScriptName => Path.GetFileName(_folder) + ".rsc";
+
+    private void DeleteScript()
+    {
+        File.Delete(Path.Combine(Path.GetDirectoryName(_folder)!, "data", ScriptName));
+    }
+
+    [Fact]
+    public void AScriptFile_LoadsWhenItIsSaved_AndNotWhileItHasMistakes()
+    {
+        LevelEditor editor = NewLevel();
+        Place(editor, "box.crate", Vector3.Zero, "box");
+        SetField(editor, "script_source", ScriptName);
+        try
+        {
+            WriteScript("(global long a 1)", 60);
+            editor.Update(0);
+            editor.Document.Save();
+
+            // The first look only says that they differ.
+            Assert.Contains("not the same", Assert.Single(editor.ScriptFile.Follow()).Text);
+            Assert.True(editor.ScriptFile.Differs);
+            Assert.Empty(editor.ScriptFile.Follow());
+
+            // Saved since: it goes in, and the level is saved with it because it had no other changes.
+            WriteScript("(global long a 2)", 40);
+            Assert.False(Assert.Single(editor.ScriptFile.Follow()).IsError);
+            Assert.False(editor.IsDirty);
+            Assert.False(editor.ScriptFile.Differs);
+            editor.Update(0);
+            Assert.Equal(2, editor.World.Scripts.GetGlobal(0).AsInteger);
+            Assert.Empty(editor.ScriptFile.Follow());
+
+            // With a mistake in it, what was running goes on, and the mistake has its line.
+            WriteScript("(global long a 3)\n(script startup s (object_destroy other))", 20);
+            Assert.True(Assert.Single(editor.ScriptFile.Follow()).IsError);
+            Assert.Equal(2, Assert.Single(editor.ScriptFile.Errors).Line);
+            Assert.Contains("a 3", editor.ScriptFile.Text);
+            editor.Update(0);
+            Assert.Equal(2, editor.World.Scripts.GetGlobal(0).AsInteger);
+            Assert.Empty(editor.ScriptFile.Follow());
+
+            // Once there is something of that name it loads by itself. The level has unsaved changes, so it is one more of them.
+            Place(editor, "box.crate", new Vector3(3, 0, 0), "other");
+            editor.Update(0);
+            Assert.False(Assert.Single(editor.ScriptFile.Follow()).IsError);
+            Assert.Null(editor.ScriptFile.Problem);
+            Assert.True(editor.IsDirty);
+            editor.Update(0);
+            Assert.Equal(3, editor.World.Scripts.GetGlobal(0).AsInteger);
+
+            // Undoing it leaves the level's copy different from the file, which can be loaded again.
+            editor.Document.Undo();
+            Assert.True(editor.ScriptFile.Differs);
+            Assert.Empty(editor.ScriptFile.Follow());
+            editor.ScriptFile.Load();
+            Assert.False(editor.ScriptFile.Differs);
+        }
+        finally
+        {
+            DeleteScript();
+        }
+    }
+
+    [Fact]
+    public void AFileJustWritten_IsLeftForTheNextLook_AndAMissingOneIsNoTrouble()
+    {
+        LevelEditor editor = NewLevel();
+        Assert.Empty(editor.ScriptFile.Follow());
+        SetField(editor, "script_source", ScriptName);
+        Assert.Empty(editor.ScriptFile.Follow());
+        Assert.Null(editor.ScriptFile.File);
+        try
+        {
+            WriteScript("(global long a 1)", 60);
+            editor.ScriptFile.Follow();
+            WriteScript("(global long a 2)", 0);
+            Assert.Empty(editor.ScriptFile.Follow());
+            WriteScript("(global long a 2)", 5);
+            Assert.Single(editor.ScriptFile.Follow());
+        }
+        finally
+        {
+            DeleteScript();
+        }
+    }
+
+    [Fact]
+    public void ALevelWithoutAScript_CanBeGivenOne()
+    {
+        // Named after the folder, so that its file is this test's alone.
+        string name = Path.GetFileName(_folder).ToLowerInvariant().Replace('-', '_').Replace('.', '_');
+        string file = Path.Combine(Path.GetDirectoryName(_folder)!, "data", name + ".rsc");
+        TagDocument document = _workspace.Create(name + ".scenario", out string? error)!;
+        Assert.Null(error);
+        var editor = new LevelEditor(document, new TextScriptOutput(_log));
+        try
+        {
+            Assert.False(Assert.Single(editor.ScriptFile.Start()).IsError);
+            Assert.Equal(File.ReadAllText(file), ((ScenarioTag)document.Slot.Tag).Script);
+            Assert.False(editor.ScriptFile.Differs);
+            editor.Update(0);
+            editor.IsRunning = true;
+            editor.Update(Tick);
+            Assert.Contains("The level has started.", _log.ToString());
+
+            // A file that is there already is used as it is.
+            File.WriteAllText(file, "(global long a 1)");
+            editor.ScriptFile.Start();
+            Assert.Equal("(global long a 1)", ((ScenarioTag)document.Slot.Tag).Script);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void WhatAScriptNames_IsFoundInTheLevel()
+    {
+        LevelEditor editor = NewScriptedLevel();
+        List<(int Line, string Name, PlacedObject Placed)> uses = editor.FindScriptUses();
+        Assert.Equal([(3, "mover"), (4, "target")], uses.Select(use => (use.Line, use.Name)).Order());
+        foreach ((_, string name, PlacedObject placed) in uses)
+        {
+            Assert.Equal(name, editor.FindScriptName(placed));
+        }
+
+        // Adding something ahead of them in the level's order changes neither.
+        Place(editor, "ball.scenery", new Vector3(9, 0, 0), "ball");
+        editor.Update(0);
+        Assert.All(editor.FindScriptUses(), use => Assert.Equal(use.Name, editor.FindScriptName(use.Placed)));
     }
 }

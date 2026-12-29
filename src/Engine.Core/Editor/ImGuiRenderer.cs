@@ -30,6 +30,13 @@ internal sealed unsafe class ImGuiRenderer : IDisposable
         ImGui.GetIO().BackendFlags |= ImGuiBackendFlags.RendererHasTextures | ImGuiBackendFlags.RendererHasVtxOffset;
     }
 
+    /// <summary>Gives an image a number that ImGui can draw it by. Whoever made the image still owns it.</summary>
+    public ImTextureID Add(Texture2D texture)
+    {
+        _textures.Add(_nextTexture, texture);
+        return new ImTextureID(_nextTexture++);
+    }
+
     public void Draw(ImDrawDataPtr data)
     {
         for (int i = 0; i < data.Textures.Size; i++)

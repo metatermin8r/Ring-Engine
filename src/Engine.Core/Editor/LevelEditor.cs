@@ -66,6 +66,7 @@ public sealed class LevelEditor
 
     private const string EncounterBlock = "encounters";
     private const string SquadBlock = "squads";
+    private const string PlatoonBlock = "platoons";
     private const string ActorPalette = "actor_palette";
 
     private static readonly Vector3 MarkerSize = new(0.3f);
@@ -99,6 +100,8 @@ public sealed class LevelEditor
     public LevelEditor(TagDocument document, IScriptOutput output)
     {
         Document = document;
+        ScriptFile = new ScriptFollower(document);
+        Hidden = new HiddenThings(this);
         _output = output;
         (_applied, _appliedNavmesh) = FindTags();
         World = new World(LoadLevel(), output);
@@ -106,6 +109,12 @@ public sealed class LevelEditor
     }
 
     public TagDocument Document { get; }
+
+    /// <summary>The file the level's script is written in.</summary>
+    public ScriptFollower ScriptFile { get; }
+
+    /// <summary>What is hidden from view while editing.</summary>
+    public HiddenThings Hidden { get; }
 
     /// <summary>Everything that has been edited: the level, and its navmesh once that has been generated here.</summary>
     public IEnumerable<TagDocument> Documents => _navmesh is null ? [Document] : [_navmesh, Document];
@@ -994,6 +1003,47 @@ public sealed class LevelEditor
         return path;
     }
 
+    /// <summary>
+    /// The other way round: what a field of the scenario belongs to, such as the squad for
+    /// <c>encounters[0].squads[1].count</c>. An encounter or squad has an empty block name.
+    /// </summary>
+    /// <returns>Null if it belongs to nothing that can be selected.</returns>
+    public static PlacedObject? FindPlace(string field)
+    {
+        var place = new PlacedObject("", 0);
+        foreach (string step in field.Split('.'))
+        {
+            int bracket = step.IndexOf('[');
+            if (bracket < 0 || !int.TryParse(step[(bracket + 1)..].TrimEnd(']'), out int index))
+            {
+                break;
+            }
+
+            string block = step[..bracket];
+            if (block == EncounterBlock)
+            {
+                place = place with { Encounter = index };
+            }
+            else if (block == SquadBlock)
+            {
+                place = place with { Squad = index };
+            }
+            else if (block == FlightHintBlock)
+            {
+                place = place with { Hint = index };
+            }
+            else
+            {
+                place = place with { Block = block, Index = index };
+                break;
+            }
+        }
+
+        bool isGroup = place.Block.Length == 0 && place.Encounter >= 0;
+        return isGroup || place.Block is StartingLocationBlock || IsMarker(place) || Kinds.Any(kind => kind.Block == place.Block) ? place
+            : place.Encounter >= 0 ? place with { Block = "", Index = 0 } : null;
+    }
+
     /// <summary>The live object made from a placement, or none if it has been removed or has nothing chosen.</summary>
     public DatumHandle FindLive(PlacedObject placed) => _placements.TryGetValue(placed, out int placement)
         ? World.Objects.FindPlaced(placement)
@@ -1004,6 +1054,68 @@ public sealed class LevelEditor
     {
         int placement = World.Objects.Get(handle).Placement;
         return placement < 0 ? null : _placed[placement];
+    }
+
+    /// <summary>What the running script names in the level that can be selected here, and the lines it does so on.</summary>
+    public List<(int Line, string Name, PlacedObject Placed)> FindScriptUses()
+    {
+        var found = new List<(int, string, PlacedObject)>();
+        foreach (ScriptUse use in World.Level.Program.FindUses())
+        {
+            if (FindUsed(use) is PlacedObject placed)
+            {
+                found.Add((use.Line, use.Name, placed));
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>What a script means by a name, or null if that is not something that can be selected here.</summary>
+    private PlacedObject? FindUsed(ScriptUse use)
+    {
+        switch (use.Type)
+        {
+            // A name that is given out while the level runs stands for nothing placed.
+            case ScriptType.ObjectName:
+                return use.Index < _placed.Length ? _placed[use.Index] : null;
+            case ScriptType.Ai:
+                (int encounter, int part) = (use.Index >> 16, use.Index & 0xFFFF);
+                return new PlacedObject("", 0, 0, encounter, (part & Level.PlatoonBit) != 0 ? -1 : part - 1);
+            case ScriptType.TriggerVolume:
+                return new PlacedObject(VolumeBlock, use.Index);
+            case ScriptType.CutsceneFlag:
+                return new PlacedObject(FlagBlock, use.Index);
+            case ScriptType.CameraPoint:
+                return new PlacedObject(CameraBlock, use.Index);
+            case ScriptType.Conversation:
+                return new PlacedObject(ConversationBlock, use.Index);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>What a script would write to mean something in the level. Empty if it has no name, or none that scripts use.</summary>
+    /// <param name="placed">Something placed, or an encounter or squad as <see cref="FindPlace"/> gives them.</param>
+    public string FindScriptName(PlacedObject placed)
+    {
+        var scenario = (ScenarioTag)Document.Slot.Tag;
+        if (placed.Block.Length == 0)
+        {
+            Encounter encounter = scenario.Encounters[placed.Encounter];
+            string squad = placed.Squad < 0 ? "" : encounter.Squads[placed.Squad].Name;
+            return encounter.Name.Length == 0 || (placed.Squad >= 0 && squad.Length == 0) ? ""
+                : placed.Squad < 0 ? encounter.Name : $"{encounter.Name}/{squad}";
+        }
+
+        return _placements.TryGetValue(placed, out int placement) ? World.Level.Placements[placement].Name : GetElement(placed) switch
+        {
+            TriggerVolume volume => volume.Name,
+            CutsceneFlag flag => flag.Name,
+            CameraPoint point => point.Name,
+            Conversation conversation => conversation.Name,
+            _ => "",
+        };
     }
 
     /// <summary>Where the selected object is now, and its size. If it does not exist, where it will start.</summary>
@@ -1379,9 +1491,170 @@ public sealed class LevelEditor
         (_, ITagBlock block) = FindBlock(Document.Slot.Tag, where);
         if (where.Index < block.Count)
         {
-            Document.Edit(WithBlock(Document.Slot.Tag, where, TagEdits.Remove(block, where.Index)));
+            Tag tag = WithBlock(Document.Slot.Tag, where, TagEdits.Remove(block, where.Index));
+            if (squad >= 0)
+            {
+                // Squads that fall back to one after it would otherwise fall back to the wrong one.
+                tag = ChangeAll(tag, SquadBlock, encounter, (definition, other) => TagEdits.Set(
+                    definition, other, "maneuver_to_squad", AfterRemoving(squad, ((Squad)other).ManeuverToSquad)));
+            }
+
+            Document.Edit(tag);
             Selection = Selection is { Encounter: >= 0 } ? null : Selection;
         }
+    }
+
+    /// <summary>Adds a platoon that does nothing yet to an encounter.</summary>
+    /// <returns>Its number, or -1 if the encounter cannot hold another.</returns>
+    public int AddPlatoon(int encounter)
+    {
+        var where = new PlacedObject(PlatoonBlock, 0, 0, encounter);
+        (TagField field, ITagBlock block) = FindBlock(Document.Slot.Tag, where);
+        if (block.Count == field.MaxCount)
+        {
+            return -1;
+        }
+
+        TagBlock<Platoon> platoons = ((ScenarioTag)Document.Slot.Tag).Encounters[encounter].Platoons;
+        int number = block.Count + 1;
+        while (platoons.Any(platoon => platoon.Name == $"platoon_{number}"))
+        {
+            number++;
+        }
+
+        TagStruct element = TagEdits.Set(field.Element!, field.Element!.Create(), "name", $"platoon_{number}");
+        Document.Edit(WithBlock(Document.Slot.Tag, where, TagEdits.Insert(field, block, block.Count, element)));
+        return block.Count;
+    }
+
+    /// <summary>Removes a platoon. Its squads stay, in no platoon, and nothing that would have happened to it happens any more.</summary>
+    public void DeletePlatoon(int encounter, int platoon)
+    {
+        var where = new PlacedObject(PlatoonBlock, platoon, 0, encounter);
+        (_, ITagBlock block) = FindBlock(Document.Slot.Tag, where);
+        if (platoon >= block.Count)
+        {
+            return;
+        }
+
+        Tag tag = WithBlock(Document.Slot.Tag, where, TagEdits.Remove(block, platoon));
+        tag = ChangeAll(tag, SquadBlock, encounter, (definition, squad) =>
+            TagEdits.Set(definition, squad, "platoon", AfterRemoving(platoon, ((Squad)squad).Platoon)));
+        tag = ChangeAll(tag, PlatoonBlock, encounter, (definition, element) =>
+        {
+            // -1 stands for the platoon itself, so one that pointed at the platoon that is gone has to stop altogether.
+            var other = (Platoon)element;
+            element = other.HappensTo == platoon
+                ? TagEdits.Set(definition, element, "change_attacking_defending_state_when", PlatoonCondition.Never) : element;
+            element = other.ManeuverHappensTo == platoon
+                ? TagEdits.Set(definition, element, "maneuver_when", PlatoonCondition.Never) : element;
+            element = TagEdits.Set(definition, element, "happens_to", AfterRemoving(platoon, other.HappensTo));
+            return TagEdits.Set(definition, element, "maneuver_happens_to", AfterRemoving(platoon, other.ManeuverHappensTo));
+        });
+        Document.Edit(tag);
+    }
+
+    /// <summary>The number something has once another has been taken out of the same block. -1 if it is the one taken out, or already none.</summary>
+    private static int AfterRemoving(int removed, int index) => index == removed ? -1 : index > removed ? index - 1 : index;
+
+    /// <summary>A copy of the level with every squad or platoon of an encounter changed.</summary>
+    private Tag ChangeAll(Tag tag, string blockName, int encounter, Func<TagStructDefinition, TagStruct, TagStruct> change)
+    {
+        var where = new PlacedObject(blockName, 0, 0, encounter);
+        (TagField field, ITagBlock block) = FindBlock(tag, where);
+        for (int i = 0; i < block.Count; i++)
+        {
+            block = TagEdits.Replace(block, i, change(field.Element!, block[i]));
+        }
+
+        return WithBlock(tag, where, block);
+    }
+
+    /// <summary>Changes one setting of an encounter, found by the name it has in files.</summary>
+    /// <param name="continues">True to undo this together with the edit before, as while dragging.</param>
+    public void SetEncounter(int encounter, string setting, object value, bool continues = false) =>
+        Set(new PlacedObject(EncounterBlock, encounter), setting, value, continues);
+
+    /// <summary>Changes one setting of a squad.</summary>
+    public void SetSquad(int encounter, int squad, string setting, object value, bool continues = false) =>
+        Set(new PlacedObject(SquadBlock, squad, 0, encounter), setting, value, continues);
+
+    /// <summary>Changes one setting of a platoon.</summary>
+    public void SetPlatoon(int encounter, int platoon, string setting, object value, bool continues = false) =>
+        Set(new PlacedObject(PlatoonBlock, platoon, 0, encounter), setting, value, continues);
+
+    private void Set(PlacedObject where, string setting, object value, bool continues)
+    {
+        (TagField field, ITagBlock block) = FindBlock(Document.Slot.Tag, where);
+        TagStruct element = TagEdits.Set(field.Element!, block[where.Index], setting, value);
+        Document.Edit(WithBlock(Document.Slot.Tag, where, TagEdits.Replace(block, where.Index, element)), continues);
+    }
+
+    /// <summary>Changes what a squad is made of, adding the actor variant to the level's palette if it is new.</summary>
+    /// <returns>Why it could not be changed, or null.</returns>
+    public string? SetSquadActor(int encounter, int squad, TagSlot what)
+    {
+        if (AddToPalette(Document.Slot.Tag, ActorPalette, what, out int entry) is not Tag tag)
+        {
+            return $"The level already uses {entry} kinds of actor, which is the most allowed.";
+        }
+
+        var where = new PlacedObject(SquadBlock, squad, 0, encounter);
+        (TagField field, ITagBlock block) = FindBlock(tag, where);
+        TagStruct element = TagEdits.Set(field.Element!, block[squad], "actor_type", entry);
+        Document.Edit(WithBlock(tag, where, TagEdits.Replace(block, squad, element)));
+        return null;
+    }
+
+    /// <summary>The actor variant a squad is made of, or null if none has been chosen.</summary>
+    public TagSlot? FindSquadActor(Squad squad) => GetPaletteSlot(ActorPalette, squad.ActorType);
+
+    /// <summary>
+    /// Things about an encounter's squads that are allowed, but are often not what was meant. What is certainly
+    /// wrong is found by checking the tag instead.
+    /// </summary>
+    public static IEnumerable<(int Squad, string Note)> FindSquadNotes(Encounter encounter)
+    {
+        PositionGroups placed = PositionGroups.None;
+        foreach (FiringPosition position in encounter.FiringPositions)
+        {
+            placed |= (PositionGroups)(1 << (int)position.GroupIndex);
+        }
+
+        for (int i = 0; i < encounter.Squads.Count; i++)
+        {
+            Squad squad = encounter.Squads[i];
+            PositionGroups missing = (squad.Attacking | squad.AttackingSearch | squad.AttackingGuard
+                | squad.Defending | squad.DefendingSearch | squad.DefendingGuard) & ~placed;
+            if (missing != PositionGroups.None)
+            {
+                yield return (i, $"uses positions {missing}, but none are placed");
+            }
+
+            if (squad.Attacking == PositionGroups.None && placed != PositionGroups.None)
+            {
+                yield return (i, "has nowhere chosen to fight from, so it fights from wherever it is");
+            }
+
+            if (squad.StartingLocations.Count > 0 && squad.Count > squad.StartingLocations.Count)
+            {
+                yield return (i, $"places {squad.Count} but has {squad.StartingLocations.Count} starting "
+                    + $"{(squad.StartingLocations.Count == 1 ? "location" : "locations")}, so they share");
+            }
+
+            if (squad.MovePositions.Count == 0 && (IsMoving(squad.InitialState) || IsMoving(squad.ReturnState)))
+            {
+                yield return (i, "is told to walk a route, but has no move positions");
+            }
+
+            if (squad.AttackingGuard == PositionGroups.None && (IsGuarding(squad.InitialState) || IsGuarding(squad.ReturnState)))
+            {
+                yield return (i, "is told to guard, but has no positions to guard at");
+            }
+        }
+
+        static bool IsMoving(SquadState state) => state is >= SquadState.MovingLoop and <= SquadState.MovingRepeatSamePosition;
+        static bool IsGuarding(SquadState state) => state is SquadState.Guarding or SquadState.GuardingAtGuardPosition;
     }
 
     /// <summary>

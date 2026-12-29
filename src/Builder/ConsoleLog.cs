@@ -16,6 +16,9 @@ internal sealed class ConsoleLog : IScriptOutput
 
     public IReadOnlyCollection<(string Text, bool IsError)> Lines => _lines;
 
+    /// <summary>The newest message, or null if there has been none.</summary>
+    public (string Text, bool IsError)? Last { get; private set; }
+
     /// <summary>Goes up with every message, so the console knows when to scroll.</summary>
     public int Total { get; private set; }
 
@@ -58,6 +61,7 @@ internal sealed class ConsoleLog : IScriptOutput
     public void Add(string text, bool isError = false)
     {
         _lines.Enqueue((text, isError));
+        Last = (text, isError);
         Total++;
         if (_lines.Count > MostLines)
         {

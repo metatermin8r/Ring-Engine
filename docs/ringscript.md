@@ -15,7 +15,9 @@ the tables the compiler reads, so it is always current.
 
 ## Scripts in a level
 
-Write the script in `/data`, then put it into its level:
+Write the script in `/data`. With its level open in [Builder](builder.md#the-script), saving
+the file is all it takes: the Script tab shows it, what each script is doing, and any
+mistakes. Without Builder, put it into its level with:
 
 ```
 dotnet run --project src/Tool -- import-script data/levels/demo.rsc

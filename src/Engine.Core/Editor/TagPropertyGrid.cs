@@ -28,7 +28,15 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
     /// <summary>Draws the form and applies any change to the document.</summary>
     /// <returns>The path of a tag the user asked to open, or null.</returns>
     public string? Draw(TagDocument document) => Draw(document, (TagStruct tag, ref string? open) =>
-        DrawFields(document.Slot.Definition.Struct, tag, "", ref open));
+        DrawFields(document.Slot.Definition.Struct, document.Slot.Definition.Struct.Fields, tag, "", ref open));
+
+    /// <summary>Draws only the tag's own simple settings: no blocks, and nothing that an import fills in.</summary>
+    /// <returns>The path of a tag the user asked to open, or null.</returns>
+    public string? DrawSettings(TagDocument document) => Draw(document, (TagStruct tag, ref string? open) =>
+    {
+        TagStructDefinition definition = document.Slot.Definition.Struct;
+        return DrawFields(definition, [.. definition.Fields.Where(field => field.Kind != TagFieldKind.Block && !field.IsImported)], tag, "", ref open);
+    });
 
     /// <summary>Draws the form for one element of a block.</summary>
     /// <param name="path">Each block to go into, starting from the tag, and which of its elements.</param>
@@ -45,7 +53,7 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
         var block = (ITagBlock)field.Get(holder);
         string where = $"{prefix}{blockName}[{index}].";
         TagStruct element = depth == path.Count - 1
-            ? DrawFields(field.Element!, block[index], where, ref open)
+            ? DrawFields(field.Element!, field.Element!.Fields, block[index], where, ref open)
             : DrawElement(field.Element!, block[index], path, depth + 1, where, ref open);
         return element == block[index] ? holder : definition.With(holder, field, TagEdits.Replace(block, index, element));
     }
@@ -91,10 +99,11 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
     }
 
     /// <summary>Returns the same instance if nothing changed, or a changed copy.</summary>
-    private TagStruct DrawFields(TagStructDefinition definition, TagStruct instance, string prefix, ref string? open)
+    private TagStruct DrawFields(
+        TagStructDefinition definition, IReadOnlyList<TagField> fields, TagStruct instance, string prefix, ref string? open)
     {
         bool inTable = false;
-        foreach (TagField field in definition.Fields)
+        foreach (TagField field in fields)
         {
             // Blocks take the full width, so the table of simple fields stops before one.
             bool isBlock = field.Kind == TagFieldKind.Block;
@@ -401,7 +410,7 @@ public sealed class TagPropertyGrid(TagWorkspace workspace)
 
             if (ImGui.TreeNodeEx($"{ElementName(field, block[i], i)}###element", ImGuiTreeNodeFlags.SpanAvailWidth))
             {
-                TagStruct element = DrawFields(field.Element!, block[i], $"{where}[{i}].", ref open);
+                TagStruct element = DrawFields(field.Element!, field.Element!.Fields, block[i], $"{where}[{i}].", ref open);
                 if (element != block[i])
                 {
                     block = TagEdits.Replace(block, i, element);

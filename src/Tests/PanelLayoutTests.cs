@@ -1,93 +1,162 @@
+using System.Numerics;
 using Engine.Core.Editor;
+using Hexa.NET.ImGui;
 
 namespace Tests;
 
-/// <summary>How the editors remember where their windows are. Drawing them needs a real window, so that part is not here.</summary>
+/// <summary>How the editors arrange their panels, and remember it. ImGui lays them out without a window to draw in.</summary>
+[Collection("ImGui")]
 public sealed class PanelLayoutTests : IDisposable
 {
-    private static readonly PanelPlace Left = new(0, 0, 0.6f, 1);
-    private static readonly PanelPlace Right = new(0.6f, 0, 0.4f, 1);
-
     private readonly string _folder = Directory.CreateTempSubdirectory("ring-layout-").FullName;
+    private ImGuiContextPtr _context;
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose()
+    {
+        End();
+        Directory.Delete(_folder, recursive: true);
+    }
 
-    private static PanelLayout NewLayout(string? file = null) => new(file, ("view", Left), ("details", Right));
+    private static readonly string[] Names = ["list", "level", "details", "assets", "console"];
+
+    private PanelLayout Start(string? file, PanelShares? shares = null)
+    {
+        End();
+        _context = ImGui.CreateContext();
+        ImGuiIOPtr io = ImGui.GetIO();
+        io.DisplaySize = new Vector2(1000, 800);
+        io.DeltaTime = 0.1f;
+        io.BackendFlags |= ImGuiBackendFlags.RendererHasTextures;
+        unsafe
+        {
+            io.IniFilename = null;
+        }
+
+        PanelLayout.Prepare();
+        return new PanelLayout(
+            file, ("list", PanelSide.Left), ("level", PanelSide.Middle), ("details", PanelSide.Right),
+            ("assets", PanelSide.Bottom), ("console", PanelSide.Bottom))
+        {
+            Shares = shares ?? new PanelShares(0.24f, 0.23f, 0.31f),
+        };
+    }
+
+    private void End()
+    {
+        if (!_context.IsNull)
+        {
+            ImGui.DestroyContext(_context);
+            _context = default;
+        }
+    }
+
+    /// <summary>Draws some frames, and gives where each panel ended up. Panels behind another are left out.</summary>
+    private static Dictionary<string, (Vector2 Position, Vector2 Size)> Draw(PanelLayout layout, int frames = 6)
+    {
+        Dictionary<string, (Vector2, Vector2)> places = [];
+        for (int i = 0; i < frames; i++)
+        {
+            places.Clear();
+            ImGui.NewFrame();
+            layout.SetRoom(new Vector2(0, 50), new Vector2(1000, 700));
+            foreach (string name in Names)
+            {
+                if (layout.Begin(name, $"{name} {i}"))
+                {
+                    places.Add(name, (ImGui.GetWindowPos(), ImGui.GetWindowSize()));
+                }
+
+                ImGui.End();
+            }
+
+            ImGui.Render();
+        }
+
+        return places;
+    }
 
     [Fact]
-    public void WhatIsWritten_ReadsBackTheSame()
+    public void ATallLeft_GoesAllTheWayDown_AndTheRightStopsAboveTheBottom()
     {
-        PanelLayout first = NewLayout();
-        first.Read("details = 0.25, 0.5, 0.5, 0.25");
-        PanelLayout second = NewLayout();
-        second.Read(first.Write());
-        Assert.Equal(new PanelPlace(0.25f, 0.5f, 0.5f, 0.25f), second.Get("details"));
-        Assert.Equal(Left, second.Get("view"));
+        var places = Draw(Start(null, new PanelShares(0.2f, 0.4f, 0.2f, IsLeftTall: true)));
+        Assert.Equal(700, places["list"].Size.Y);
+        Assert.True(places["details"].Size.Y < 600);
+        Assert.Equal(places["level"].Position.X, places["assets"].Position.X);
+        Assert.Equal(1000, places["assets"].Position.X + places["assets"].Size.X);
+    }
+
+    [Fact]
+    public void ToBeginWith_PanelsFillTheRoom_EachOnItsSide()
+    {
+        var places = Draw(Start(null));
+        Assert.Equal(new Vector2(0, 50), places["list"].Position);
+        Assert.True(places["level"].Position.X > places["list"].Size.X);
+        Assert.Equal(1000, places["details"].Position.X + places["details"].Size.X);
+        Assert.Equal(750, places["details"].Position.Y + places["details"].Size.Y);
+        Assert.Equal(750, places["assets"].Position.Y + places["assets"].Size.Y);
+        Assert.DoesNotContain("console", places.Keys);
+    }
+
+    [Fact]
+    public void Show_BringsAPanelToTheFront()
+    {
+        PanelLayout layout = Start(null);
+        Draw(layout);
+        layout.Show("console");
+        var places = Draw(layout);
+        Assert.Contains("console", places.Keys);
+        Assert.DoesNotContain("assets", places.Keys);
+    }
+
+    [Fact]
+    public void AChangedArrangement_IsThereNextTime_UntilItIsReset()
+    {
+        string file = Path.Combine(_folder, "panels.ini");
+        PanelLayout first = Start(file);
+        var usual = Draw(first);
+        ImGuiP.DockBuilderDockWindow("###list", 0);
+        Draw(first, 30);
+        var changed = Draw(first);
+        Assert.NotEqual(usual["level"], changed["level"]);
+
+        PanelLayout second = Start(file);
+        Assert.Equal(changed["level"], Draw(second)["level"]);
+        second.Reset();
+        Assert.Equal(usual["level"], Draw(second)["level"]);
+    }
+
+    [Fact]
+    public void TheTabInFront_IsThereNextTime()
+    {
+        string file = Path.Combine(_folder, "panels.ini");
+        PanelLayout first = Start(file);
+        Draw(first);
+        first.Show("assets");
+        Draw(first, 30);
+        Assert.Contains("assets", Draw(Start(file)).Keys);
+
+        PanelLayout third = Start(file);
+        Draw(third);
+        third.Show("console");
+        Draw(third, 30);
+        Assert.Contains("console", Draw(Start(file)).Keys);
     }
 
     [Theory]
     [InlineData("")]
-    [InlineData("nonsense")]
-    [InlineData("details = 0.1, 0.1, 0.5")]
-    [InlineData("details = 0.1, 0.1, 0.5, wide")]
-    [InlineData("details = 0.1, 0.1, 0.5, NaN")]
-    [InlineData("somewhere else = 0.1, 0.1, 0.5, 0.5")]
-    [InlineData("details = 0.1 = 0.2")]
-    public void LinesThatMakeNoSense_ChangeNothing(string text)
+    [InlineData("nonsense [ ] = \n[Docking][Data]\nDockSpace")]
+    [InlineData("; list, level\n[Docking][Data]\nDockSpace ID=0x1\n")]
+    public void AFileThatIsBrokenOrForOtherPanels_IsNotUsed(string text)
     {
-        PanelLayout layout = NewLayout();
-        layout.Read(text);
-        Assert.Equal(Right, layout.Get("details"));
-    }
-
-    [Fact]
-    public void OneBadLine_DoesNotSpoilTheRest()
-    {
-        PanelLayout layout = NewLayout();
-        layout.Read("view = broken\r\ndetails = 0.5, 0.5, 0.5, 0.5\r\n");
-        Assert.Equal(Left, layout.Get("view"));
-        Assert.Equal(new PanelPlace(0.5f, 0.5f, 0.5f, 0.5f), layout.Get("details"));
-    }
-
-    [Theory]
-    [InlineData(-3, 0.5f, 0.2f, 0.2f, 0, 0.5f, 0.2f, 0.2f)]
-    [InlineData(0.9f, 0.9f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f)]
-    [InlineData(0, 0, 7, 9, 0, 0, 1, 1)]
-    [InlineData(0.5f, 0.5f, 0, -1, 0.5f, 0.5f, PanelPlace.Smallest, PanelPlace.Smallest)]
-    public void PlacesOutsideTheRoom_AreBroughtInside(
-        float x, float y, float width, float height, float fitX, float fitY, float fitWidth, float fitHeight)
-    {
-        Assert.Equal(new PanelPlace(fitX, fitY, fitWidth, fitHeight), new PanelPlace(x, y, width, height).Fit());
-        PanelLayout layout = NewLayout();
-        layout.Read(FormattableString.Invariant($"view = {x}, {y}, {width}, {height}"));
-        Assert.Equal(new PanelPlace(fitX, fitY, fitWidth, fitHeight), layout.Get("view"));
-    }
-
-    [Fact]
-    public void Reset_GoesBackToTheUsualArrangement()
-    {
-        PanelLayout layout = NewLayout();
-        layout.Read("view = 0.2, 0.2, 0.2, 0.2");
-        layout.Reset();
-        Assert.Equal(Left, layout.Get("view"));
-    }
-
-    [Fact]
-    public void AFileFromLastTime_IsUsed_AndAMissingOrBrokenOneIsNot()
-    {
-        string file = Path.Combine(_folder, "layout.txt");
-        Assert.Equal(Left, NewLayout(file).Get("view"));
-
-        File.WriteAllText(file, "view = 0.1, 0.2, 0.3, 0.4\n");
-        Assert.Equal(new PanelPlace(0.1f, 0.2f, 0.3f, 0.4f), NewLayout(file).Get("view"));
-
-        File.WriteAllBytes(file, [0, 255, 13, 61, 61, 0]);
-        Assert.Equal(Left, NewLayout(file).Get("view"));
+        string file = Path.Combine(_folder, "panels.ini");
+        var usual = Draw(Start(null));
+        File.WriteAllText(file, text);
+        Assert.Equal(usual["level"], Draw(Start(file))["level"]);
     }
 
     [Fact]
     public void AskingForAPanelThatDoesNotExist_IsAMistake()
     {
-        Assert.Throws<ArgumentException>(() => NewLayout().Get("missing"));
+        Assert.Throws<ArgumentException>(() => Start(null).Show("missing"));
     }
 }

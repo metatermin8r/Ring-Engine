@@ -15,9 +15,21 @@ public static class Theme
     /// <summary>The name of whatever a panel is about.</summary>
     public const float TitleSize = 18;
 
+    /// <summary>Letters that are all as wide as each other look bigger than the rest, so they are a little smaller.</summary>
+    private const float CodeSize = 13.5f;
+
     public static readonly Vector4 Accent = FromHex(0xE0A23C);
     public static readonly Vector4 Error = FromHex(0xFF7A6E);
     public static readonly Vector4 Warning = FromHex(0xFF9E45);
+
+    /// <summary>Something that is under way, and something that is waiting.</summary>
+    public static readonly Vector4 Running = FromHex(0x7BD45A);
+    public static readonly Vector4 Waiting = FromHex(0x58C4FF);
+
+    /// <summary>What a script's text, numbers and types are written in. The rest of it uses the other colors here.</summary>
+    public static readonly Vector4 CodeText = FromHex(0xA5C98A);
+    public static readonly Vector4 CodeNumber = FromHex(0xC58BF0);
+    public static readonly Vector4 CodeType = FromHex(0xD9B87A);
 
     /// <summary>For something that is part of the level but does not exist right now.</summary>
     public static readonly Vector4 Gone = FromHex(0x747A85);
@@ -25,6 +37,10 @@ public static class Theme
     /// <summary>What shows between panels.</summary>
     public static readonly Vector4 Gap = FromHex(0x101114);
 
+    /// <summary>Behind controls that lie over the level.</summary>
+    public static readonly Vector4 OverLevel = FromHex(0x1B1D21) with { W = 0.9f };
+
+    private static readonly Vector4 Chosen = FromHex(0x4D3C1E);
     private static readonly Vector4 Section = FromHex(0x25282E);
     private static readonly Vector4 SectionHovered = FromHex(0x30343B);
 
@@ -50,13 +66,14 @@ public static class Theme
         style.SeparatorTextPadding = new Vector2(0, 4);
         style.SeparatorTextBorderSize = 1;
         style.FrameBorderSize = 1;
+        style.WindowMenuButtonPosition = ImGuiDir.None;
         style.ScaleAllSizes(scale);
         style.FontSizeBase = TextSize;
         style.FontScaleDpi = scale;
 
         Set(0xDADCE0, ImGuiCol.Text);
         Set(0x8E949F, ImGuiCol.TextDisabled);
-        Set(0x1B1D21, ImGuiCol.WindowBg, ImGuiCol.TitleBgCollapsed);
+        Set(0x1B1D21, ImGuiCol.WindowBg, ImGuiCol.TitleBgCollapsed, ImGuiCol.TableHeaderBg);
         Set(0x16181B, ImGuiCol.MenuBarBg, ImGuiCol.TitleBg);
         Set(0x202329, ImGuiCol.TitleBgActive);
         Set(0x23262B, ImGuiCol.PopupBg);
@@ -77,9 +94,11 @@ public static class Theme
         Set(0x202329, ImGuiCol.Tab, ImGuiCol.TabDimmed);
         Set(0x3A3020, ImGuiCol.TabDimmedSelected);
         Set(0xE0A23C, ImGuiCol.CheckMark, ImGuiCol.TabSelectedOverline, ImGuiCol.DragDropTarget, ImGuiCol.NavCursor,
-            ImGuiCol.SeparatorActive, ImGuiCol.ResizeGripActive, ImGuiCol.TextLink, ImGuiCol.InputTextCursor);
+            ImGuiCol.SeparatorActive, ImGuiCol.ResizeGripActive, ImGuiCol.TextLink, ImGuiCol.InputTextCursor, ImGuiCol.DockingPreview);
         Set(0x8A6A33, ImGuiCol.SliderGrab, ImGuiCol.SeparatorHovered, ImGuiCol.ResizeGripHovered);
         Set(0xB3853C, ImGuiCol.SliderGrabActive);
+        style.Colors[(int)ImGuiCol.DockingPreview].W = 0.4f;
+        Set(0x101114, ImGuiCol.DockingEmptyBg);
         Set(0x5C4824, ImGuiCol.TextSelectedBg);
         Set(0x30333A, ImGuiCol.ResizeGrip);
 
@@ -109,6 +128,15 @@ public static class Theme
 
     public static void PopSection() => ImGui.PopStyleColor(3);
 
+    /// <summary>A button that stays lit while what it stands for is on. Returns true when pressed.</summary>
+    public static bool Toggle(string label, bool isOn)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, isOn ? Chosen : ImGui.GetStyle().Colors[(int)ImGuiCol.Button]);
+        bool isPressed = ImGui.Button(label);
+        ImGui.PopStyleColor();
+        return isPressed;
+    }
+
     /// <summary>Writes the name of whatever a panel is about, a little bigger than the rest.</summary>
     public static void Title(string text)
     {
@@ -117,10 +145,23 @@ public static class Theme
         ImGui.PopFont();
     }
 
+    /// <summary>Has what follows written in letters that are all as wide as each other, as code usually is.</summary>
+    public static void PushCode()
+    {
+        ImVector<ImFontPtr> fonts = ImGui.GetIO().Fonts.Fonts;
+        ImGui.PushFont(fonts.Size > 1 ? fonts[1] : ImGui.GetFont(), CodeSize);
+    }
+
+    public static void PopCode() => ImGui.PopFont();
+
     /// <summary>Puts an icon before some words, or gives just the words if this computer has no icons.</summary>
     /// <param name="icon">One of <see cref="Icons"/>.</param>
     public static unsafe string WithIcon(char icon, string text) =>
         ImGui.GetFont().Handle->IsGlyphInFont(icon) ? $"{icon} {text}" : text;
+
+    /// <summary>An icon by itself, or something else in its place if this computer has no icons.</summary>
+    public static unsafe string IconOr(char icon, string other) =>
+        ImGui.GetFont().Handle->IsGlyphInFont(icon) ? icon.ToString() : other;
 
     /// <summary>
     /// Letters and icons both come from Windows, so neither is kept in the repository.
@@ -143,6 +184,7 @@ public static class Theme
             .Select(name => Path.Combine(folder, name)).FirstOrDefault(File.Exists);
         if (icons is null)
         {
+            AddCodeFont(fonts, folder);
             return;
         }
 
@@ -153,6 +195,17 @@ public static class Theme
         config.GlyphOffset = new Vector2(0, 4.5f);
         fonts.AddFontFromFileTTF(icons, GameTextSize, config);
         config.Destroy();
+        AddCodeFont(fonts, folder);
+    }
+
+    /// <summary>The second font, for code. Without it code is written in the same letters as the rest.</summary>
+    private static unsafe void AddCodeFont(ImFontAtlasPtr fonts, string folder)
+    {
+        string code = Path.Combine(folder, "consola.ttf");
+        if (File.Exists(code))
+        {
+            fonts.AddFontFromFileTTF(code, GameTextSize);
+        }
     }
 
     /// <summary>How big letters are in the game itself, whose display is not part of any editor's look.</summary>
@@ -173,4 +226,34 @@ public static class Icons
     public const char Save = '\uE74E';
     public const char Warning = '\uE7BA';
     public const char Add = '\uE710';
+    public const char Scenery = '\uE913';
+    public const char Crate = '\uE7B8';
+    public const char Target = '\uF272';
+    public const char Gear = '\uE713';
+    public const char Car = '\uE804';
+    public const char People = '\uE716';
+    public const char Walk = '\uE805';
+    public const char Spot = '\uE81D';
+    public const char Palette = '\uE790';
+    public const char Cloud = '\uE753';
+    public const char Marker = '\uE707';
+    public const char Pin = '\uE819';
+    public const char Box = '\uF158';
+    public const char Flag = '\uE7C1';
+    public const char Up = '\uE74A';
+    public const char Plane = '\uE709';
+    public const char Eye = '\uE7B3';
+    public const char Hidden = '\uED1A';
+    public const char Edit = '\uE70F';
+    public const char Map = '\uE707';
+    public const char Sound = '\uE767';
+    public const char Picture = '\uE91B';
+    public const char Light = '\uE706';
+    public const char Effect = '\uE945';
+    public const char Settings = '\uE9E9';
+    public const char Back = '\uE72B';
+    public const char Forward = '\uE72A';
+    public const char Undo = '\uE7A7';
+    public const char Redo = '\uE7A6';
+    public const char Search = '\uE721';
 }

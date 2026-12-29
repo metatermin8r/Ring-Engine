@@ -325,7 +325,7 @@ on: if allies make peace with outsiders, the player has not.
 
 ## Seeing what they think
 
-Tick *Sight*, *Props* and *States* in Builder's Tool window, or just select an actor. The
+Tick *Sight*, *Props* and *States* under *Show...* over the level in Builder, or just select an actor. The
 outline is what it can see. The console can switch these too: see [Builder](builder.md).
 
 - **Green:** suspects nothing. **Amber:** on guard. **Red:** in combat.

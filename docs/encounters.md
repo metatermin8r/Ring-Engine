@@ -206,10 +206,10 @@ a fight it goes on fighting and says its lines anyway, unless a flag stops the c
 In Builder, the *Speech* checkbox writes each line above whoever says it, while you are
 not playing.
 
-**Editing them in Builder.** Conversations are under **AI > Conversations** in the
-Hierarchy view. *New conversation* adds an empty one with a name of its own, such as
+**Editing them in Builder.** Conversations have their own folder in
+Contents. *Conversation*, under *Add* there, makes an empty one with a name of its own, such as
 `conversation_1`. Select one to change its name, its settings, who takes part and its
-lines in the Properties palette. *Duplicate* and *Delete* work as for anything else.
+lines in Properties. *Duplicate* and *Delete* work as for anything else.
 *Start it* and *Stop it* do what `ai_conversation` and `ai_conversation_stop` would in
 the running level, and the console says if it could not begin. A conversation is not
 anywhere in the level, so it has no handles and cannot be moved.
@@ -376,8 +376,9 @@ flag, which is a place and a direction already.
 
 ## In Builder
 
-Encounters are under **AI > Encounters** in the Hierarchy view. *Ratings* in the Tool
-window colors each firing position by how much the selected actor likes it. See
+The *Squads* tab sets up an encounter: its squads in a table, which groups of positions
+each uses, and its platoons. Encounters also have a folder in Contents. *Ratings*, under *Show...* over the level,
+colors each firing position by how much the selected actor likes it. See
 [Builder](builder.md).
 
 ## How it works

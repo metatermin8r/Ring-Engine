@@ -1,188 +1,193 @@
-using System.Globalization;
 using System.Numerics;
-using System.Text;
 using Hexa.NET.ImGui;
 
 namespace Engine.Core.Editor;
 
-/// <summary>Where a panel is, as shares of the room there is: 0.5 wide is half the width.</summary>
-public readonly record struct PanelPlace(float X, float Y, float Width, float Height)
+/// <summary>Where a panel starts out. Panels on the same side share it, as tabs.</summary>
+public enum PanelSide
 {
-    /// <summary>The smallest share of the room a panel may take, each way.</summary>
-    public const float Smallest = 0.05f;
+    Middle,
+    Left,
+    Right,
 
-    /// <summary>The nearest place that is all inside the room.</summary>
-    public PanelPlace Fit()
-    {
-        float width = Math.Clamp(Width, Smallest, 1);
-        float height = Math.Clamp(Height, Smallest, 1);
-        return new PanelPlace(Math.Clamp(X, 0, 1 - width), Math.Clamp(Y, 0, 1 - height), width, height);
-    }
+    /// <summary>Under the middle and the left. The right goes all the way down beside it, unless <see cref="PanelShares.IsLeftTall"/>.</summary>
+    Bottom,
 }
 
+/// <summary>How much room each side starts with, as a share of what is there when it is made.</summary>
+/// <param name="IsLeftTall">True if the left goes all the way down and the right stops above the bottom, instead of the other way round.</param>
+public readonly record struct PanelShares(float Left, float Right, float Bottom, bool IsLeftTall = false);
+
 /// <summary>
-/// Windows inside the main window that can be dragged about and resized. Each is
-/// remembered as a share of the room, so the arrangement keeps its shape when the
-/// main window changes size, and can be kept in a file between runs.
+/// Panels that fill the main window between them, side by side or as tabs. ImGui does the
+/// docking: dragging the line between two panels resizes both, and dragging a tab moves its
+/// panel. This gives them their first arrangement, and keeps what they are changed to in a file.
 /// </summary>
 public sealed class PanelLayout
 {
     private readonly string? _file;
-    private readonly string[] _names;
-    private readonly PanelPlace[] _defaults;
-    private readonly PanelPlace[] _places;
+    private readonly (string Name, PanelSide Side)[] _panels;
 
-    /// <summary>True for each panel that has to be put in its place when it is next drawn.</summary>
-    private readonly bool[] _moves;
+    /// <summary>The first line of the file. A file for other panels than these is not used, since it would leave the new ones loose.</summary>
+    private readonly string _heading;
 
-    private Vector2 _position;
-    private Vector2 _size;
-    private bool _hasChanged;
+    private bool _isStarted;
+    private bool _arranges;
+
+    /// <summary>The panel to bring in front of the others it shares a place with, and in how many frames.</summary>
+    private string? _shows;
+    private int _showsIn;
 
     /// <param name="file">Where to remember the arrangement, or null to start from the usual one every time.</param>
-    public PanelLayout(string? file, params (string Name, PanelPlace Place)[] panels)
+    /// <param name="panels">Every panel. The first on each side is the one in front.</param>
+    public PanelLayout(string? file, params (string Name, PanelSide Side)[] panels)
     {
         _file = file;
-        _names = [.. panels.Select(panel => panel.Name)];
-        _defaults = [.. panels.Select(panel => panel.Place.Fit())];
-        _places = [.. _defaults];
-        _moves = new bool[panels.Length];
-        Array.Fill(_moves, true);
-        if (file is not null && File.Exists(file))
-        {
-            try
-            {
-                Read(File.ReadAllText(file));
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // The usual arrangement will do.
-            }
-        }
+        _panels = panels;
+        _heading = $"; {string.Join(", ", panels.Select(panel => panel.Name))}";
     }
+
+    public PanelShares Shares { get; init; } = new(Left: 0.24f, Right: 0.23f, Bottom: 0.31f);
 
     /// <summary>The file a program keeps its arrangement in, or null if there is nowhere to keep one.</summary>
     /// <param name="program">Such as <c>builder</c>.</param>
     public static string? FindFile(string program)
     {
         string folder = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return folder.Length == 0 ? null : Path.Combine(folder, EngineInfo.Name, $"{program}-layout.txt");
+        return folder.Length == 0 ? null : Path.Combine(folder, EngineInfo.Name, $"{program}-panels.ini");
     }
 
-    public PanelPlace Get(string name) => _places[Find(name)];
+    /// <summary>Turns docking on. Call once, after ImGui is started and before its first frame.</summary>
+    public static void Prepare()
+    {
+        ImGui.GetIO().ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+        ImGui.GetIO().IniSavingRate = 1;
+    }
 
     /// <summary>Puts every panel back where it started.</summary>
-    public void Reset()
-    {
-        _defaults.CopyTo(_places, 0);
-        Array.Fill(_moves, true);
-        _hasChanged = true;
-    }
+    public void Reset() => _arranges = true;
 
-    /// <summary>Takes an arrangement as written by <see cref="Write"/>. Anything it cannot make sense of is left as it was.</summary>
-    public void Read(string text)
-    {
-        foreach (string line in text.Split('\n'))
-        {
-            string[] halves = line.Split('=');
-            int panel = halves.Length == 2 ? Array.IndexOf(_names, halves[0].Trim()) : -1;
-            string[] numbers = halves.Length == 2 ? halves[1].Split(',') : [];
-            var values = new float[4];
-            bool isGood = panel >= 0 && numbers.Length == values.Length;
-            for (int i = 0; isGood && i < values.Length; i++)
-            {
-                isGood = float.TryParse(numbers[i], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i])
-                    && float.IsFinite(values[i]);
-            }
-
-            if (isGood)
-            {
-                _places[panel] = new PanelPlace(values[0], values[1], values[2], values[3]).Fit();
-                _moves[panel] = true;
-            }
-        }
-    }
-
-    /// <summary>The arrangement as text, one panel to a line.</summary>
-    public string Write()
-    {
-        var text = new StringBuilder();
-        for (int i = 0; i < _names.Length; i++)
-        {
-            PanelPlace place = _places[i];
-            text.Append(CultureInfo.InvariantCulture, $"{_names[i]} = {place.X:F4}, {place.Y:F4}, {place.Width:F4}, {place.Height:F4}\n");
-        }
-
-        return text.ToString();
-    }
+    /// <summary>Brings a panel in front of the others it shares a place with.</summary>
+    public void Show(string name) => (_shows, _showsIn) = (Check(name), 0);
 
     /// <summary>Call once per frame, before drawing any panel, with the room there is for them.</summary>
     public void SetRoom(Vector2 position, Vector2 size)
     {
-        if (position != _position || size != _size)
+        if (!_isStarted)
         {
-            (_position, _size) = (position, size);
-            Array.Fill(_moves, true);
+            _isStarted = true;
+            _arranges = !Load();
         }
 
-        // Wait until the mouse is let go, so a drag is written once and not on every frame of it.
-        if (_hasChanged && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        const ImGuiWindowFlags Flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoNavFocus | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoBackground;
+        ImGui.SetNextWindowPos(position);
+        ImGui.SetNextWindowSize(size);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
+        ImGui.Begin("panels", Flags);
+        ImGui.PopStyleVar(2);
+        uint room = ImGui.GetID("room");
+        if (_arranges)
         {
-            _hasChanged = false;
+            _arranges = false;
+            Arrange(room, size);
+        }
+
+        ImGui.DockSpace(room, Vector2.Zero);
+        ImGui.End();
+
+        if (_shows is not null && _showsIn-- <= 0)
+        {
+            ImGui.SetWindowFocus(FindTitle(_shows, _shows));
+            _shows = null;
+        }
+
+        if (ImGui.GetIO().WantSaveIniSettings)
+        {
+            ImGui.GetIO().WantSaveIniSettings = false;
             Save();
         }
     }
 
-    /// <summary>Starts a panel, as <c>ImGui.Begin</c> does. Finish it with <c>ImGui.End</c> whatever this returns.</summary>
-    public bool Begin(string name, ImGuiWindowFlags flags = ImGuiWindowFlags.None)
+    /// <summary>Starts a strip across the main window that cannot be moved, such as a toolbar. Finish it with <c>ImGui.End</c>.</summary>
+    public static void BeginBar(string name, Vector2 position, Vector2 size)
     {
-        int panel = Find(name);
-        if (_moves[panel])
-        {
-            (Vector2 position, Vector2 size) = FindPixels(_places[panel]);
-            ImGui.SetNextWindowPos(position);
-            ImGui.SetNextWindowSize(size);
-        }
-
-        bool isOpen = ImGui.Begin(name, flags | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings);
-        if (_moves[panel])
-        {
-            _moves[panel] = false;
-            return isOpen;
-        }
-
-        // See whether it has been dragged or resized since it was last put somewhere.
-        (Vector2 expectedPosition, Vector2 expectedSize) = FindPixels(_places[panel]);
-        Vector2 nowPosition = ImGui.GetWindowPos();
-        Vector2 nowSize = ImGui.GetWindowSize();
-        if (IsApart(nowPosition, expectedPosition) || IsApart(nowSize, expectedSize))
-        {
-            Vector2 start = (nowPosition - _position) / _size;
-            Vector2 share = nowSize / _size;
-            _places[panel] = new PanelPlace(start.X, start.Y, share.X, share.Y);
-            _hasChanged = true;
-        }
-
-        // Once it is let go, bring back any part that has ended up outside the room.
-        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left) && _places[panel].Fit() != _places[panel])
-        {
-            _places[panel] = _places[panel].Fit();
-            _moves[panel] = true;
-        }
-
-        return isOpen;
+        ImGui.SetNextWindowPos(position);
+        ImGui.SetNextWindowSize(size);
+        ImGui.Begin(name, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoBringToFrontOnFocus);
     }
 
-    private (Vector2 Position, Vector2 Size) FindPixels(PanelPlace place) =>
-        (_position + new Vector2(place.X, place.Y) * _size, new Vector2(place.Width, place.Height) * _size);
+    /// <summary>Starts a panel, as <c>ImGui.Begin</c> does. Finish it with <c>ImGui.End</c> whatever this returns.</summary>
+    /// <param name="title">What its tab says, if that is more than its name.</param>
+    /// <returns>False if it is behind another panel, and so need not be drawn.</returns>
+    public bool Begin(string name, string? title = null, ImGuiWindowFlags flags = ImGuiWindowFlags.None) =>
+        ImGui.Begin(FindTitle(Check(name), title ?? name), flags | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
 
-    /// <summary>ImGui keeps windows on whole pixels, so being a pixel out does not mean it has moved.</summary>
-    private static bool IsApart(Vector2 a, Vector2 b) => MathF.Abs(a.X - b.X) > 1 || MathF.Abs(a.Y - b.Y) > 1;
+    /// <summary>ImGui knows a window by what follows the ###, so the words before it can change.</summary>
+    private static string FindTitle(string name, string title) => $"{title}###{name}";
 
-    private int Find(string name)
+    private unsafe void Arrange(uint room, Vector2 size)
     {
-        int panel = Array.IndexOf(_names, name);
-        return panel >= 0 ? panel : throw new ArgumentException($"There is no panel called {name}.", nameof(name));
+        ImGuiP.DockBuilderRemoveNode(room);
+        ImGuiP.DockBuilderAddNode(room, (ImGuiDockNodeFlags)ImGuiDockNodeFlagsPrivate.Space);
+        ImGuiP.DockBuilderSetNodeSize(room, size);
+        var places = new uint[4];
+        uint rest = room;
+        foreach (PanelSide side in Shares.IsLeftTall
+            ? [PanelSide.Left, PanelSide.Bottom, PanelSide.Right]
+            : (ReadOnlySpan<PanelSide>)[PanelSide.Right, PanelSide.Bottom, PanelSide.Left])
+        {
+            (ImGuiDir direction, float share) = side switch
+            {
+                PanelSide.Left => (ImGuiDir.Left, Shares.Left),
+                PanelSide.Right => (ImGuiDir.Right, Shares.Right),
+                _ => (ImGuiDir.Down, Shares.Bottom),
+            };
+            places[(int)side] = ImGuiP.DockBuilderSplitNode(rest, direction, share, null, &rest);
+        }
+
+        places[(int)PanelSide.Middle] = rest;
+        foreach ((string name, PanelSide side) in _panels)
+        {
+            ImGuiP.DockBuilderDockWindow(FindTitle(name, name), places[(int)side]);
+        }
+
+        ImGuiP.DockBuilderFinish(room);
+
+        // ImGui settles which tab is in front once it has seen them all, so the right one is brought forward after that.
+        _shows = _panels.FirstOrDefault(panel => panel.Side == PanelSide.Bottom).Name;
+        _showsIn = 2;
+    }
+
+    private string Check(string name) => _panels.Any(panel => panel.Name == name)
+        ? name : throw new ArgumentException($"There is no panel called {name}.", nameof(name));
+
+    /// <summary>Returns false if there is no arrangement to use.</summary>
+    private bool Load()
+    {
+        try
+        {
+            if (_file is null || !File.Exists(_file))
+            {
+                return false;
+            }
+
+            string text = File.ReadAllText(_file);
+            if (!text.StartsWith(_heading + "\n", StringComparison.Ordinal) || !text.Contains("DockSpace", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            ImGui.LoadIniSettingsFromMemory(text);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The usual arrangement will do.
+            return false;
+        }
     }
 
     private void Save()
@@ -195,7 +200,7 @@ public sealed class PanelLayout
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            File.WriteAllText(_file, Write());
+            File.WriteAllText(_file, $"{_heading}\n{ImGui.SaveIniSettingsToMemoryS()}");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

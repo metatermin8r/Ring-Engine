@@ -1016,7 +1016,7 @@ public sealed class LifeworkerInterface
 
     // ---- Actions ----
 
-    private void Open(string path)
+    public void Open(string path)
     {
         TagDocument? document = _workspace.Open(path, out string? error);
         if (document is null)

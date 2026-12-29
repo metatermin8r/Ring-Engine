@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Engine.Core;
 using Engine.Core.Editor;
 using Engine.Core.Rendering;
@@ -10,6 +11,19 @@ internal sealed class LifeworkerWindow(TagLibrary library) : EditorWindow($"{Eng
 {
     private readonly LifeworkerInterface _interface = new(library);
     private LevelRenderer? _renderer;
+    private ConcurrentQueue<string>? _sent;
+
+    /// <summary>Opens tags, and shows the last of them.</summary>
+    public void Open(IEnumerable<string> paths)
+    {
+        foreach (string path in paths)
+        {
+            _interface.Open(path);
+        }
+    }
+
+    /// <summary>Opens whatever another program puts here, for as long as this is open.</summary>
+    public void Follow(ConcurrentQueue<string> sent) => _sent = sent;
 
     protected override void Initialize()
     {
@@ -34,6 +48,11 @@ internal sealed class LifeworkerWindow(TagLibrary library) : EditorWindow($"{Eng
 
     protected override void DrawInterface()
     {
+        while (_sent?.TryDequeue(out string? path) == true)
+        {
+            _interface.Open(path);
+        }
+
         _interface.Draw();
         if (_interface.CanExit)
         {

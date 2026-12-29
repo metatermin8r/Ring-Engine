@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Engine.Core\Engine.Core.csproj" />
+    <!-- Not used from here. It is built along with Builder so that Edit tag always has it to open. -->
+    <ProjectReference Include="..\Lifeworker\Lifeworker.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>
