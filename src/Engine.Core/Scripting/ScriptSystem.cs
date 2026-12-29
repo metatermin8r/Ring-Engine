@@ -369,6 +369,50 @@ public sealed class ScriptSystem
         return state.Status;
     }
 
+    /// <summary>The line a script has got to, for showing it. 0 if it is not partway through anything.</summary>
+    /// <param name="thread">An index into <see cref="ScriptProgram.Threads"/>.</param>
+    /// <param name="interval">If it is waiting for something to become true, how many ticks go by between looks. Otherwise 0.</param>
+    public int FindLine(int thread, out int interval)
+    {
+        interval = 0;
+        ScriptThread state = State.Threads[thread];
+        if (state.Status != ScriptStatus.Running)
+        {
+            return 0;
+        }
+
+        // The last expression of a body has no frame above it, so a script asleep at its very end has none at all.
+        int root = Program.Threads[thread].Root;
+        ScriptFrame frame = state.FrameCount > 0 ? State.FramesOf(thread)[state.FrameCount - 1] : new ScriptFrame { Node = root, Next = -1 };
+        ScriptNode node = Program.Nodes[frame.Node];
+        if (node.Kind == NodeKind.SleepUntil)
+        {
+            interval = frame.Step >= 2 ? State.ValuesOf(thread)[frame.ValueBase].AsInteger : 0;
+            return node.Line;
+        }
+
+        if (state.FrameCount == 1 && frame.Node == root && frame.Next == node.FirstChild)
+        {
+            // It has not begun yet.
+            return 0;
+        }
+
+        while (node.Kind == NodeKind.Begin)
+        {
+            // The one it is on is the one before the next.
+            int child = node.FirstChild;
+            while (Program.Nodes[child].Next >= 0 && Program.Nodes[child].Next != frame.Next)
+            {
+                child = Program.Nodes[child].Next;
+            }
+
+            node = Program.Nodes[child];
+            frame.Next = -1;
+        }
+
+        return node.Line;
+    }
+
     private void Start(ScriptInfo script, int tick)
     {
         ref ScriptThread thread = ref State.Threads[script.Thread];

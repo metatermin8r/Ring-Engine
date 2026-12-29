@@ -34,18 +34,37 @@ public sealed partial class Importer
         return new ImportResult(importer._written, importer._warnings);
     }
 
+    /// <summary>Does the same for a level that is open in an editor, with whatever has been changed in it. Nothing is saved.</summary>
+    /// <param name="level">The level as it is now. It is not changed.</param>
+    /// <returns>The level with the script in it, to be made an edit of.</returns>
+    /// <exception cref="ImportException">The script has mistakes, or could not be read.</exception>
+    public static Tag ReadScript(TagLibrary library, string file, TagSlot level, string sourceName)
+    {
+        var importer = new Importer(library, fresh: false);
+        string messages = Path.ChangeExtension(file, MessagesExtension);
+        string titles = Path.ChangeExtension(file, TitlesExtension);
+        return importer.PutScript(
+            ReadFile(file), File.Exists(messages) ? ReadFile(messages) : null, File.Exists(titles) ? ReadFile(titles) : null, level, sourceName);
+    }
+
     private void WriteScript(byte[] content, byte[]? messages, byte[]? titles, string path, string sourceName)
     {
-        using var reader = new StreamReader(new MemoryStream(content));
-        string source = reader.ReadToEnd().ReplaceLineEndings("\n");
         if (_workspace.Open(path, out string? error) is not TagDocument document)
         {
             throw new ImportException($"The level must exist before it can have a script. {error}");
         }
 
+        Save(document, PutScript(content, messages, titles, document.Slot, sourceName));
+    }
+
+    private Tag PutScript(byte[] content, byte[]? messages, byte[]? titles, TagSlot level, string sourceName)
+    {
+        using var reader = new StreamReader(new MemoryStream(content));
+        string source = reader.ReadToEnd().ReplaceLineEndings("\n");
+
         // The messages go in first, because the script names them.
-        TagStructDefinition definition = document.Slot.Definition.Struct;
-        TagStruct scenario = document.Slot.Tag;
+        TagStructDefinition definition = level.Definition.Struct;
+        TagStruct scenario = level.Tag;
         if (messages is not null)
         {
             scenario = TagEdits.Set(definition, scenario, "hud_messages", ReadLines(definition, "hud_messages", "messages", messages, []));
@@ -67,12 +86,15 @@ public sealed partial class Importer
 
         if (result.Errors.Length > 0)
         {
-            throw new ImportException($"The script has mistakes, so the level was not changed.\n{string.Join('\n', result.Errors)}");
+            throw new ImportException($"The script has mistakes, so the level was not changed.\n{string.Join('\n', result.Errors)}")
+            {
+                ScriptErrors = result.Errors,
+            };
         }
 
-        Save(document, (Tag)Set(definition, scenario,
+        return (Tag)Set(definition, scenario,
             ("script_source", sourceName),
-            ("script", source)));
+            ("script", source));
     }
 
     /// <summary>

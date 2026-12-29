@@ -17,6 +17,10 @@ public sealed record ScriptInfo(string Name, ScriptKind Kind, ScriptType ReturnT
 /// <param name="Initializer">The node that computes the starting value.</param>
 public sealed record ScriptGlobal(string Name, ScriptType Type, int Initializer, int Line);
 
+/// <summary>One place where a script names something in the level.</summary>
+/// <param name="Index">The number the name stands for, among things of its type.</param>
+public sealed record ScriptUse(int Line, ScriptType Type, string Name, int Index);
+
 /// <summary>
 /// A compiled script file. This is definition data (Law 1): it never changes
 /// after compiling, and holds nothing about what is currently running.
@@ -136,6 +140,28 @@ public sealed class ScriptProgram
 
     /// <summary>Identifies the source, verbs and names.</summary>
     public ulong Fingerprint { get; }
+
+    /// <summary>Everywhere it names something that is placed or listed in the level, for an editor to show. In no useful order.</summary>
+    public IEnumerable<ScriptUse> FindUses()
+    {
+        foreach (ScriptNode node in Nodes.Where(node => node.Kind == NodeKind.Literal))
+        {
+            ImmutableDictionary<string, int>? names = node.Type switch
+            {
+                ScriptType.ObjectName => ObjectNames,
+                ScriptType.Ai => AiNames,
+                ScriptType.TriggerVolume => VolumeNames,
+                ScriptType.CutsceneFlag => FlagNames,
+                ScriptType.CameraPoint => CameraNames,
+                ScriptType.Conversation => ConversationNames,
+                _ => null,
+            };
+            if (names?.FirstOrDefault(name => name.Value == node.Value).Key is string found)
+            {
+                yield return new ScriptUse(node.Line, node.Type, found, node.Value);
+            }
+        }
+    }
 }
 
 internal enum NodeKind

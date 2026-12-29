@@ -1,11 +1,17 @@
+using System.Collections.Immutable;
 using System.Text;
+using Engine.Core.Scripting;
 using Engine.Core.Tags;
 using Engine.Core.Tags.Editing;
 
 namespace Engine.Core.Importing;
 
 /// <summary>A source file could not be imported. The message is meant for the person importing it.</summary>
-public sealed class ImportException(string message) : Exception(message);
+public sealed class ImportException(string message) : Exception(message)
+{
+    /// <summary>The mistakes in a script, with their lines, if that is why.</summary>
+    public ImmutableArray<ScriptError> ScriptErrors { get; init; } = [];
+}
 
 /// <param name="Tags">The tags that were written.</param>
 /// <param name="Warnings">Things in the source file that were left out or changed.</param>
