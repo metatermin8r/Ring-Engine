@@ -357,10 +357,10 @@ public sealed partial class LevelRenderer
 
     /// <summary>What an object looks like, if it is one that casts a shadow as it moves.</summary>
     /// <param name="hasBakedLight">True if the level's light is baked, with the shadows of its scenery in it.</param>
-    private static (Tag Tag, IAppearance Look)? FindCaster(World world, DatumHandle handle, bool hasBakedLight)
+    private (Tag Tag, IAppearance Look)? FindCaster(World world, DatumHandle handle, bool hasBakedLight)
     {
         ObjectData data = world.Objects.Get(handle);
-        if (world.Level.Definitions[data.Definition].Tag is not IAppearance look)
+        if (IsHidden(handle) || world.Level.Definitions[data.Definition].Tag is not IAppearance look)
         {
             return null;
         }

@@ -30,13 +30,15 @@ internal sealed class FogPlanes
 
     /// <summary>Picks the planes of a level that are nearest the camera, as many as the shaders have room for.</summary>
     /// <param name="view">What the camera sees, to leave out a plane whose fog is nowhere in it. Null to leave none out.</param>
-    public void Find(ScenarioTag scenario, System.Numerics.Vector3 eye, BoundingFrustum? view = null)
+    /// <param name="hidden">The numbers of any that an editor has hidden, or null.</param>
+    public void Find(ScenarioTag scenario, System.Numerics.Vector3 eye, BoundingFrustum? view = null, HashSet<int>? hidden = null)
     {
         Count = 0;
         Array.Clear(_color);
-        foreach (FogPlane plane in scenario.FogPlanes)
+        for (int i = 0; i < scenario.FogPlanes.Count; i++)
         {
-            if (plane.Fog is not { Slot.State: TagState.Loaded, Tag: FogTag fog } || fog.MaximumDensity <= 0)
+            FogPlane plane = scenario.FogPlanes[i];
+            if (hidden?.Contains(i) == true || plane.Fog is not { Slot.State: TagState.Loaded, Tag: FogTag fog } || fog.MaximumDensity <= 0)
             {
                 continue;
             }

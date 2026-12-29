@@ -101,7 +101,7 @@ public sealed partial class LevelRenderer
 
     // The decals the level's maker placed: what each looks like and which pieces of surface are its own.
     // They are found again whenever the scenario, a decal tag it uses, or the surfaces are not what they were found for.
-    private readonly List<(DecalLook Look, int First, int Count, System.Numerics.Vector3 Center, System.Numerics.Vector3 Shade)> _placedDecals = [];
+    private readonly List<(int Placement, DecalLook Look, int First, int Count, System.Numerics.Vector3 Center, System.Numerics.Vector3 Shade)> _placedDecals = [];
     private LightProbe? _placedLitBy;
     private readonly List<SurfaceCorner> _placedCorners = [];
     private readonly DecalLook[] _placedLooks = new DecalLook[DecalTag.MaxChain];
@@ -136,9 +136,9 @@ public sealed partial class LevelRenderer
 
         // Those placed by hand go first, so that what happens in play marks over them.
         LayPlaced(world.Level.Scenario, catcher);
-        foreach ((DecalLook look, int first, int count, System.Numerics.Vector3 center, System.Numerics.Vector3 shade) in _placedDecals)
+        foreach ((int placement, DecalLook look, int first, int count, System.Numerics.Vector3 center, System.Numerics.Vector3 shade) in _placedDecals)
         {
-            if (CullsOutOfView && !_frustum.Intersects(new BoundingSphere(center, look.Radius * 1.5f)))
+            if (Hidden?.Decals.Contains(placement) == true || (CullsOutOfView && !_frustum.Intersects(new BoundingSphere(center, look.Radius * 1.5f))))
             {
                 continue;
             }
@@ -473,7 +473,7 @@ public sealed partial class LevelRenderer
                 int before = _placedCorners.Count;
                 // Seen from in front, its own right is on the left: so its image is laid from the other side, the right way round.
                 catcher.Lay(placed.Position, -side, rise, toward, look.Radius, Math.Clamp(look.Radius, 0.1f, 0.5f), _placedCorners);
-                _placedDecals.Add((look, before, _placedCorners.Count - before, placed.Position,
+                _placedDecals.Add((i, look, before, _placedCorners.Count - before, placed.Position,
                     FindDecalShade(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_placedCorners)[before..])));
                 System.Runtime.InteropServices.CollectionsMarshal.SetCount(_placedLights, _placedCorners.Count);
                 FindDecalLights(
@@ -548,6 +548,26 @@ public sealed partial class LevelRenderer
                 laid.Shade = FindDecalShade(pieces.AsSpan(0, count));
             }
         }
+    }
+
+    /// <summary>Draws one decal flat on whatever is there, as big and as strong as its tag ever makes it. For an editor to show one.</summary>
+    /// <param name="sprites">Not begun yet. It is ended again here.</param>
+    public void DrawFlat(SpriteBatch sprites, DecalTag decal, Rectangle place)
+    {
+        BlendState blend = decal.FramebufferBlendFunction switch
+        {
+            DecalBlend.Multiply => DecalMultiply,
+            DecalBlend.Add => DecalAdd,
+            _ => BlendState.AlphaBlend,
+        };
+        BitmapTag? map = decal.Map is { Slot.State: TagState.Loaded, Tag: BitmapTag { Width: > 0, Height: > 0 } image }
+            && image.FindDataProblem() is null ? image : null;
+        float strength = decal.Intensity.Max;
+        TagColor color = decal.ColorUpperBounds;
+        sprites.Begin(blendState: blend, samplerState: SamplerState.LinearClamp);
+        sprites.Draw(map is null ? GetBlot() : GetDecalTexture(map), place,
+            new Color(color.Red * strength, color.Green * strength, color.Blue * strength, strength));
+        sprites.End();
     }
 
     /// <summary>A decal's image as the graphics card holds it: each color scaled by how solid that pixel is.</summary>

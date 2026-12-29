@@ -76,6 +76,11 @@ public sealed partial class LevelRenderer : IDisposable
     /// </summary>
     public bool CullsOutOfView { get; set; } = true;
 
+    /// <summary>What to leave out because an editor has hidden it, or null for nothing.</summary>
+    public HiddenSet? Hidden { get; set; }
+
+    private bool IsHidden(DatumHandle handle) => Hidden?.Objects.Contains(handle) == true;
+
     /// <summary>How many objects were left out of the last picture for being out of view.</summary>
     public int ObjectsCulled { get; private set; }
 
@@ -224,6 +229,22 @@ public sealed partial class LevelRenderer : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Draws the simple shape that something with no model is seen as, between <see cref="Begin"/> and
+    /// <see cref="End"/>. Returns false if the tag is not for anything that can be seen.
+    /// </summary>
+    public bool DrawShape(Tag tag, Matrix world)
+    {
+        if (tag is not IAppearance look)
+        {
+            return false;
+        }
+
+        _effect.World = world;
+        DrawShape(tag, look, new Color(look.Color.Red, look.Color.Green, look.Color.Blue));
+        return true;
+    }
+
     /// <summary>Frees graphics memory for whatever was not drawn since <see cref="Begin"/>.</summary>
     public void End() => ReleaseUnused();
 
@@ -333,6 +354,12 @@ public sealed partial class LevelRenderer : IDisposable
                 // Nobody is looking at it. What it is drawn with is kept for when they do.
                 KeepLoaded(definition.Tag, look);
                 ObjectsCulled++;
+                continue;
+            }
+
+            if (IsHidden(handle))
+            {
+                KeepLoaded(definition.Tag, look);
                 continue;
             }
 
@@ -570,6 +597,11 @@ public sealed partial class LevelRenderer : IDisposable
 
         // Anything that failed to load is drawn in a color nobody would choose.
         Color color = isMissing ? MissingColor : new Color(look.Color.Red * _shade, look.Color.Green * _shade, look.Color.Blue * _shade);
+        DrawShape(tag, look, color);
+    }
+
+    private void DrawShape(Tag tag, IAppearance look, Color color)
+    {
         Mesh mesh = GetMesh(tag, () =>
         {
             (ModelVertex[] vertices, int[] indices) = ShapeGeometry.Create(look.Shape, look.Size);

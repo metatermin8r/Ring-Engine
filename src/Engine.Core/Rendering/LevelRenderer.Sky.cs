@@ -439,7 +439,7 @@ public sealed partial class LevelRenderer
     /// </summary>
     private void UseFogPlanes(ScenarioTag scenario, System.Numerics.Vector3 eye)
     {
-        _fogPlanes.Find(scenario, eye, CullsOutOfView ? _frustum : null);
+        _fogPlanes.Find(scenario, eye, CullsOutOfView ? _frustum : null, Hidden?.FogPlanes);
         _effect.SetFogPlanes(_fogPlanes);
         _skinned.SetFogPlanes(_fogPlanes);
         _lit.SetFogPlanes(_fogPlanes);

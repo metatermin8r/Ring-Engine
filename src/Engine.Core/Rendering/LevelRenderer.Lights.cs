@@ -171,6 +171,12 @@ public sealed partial class LevelRenderer
         World world = clock.World;
         foreach (DatumHandle handle in world.Objects)
         {
+            if (IsHidden(handle))
+            {
+                // A light hanging in the air would be harder to make sense of than none.
+                continue;
+            }
+
             ObjectData data = world.Objects.Get(handle);
             Tag tag = world.Level.Definitions[data.Definition].Tag;
             if (tag is EffectTag { Light: { Slot.State: TagState.Loaded, Tag: LightTag flash } })

@@ -40,6 +40,7 @@ public static class RayCaster
     /// <param name="radius">Above 0, casts a ball of this size and not a thin line.</param>
     /// <param name="ignore">An object to pass straight through.</param>
     /// <param name="ignoreToo">And another. If it is a vehicle, whoever is riding in it is passed through as well.</param>
+    /// <param name="hidden">For an editor: everything it has hidden, which is passed through too. The simulation never gives any.</param>
     public static RayHit? Cast(
         World world,
         Vector3 origin,
@@ -48,7 +49,8 @@ public static class RayCaster
         RayTarget target = RayTarget.Visible,
         float radius = 0,
         DatumHandle ignore = default,
-        DatumHandle ignoreToo = default)
+        DatumHandle ignoreToo = default,
+        HashSet<DatumHandle>? hidden = null)
     {
         // The level's walls and floors stop everything, and are in view of everyone.
         // A piece that has broken is not there, and sight passes through what can be seen through.
@@ -63,7 +65,7 @@ public static class RayCaster
             ref readonly ObjectData data = ref world.State.Objects.Get(handle);
             bool isSpared = !ignoreToo.IsNone
                 && (handle == ignoreToo || (data.Type == ObjectType.Biped && world.State.Bipeds.Get(data.Details).Vehicle == ignoreToo));
-            if (handle == ignore || isSpared || world.Level.Definitions[data.Definition].Tag is not IAppearance look
+            if (handle == ignore || isSpared || hidden?.Contains(handle) == true || world.Level.Definitions[data.Definition].Tag is not IAppearance look
                 || !IsTarget(world, data, look, target))
             {
                 continue;
