@@ -12,101 +12,101 @@ namespace Engine.Core.Tags;
 [Tag("scenario", 2)]
 public sealed partial class ScenarioTag : Tag
 {
-    [TagField("Notes about the level. The game does not use them.")]
+    [TagField("Notes about the level. The game does not use them.", Group = "Level")]
     public string Description { get; private set; } = "";
 
-    [TagField("How physics behaves in this level. With none, normal values are used.")]
+    [TagField("How physics behaves in this level. With none, normal values are used.", Group = "Level")]
     public TagReference<PhysicsSettingsTag> Physics { get; private set; }
 
-    [TagField("Values for the whole game, such as what each difficulty changes. With none, no difficulty changes anything.")]
+    [TagField("Values for the whole game, such as what each difficulty changes. With none, no difficulty changes anything.", Group = "Level")]
     public TagReference<GlobalsTag> Globals { get; private set; }
 
-    [TagField("The level's walls and floors, brought in from a level editor with Tool's import-level. With none, the level is only what is placed in it.")]
+    [TagField("The level's walls and floors, brought in from a level editor with Tool's import-level. With none, the level is only what is placed in it.", Group = "Level")]
     public TagReference<StructureTag> Structure { get; private set; }
 
-    [TagField("The sun and the light of the sky. Tool's generate-lighting bakes the level's light from it. With none, a plain daylight is used.")]
+    [TagField("The sun and the light of the sky. Tool's generate-lighting bakes the level's light from it. With none, a plain daylight is used.", Group = "Sky and weather")]
     public TagReference<SkyTag> Sky { get; private set; }
 
-    [TagField("The weather over the whole level: rain, snow and the like. It is only drawn. With none, the air is clear.")]
+    [TagField("The weather over the whole level: rain, snow and the like. It is only drawn. With none, the air is clear.", Group = "Sky and weather")]
     public TagReference<WeatherParticleSystemTag> Weather { get; private set; }
 
-    [TagField("A wind that gusts and veers. With none, the wind is steady.")]
+    [TagField("A wind that gusts and veers. With none, the wind is steady.", Group = "Sky and weather")]
     public TagReference<WindTag> Wind { get; private set; }
 
-    [TagField("Which way the wind carries the weather: 0 is north, and more turns it to the left as seen from above.", Unit = "°", Min = -360, Max = 360)]
+    [TagField("Which way the wind carries the weather: 0 is north, and more turns it to the left as seen from above.", Unit = "°", Min = -360, Max = 360, Group = "Sky and weather")]
     public float WindDirection { get; private set; }
 
-    [TagField("With no wind tag: how fast the wind carries the weather sideways, in meters a second. With one: what its speed is multiplied by, as in Halo, where 0 is taken as 1.", Min = 0, Max = 100)]
+    [TagField("With no wind tag: how fast the wind carries the weather sideways, in meters a second. With one: what its speed is multiplied by, as in Halo, where 0 is taken as 1.", Min = 0, Max = 100, Group = "Sky and weather")]
     public float WindMagnitude { get; private set; }
 
-    [TagField("Who the player is. With none, there is only a camera.")]
+    [TagField("Who the player is. With none, there is only a camera.", Group = "Player")]
     public TagReference<BipedTag> Player { get; private set; }
 
-    [TagField("Where the player can start. One is picked each time they come back.", MaxCount = 32)]
+    [TagField("Where the player can start. One is picked each time they come back.", MaxCount = 32, Group = "Player")]
     public TagBlock<PlayerStart> PlayerStarts { get; private set; } = TagBlock<PlayerStart>.Empty;
 
-    [TagField("The kinds of scenery this level can use.", MaxCount = 256)]
+    [TagField("The kinds of scenery this level can use.", MaxCount = 256, Group = "Scenery and decals")]
     public TagBlock<SceneryPaletteEntry> SceneryPalette { get; private set; } = TagBlock<SceneryPaletteEntry>.Empty;
 
-    [TagField("Scenery placed in the level.", MaxCount = 2048)]
+    [TagField("Scenery placed in the level.", MaxCount = 2048, Group = "Scenery and decals")]
     public TagBlock<SceneryPlacement> Scenery { get; private set; } = TagBlock<SceneryPlacement>.Empty;
 
-    [TagField("The kinds of decal placed in this level by hand.", MaxCount = 128)]
+    [TagField("The kinds of decal placed in this level by hand.", MaxCount = 128, Group = "Scenery and decals")]
     public TagBlock<DecalPaletteEntry> DecalPalette { get; private set; } = TagBlock<DecalPaletteEntry>.Empty;
 
-    [TagField("Decals placed in the level by hand, such as a painted sign or an old stain. They are there from the start and never fade.", MaxCount = 2048)]
+    [TagField("Decals placed in the level by hand, such as a painted sign or an old stain. They are there from the start and never fade.", MaxCount = 2048, Group = "Scenery and decals")]
     public TagBlock<DecalPlacement> Decals { get; private set; } = TagBlock<DecalPlacement>.Empty;
 
-    [TagField("The kinds of crate this level can use.", MaxCount = 256)]
+    [TagField("The kinds of crate this level can use.", MaxCount = 256, Group = "Crates")]
     public TagBlock<CratePaletteEntry> CratePalette { get; private set; } = TagBlock<CratePaletteEntry>.Empty;
 
-    [TagField("Crates placed in the level.", MaxCount = 1024)]
+    [TagField("Crates placed in the level.", MaxCount = 1024, Group = "Crates")]
     public TagBlock<CratePlacement> Crates { get; private set; } = TagBlock<CratePlacement>.Empty;
 
-    [TagField("The kinds of biped this level can use.", MaxCount = 64)]
+    [TagField("The kinds of biped this level can use.", MaxCount = 64, Group = "Characters")]
     public TagBlock<BipedPaletteEntry> BipedPalette { get; private set; } = TagBlock<BipedPaletteEntry>.Empty;
 
-    [TagField("Bipeds placed in the level.", MaxCount = GameState.MaxBipeds)]
+    [TagField("Bipeds placed in the level.", MaxCount = GameState.MaxBipeds, Group = "Characters")]
     public TagBlock<BipedPlacement> Bipeds { get; private set; } = TagBlock<BipedPlacement>.Empty;
 
-    [TagField("The kinds of actor this level can use.", MaxCount = 64)]
+    [TagField("The kinds of actor this level can use.", MaxCount = 64, Group = "Characters")]
     public TagBlock<ActorPaletteEntry> ActorPalette { get; private set; } = TagBlock<ActorPaletteEntry>.Empty;
 
     [TagField("Fights. Each is a group of squads in one place. Nobody who thinks for themselves is placed outside one.",
-        MaxCount = GameState.MaxEncounters)]
+        MaxCount = GameState.MaxEncounters, Group = "Characters")]
     public TagBlock<Encounter> Encounters { get; private set; } = TagBlock<Encounter>.Empty;
 
-    [TagField("The kinds of weapon this level can use.", MaxCount = 64)]
+    [TagField("The kinds of weapon this level can use.", MaxCount = 64, Group = "Weapons")]
     public TagBlock<WeaponPaletteEntry> WeaponPalette { get; private set; } = TagBlock<WeaponPaletteEntry>.Empty;
 
-    [TagField("Weapons lying around in the level.", MaxCount = GameState.MaxWeapons)]
+    [TagField("Weapons lying around in the level.", MaxCount = GameState.MaxWeapons, Group = "Weapons")]
     public TagBlock<WeaponPlacement> Weapons { get; private set; } = TagBlock<WeaponPlacement>.Empty;
 
-    [TagField("The kinds of machine this level can use.", MaxCount = 64)]
+    [TagField("The kinds of machine this level can use.", MaxCount = 64, Group = "Machines")]
     public TagBlock<MachinePaletteEntry> MachinePalette { get; private set; } = TagBlock<MachinePaletteEntry>.Empty;
 
-    [TagField("Doors and other machines placed in the level.", MaxCount = GameState.MaxDevices)]
+    [TagField("Doors and other machines placed in the level.", MaxCount = GameState.MaxDevices, Group = "Machines")]
     public TagBlock<MachinePlacement> Machines { get; private set; } = TagBlock<MachinePlacement>.Empty;
 
-    [TagField("The kinds of vehicle this level can use.", MaxCount = 64)]
+    [TagField("The kinds of vehicle this level can use.", MaxCount = 64, Group = "Vehicles")]
     public TagBlock<VehiclePaletteEntry> VehiclePalette { get; private set; } = TagBlock<VehiclePaletteEntry>.Empty;
 
-    [TagField("Vehicles placed in the level.", MaxCount = GameState.MaxVehicles)]
+    [TagField("Vehicles placed in the level.", MaxCount = GameState.MaxVehicles, Group = "Vehicles")]
     public TagBlock<VehiclePlacement> Vehicles { get; private set; } = TagBlock<VehiclePlacement>.Empty;
 
-    [TagField("Where characters can walk. Made with Generate Pathfinding in Builder or Tool.")]
+    [TagField("Where characters can walk. Made with Generate Pathfinding in Builder or Tool.", Group = "Pathfinding")]
     public TagReference<NavmeshTag> Navmesh { get; private set; }
 
-    [TagField("Places where characters can jump across a gap or up onto something.", MaxCount = 512)]
+    [TagField("Places where characters can jump across a gap or up onto something.", MaxCount = 512, Group = "Pathfinding")]
     public TagBlock<JumpHint> JumpHints { get; private set; } = TagBlock<JumpHint>.Empty;
 
-    [TagField("Ways for flyers through places they cannot fly straight across, each a list of points to fly along.", MaxCount = MaxFlightHints)]
+    [TagField("Ways for flyers through places they cannot fly straight across, each a list of points to fly along.", MaxCount = MaxFlightHints, Group = "Pathfinding")]
     public TagBlock<FlightHint> FlightHints { get; private set; } = TagBlock<FlightHint>.Empty;
 
-    [TagField("Movements made in Builder with someone at the controls, for a script to play back on a biped or a vehicle.", MaxCount = MaxRecordings)]
+    [TagField("Movements made in Builder with someone at the controls, for a script to play back on a biped or a vehicle.", MaxCount = MaxRecordings, Group = "Volumes, flags and cameras")]
     public TagBlock<Recording> Recordings { get; private set; } = TagBlock<Recording>.Empty;
 
-    [TagField("What was at the controls on each tick of every recording, one recording after another.", IsImported = true)]
+    [TagField("What was at the controls on each tick of every recording, one recording after another.", IsImported = true, Group = "Volumes, flags and cameras")]
     public TagData RecordingData { get; private set; } = TagData.Empty;
 
     /// <summary>The most recordings a level has. Halo's has 1,024.</summary>
@@ -125,46 +125,46 @@ public sealed partial class ScenarioTag : Tag
     public const int MaxFlightHints = 16;
     public const int MaxFlightHintPoints = 16;
 
-    [TagField("Level planes with fog under them, such as mist in a hollow. They are only drawn.", MaxCount = 32)]
+    [TagField("Level planes with fog under them, such as mist in a hollow. They are only drawn.", MaxCount = 32, Group = "Sky and weather")]
     public TagBlock<FogPlane> FogPlanes { get; private set; } = TagBlock<FogPlane>.Empty;
 
-    [TagField("Boxes that scripts can test, to learn whether someone is inside.", MaxCount = 256)]
+    [TagField("Boxes that scripts can test, to learn whether someone is inside.", MaxCount = 256, Group = "Volumes, flags and cameras")]
     public TagBlock<TriggerVolume> TriggerVolumes { get; private set; } = TagBlock<TriggerVolume>.Empty;
 
-    [TagField("Named places that scripts can move things to and turn them towards.", MaxCount = 512)]
+    [TagField("Named places that scripts can move things to and turn them towards.", MaxCount = 512, Group = "Volumes, flags and cameras")]
     public TagBlock<CutsceneFlag> CutsceneFlags { get; private set; } = TagBlock<CutsceneFlag>.Empty;
 
-    [TagField("Places that scripts can put the camera, for cutscenes.", MaxCount = 512)]
+    [TagField("Places that scripts can put the camera, for cutscenes.", MaxCount = 512, Group = "Volumes, flags and cameras")]
     public TagBlock<CameraPoint> CameraPoints { get; private set; } = TagBlock<CameraPoint>.Empty;
 
-    [TagField("Lines that scripts can show across the screen in a cutscene, such as the name of a chapter.", MaxCount = 64)]
+    [TagField("Lines that scripts can show across the screen in a cutscene, such as the name of a chapter.", MaxCount = 64, Group = "Titles and messages")]
     public TagBlock<CutsceneTitle> CutsceneTitles { get; private set; } = TagBlock<CutsceneTitle>.Empty;
 
-    [TagField("Lines that scripts can put on the screen, as help or as the objective. Importing a script replaces them with the messages file beside it, if there is one.", MaxCount = 256)]
+    [TagField("Lines that scripts can put on the screen, as help or as the objective. Importing a script replaces them with the messages file beside it, if there is one.", MaxCount = 256, Group = "Titles and messages")]
     public TagBlock<HudMessage> HudMessages { get; private set; } = TagBlock<HudMessage>.Empty;
 
     [TagField("Values that machines share, as in Halo. A machine can take its power or its position from one, so that a switch works a door.",
-        MaxCount = GameState.MaxDeviceGroups)]
+        MaxCount = GameState.MaxDeviceGroups, Group = "Machines")]
     public TagBlock<DeviceGroup> DeviceGroups { get; private set; } = TagBlock<DeviceGroup>.Empty;
 
-    [TagField("The level that is started when this one is won, as a tag path such as levels/yard.scenario. Empty for none. It is a path, not a reference, so that opening a level does not load every level after it.")]
+    [TagField("The level that is started when this one is won, as a tag path such as levels/yard.scenario. Empty for none. It is a path, not a reference, so that opening a level does not load every level after it.", Group = "Level")]
     public string NextLevel { get; private set; } = "";
 
     [TagField("Names that are given to something while the level runs, such as whoever a conversation picks. A script uses one as it does the name of anything placed. Halo keeps every object's name in a list like this.",
-        MaxCount = GameState.MaxFreeNames)]
+        MaxCount = GameState.MaxFreeNames, Group = "Script")]
     public TagBlock<ObjectName> ObjectNames { get; private set; } = TagBlock<ObjectName>.Empty;
 
     [TagField("Talk between characters that a script starts by name, as in Halo: who takes part, and what each says in turn.",
-        MaxCount = GameState.MaxConversations)]
+        MaxCount = GameState.MaxConversations, Group = "Characters")]
     public TagBlock<Conversation> AiConversations { get; private set; } = TagBlock<Conversation>.Empty;
 
-    [TagField("The tags its script names, as in Halo: sounds and animation graphs. Importing a script fills this in.", MaxCount = 256, IsImported = true)]
+    [TagField("The tags its script names, as in Halo: sounds and animation graphs. Importing a script fills this in.", MaxCount = 256, IsImported = true, Group = "Script")]
     public TagBlock<ScenarioReference> References { get; private set; } = TagBlock<ScenarioReference>.Empty;
 
-    [TagField("The script file it was imported from.", IsImported = true)]
+    [TagField("The script file it was imported from.", IsImported = true, Group = "Script")]
     public string ScriptSource { get; private set; } = "";
 
-    [TagField("The level's RingScript. Change the source file, then import it again.", IsImported = true)]
+    [TagField("The level's RingScript. Change the source file, then import it again.", IsImported = true, Group = "Script")]
     public string Script { get; private set; } = "";
 
     public override IEnumerable<(string Field, string Message)> FindProblems()

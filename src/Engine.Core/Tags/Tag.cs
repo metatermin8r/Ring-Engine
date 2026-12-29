@@ -54,6 +54,12 @@ public sealed class TagFieldAttribute(string help) : Attribute
 {
     public string Help { get; } = help;
 
+    /// <summary>
+    /// Which part of the tag's form it is in, such as "Heat". Editors show one group at a time. Either every field
+    /// directly on a tag has one or none does. It only affects editors, and is not in the tag's file.
+    /// </summary>
+    public string Group { get; init; } = "";
+
     public string Unit { get; init; } = "";
 
     public float Min { get; init; } = float.MinValue;

@@ -209,182 +209,182 @@ public sealed class VehicleSeat : TagStruct
 [Tag("vehicle", 1)]
 public sealed class VehicleTag : Tag, IAppearance
 {
-    [TagField("What it looks like. With no model, it is drawn as a box.")]
+    [TagField("What it looks like. With no model, it is drawn as a box.", Group = "Looks")]
     public TagReference<ModelTag> Model { get; private set; }
 
-    [TagField("Its clips. The one named landing is looked up by how far its legs are down and how far its hatch is open, by the frames given below.")]
+    [TagField("Its clips. The one named landing is looked up by how far its legs are down and how far its hatch is open, by the frames given below.", Group = "Looks")]
     public TagReference<AnimationGraphTag> AnimationGraph { get; private set; }
 
-    [TagField("Things to turn on.")]
+    [TagField("Things to turn on.", Group = "Looks")]
     public VehicleFlags Flags { get; private set; }
 
-    [TagField("Lights fixed to it, such as a cabin's lamps.", MaxCount = 8)]
+    [TagField("Lights fixed to it, such as a cabin's lamps.", MaxCount = 8, Group = "Looks")]
     public TagBlock<ObjectAttachment> Attachments { get; private set; } = TagBlock<ObjectAttachment>.Empty;
 
-    [TagField("Width, height and length of its body. Shots and people are stopped by a box this big.", Unit = "m", Min = 0.1f, Max = 100)]
+    [TagField("Width, height and length of its body. Shots and people are stopped by a box this big.", Unit = "m", Min = 0.1f, Max = 100, Group = "Looks")]
     public Vector3 Size { get; private set; } = new(2.2f, 1.1f, 4.2f);
 
-    [TagField("The color it is drawn in. Not used with a model.")]
+    [TagField("The color it is drawn in. Not used with a model.", Group = "Looks")]
     public TagColor Color { get; private set; } = new(0.42f, 0.46f, 0.36f);
 
-    [TagField("How it moves.")]
+    [TagField("How it moves.", Group = "Weight and balance")]
     public VehicleType VehicleType { get; private set; }
 
-    [TagField("How heavy it is.", Unit = "kg", Min = 1, Max = 1_000_000)]
+    [TagField("How heavy it is.", Unit = "kg", Min = 1, Max = 1_000_000, Group = "Weight and balance")]
     public float Mass { get; private set; } = 1400;
 
-    [TagField("Where its weight is centered, from its middle: to the right, up and back. Lower is harder to tip over.", Unit = "m", Min = -100, Max = 100)]
+    [TagField("Where its weight is centered, from its middle: to the right, up and back. Lower is harder to tip over.", Unit = "m", Min = -100, Max = 100, Group = "Weight and balance")]
     public Vector3 CenterOfMass { get; private set; } = new(0, -0.35f, 0);
 
-    [TagField("How hard it is to spin, compared with a solid box of its size and weight.", Min = 0.1f, Max = 100)]
+    [TagField("How hard it is to spin, compared with a solid box of its size and weight.", Min = 0.1f, Max = 100, Group = "Weight and balance")]
     public float MomentScale { get; private set; } = 1.4f;
 
-    [TagField("Top speed going forwards.", Unit = "m/s", Min = 0, Max = 200)]
+    [TagField("Top speed going forwards.", Unit = "m/s", Min = 0, Max = 200, Group = "Speed and turning")]
     public float MaximumForwardSpeed { get; private set; } = 15;
 
-    [TagField("Top speed going backwards.", Unit = "m/s", Min = 0, Max = 200)]
+    [TagField("Top speed going backwards.", Unit = "m/s", Min = 0, Max = 200, Group = "Speed and turning")]
     public float MaximumReverseSpeed { get; private set; } = 6;
 
-    [TagField("How quickly its engine gets it up to speed.", Unit = "m/s²", Min = 0, Max = 500)]
+    [TagField("How quickly its engine gets it up to speed.", Unit = "m/s²", Min = 0, Max = 500, Group = "Speed and turning")]
     public float SpeedAcceleration { get; private set; } = 9;
 
-    [TagField("How quickly it slows when the engine is not asked for anything. Braking is three times this.", Unit = "m/s²", Min = 0, Max = 500)]
+    [TagField("How quickly it slows when the engine is not asked for anything. Braking is three times this.", Unit = "m/s²", Min = 0, Max = 500, Group = "Speed and turning")]
     public float SpeedDeceleration { get; private set; } = 5;
 
-    [TagField("The furthest its wheels turn to either side.", Unit = "°", Min = 0, Max = 80)]
+    [TagField("The furthest its wheels turn to either side.", Unit = "°", Min = 0, Max = 80, Group = "Speed and turning")]
     public float MaximumTurn { get; private set; } = 26;
 
-    [TagField("How fast its wheels turn towards where the driver looks.", Unit = "°/s", Min = 1, Max = 10_000)]
+    [TagField("How fast its wheels turn towards where the driver looks.", Unit = "°/s", Min = 1, Max = 10_000, Group = "Speed and turning")]
     public float TurnRate { get; private set; } = 140;
 
-    [TagField("How well the ground holds its mass points: the most grip one has, as a share of the weight on it.", Min = 0, Max = 10)]
+    [TagField("How well the ground holds its mass points: the most grip one has, as a share of the weight on it.", Min = 0, Max = 10, Group = "Wheels and grip")]
     public float GroundFriction { get; private set; } = 1.1f;
 
-    [TagField("How far a mass point's spring reaches below it. A vehicle at rest sits half this far into it.", Unit = "m", Min = 0.01f, Max = 10)]
+    [TagField("How far a mass point's spring reaches below it. A vehicle at rest sits half this far into it.", Unit = "m", Min = 0.01f, Max = 10, Group = "Wheels and grip")]
     public float GroundDepth { get; private set; } = 0.3f;
 
-    [TagField("How quickly its springs settle, from 0 for bouncing for ever to 1 for no bounce at all.", Min = 0, Max = 2)]
+    [TagField("How quickly its springs settle, from 0 for bouncing for ever to 1 for no bounce at all.", Min = 0, Max = 2, Group = "Wheels and grip")]
     public float GroundDampFraction { get; private set; } = 0.55f;
 
-    [TagField("The steepest ground its engine can push against, as how far the ground's upward direction is from level: 1 is flat. Below the second its wheels only spin.", Min = 0, Max = 1)]
+    [TagField("The steepest ground its engine can push against, as how far the ground's upward direction is from level: 1 is flat. Below the second its wheels only spin.", Min = 0, Max = 1, Group = "Wheels and grip")]
     public TagBounds GroundNormalLimits { get; private set; } = new(0.5f, 0.7f);
 
-    [TagField("How much the air slows it. 0 for not at all.", Unit = "per s", Min = 0, Max = 10)]
+    [TagField("How much the air slows it. 0 for not at all.", Unit = "per s", Min = 0, Max = 10, Group = "Wheels and grip")]
     public float AirFriction { get; private set; } = 0.05f;
 
-    [TagField("Gravity pulls on it this many times as hard as on anything else.", Min = 0, Max = 10)]
+    [TagField("Gravity pulls on it this many times as hard as on anything else.", Min = 0, Max = 10, Group = "Weight and balance")]
     public float GravityScale { get; private set; } = 1;
 
-    [TagField("An actor driving it counts as there once it is this near where it was going.", Unit = "m", Min = 0.5f, Max = 1_000)]
+    [TagField("An actor driving it counts as there once it is this near where it was going.", Unit = "m", Min = 0.5f, Max = 1_000, Group = "Characters driving")]
     public float AiDestinationRadius { get; private set; } = 3.5f;
 
-    [TagField("How far from there an actor starts to slow down.", Unit = "m", Min = 0, Max = 1_000)]
+    [TagField("How far from there an actor starts to slow down.", Unit = "m", Min = 0, Max = 1_000, Group = "Characters driving")]
     public float AiDecelerationDistance { get; private set; } = 12;
 
-    [TagField("For a flyer: inside this distance of where it is going, its pilot slides it there and does not turn towards it, as Halo's dropships do.", Unit = "m", Min = 0, Max = 1_000)]
+    [TagField("For a flyer: inside this distance of where it is going, its pilot slides it there and does not turn towards it, as Halo's dropships do.", Unit = "m", Min = 0, Max = 1_000, Group = "Characters driving")]
     public float AiSideslipDistance { get; private set; } = 12;
 
-    [TagField("The most an actor opens the throttle, from 0 to 1, and the least while it still has somewhere to go.", Min = 0, Max = 1)]
+    [TagField("The most an actor opens the throttle, from 0 to 1, and the least while it still has somewhere to go.", Min = 0, Max = 1, Group = "Characters driving")]
     public TagBounds AiThrottle { get; private set; } = new(0.25f, 0.7f);
 
-    [TagField("Whether it hurts whoever and whatever it runs into.")]
+    [TagField("Whether it hurts whoever and whatever it runs into.", Group = "Health and damage")]
     public bool CausesCollisionDamage { get; private set; } = true;
 
-    [TagField("How hard it has to run into someone to hurt them, and how much. With none, the one the globals name.")]
+    [TagField("How hard it has to run into someone to hurt them, and how much. With none, the one the globals name.", Group = "Health and damage")]
     public TagReference<CollisionDamageTag> CollisionDamage { get; private set; }
 
-    [TagField("Damage it can take before it is destroyed. 0 for one that cannot be destroyed, as Halo's jeep cannot.", Min = 0, Max = 1_000_000)]
+    [TagField("Damage it can take before it is destroyed. 0 for one that cannot be destroyed, as Halo's jeep cannot.", Min = 0, Max = 1_000_000, Group = "Health and damage")]
     public float Health { get; private set; }
 
-    [TagField("What it is made of, which picks the damage effect's modifier for whatever it takes.")]
+    [TagField("What it is made of, which picks the damage effect's modifier for whatever it takes.", Group = "Health and damage")]
     public MaterialType Material { get; private set; } = MaterialType.Machine;
 
-    [TagField("How much of a hit that lands on it is passed on to its driver, and to any player riding in it, as in Halo. Explosions are not passed on: they reach riders by themselves.", Min = 0, Max = 1)]
+    [TagField("How much of a hit that lands on it is passed on to its driver, and to any player riding in it, as in Halo. Explosions are not passed on: they reach riders by themselves.", Min = 0, Max = 1, Group = "Health and damage")]
     public float RiderDamageFraction { get; private set; } = 0.2f;
 
-    [TagField("Appears where it is destroyed.")]
+    [TagField("Appears where it is destroyed.", Group = "Health and damage")]
     public TagReference<EffectTag> DestroyedEffect { get; private set; }
 
-    [TagField("Appears under it when it comes down from the air hard. Halo has a suspension sound here: an effect brings its own.")]
+    [TagField("Appears under it when it comes down from the air hard. Halo has a suspension sound here: an effect brings its own.", Group = "Effects and sound")]
     public TagReference<EffectTag> SuspensionEffect { get; private set; }
 
-    [TagField("Appears when it runs into something hard enough to be hurt, in place of its collision damage tag's effect. Halo has a crash sound here.")]
+    [TagField("Appears when it runs into something hard enough to be hurt, in place of its collision damage tag's effect. Halo has a crash sound here.", Group = "Effects and sound")]
     public TagReference<EffectTag> CrashEffect { get; private set; }
 
-    [TagField("What its wheels throw up from the ground when they slip, by what the ground is made of, as in Halo.")]
+    [TagField("What its wheels throw up from the ground when they slip, by what the ground is made of, as in Halo.", Group = "Effects and sound")]
     public TagReference<MaterialEffectsTag> MaterialEffects { get; private set; }
 
-    [TagField("Appears at each of its thrusters, over and over, while it is flown. Halo calls this field effect, and puts it at markers on the model.")]
+    [TagField("Appears at each of its thrusters, over and over, while it is flown. Halo calls this field effect, and puts it at markers on the model.", Group = "Effects and sound")]
     public TagReference<EffectTag> ThrusterEffect { get; private set; }
 
-    [TagField("Where its thrusters are, from its middle: to the right, up and back. Halo marks these on the model.", MaxCount = 8, Unit = "m", Min = -100, Max = 100)]
+    [TagField("Where its thrusters are, from its middle: to the right, up and back. Halo marks these on the model.", MaxCount = 8, Unit = "m", Min = -100, Max = 100, Group = "Effects and sound")]
     public TagBlock<VehicleThruster> Thrusters { get; private set; } = TagBlock<VehicleThruster>.Empty;
 
-    [TagField("The sound of its engine, which goes round while it has a driver. Halo attaches a looping sound to the vehicle and scales it by its speed: the loop's sound says how that changes its volume and pitch.")]
+    [TagField("The sound of its engine, which goes round while it has a driver. Halo attaches a looping sound to the vehicle and scales it by its speed: the loop's sound says how that changes its volume and pitch.", Group = "Effects and sound")]
     public TagReference<SoundLoopingTag> EngineSound { get; private set; }
 
-    [TagField("Done to whoever and whatever is near when it is destroyed, as an explosion. Its riders are out by then, and near.")]
+    [TagField("Done to whoever and whatever is near when it is destroyed, as an explosion. Its riders are out by then, and near.", Group = "Health and damage")]
     public TagReference<DamageEffectTag> DestroyedDamage { get; private set; }
 
-    [TagField("The balls it rests on.", MaxCount = Simulation.GameState.MaxMassPoints)]
+    [TagField("The balls it rests on.", MaxCount = Simulation.GameState.MaxMassPoints, Group = "Wheels and grip")]
     public TagBlock<VehicleMassPoint> MassPoints { get; private set; } = TagBlock<VehicleMassPoint>.Empty;
 
-    [TagField("Where riders sit. The first driver's seat is the one that steers, and the first gunner's seat works its weapon.", MaxCount = Simulation.GameState.MaxSeats)]
+    [TagField("Where riders sit. The first driver's seat is the one that steers, and the first gunner's seat works its weapon.", MaxCount = Simulation.GameState.MaxSeats, Group = "Seats and weapons")]
     public TagBlock<VehicleSeat> Seats { get; private set; } = TagBlock<VehicleSeat>.Empty;
 
-    [TagField("The weapon that is part of it. Halo allows four; one is all that is worked so far.", MaxCount = 1)]
+    [TagField("The weapon that is part of it. Halo allows four; one is all that is worked so far.", MaxCount = 1, Group = "Seats and weapons")]
     public TagBlock<VehicleWeapon> Weapons { get; private set; } = TagBlock<VehicleWeapon>.Empty;
 
     // ---- Flying. Only a human_plane uses these. ----
 
-    [TagField("For a flyer: how fast it goes sideways to the left, and also how fast it rises and sinks.", Unit = "m/s", Min = 0, Max = 200)]
+    [TagField("For a flyer: how fast it goes sideways to the left, and also how fast it rises and sinks.", Unit = "m/s", Min = 0, Max = 200, Group = "Sliding and banking")]
     public float MaximumLeftSlide { get; private set; } = 8;
 
-    [TagField("And to the right.", Unit = "m/s", Min = 0, Max = 200)]
+    [TagField("And to the right.", Unit = "m/s", Min = 0, Max = 200, Group = "Sliding and banking")]
     public float MaximumRightSlide { get; private set; } = 8;
 
-    [TagField("How quickly it picks up speed sideways, and up and down.", Unit = "m/s²", Min = 0, Max = 200)]
+    [TagField("How quickly it picks up speed sideways, and up and down.", Unit = "m/s²", Min = 0, Max = 200, Group = "Sliding and banking")]
     public float SlideAcceleration { get; private set; } = 6;
 
-    [TagField("And how quickly it loses it.", Unit = "m/s²", Min = 0, Max = 200)]
+    [TagField("And how quickly it loses it.", Unit = "m/s²", Min = 0, Max = 200, Group = "Sliding and banking")]
     public float SlideDeceleration { get; private set; } = 6;
 
-    [TagField("How far it tips over into a slide at full speed. It noses down by this times the pitch ratio at full speed forwards.", Unit = "°", Min = 0, Max = 60)]
+    [TagField("How far it tips over into a slide at full speed. It noses down by this times the pitch ratio at full speed forwards.", Unit = "°", Min = 0, Max = 60, Group = "Sliding and banking")]
     public float BankAngle { get; private set; } = 12;
 
-    [TagField("How long it takes to tip over that far.", Unit = "s", Min = 0, Max = 10)]
+    [TagField("How long it takes to tip over that far.", Unit = "s", Min = 0, Max = 10, Group = "Sliding and banking")]
     public float BankApplyTime { get; private set; } = 0.6f;
 
-    [TagField("And to come level again.", Unit = "s", Min = 0, Max = 10)]
+    [TagField("And to come level again.", Unit = "s", Min = 0, Max = 10, Group = "Sliding and banking")]
     public float BankDecayTime { get; private set; } = 0.9f;
 
-    [TagField("How far it noses down going forwards, as a share of the bank angle.", Min = 0, Max = 4)]
+    [TagField("How far it noses down going forwards, as a share of the bank angle.", Min = 0, Max = 4, Group = "Sliding and banking")]
     public float PitchRatio { get; private set; } = 0.6f;
 
-    [TagField("How near the ground its legs come down, measured below its middle. They are also down whenever nobody is flying it.", Unit = "m", Min = 0, Max = 200)]
+    [TagField("How near the ground its legs come down, measured below its middle. They are also down whenever nobody is flying it.", Unit = "m", Min = 0, Max = 200, Group = "Landing and hatch")]
     public float LandingHeight { get; private set; } = 8;
 
-    [TagField("How long its legs take to come down or go up.", Unit = "s", Min = 0, Max = 60)]
+    [TagField("How long its legs take to come down or go up.", Unit = "s", Min = 0, Max = 60, Group = "Landing and hatch")]
     public float LandingTime { get; private set; } = 2;
 
-    [TagField("Which frames of the landing clip go from flying to landed: legs up to legs down.", Min = 0, Max = 100_000)]
+    [TagField("Which frames of the landing clip go from flying to landed: legs up to legs down.", Min = 0, Max = 100_000, Group = "Landing and hatch")]
     public TagBounds LandingFrames { get; private set; }
 
     // ---- A hatch: a ramp or a door that opens. ----
 
-    [TagField("Where its hatch hinges, from the middle of the vehicle. The hatch swings about a line through here from side to side.", Unit = "m", Min = -100, Max = 100)]
+    [TagField("Where its hatch hinges, from the middle of the vehicle. The hatch swings about a line through here from side to side.", Unit = "m", Min = -100, Max = 100, Group = "Landing and hatch")]
     public Vector3 HatchHinge { get; private set; }
 
-    [TagField("How far the hatch swings open: its top going back and down. 0 for no hatch.", Unit = "°", Min = -180, Max = 180)]
+    [TagField("How far the hatch swings open: its top going back and down. 0 for no hatch.", Unit = "°", Min = -180, Max = 180, Group = "Landing and hatch")]
     public float HatchOpenAngle { get; private set; }
 
-    [TagField("How long the hatch takes to open or shut.", Unit = "s", Min = 0, Max = 60)]
+    [TagField("How long the hatch takes to open or shut.", Unit = "s", Min = 0, Max = 60, Group = "Landing and hatch")]
     public float HatchTime { get; private set; } = 1.5f;
 
-    [TagField("Which frames of the landing clip go from hatch shut to hatch open.", Min = 0, Max = 100_000)]
+    [TagField("Which frames of the landing clip go from hatch shut to hatch open.", Min = 0, Max = 100_000, Group = "Landing and hatch")]
     public TagBounds HatchFrames { get; private set; }
 
-    [TagField("The boxes it is solid as. With none, it is solid as one box of its size.", MaxCount = MaxCollisionBoxes)]
+    [TagField("The boxes it is solid as. With none, it is solid as one box of its size.", MaxCount = MaxCollisionBoxes, Group = "Weight and balance")]
     public TagBlock<VehicleCollisionBox> CollisionBoxes { get; private set; } = TagBlock<VehicleCollisionBox>.Empty;
 
     /// <summary>The most boxes a vehicle can be solid as.</summary>

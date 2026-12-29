@@ -40,6 +40,7 @@ public sealed class TagField
         Name = SnakeCase(property.Name);
         Label = char.ToUpperInvariant(Name[0]) + Name[1..].Replace('_', ' ');
         Help = attribute.Help;
+        Group = attribute.Group;
         Unit = attribute.Unit;
         Min = attribute.Min;
         Max = attribute.Max;
@@ -104,6 +105,9 @@ public sealed class TagField
     public string Label { get; }
 
     public string Help { get; }
+
+    /// <inheritdoc cref="TagFieldAttribute.Group"/>
+    public string Group { get; }
 
     public TagFieldKind Kind { get; }
 
@@ -197,9 +201,24 @@ public sealed class TagStructDefinition
                 throw new ArgumentException($"{type.Name}: the field name '{name}' is already taken.");
             }
         }
+
+        // Editors show one group at a time, so a field left out of them would never be seen.
+        Groups = [.. Fields.Select(field => field.Group).Distinct()];
+        if (Groups.Length > 1 && Groups.Contains(""))
+        {
+            throw new ArgumentException($"{type.Name}: {Fields.First(field => field.Group.Length == 0).Name} has no group, and other fields do.");
+        }
+
+        Defaults = Create();
     }
 
     public ImmutableArray<TagField> Fields { get; }
+
+    /// <summary>The groups its fields are in, in order. Just an empty name if it has none.</summary>
+    public ImmutableArray<string> Groups { get; }
+
+    /// <summary>One with every field at its default, to compare others with.</summary>
+    public TagStruct Defaults { get; }
 
     public TagStruct Create() => (TagStruct)Activator.CreateInstance(_type)!;
 

@@ -59,13 +59,13 @@ public sealed class SkyTag : Tag
     /// <summary>The most lights a sky can have.</summary>
     public const int MaxLights = 8;
 
-    [TagField("The sky that is seen: a model drawn round the camera, behind everything else. It is drawn as it is, with no light on it and no fog over it. With none, the background is one flat color.")]
+    [TagField("The sky that is seen: a model drawn round the camera, behind everything else. It is drawn as it is, with no light on it and no fog over it. With none, the background is one flat color.", Group = "Looks")]
     public TagReference<ModelTag> Model { get; private set; }
 
-    [TagField("The clips that move the sky's model, such as clouds that drift.")]
+    [TagField("The clips that move the sky's model, such as clouds that drift.", Group = "Looks")]
     public TagReference<AnimationGraphTag> AnimationGraph { get; private set; }
 
-    [TagField("The clips the model plays, and how long each takes. All play at once: each moves the bones it has, over those before it.", MaxCount = 8)]
+    [TagField("The clips the model plays, and how long each takes. All play at once: each moves the bones it has, over those before it.", MaxCount = 8, Group = "Looks")]
     public TagBlock<SkyAnimation> Animations { get; private set; } = TagBlock<SkyAnimation>.Empty;
 
     /// <summary>
@@ -87,43 +87,43 @@ public sealed class SkyTag : Tag
         return (graph, Animations[which].AnimationIndex, (through - MathF.Floor(through)) * graph.GetDuration(Animations[which].AnimationIndex));
     }
 
-    [TagField("The sun, and any other light in the sky. The first is the one that lights whatever moves.", MaxCount = MaxLights)]
+    [TagField("The sun, and any other light in the sky. The first is the one that lights whatever moves.", MaxCount = MaxLights, Group = "Lights")]
     public TagBlock<SkyLight> Lights { get; private set; } = TagBlock<SkyLight>.Empty;
 
-    [TagField("The color of the light that reaches everywhere, even where nothing else does.")]
+    [TagField("The color of the light that reaches everywhere, even where nothing else does.", Group = "Lights")]
     public TagColor IndoorAmbientColor { get; private set; } = new(1, 1, 1);
 
-    [TagField("How strong that light is. It sets how dark the darkest corner can be.", Min = 0, Max = 16)]
+    [TagField("How strong that light is. It sets how dark the darkest corner can be.", Min = 0, Max = 16, Group = "Lights")]
     public float IndoorAmbientPower { get; private set; } = 0.02f;
 
-    [TagField("The color of the light from the sky itself, which fills in shadows out of doors. Usually near the color of the sky.")]
+    [TagField("The color of the light from the sky itself, which fills in shadows out of doors. Usually near the color of the sky.", Group = "Lights")]
     public TagColor OutdoorAmbientColor { get; private set; } = new(0.6f, 0.75f, 1);
 
-    [TagField("How strong that light is, for a spot that can see the whole sky. Too much makes a level look flat.", Min = 0, Max = 16)]
+    [TagField("How strong that light is, for a spot that can see the whole sky. Too much makes a level look flat.", Min = 0, Max = 16, Group = "Lights")]
     public float OutdoorAmbientPower { get; private set; } = 0.25f;
 
-    [TagField("The color of the fog that hides what is far away, seen from under the open sky. Usually the color of the sky's edge.")]
+    [TagField("The color of the fog that hides what is far away, seen from under the open sky. Usually the color of the sky's edge.", Group = "Fog outdoors")]
     public TagColor OutdoorFogColor { get; private set; } = new(1, 1, 1);
 
-    [TagField("How much of something the fog hides at the opaque distance: 1 for all of it. 0 for no fog out of doors.", Min = 0, Max = 1)]
+    [TagField("How much of something the fog hides at the opaque distance: 1 for all of it. 0 for no fog out of doors.", Min = 0, Max = 1, Group = "Fog outdoors")]
     public float OutdoorFogMaximumDensity { get; private set; } = 1;
 
-    [TagField("Nearer than this there is no fog.", Unit = "m", Min = 0, Max = 10_000)]
+    [TagField("Nearer than this there is no fog.", Unit = "m", Min = 0, Max = 10_000, Group = "Fog outdoors")]
     public float OutdoorFogStartDistance { get; private set; }
 
-    [TagField("How far away the fog is at its maximum density. 0 for no fog out of doors.", Unit = "m", Min = 0, Max = 10_000)]
+    [TagField("How far away the fog is at its maximum density. 0 for no fog out of doors.", Unit = "m", Min = 0, Max = 10_000, Group = "Fog outdoors")]
     public float OutdoorFogOpaqueDistance { get; private set; }
 
-    [TagField("The color of the fog seen from under a roof.")]
+    [TagField("The color of the fog seen from under a roof.", Group = "Fog indoors")]
     public TagColor IndoorFogColor { get; private set; } = new(1, 1, 1);
 
-    [TagField("How much of something the fog hides at the opaque distance, indoors. 0 for no fog indoors.", Min = 0, Max = 1)]
+    [TagField("How much of something the fog hides at the opaque distance, indoors. 0 for no fog indoors.", Min = 0, Max = 1, Group = "Fog indoors")]
     public float IndoorFogMaximumDensity { get; private set; } = 1;
 
-    [TagField("Nearer than this there is no fog, indoors.", Unit = "m", Min = 0, Max = 10_000)]
+    [TagField("Nearer than this there is no fog, indoors.", Unit = "m", Min = 0, Max = 10_000, Group = "Fog indoors")]
     public float IndoorFogStartDistance { get; private set; }
 
-    [TagField("How far away the fog is at its maximum density, indoors. 0 for no fog indoors.", Unit = "m", Min = 0, Max = 10_000)]
+    [TagField("How far away the fog is at its maximum density, indoors. 0 for no fog indoors.", Unit = "m", Min = 0, Max = 10_000, Group = "Fog indoors")]
     public float IndoorFogOpaqueDistance { get; private set; }
 }
 

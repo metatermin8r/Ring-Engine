@@ -71,46 +71,46 @@ public sealed class SoundTag : Tag
     public const int LowestRate = 8_000;
     public const int HighestRate = 48_000;
 
-    [TagField("The file, or the first of the files, it was imported from.", IsImported = true)]
+    [TagField("The file, or the first of the files, it was imported from.", IsImported = true, Group = "From the file")]
     public string Source { get; private set; } = "";
 
-    [TagField("What kind of sound it is. Speech is never dropped to make room for another sound.")]
+    [TagField("What kind of sound it is. Speech is never dropped to make room for another sound.", Group = "Playing")]
     public SoundClass SoundClass { get; private set; }
 
-    [TagField("Inside this distance it is heard at its full volume.", Unit = "m", Min = 0, Max = 1_000)]
+    [TagField("Inside this distance it is heard at its full volume.", Unit = "m", Min = 0, Max = 1_000, Group = "Playing")]
     public float MinimumDistance { get; private set; } = 5;
 
-    [TagField("Beyond this distance it is not heard at all.", Unit = "m", Min = 0, Max = 1_000)]
+    [TagField("Beyond this distance it is not heard at all.", Unit = "m", Min = 0, Max = 1_000, Group = "Playing")]
     public float MaximumDistance { get; private set; } = 45;
 
-    [TagField("How much higher or lower it may sound from one time to the next. 1 is as recorded.", Min = 0.5f, Max = 2)]
+    [TagField("How much higher or lower it may sound from one time to the next. 1 is as recorded.", Min = 0.5f, Max = 2, Group = "Playing")]
     public TagBounds RandomPitchBounds { get; private set; } = new(0.97f, 1.03f);
 
-    [TagField("How loud it is. 1 is as recorded.", Min = 0, Max = 1)]
+    [TagField("How loud it is. 1 is as recorded.", Min = 0, Max = 1, Group = "Playing")]
     public float Gain { get; private set; } = 1;
 
-    [TagField("For a sound that is played to a scale from 0 to 1, such as an engine's by its speed: how loud it is at 0, as a share of its gain. The names of these four are Halo's.", Min = 0, Max = 1)]
+    [TagField("For a sound that is played to a scale from 0 to 1, such as an engine's by its speed: how loud it is at 0, as a share of its gain. The names of these four are Halo's.", Min = 0, Max = 1, Group = "Changing with strength")]
     public float ZeroGainModifier { get; private set; } = 1;
 
-    [TagField("How much higher or lower it sounds at 0. 1 is as recorded.", Min = 0.5f, Max = 2)]
+    [TagField("How much higher or lower it sounds at 0. 1 is as recorded.", Min = 0.5f, Max = 2, Group = "Changing with strength")]
     public float ZeroPitchModifier { get; private set; } = 1;
 
-    [TagField("How loud it is at 1.", Min = 0, Max = 1)]
+    [TagField("How loud it is at 1.", Min = 0, Max = 1, Group = "Changing with strength")]
     public float OneGainModifier { get; private set; } = 1;
 
-    [TagField("How much higher or lower it sounds at 1.", Min = 0.5f, Max = 2)]
+    [TagField("How much higher or lower it sounds at 1.", Min = 0.5f, Max = 2, Group = "Changing with strength")]
     public float OnePitchModifier { get; private set; } = 1;
 
-    [TagField("How many samples there are in a second.", Unit = "Hz", Min = LowestRate, Max = HighestRate, IsImported = true)]
+    [TagField("How many samples there are in a second.", Unit = "Hz", Min = LowestRate, Max = HighestRate, IsImported = true, Group = "From the file")]
     public int SampleRate { get; private set; } = 22_050;
 
-    [TagField("1 for mono, 2 for stereo.", Min = 1, Max = 2, IsImported = true)]
+    [TagField("1 for mono, 2 for stereo.", Min = 1, Max = 2, IsImported = true, Group = "From the file")]
     public int Channels { get; private set; } = 1;
 
-    [TagField("The versions of it. Importing again keeps their volumes.", MaxCount = 32, IsImported = true)]
+    [TagField("The versions of it. Importing again keeps their volumes.", MaxCount = 32, IsImported = true, Group = "From the file")]
     public TagBlock<SoundPermutation> Permutations { get; private set; } = TagBlock<SoundPermutation>.Empty;
 
-    [TagField("Every version one after another, as 16-bit samples.", IsImported = true)]
+    [TagField("Every version one after another, as 16-bit samples.", IsImported = true, Group = "From the file")]
     public TagData Samples { get; private set; } = TagData.Empty;
 
     /// <summary>
@@ -247,163 +247,163 @@ public enum DialogueSlot
 [Tag("dialogue", 1)]
 public sealed class DialogueTag : Tag
 {
-    [TagField("Said now and then while it suspects nothing.")]
+    [TagField("Said now and then while it suspects nothing.", Group = "Idling and searching")]
     public TagReference<SoundTag> IdleNoncombat { get; private set; }
 
-    [TagField("Said now and then during a fight.")]
+    [TagField("Said now and then during a fight.", Group = "Idling and searching")]
     public TagReference<SoundTag> IdleCombat { get; private set; }
 
-    [TagField("On seeing an enemy when there was no fight going on.")]
+    [TagField("On seeing an enemy when there was no fight going on.", Group = "Idling and searching")]
     public TagReference<SoundTag> NewCombatAlone { get; private set; }
 
-    [TagField("On seeing an enemy again that it had lost.")]
+    [TagField("On seeing an enemy again that it had lost.", Group = "Idling and searching")]
     public TagReference<SoundTag> OldEnemySighted { get; private set; }
 
-    [TagField("On being startled by an enemy close by.")]
+    [TagField("On being startled by an enemy close by.", Group = "Idling and searching")]
     public TagReference<SoundTag> Surprise { get; private set; }
 
-    [TagField("On losing sight of its enemy.")]
+    [TagField("On losing sight of its enemy.", Group = "Idling and searching")]
     public TagReference<SoundTag> LostContact { get; private set; }
 
-    [TagField("On setting off to look for them.")]
+    [TagField("On setting off to look for them.", Group = "Idling and searching")]
     public TagReference<SoundTag> SearchStart { get; private set; }
 
-    [TagField("On giving up looking.")]
+    [TagField("On giving up looking.", Group = "Idling and searching")]
     public TagReference<SoundTag> SearchAbandon { get; private set; }
 
-    [TagField("On being hurt a little.")]
+    [TagField("On being hurt a little.", Group = "Pain and dying")]
     public TagReference<SoundTag> PainBodyMinor { get; private set; }
 
-    [TagField("On being hurt a lot.")]
+    [TagField("On being hurt a lot.", Group = "Pain and dying")]
     public TagReference<SoundTag> PainBodyMajor { get; private set; }
 
-    [TagField("On a hit that only its shield took.")]
+    [TagField("On a hit that only its shield took.", Group = "Pain and dying")]
     public TagReference<SoundTag> PainShield { get; private set; }
 
-    [TagField("On dying.")]
+    [TagField("On dying.", Group = "Pain and dying")]
     public TagReference<SoundTag> DeathQuiet { get; private set; }
 
-    [TagField("On dying from far more than it took to kill it.")]
+    [TagField("On dying from far more than it took to kill it.", Group = "Pain and dying")]
     public TagReference<SoundTag> DeathViolent { get; private set; }
 
-    [TagField("On throwing a grenade.")]
+    [TagField("On throwing a grenade.", Group = "Grenades and cover")]
     public TagReference<SoundTag> GrenadeThrowing { get; private set; }
 
-    [TagField("On running from a grenade.")]
+    [TagField("On running from a grenade.", Group = "Grenades and cover")]
     public TagReference<SoundTag> GrenadeSighted { get; private set; }
 
-    [TagField("On going for cover.")]
+    [TagField("On going for cover.", Group = "Grenades and cover")]
     public TagReference<SoundTag> Cover { get; private set; }
 
-    [TagField("On coming back out of cover.")]
+    [TagField("On coming back out of cover.", Group = "Grenades and cover")]
     public TagReference<SoundTag> HidingFinished { get; private set; }
 
-    [TagField("When its squad switches to attacking.")]
+    [TagField("When its squad switches to attacking.", Group = "Advancing and running")]
     public TagReference<SoundTag> Advance { get; private set; }
 
-    [TagField("When its squad falls back.")]
+    [TagField("When its squad falls back.", Group = "Advancing and running")]
     public TagReference<SoundTag> Retreat { get; private set; }
 
-    [TagField("On panicking.")]
+    [TagField("On panicking.", Group = "Advancing and running")]
     public TagReference<SoundTag> Flee { get; private set; }
 
-    [TagField("On panicking because its leader died.")]
+    [TagField("On panicking because its leader died.", Group = "Advancing and running")]
     public TagReference<SoundTag> FleeLeaderDied { get; private set; }
 
-    [TagField("On going berserk.")]
+    [TagField("On going berserk.", Group = "Advancing and running")]
     public TagReference<SoundTag> Berserk { get; private set; }
 
-    [TagField("On killing an enemy.")]
+    [TagField("On killing an enemy.", Group = "Killing an enemy")]
     public TagReference<SoundTag> KilledEnemy { get; private set; }
 
-    [TagField("On seeing a friend die.")]
+    [TagField("On seeing a friend die.", Group = "Allies")]
     public TagReference<SoundTag> FriendDied { get; private set; }
 
-    [TagField("On being hurt by a player who is on its side.")]
+    [TagField("On being hurt by a player who is on its side.", Group = "Allies")]
     public TagReference<SoundTag> HurtFriendPlayer { get; private set; }
 
-    [TagField("On a friend being killed by a player who is on their side.")]
+    [TagField("On a friend being killed by a player who is on their side.", Group = "Allies")]
     public TagReference<SoundTag> FriendKilledByFriendlyPlayer { get; private set; }
 
-    [TagField("On a player having killed one friend too many, so that its side turns on them.")]
+    [TagField("On a player having killed one friend too many, so that its side turns on them.", Group = "Allies")]
     public TagReference<SoundTag> FriendBetrayed { get; private set; }
 
-    [TagField("On its side forgiving a player it had turned on, once it sees them again.")]
+    [TagField("On its side forgiving a player it had turned on, once it sees them again.", Group = "Allies")]
     public TagReference<SoundTag> Forgiven { get; private set; }
 
-    [TagField("On being hurt by a fall. With none, its usual line for being hurt.")]
+    [TagField("On being hurt by a fall. With none, its usual line for being hurt.", Group = "Falling")]
     public TagReference<SoundTag> PainFalling { get; private set; }
 
-    [TagField("On dying of a fall. With none of these four, its usual line for dying.")]
+    [TagField("On dying of a fall. With none of these four, its usual line for dying.", Group = "Falling")]
     public TagReference<SoundTag> DeathFalling { get; private set; }
 
-    [TagField("On dying by fire.")]
+    [TagField("On dying by fire.", Group = "Falling")]
     public TagReference<SoundTag> DeathAgonizing { get; private set; }
 
-    [TagField("On dying of a hit hard enough to throw it.")]
+    [TagField("On dying of a hit hard enough to throw it.", Group = "Falling")]
     public TagReference<SoundTag> DeathFlying { get; private set; }
 
-    [TagField("On killing an enemy with a bullet. With none of these ten, its usual line for killing an enemy.")]
+    [TagField("On killing an enemy with a bullet. With none of these ten, its usual line for killing an enemy.", Group = "Killing an enemy")]
     public TagReference<SoundTag> KilledEnemyBullet { get; private set; }
 
-    [TagField("With an energy weapon, which Halo calls plasma.")]
+    [TagField("With an energy weapon, which Halo calls plasma.", Group = "Killing an enemy")]
     public TagReference<SoundTag> KilledEnemyEnergy { get; private set; }
 
-    [TagField("With a sniper's shot.")]
+    [TagField("With a sniper's shot.", Group = "Killing an enemy")]
     public TagReference<SoundTag> KilledEnemySniper { get; private set; }
 
-    [TagField("With a grenade.")]
+    [TagField("With a grenade.", Group = "Killing an enemy")]
     public TagReference<SoundTag> KilledEnemyGrenade { get; private set; }
 
-    [TagField("With an explosion of another kind.")]
+    [TagField("With an explosion of another kind.", Group = "Killing an enemy")]
     public TagReference<SoundTag> KilledEnemyExplosion { get; private set; }
 
-    [TagField("With a blow.")]
+    [TagField("With a blow.", Group = "Killing an enemy")]
     public TagReference<SoundTag> KilledEnemyMelee { get; private set; }
 
-    [TagField("With fire.")]
+    [TagField("With fire.", Group = "Killing an enemy")]
     public TagReference<SoundTag> KilledEnemyFlame { get; private set; }
 
-    [TagField("With a shotgun.")]
+    [TagField("With a shotgun.", Group = "Killing an enemy")]
     public TagReference<SoundTag> KilledEnemyShotgun { get; private set; }
 
-    [TagField("By running them over.")]
+    [TagField("By running them over.", Group = "Killing an enemy")]
     public TagReference<SoundTag> KilledEnemyVehicle { get; private set; }
 
-    [TagField("With a vehicle's gun.")]
+    [TagField("With a vehicle's gun.", Group = "Killing an enemy")]
     public TagReference<SoundTag> KilledEnemyMountedWeapon { get; private set; }
 
-    [TagField("On hurting an enemy without killing them. The ones after this are said instead for one kind of damage, if the character has one for it.")]
+    [TagField("On hurting an enemy without killing them. The ones after this are said instead for one kind of damage, if the character has one for it.", Group = "Hurting an enemy")]
     public TagReference<SoundTag> HurtEnemy { get; private set; }
 
-    [TagField("With a bullet.")]
+    [TagField("With a bullet.", Group = "Hurting an enemy")]
     public TagReference<SoundTag> HurtEnemyBullet { get; private set; }
 
-    [TagField("With an energy weapon.")]
+    [TagField("With an energy weapon.", Group = "Hurting an enemy")]
     public TagReference<SoundTag> HurtEnemyEnergy { get; private set; }
 
-    [TagField("With a sniper's shot.")]
+    [TagField("With a sniper's shot.", Group = "Hurting an enemy")]
     public TagReference<SoundTag> HurtEnemySniper { get; private set; }
 
-    [TagField("With a grenade.")]
+    [TagField("With a grenade.", Group = "Hurting an enemy")]
     public TagReference<SoundTag> HurtEnemyGrenade { get; private set; }
 
-    [TagField("With an explosion of another kind.")]
+    [TagField("With an explosion of another kind.", Group = "Hurting an enemy")]
     public TagReference<SoundTag> HurtEnemyExplosion { get; private set; }
 
-    [TagField("With a blow.")]
+    [TagField("With a blow.", Group = "Hurting an enemy")]
     public TagReference<SoundTag> HurtEnemyMelee { get; private set; }
 
-    [TagField("With fire.")]
+    [TagField("With fire.", Group = "Hurting an enemy")]
     public TagReference<SoundTag> HurtEnemyFlame { get; private set; }
 
-    [TagField("With a shotgun.")]
+    [TagField("With a shotgun.", Group = "Hurting an enemy")]
     public TagReference<SoundTag> HurtEnemyShotgun { get; private set; }
 
-    [TagField("By running into them.")]
+    [TagField("By running into them.", Group = "Hurting an enemy")]
     public TagReference<SoundTag> HurtEnemyVehicle { get; private set; }
 
-    [TagField("With a vehicle's gun.")]
+    [TagField("With a vehicle's gun.", Group = "Hurting an enemy")]
     public TagReference<SoundTag> HurtEnemyMountedWeapon { get; private set; }
 
     /// <summary>The sound for a situation, or null if it has no line for it.</summary>
