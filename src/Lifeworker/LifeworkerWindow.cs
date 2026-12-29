@@ -7,9 +7,9 @@ using Microsoft.Xna.Framework;
 
 namespace Lifeworker;
 
-internal sealed class LifeworkerWindow(TagLibrary library) : EditorWindow($"{EngineInfo.Name} - Lifeworker")
+public class LifeworkerWindow(TagLibrary library, string? layoutFile = null) : EditorWindow($"{EngineInfo.Name} - Lifeworker")
 {
-    private readonly LifeworkerInterface _interface = new(library);
+    private readonly LifeworkerInterface _interface = new(library, layoutFile);
     private LevelRenderer? _renderer;
     private ConcurrentQueue<string>? _sent;
 
@@ -28,6 +28,7 @@ internal sealed class LifeworkerWindow(TagLibrary library) : EditorWindow($"{Eng
     protected override void Initialize()
     {
         base.Initialize();
+        PanelLayout.Prepare();
         _renderer = new LevelRenderer(GraphicsDevice);
     }
 

@@ -15,4 +15,21 @@ public static class Ui
     public static float Size(float size) => size * Scale;
 
     public static Vector2 Size(float width, float height) => new Vector2(width, height) * Scale;
+
+    /// <summary>Carries on along the line if the next thing fits on it, and otherwise starts another.</summary>
+    /// <param name="width">How wide the next thing is.</param>
+    public static void SameLineIfRoom(float width)
+    {
+        ImGui.SameLine();
+        if (ImGui.GetContentRegionAvail().X < width)
+        {
+            ImGui.NewLine();
+        }
+    }
+
+    public static float FindButtonWidth(string label) => ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2;
+
+    /// <summary>The width of a checkbox or a radio button, with its label.</summary>
+    public static float FindCheckboxWidth(string label) =>
+        ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X + ImGui.CalcTextSize(label).X;
 }

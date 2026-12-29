@@ -402,12 +402,13 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
 
         ImGui.SameLine();
         int clip = state.Clip;
-        if (DrawClipPicker("Clip", state, ref clip, whenNone: null))
+        float speedWidth = Ui.Size(80) + ImGui.GetStyle().ItemInnerSpacing.X + ImGui.CalcTextSize("Speed").X;
+        if (DrawClipPicker("Clip", state, ref clip, whenNone: null, speedWidth + ImGui.GetStyle().ItemSpacing.X))
         {
             (state.Clip, state.Seconds) = (clip, 0);
         }
 
-        ImGui.SameLine();
+        Ui.SameLineIfRoom(speedWidth);
         ImGui.SetNextItemWidth(Ui.Size(80));
         float speed = state.Speed;
         if (ImGui.SliderFloat("Speed", ref speed, 0.1f, 1, "%.1fx"))
@@ -458,7 +459,7 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
     /// <summary>The slider for how far up or down the character aims. It goes at the end of a row.</summary>
     private static void DrawAim(ViewState state)
     {
-        ImGui.SameLine();
+        Ui.SameLineIfRoom(Ui.Size(100));
         ImGui.SetNextItemWidth(Math.Max(ImGui.GetContentRegionAvail().X - Ui.Size(40), Ui.Size(60)));
         float aim = state.Aim;
         if (ImGui.SliderFloat("Aim", ref aim, -90, 90, "%.0f°"))
@@ -469,11 +470,13 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
 
     /// <summary>A list of the clips. Returns true if another was picked.</summary>
     /// <param name="whenNone">What to call having no clip, or null if there must be one.</param>
-    private static bool DrawClipPicker(string label, ViewState state, ref int clip, string? whenNone)
+    /// <param name="spare">How much room to leave after it, if that does not make it too small to read.</param>
+    private static bool DrawClipPicker(string label, ViewState state, ref int clip, string? whenNone, float spare = 0)
     {
         int now = clip;
         string shown = state.Clips.Find(entry => entry.Animation == now)?.Name ?? whenNone ?? "(none)";
-        ImGui.SetNextItemWidth(Ui.Size(250));
+        float room = ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemInnerSpacing.X - ImGui.CalcTextSize(label).X;
+        ImGui.SetNextItemWidth(MathF.Min(Ui.Size(250), MathF.Max(room - spare, MathF.Min(Ui.Size(110), room))));
         if (!ImGui.BeginCombo(label, shown))
         {
             return false;
@@ -516,14 +519,14 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
             left = frame;
         }
 
-        ImGui.SameLine();
+        Ui.SameLineIfRoom(Ui.FindButtonWidth("Right foot lands here"));
         if (ImGui.Button("Right foot lands here"))
         {
             right = frame;
         }
 
         ImGui.EndDisabled();
-        ImGui.SameLine();
+        Ui.SameLineIfRoom(Ui.FindButtonWidth("Neither"));
         ImGui.BeginDisabled(left < 0 && right < 0);
         if (ImGui.Button("Neither"))
         {
@@ -602,28 +605,28 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
     private void DrawOptions(Tag tag, PreviewScene scene, ViewState state)
     {
         ImGui.Checkbox("Grid", ref _showGrid);
-        ImGui.SameLine();
+        Ui.SameLineIfRoom(Ui.FindCheckboxWidth("Bones"));
         ImGui.Checkbox("Bones", ref _showBones);
-        ImGui.SameLine();
+        Ui.SameLineIfRoom(Ui.FindCheckboxWidth("Markers"));
         ImGui.Checkbox("Markers", ref _showMarkers);
-        ImGui.SameLine();
         if (scene.IkPoints.Count > 0)
         {
             // Off shows the clip bare, with the limbs wherever it left them.
+            Ui.SameLineIfRoom(Ui.FindCheckboxWidth("Reach"));
             ImGui.Checkbox("Reach", ref _reaches);
-            ImGui.SameLine();
         }
 
+        Ui.SameLineIfRoom(Ui.FindButtonWidth("Frame it"));
         if (ImGui.Button("Frame it"))
         {
             state.IsFramed = false;
         }
 
-        ImGui.SameLine();
+        Ui.SameLineIfRoom(Ui.FindButtonWidth("Open in Blender"));
         DrawOpenInBlender(scene, state);
         if (scene.IsFirstPerson)
         {
-            ImGui.SameLine();
+            Ui.SameLineIfRoom(Ui.FindCheckboxWidth("Through the eye"));
             bool throughEye = state.IsThroughEye;
             if (ImGui.Checkbox("Through the eye", ref throughEye))
             {
@@ -659,19 +662,19 @@ public sealed class ModelPreview(TagWorkspace workspace) : IDisposable
             ImGui.EndCombo();
         }
 
-        ImGui.SameLine();
+        Ui.SameLineIfRoom(Ui.FindCheckboxWidth("Move"));
         if (ImGui.RadioButton("Move", _tool == ImGuizmoOperation.Translate))
         {
             _tool = ImGuizmoOperation.Translate;
         }
 
-        ImGui.SameLine();
+        Ui.SameLineIfRoom(Ui.FindCheckboxWidth("Turn"));
         if (ImGui.RadioButton("Turn", _tool == ImGuizmoOperation.Rotate))
         {
             _tool = ImGuizmoOperation.Rotate;
         }
 
-        ImGui.SameLine();
+        Ui.SameLineIfRoom(Ui.FindCheckboxWidth("Its own axes"));
         ImGui.Checkbox("Its own axes", ref _useOwnAxes);
     }
 

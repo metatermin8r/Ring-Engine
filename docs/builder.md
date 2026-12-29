@@ -385,6 +385,9 @@ going back would undo the edit in the running level but not in the file.
 | `HiddenThings` | What is hidden, and finding it again when the level is edited |
 | `AssetPictures` | Draws the pictures in Assets |
 | `LifeworkerLink` | Opens tags in Lifeworker |
+| `TagPropertyGrid`, `FieldFilter` | The form for any tag, and which of its fields to show |
+| `TagLabel` | How a tag's name, folder and icon are written |
+| `VisitHistory` | Lifeworker's Back and Forward |
 | `ScriptWords` | Splits a script into words to color |
 | `PanelLayout` | Where the panels are, and remembering it. ImGui does the docking |
 | `Theme`, `Icons` | The colors, spacing, letters and icons of every editor window |

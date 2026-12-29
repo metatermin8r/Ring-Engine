@@ -9,7 +9,7 @@ if (folder is null || !Directory.Exists(folder))
     return 1;
 }
 
-using var window = new LifeworkerWindow(new TagLibrary(folder, TagTypes.Engine));
+using var window = new LifeworkerWindow(new TagLibrary(folder, TagTypes.Engine), PanelLayout.FindFile("lifeworker"));
 window.Open(args.Skip(1));
 if (Console.IsInputRedirected)
 {

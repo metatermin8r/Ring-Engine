@@ -10,9 +10,41 @@ Open the editor with:
 dotnet run --project src/Lifeworker
 ```
 
+[Builder](builder.md#changing-what-something-is) also opens it, on the tag you pick there. To
+do that yourself, name the folder of tags and then the tags:
+`dotnet run --project src/Lifeworker -- tags objects/crate/crate.crate`.
+
 A `model`, an `animation_graph`, a `biped`, a `weapon` or a `device_machine` has a 3D view
-beside its fields. It shows a character in any clip with a weapon in its hand, a player's
+beside its form. It shows a character in any clip with a weapon in its hand, a player's
 arms as the player sees them, or a door at any position. See [animation](animation.md).
+For any other type, the form takes the room.
+
+### Finding a tag
+
+- **Tags**, on the left, lists every tag by its type or by its folder. The last few you
+  looked at are at the top. Type in its box to search: `rif bul` finds `rifle_bullet`.
+- **Ctrl+P** finds any tag by name. Pick with the arrow keys and Enter.
+- **Open**, beside a field that names another tag, goes to that tag. **Alt+Left** and
+  **Alt+Right** go back and forward through what you looked at, as in a web browser.
+- **What uses this?** lists every tag that refers to the open one, under **Used by**. Click
+  one to see the field it does so in.
+
+### Changing a tag
+
+- **Groups.** A tag with many fields has a list of groups beside them, such as *Heat* for a
+  weapon, and shows one at a time. The number is how many fields in the group are not at
+  their default. A dim group has nothing changed in it, so this tag most likely does not
+  use it. A red one has a mistake in it.
+- **Changed fields** have an amber dot. The arrow at the end puts the default back.
+- **Ctrl+F** finds a field in every group, by its name, its group or its help.
+  **Changed** shows only the fields that are not at their default.
+- **Help.** Rest the mouse on a field to read what it does, under the form.
+- **Difficulties.** Settings that each difficulty has its own value for, as in `globals`,
+  are a table with a column for each.
+- **Problems** at the bottom checks the open tag as you type. Click one to go to the field.
+
+The panels can be dragged and resized, and stay as you leave them. *View > Reset layout* puts
+them back.
 
 Lifeworker keeps up with other programs. About once a second it looks for:
 
@@ -22,8 +54,8 @@ Lifeworker keeps up with other programs. About once a second it looks for:
 - **Source files written again**, such as by Blender. A `model` or an `animation_graph`
   whose source changed is imported again, as Tool would do it.
 
-What it did is listed under **Output**, at the bottom. A tag with unsaved changes is
-never touched: Output says so, and **Import again**, beside Save, does it once you have
+What it did is listed under **Output**, at the bottom, and the last of it in the status bar. A tag with unsaved changes is
+never touched: Output says so, and **Import again**, above the form, does it once you have
 saved. Only tags that are loaded are watched, which means the open ones and whatever
 they use.
 
@@ -97,7 +129,8 @@ collision, and are drawn only if there is no model.
 A tag refers to another by its path, so a tag cannot just be moved: every tag that
 refers to it has to change too. Lifeworker does that for you.
 
-**Drag a tag, or a whole folder, onto a folder** in the list on the left. Drop it on
+**Drag a tag, or a whole folder, onto a folder** in the list on the left, with **By folder**
+pressed. Drop it on
 *(the top folder)*, which shows while you drag, to put it in `/tags` itself. Lifeworker
 asks first, and says how many other tags it will change. Then:
 
@@ -145,8 +178,6 @@ meant by the same words, the script is left alone and Output says so.
 A model or an animation graph still knows its source file after a move. **Import
 again** writes to wherever the tag now is.
 
-To rename a tag, rename its file in a file manager with Lifeworker open.
-
 ### Data files
 
 Vertices and pixels go in a compressed file beside the tag, such as
@@ -175,6 +206,13 @@ public float Friction { get; private set; } = 0.5f;
 ```
 
 That is all. Saving, loading, checking and the editor's form all follow from it.
+
+If the tag's other fields are in groups, the new one needs one too: add `Group = "Heat"`, say.
+The engine refuses to start with a field left out, since nobody would see it. A group is made
+by naming it, and groups are listed in the order they first appear. Only the form uses them,
+so they are not in tag files, and moving a field to another group changes nothing else.
+Give a type groups once it has more than about 12 fields. A test checks this.
+
 A new type also needs a line in `TagTypes.Engine`.
 
 Fields can be true/false, whole numbers, reals, ranges (from one real to another), text, choices (enums), flags,
